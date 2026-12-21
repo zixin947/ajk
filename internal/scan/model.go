@@ -1,0 +1,54 @@
+package scan
+
+import "time"
+
+type Kind string
+
+const (
+	Dependency   Kind = "dependency"
+	Build        Kind = "build"
+	Worktree     Kind = "worktree"
+	AgentLog     Kind = "agent-log"
+	AgentSession Kind = "agent-session"
+	AgentFile    Kind = "agent-file"
+	ToolCache    Kind = "tool-cache"
+)
+
+type DeleteMode string
+
+const (
+	Permanent         DeleteMode = "permanent"
+	Trash             DeleteMode = "trash"
+	GitWorktreeRemove DeleteMode = "git-worktree-remove"
+	OwnerCommand      DeleteMode = "owner-command"
+	ReportOnly        DeleteMode = "report-only"
+)
+
+type Project struct {
+	Root string `json:"root"`
+	Name string `json:"name"`
+}
+type Size struct {
+	Bytes  int64  `json:"bytes"`
+	Status string `json:"status"`
+}
+type Item struct {
+	ID              string     `json:"id"`
+	Path            string     `json:"path"`
+	Kind            Kind       `json:"kind"`
+	Project         Project    `json:"project"`
+	Agent           string     `json:"agent"`
+	Size            Size       `json:"size"`
+	LastActivity    time.Time  `json:"lastActivity"`
+	Rebuildable     bool       `json:"rebuildable"`
+	DefaultSelected bool       `json:"defaultSelected"`
+	Protected       string     `json:"protected"`
+	DeleteMode      DeleteMode `json:"deleteMode"`
+}
+type Result struct {
+	Schema           int      `json:"schema"`
+	Items            []Item   `json:"items"`
+	TotalBytes       int64    `json:"totalBytes"`
+	ReclaimableBytes int64    `json:"reclaimableBytes"`
+	Warnings         []string `json:"warnings"`
+}

@@ -1,0 +1,33 @@
+# 只读扫描
+
+`ajk scan` 通过 appdir 读取配置，调用 scan.Run 发现候选目录、识别项目和 [Agent](agents.md)，再统计文件大小和最近修改时间。文本与 JSON 共用同一结果。
+
+默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径和配置中的绝对路径。重复的 `--root` 共同替换这些根。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
+
+## 识别依据
+
+依据文件须为普通文件，除特别注明外位于候选目录的父目录。下表是筛选规则，不能证明目录里的每个文件均可重建。
+
+| 目录 | 依据文件 | 可重建 | 来源 |
+| --- | --- | --- | --- |
+| node_modules | package.json | 是 | [npm](https://docs.npmjs.com/cli/v11/configuring-npm/folders) |
+| .next | package.json | 是 | [Next.js](https://nextjs.org/docs/pages/api-reference/config/next-config-js/distDir) |
+| .turbo | package.json | 是 | [Turborepo](https://turborepo.com/docs/crafting-your-repository/caching) |
+| dist | package.json | 是 | [Vite](https://vite.dev/config/build-options) |
+| build | package.json 或 build.gradle | 是 | [TypeScript 输出目录](https://www.typescriptlang.org/tsconfig/outDir.html)、[Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
+| target | Cargo.toml 或 pom.xml | 是 | [Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html)、[Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html) |
+| .venv | 目录内的 pyvenv.cfg | 是 | [Python venv](https://docs.python.org/3/library/venv.html) |
+| __pycache__ | pyproject.toml 或 setup.py | 是 | [Python 模块缓存](https://docs.python.org/3/tutorial/modules.html) |
+| .pytest_cache | pyproject.toml 或 setup.py | 是 | [pytest](https://docs.pytest.org/en/stable/how-to/cache.html) |
+| .gradle | build.gradle | 是 | [Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
+| .dart_tool | pubspec.yaml | 是 | [Dart](https://dart.dev/tools/pub/package-layout) |
+
+发现深度最多 16 层。跳过符号链接、vendor、Pods、常见同步盘目录以及未登记且不是产物的隐藏子目录。同步盘按目录名识别，无法发现任意改名的同步目录。产物名目录停止向内发现项目。最近的 .git 确定项目，标准 `.git/worktrees/<名称>` 指针映射到主仓库，未找到仓库时按产物父目录分组。
+
+## 统计与限制
+
+最多 4 个工作线程。每项遍历限深 128 层，每次访问条目检查 30 秒期限，不能中断已阻塞的系统调用。按设备和文件编号去重，跨项硬链接归到排序靠前的项。统计逻辑字节数，不保证等于实际释放空间。
+
+JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。只有统计完整、可重建、未受保护且至少 7 天没有活动的项才默认选中。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
+
+验证命令为 `go test ./internal/scan ./internal/cli`、`make cli` 和 `./ajk scan --json`。
