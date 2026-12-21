@@ -23,7 +23,19 @@ AI 编码 Agent 跑久了会在磁盘上留下大量文件，比如：
 
 ## 状态
 
-M0 提供命令行和本地状态页，尚未实现扫描或清理。
+已支持只读扫描和本地状态页，尚未实现清理。默认勾选仅用于估算，尚未检查 Git 跟踪、敏感文件或进程占用。
+
+## 只读扫描
+
+```sh
+ajk scan
+ajk scan --root ~/Projects --root ~/src
+ajk scan --json
+```
+
+默认查找常用代码目录和已登记的 Agent worktree。用一个或多个 `--root` 替换扫描范围。要长期追加目录，可在 `~/.config/ajk/config.json` 写入 `{"roots":["/absolute/path"]}`。设置 `XDG_CONFIG_HOME` 时使用其下的 `ajk/config.json`，便携模式使用 `data/config/config.json`。扫描不创建配置文件，读取或解析失败时退出。
+
+结果按项目分组，`[x]` 表示默认选择。JSON 含本机绝对路径，分享前请脱敏。详见[扫描规则](docs/subsystems/scan.md)和[归因依据](docs/subsystems/agents.md)。
 
 ## 功能规划
 
