@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"time"
 
@@ -37,7 +38,12 @@ func run(version string, args []string, out, errs io.Writer) int {
 			flags.Usage()
 			return 2
 		}
-		listener, err := net.Listen("tcp", *addr)
+		bind, err := loopbackAddress(*addr)
+		if err != nil {
+			fmt.Fprintln(errs, err)
+			return 2
+		}
+		listener, err := net.Listen("tcp", bind)
 		if err != nil {
 			fmt.Fprintln(errs, err)
 			return 1
@@ -53,4 +59,20 @@ func run(version string, args []string, out, errs io.Writer) int {
 		return 2
 	}
 	return 0
+}
+
+// Pin localhost to a literal so a resolver cannot redirect the listener.
+func loopbackAddress(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", err
+	}
+	if host == "localhost" {
+		host = "127.0.0.1"
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil || !ip.IsLoopback() || ip.Is4In6() || ip.Zone() != "" {
+		return "", fmt.Errorf("web requires a loopback address: %q", addr)
+	}
+	return net.JoinHostPort(ip.String(), port), nil
 }

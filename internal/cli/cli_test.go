@@ -27,3 +27,18 @@ func TestRun(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopbackAddress(t *testing.T) {
+	testenv.Home(t)
+	for _, addr := range []string{"0.0.0.0:8080", "[::]:8080", "192.168.0.100:8080", ":8080", "example.org:8080", "[::ffff:127.0.0.1]:8080"} {
+		var output strings.Builder
+		if code := run("dev", []string{"web", "--addr", addr}, &output, &output); code != 2 || !strings.Contains(output.String(), "loopback") {
+			t.Errorf("%s: %d %s", addr, code, output.String())
+		}
+	}
+	for addr, want := range map[string]string{"localhost:0": "127.0.0.1:0", "127.0.0.1:80": "127.0.0.1:80", "127.1.2.3:80": "127.1.2.3:80", "[::1]:80": "[::1]:80"} {
+		if got, err := loopbackAddress(addr); err != nil || got != want {
+			t.Errorf("%s: %s %v", addr, got, err)
+		}
+	}
+}

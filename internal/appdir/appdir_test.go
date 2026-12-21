@@ -40,3 +40,16 @@ func TestPortableMarker(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestPortableDataFile(t *testing.T) {
+	testenv.Home(t)
+	dir := t.TempDir()
+	for _, name := range []string{"data", ".portable"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := resolve(dir); err == nil {
+		t.Fatalf("accepted data file: %+v", got)
+	}
+}

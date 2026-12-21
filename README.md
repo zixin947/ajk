@@ -36,7 +36,7 @@ make cli
 ./ajk web
 ```
 
-打开 http://127.0.0.1:8080/ 查看状态。也可以用 `make web` 构建并启动，或用 `./ajk web --addr 127.0.0.1:9090` 更换端口。建议仅监听回环地址。
+打开 http://127.0.0.1:8080/ 查看状态。也可以用 `make web` 构建并启动，或用 `./ajk web --addr 127.0.0.1:9090` 更换端口。只允许回环地址（localhost、127.0.0.0/8、::1），因为网络客户端可以伪造 Host，不能靠它阻止局域网访问。
 
 没有 Make 时可运行 `go vet ./...`、`go test ./...` 和 `go build .`。详见 [Web 入口](docs/subsystems/web-shell.md) 和[代码规范](docs/code-standards.md)。
 

@@ -1,8 +1,9 @@
 package main
 
 import (
-	"github.com/zixin947/ajk/internal/cli"
 	"os"
+
+	"github.com/zixin947/ajk/internal/cli"
 )
 
 var version = "dev"

@@ -19,6 +19,7 @@ func Resolve() (Paths, error) {
 
 func resolve(dir string) (Paths, error) {
 	data := filepath.Join(dir, "data")
+	var dataBlocked bool
 	for _, name := range []string{"data", ".portable"} {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if errors.Is(err, os.ErrNotExist) {
@@ -27,9 +28,18 @@ func resolve(dir string) (Paths, error) {
 		if err != nil {
 			return Paths{}, err
 		}
-		if (name == "data" && info.IsDir()) || (name == ".portable" && info.Mode().IsRegular()) {
-			return Paths{filepath.Join(data, "config"), filepath.Join(data, "cache")}, nil
+		if name == "data" {
+			dataBlocked = !info.IsDir()
+			if dataBlocked {
+				continue
+			}
+		} else if !info.Mode().IsRegular() {
+			continue
 		}
+		if dataBlocked {
+			return Paths{}, errors.New("portable data path is not a directory")
+		}
+		return Paths{filepath.Join(data, "config"), filepath.Join(data, "cache")}, nil
 	}
 	config, err := xdg("XDG_CONFIG_HOME", ".config")
 	if err != nil {
