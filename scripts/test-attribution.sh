@@ -46,3 +46,7 @@ expect_block HEAD~1..HEAD '🤖 automated'
 git commit -q --allow-empty --author='devin-ai-integration[bot] <1+devin-ai-integration[bot]@users.noreply.github.com>' -m bot
 expect_block HEAD~1..HEAD 'devin-ai-integration[bot]'
 echo 'PASS generator signatures and bot identity'
+
+git commit -q --allow-empty --author='T3 Code <t3code@users.noreply.github.com>' -m checkpoint
+expect_block HEAD~1..HEAD 'T3 Code <t3code@users.noreply.github.com>'
+echo 'PASS checkpoint identity'
