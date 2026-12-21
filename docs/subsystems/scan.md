@@ -2,7 +2,7 @@
 
 `ajk scan` 通过 appdir 读取配置，调用 scan.Run 发现候选目录、识别项目和 [Agent](agents.md)，再统计文件大小和最近修改时间。文本与 JSON 共用同一结果。
 
-默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径和配置中的绝对路径。重复的 `--root` 共同替换这些根。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
+默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径、配置中的绝对路径和本机 Agent 记录中的工作目录。重复的 `--root` 共同替换这些根。使用 `--no-agent-roots` 跳过会话发现。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
 
 ## 识别依据
 

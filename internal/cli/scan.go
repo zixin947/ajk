@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -15,6 +16,7 @@ import (
 func runScan(args []string, out, errs io.Writer) int {
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(errs)
+	noAgentRoots := flags.Bool("no-agent-roots", false, "skip session discovery")
 	machine := flags.Bool("json", false, "emit JSON")
 	var roots []string
 	flags.Func("root", "override scan root (repeatable)", func(path string) error {
@@ -49,7 +51,7 @@ func runScan(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(errs, err)
 		return 1
 	}
-	result := scan.Run(home, config, roots)
+	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
 	if *machine {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -67,6 +69,9 @@ func runScan(args []string, out, errs io.Writer) int {
 		if last != item.Project.Root {
 			last = item.Project.Root
 			fmt.Fprintf(out, "\n%s (%s)\n", item.Project.Name, last)
+			if len(item.Project.Agents) > 0 {
+				fmt.Fprintln(out, "项目 Agent:", strings.Join(item.Project.Agents, ", "))
+			}
 		}
 		mark := " "
 		if item.DefaultSelected {

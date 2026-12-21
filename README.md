@@ -31,9 +31,22 @@ AI 编码 Agent 跑久了会在磁盘上留下大量文件，比如：
 ajk scan
 ajk scan --root ~/Projects --root ~/src
 ajk scan --json
+ajk scan --no-agent-roots
 ```
 
-默认查找常用代码目录和已登记的 Agent worktree。用一个或多个 `--root` 替换扫描范围。要长期追加目录，可在 `~/.config/ajk/config.json` 写入 `{"roots":["/absolute/path"]}`。设置 `XDG_CONFIG_HOME` 时使用其下的 `ajk/config.json`，便携模式使用 `data/config/config.json`。扫描不创建配置文件，读取或解析失败时退出。
+默认扫描常用代码目录、已登记的 worktree、用户添加的目录和从本机 Agent 记录中发现的项目。用 `--no-agent-roots` 跳过会话和项目记录，保留 worktree。用一个或多个 `--root` 只扫描指定目录，跳过自动发现。
+
+## 管理扫描目录
+
+```sh
+ajk roots list
+ajk roots add ~/workspace/example
+ajk roots remove ~/workspace/example
+```
+
+`list` 显示合并后的有效目录和来源。嵌套目录只显示外层。`remove` 仅取消手动添加的路径，目录仍可能通过其他来源被发现。不会删除目录或修改会话记录。
+
+手动目录写入 `~/.config/ajk/config.json` 的 `roots` 数组。设置 `XDG_CONFIG_HOME` 时使用其下的 `ajk/config.json`，便携模式使用 `data/config/config.json`。配置无法读取或解析时退出。T3 项目发现需要支持 JSON 的 sqlite3 命令，缺少时提示警告并继续扫描其他来源。
 
 结果按项目分组，`[x]` 表示默认选择。JSON 含本机绝对路径，分享前请脱敏。详见[扫描规则](docs/subsystems/scan.md)和[归因依据](docs/subsystems/agents.md)。
 
