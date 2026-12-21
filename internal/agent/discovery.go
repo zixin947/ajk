@@ -48,7 +48,7 @@ func sessions(relative, prefix string, depth, maxFiles int, decode func([]byte) 
 		// Codex dates sort lexically. Claude filenames carry no timestamp.
 		byProject := prefix == ""
 		var candidates []sessionFile
-		var incomplete, trimmed bool
+		var incomplete bool
 		entriesLeft := 20000
 		var visit func(string, int)
 		visit = func(dir string, level int) {
@@ -104,7 +104,6 @@ func sessions(relative, prefix string, depth, maxFiles int, decode func([]byte) 
 				slices.SortFunc(local, newest)
 				if len(local) > 3 {
 					local = local[:3]
-					trimmed = true
 				}
 				candidates = append(candidates, local...)
 			}
@@ -117,9 +116,6 @@ func sessions(relative, prefix string, depth, maxFiles int, decode func([]byte) 
 		var warning error
 		if incomplete {
 			warning = errors.New("会话目录读取不完整或达到遍历上限")
-		}
-		if trimmed {
-			warning = errors.Join(warning, errors.New("部分项目只读取了最近的 3 个会话"))
 		}
 		remaining := int64(32 << 20)
 		invalid := false

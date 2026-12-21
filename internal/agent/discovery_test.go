@@ -41,7 +41,7 @@ func TestRecentSessions(t *testing.T) {
 	put("projects/a/a", "latest", 3)
 	put("projects/b/d", "other", 4)
 	got, err = sessions("projects", "", 2, 10, decode)(t.Context(), home)
-	if !slices.Equal(got, []string{"other", "latest", "second", "third"}) || err == nil || !strings.Contains(err.Error(), "最近的 3 个会话") {
+	if !slices.Equal(got, []string{"other", "latest", "second", "third"}) || err != nil {
 		t.Errorf("%v %v", got, err)
 	}
 }
