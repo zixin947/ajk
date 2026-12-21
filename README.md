@@ -23,7 +23,22 @@ AI 编码 Agent 跑久了会在磁盘上留下大量文件，比如：
 
 ## 状态
 
-项目初始化中。
+M0 提供命令行和本地状态页，尚未实现扫描或清理。
+
+## 开发
+
+使用 Go 1.26 或更高版本，在仓库根目录运行以下命令。
+
+```sh
+make test
+make cli
+./ajk version
+./ajk web
+```
+
+打开 http://127.0.0.1:8080/ 查看状态。也可以用 `make web` 构建并启动，或用 `./ajk web --addr 127.0.0.1:9090` 更换端口。只允许回环地址（localhost、127.0.0.0/8、::1），因为网络客户端可以伪造 Host，不能靠它阻止局域网访问。
+
+没有 Make 时可运行 `go vet ./...`、`go test ./...` 和 `go build .`。详见 [Web 入口](docs/subsystems/web-shell.md) 和[代码规范](docs/code-standards.md)。
 
 ## 许可证
 
