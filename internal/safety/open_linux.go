@@ -8,7 +8,6 @@ import (
 	"syscall"
 )
 
-// Tests narrow the process list without mocking cwd or file descriptors.
 var procEntries = func() ([]os.DirEntry, error) { return os.ReadDir("/proc") }
 
 func openPaths(ctx context.Context) (map[string]bool, error) {

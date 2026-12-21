@@ -1,26 +1,41 @@
 package safety
 
 import (
-	"io/fs"
+	"errors"
+	"github.com/zixin947/ajk/internal/testenv"
 	"os"
 	"path/filepath"
-	"strconv"
+	"syscall"
 	"testing"
 )
 
-// CI hosts may have unrelated same-UID processes with unreadable /proc data.
-// Keep real kernel links for the test process and any specified child.
-func isolateProcesses(t *testing.T, children ...int) {
-	t.Helper()
-	old := procEntries
-	t.Cleanup(func() { procEntries = old })
-	var entries []os.DirEntry
-	for _, pid := range append(children, os.Getpid()) {
-		info, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid)))
-		must(t, err)
-		entries = append(entries, fs.FileInfoToDirEntry(info))
+// Report only operation categories and errno, never process data.
+func TestProcSnapshot(t *testing.T) {
+	testenv.Home(t)
+	_, err := openPaths(t.Context())
+	if err == nil {
+		return
 	}
-	procEntries = func() ([]os.DirEntry, error) { return entries, nil }
+	var pe *os.PathError
+	var errno syscall.Errno
+	if !errors.As(err, &pe) || !errors.As(err, &errno) {
+		t.Fatal("proc snapshot unavailable")
+	}
+	kind := "process metadata"
+	switch filepath.Base(pe.Path) {
+	case "cwd":
+		kind = "cwd"
+	case "fd":
+		kind = "fd directory"
+	case "proc":
+		kind = "proc directory"
+	default:
+		if filepath.Base(filepath.Dir(pe.Path)) == "fd" {
+			kind = "individual fd"
+		}
+	}
+	code := map[syscall.Errno]string{syscall.EACCES: "EACCES", syscall.EPERM: "EPERM", syscall.ESRCH: "ESRCH", syscall.ENOENT: "ENOENT"}
+	t.Fatalf("proc category=%s errno=%s (%d)", kind, code[errno], errno)
 }
 
 func TestProcUnavailable(t *testing.T) {
@@ -33,7 +48,6 @@ func TestProcUnavailable(t *testing.T) {
 
 func TestOpenDescriptor(t *testing.T) {
 	p, item := fixture(t)
-	isolateProcesses(t)
 	f, err := os.Open(filepath.Join(item.Path, "file"))
 	must(t, err)
 	defer f.Close()
