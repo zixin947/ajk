@@ -25,8 +25,9 @@ const (
 )
 
 type Project struct {
-	Root string `json:"root"`
-	Name string `json:"name"`
+	Agents []string `json:"agents"`
+	Root   string   `json:"root"`
+	Name   string   `json:"name"`
 }
 type Size struct {
 	Bytes  int64  `json:"bytes"`

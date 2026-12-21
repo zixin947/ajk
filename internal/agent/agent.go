@@ -4,6 +4,7 @@ import "slices"
 
 type Plugin struct {
 	ID           string
+	ProjectRoots Discover
 	HomeRelative string
 	RepoRelative string
 }

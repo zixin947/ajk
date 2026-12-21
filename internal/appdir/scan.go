@@ -9,6 +9,7 @@ import (
 )
 
 type Config struct {
+	extra map[string]json.RawMessage
 	Roots []string `json:"roots"`
 }
 
@@ -36,6 +37,9 @@ func (p Paths) ReadConfig() (Config, error) {
 			return c, fmt.Errorf("expected absolute root: %q", r)
 		}
 	}
+	if err := json.Unmarshal(data, &parsed.extra); err != nil {
+		return c, err
+	}
 	return *parsed, nil
 }
 
@@ -48,7 +52,17 @@ func (p Paths) SaveConfig(c Config) error {
 	if err != nil {
 		return err
 	}
-	err = json.NewEncoder(f).Encode(c)
+	fields := c.extra
+	if fields == nil {
+		fields = make(map[string]json.RawMessage)
+	}
+	fields["roots"], err = json.Marshal(c.Roots)
+	if err == nil {
+		err = json.NewEncoder(f).Encode(fields)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
 	closeErr := f.Close()
 	if err != nil {
 		return err

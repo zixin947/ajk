@@ -21,9 +21,11 @@ func run(version string, args []string, out, errs io.Writer) int {
 	}
 	switch args[0] {
 	case "help":
-		fmt.Fprintln(out, "Usage: ajk help | version | scan [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
+		fmt.Fprintln(out, "Usage: ajk help | version | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
 	case "version":
 		fmt.Fprintln(out, version)
+	case "roots":
+		return runRoots(args[1:], out, errs)
 	case "scan":
 		return runScan(args[1:], out, errs)
 	case "web":

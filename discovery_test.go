@@ -1,0 +1,67 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+)
+
+func TestSessionDiscovery(t *testing.T) {
+	home := testenv.Home(t)
+	put := func(path, body string) {
+		path = filepath.Join(home, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("work/app/.git/HEAD", "")
+	put("work/app/package.json", "{}")
+	put("work/app/node_modules/a", "a")
+	put("work/app/sub/file", "")
+	put("Dropbox/app/package.json", "{}")
+	put("outside/package.json", "{}")
+	put("outside/dist/file", "")
+	claude := func(name, path string) {
+		data, _ := json.Marshal(map[string]string{"cwd": path})
+		put(".claude/projects/"+name+"/"+name+".jsonl", "{}\n"+string(data))
+	}
+	root := filepath.Join(home, "work", "app")
+	claude("good", root)
+	claude("home", home)
+	claude("parent", filepath.Dir(home))
+	claude("missing", filepath.Join(home, "missing"))
+	claude("sync", filepath.Join(home, "Dropbox", "app"))
+	put(".claude/projects/x/bad.jsonl", "private-text{")
+	codex := ".codex/sessions/2026/01/01/"
+	data, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"cwd": filepath.Join(root, "sub")}})
+	put(codex+"rollout-good.jsonl", string(data))
+	put(codex+"rollout-large.jsonl", strings.Repeat("x", 600<<10))
+	cfg := appdir.Config{}
+	roots, warnings := scan.ListRoots(home, cfg)
+	if len(roots) != 1 || filepath.Base(roots[0].Path) != "app" || len(warnings) != 2 || strings.Contains(strings.Join(warnings, " "), "private-text") {
+		t.Fatal(roots, warnings)
+	}
+	result := scan.Run(home, cfg, nil)
+	if len(result.Items) != 1 || !slices.Equal(result.Items[0].Project.Agents, []string{"claudecode", "codex"}) || result.Items[0].Agent != "" {
+		t.Fatal(result)
+	}
+	off := scan.RunWithDiscovery(home, cfg, nil, false)
+	if len(off.Items) != 0 || len(off.Warnings) != 0 {
+		t.Fatal(off)
+	}
+	cfg.Roots = []string{root, filepath.Join(root, "sub")}
+	roots, _ = scan.ListRoots(home, cfg)
+	if len(roots) != 1 || !slices.Contains(roots[0].Sources, "用户添加") {
+		t.Fatal(roots)
+	}
+}

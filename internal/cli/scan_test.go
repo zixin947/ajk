@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,5 +65,53 @@ func TestScanFormat(t *testing.T) {
 		if got := formatAge(d); got != want {
 			t.Errorf("%s != %s", got, want)
 		}
+	}
+}
+
+func TestRoots(t *testing.T) {
+	home := testenv.Home(t)
+	path := filepath.Join(home, "work")
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	invoke := func(want int, args ...string) string {
+		t.Helper()
+		var b bytes.Buffer
+		if code := run("dev", args, &b, &b); code != want {
+			t.Fatalf("%v: %d %s", args, code, b.String())
+		}
+		return b.String()
+	}
+	paths, err := appdir.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(paths.Config, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(paths.ConfigFile(), []byte(`{"future":42}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	invoke(1, "roots", "add", home)
+	check := func(action, want string) {
+		t.Helper()
+		if got := invoke(0, "roots", action, path); got != want+" "+path+"\n" {
+			t.Fatalf("got %q, want %s", got, want)
+		}
+	}
+	check("add", "已添加")
+	check("add", "已存在")
+	if got := invoke(0, "roots", "list"); !strings.Contains(got, "用户添加") || strings.Count(got, "\n") != 1 {
+		t.Fatal(got)
+	}
+	invoke(0, "scan", "--no-agent-roots", "--json")
+	check("remove", "已移除")
+	check("remove", "不在列表中")
+	data, err := os.ReadFile(paths.ConfigFile())
+	if err != nil || !bytes.Contains(data, []byte(`"future":42`)) {
+		t.Fatal(err, string(data))
+	}
+	if got := invoke(0, "roots", "list"); got != "" {
+		t.Fatal(got)
 	}
 }

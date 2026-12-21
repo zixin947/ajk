@@ -46,10 +46,11 @@ func synced(name string) bool {
 }
 
 type scanner struct {
-	result  Result
-	agents  map[string]string
-	plugins []agent.Plugin
-	visited map[string]bool
+	projects map[string][]string
+	result   Result
+	agents   map[string]string
+	plugins  []agent.Plugin
+	visited  map[string]bool
 }
 
 func (s *scanner) warn(err error) { s.result.Warnings = append(s.result.Warnings, err.Error()) }
@@ -158,7 +159,7 @@ func (s *scanner) visit(dir string, depth int) {
 			}
 			item := Item{
 				ID:   fmt.Sprintf("%x", sha256.Sum256([]byte(path))),
-				Path: path, Project: Project{root, filepath.Base(root)},
+				Path: path, Project: Project{Root: root, Name: filepath.Base(root), Agents: append([]string{}, s.projects[root]...)},
 				Agent: s.owner(path), Kind: r.kind,
 				Rebuildable: r.rebuildable, DeleteMode: Permanent,
 			}
@@ -214,57 +215,13 @@ func (s *scanner) resolveRoot(root string) (string, error) {
 }
 
 func Run(home string, config appdir.Config, roots []string) Result {
-	s := scanner{result: Result{Schema: 1, Items: []Item{}, Warnings: []string{}}, agents: map[string]string{}, plugins: agent.All(), visited: map[string]bool{}}
-	defaults := appdir.ScanRoots(home)
-	for _, p := range s.plugins {
-		if p.HomeRelative != "" {
-			dir := filepath.Join(home, p.HomeRelative)
-			if real, err := filepath.EvalSymlinks(dir); err == nil && !excluded(dir) {
-				s.agents[real] = p.ID
-			}
-			defaults = append(defaults, dir)
-			s.agents[dir] = p.ID
-		}
-	}
-	optional := 0
-	if len(roots) == 0 {
-		optional = len(defaults)
-		roots = append(defaults, config.Roots...)
-	}
-	var seen []os.FileInfo
-	for i, root := range roots {
-		abs, err := filepath.Abs(root)
-		if err != nil {
-			s.warn(err)
-			continue
-		}
-		abs, err = s.resolveRoot(abs)
-		if err != nil && !(i < optional && os.IsNotExist(err)) {
-			s.warn(err)
-		}
-		if abs == "" {
-			continue
-		}
-		info, err := os.Lstat(abs)
-		if err != nil {
-			s.warn(err)
-			continue
-		}
-		if !info.IsDir() {
-			s.warn(fmt.Errorf("not a directory: %s", abs))
-			continue
-		}
-		duplicate := false
-		for _, prev := range seen {
-			if os.SameFile(info, prev) {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
-			seen = append(seen, info)
-			s.visit(abs, 0)
-		}
+	return RunWithDiscovery(home, config, roots, true)
+}
+
+func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
+	s := newScanner()
+	for _, r := range s.roots(home, config, roots, discover) {
+		s.visit(r.Path, 0)
 	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
