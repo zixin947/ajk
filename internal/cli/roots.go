@@ -44,23 +44,28 @@ func runRoots(args []string, out, errs io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	status := "已添加"
 	if args[0] == "add" {
 		if _, err := scan.ValidateRoot(home, path); err != nil {
 			return fail(err)
 		}
 		if slices.Contains(cfg.Roots, path) {
+			fmt.Fprintln(out, "已存在", path)
 			return 0
 		}
 		cfg.Roots = append(cfg.Roots, path)
 	} else {
+		status = "已移除"
 		before := len(cfg.Roots)
 		cfg.Roots = slices.DeleteFunc(cfg.Roots, func(r string) bool { return filepath.Clean(r) == path })
 		if len(cfg.Roots) == before {
+			fmt.Fprintln(out, "不在列表中", path)
 			return 0
 		}
 	}
 	if err := paths.SaveConfig(cfg); err != nil {
 		return fail(err)
 	}
+	fmt.Fprintln(out, status, path)
 	return 0
 }

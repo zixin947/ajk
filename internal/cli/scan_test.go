@@ -93,13 +93,20 @@ func TestRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 	invoke(1, "roots", "add", home)
-	invoke(0, "roots", "add", path)
-	invoke(0, "roots", "add", path)
+	check := func(action, want string) {
+		t.Helper()
+		if got := invoke(0, "roots", action, path); got != want+" "+path+"\n" {
+			t.Fatalf("got %q, want %s", got, want)
+		}
+	}
+	check("add", "已添加")
+	check("add", "已存在")
 	if got := invoke(0, "roots", "list"); !strings.Contains(got, "用户添加") || strings.Count(got, "\n") != 1 {
 		t.Fatal(got)
 	}
 	invoke(0, "scan", "--no-agent-roots", "--json")
-	invoke(0, "roots", "remove", path)
+	check("remove", "已移除")
+	check("remove", "不在列表中")
 	data, err := os.ReadFile(paths.ConfigFile())
 	if err != nil || !bytes.Contains(data, []byte(`"future":42`)) {
 		t.Fatal(err, string(data))

@@ -60,6 +60,9 @@ func (p Paths) SaveConfig(c Config) error {
 	if err == nil {
 		err = json.NewEncoder(f).Encode(fields)
 	}
+	if err == nil {
+		err = f.Sync()
+	}
 	closeErr := f.Close()
 	if err != nil {
 		return err

@@ -33,7 +33,7 @@ func TestSessionDiscovery(t *testing.T) {
 	put("outside/dist/file", "")
 	claude := func(name, path string) {
 		data, _ := json.Marshal(map[string]string{"cwd": path})
-		put(".claude/projects/x/"+name+".jsonl", "{}\n"+string(data))
+		put(".claude/projects/"+name+"/"+name+".jsonl", "{}\n"+string(data))
 	}
 	root := filepath.Join(home, "work", "app")
 	claude("good", root)
