@@ -78,10 +78,34 @@ func runScan(args []string, out, errs io.Writer) int {
 		}
 		age := "未知"
 		if !item.LastActivity.IsZero() {
-			age = time.Since(item.LastActivity).Round(time.Minute).String()
+			age = formatAge(time.Since(item.LastActivity))
 		}
-		fmt.Fprintf(out, "[%s] %s %s %d B (%s) 最近活动 %s 前 %s\n", mark, item.Kind, owner, item.Size.Bytes, item.Size.Status, age, item.Path)
+		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %s\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
 	}
-	fmt.Fprintf(out, "%d 项，已统计 %d B，默认选择预计可回收 %d B\n", len(result.Items), result.TotalBytes, result.ReclaimableBytes)
+	fmt.Fprintf(out, "%d 项，已统计 %s，默认选择预计可回收 %s\n", len(result.Items), formatSize(result.TotalBytes), formatSize(result.ReclaimableBytes))
 	return 0
+}
+
+func formatSize(n int64) string {
+	value := float64(n)
+	for _, unit := range []string{"B", "KB", "MB", "GB"} {
+		if value < 1000 || unit == "GB" {
+			return fmt.Sprintf("%.1f %s", value, unit)
+		}
+		value /= 1000
+	}
+	return ""
+}
+
+func formatAge(age time.Duration) string {
+	switch {
+	case age >= 24*time.Hour:
+		return fmt.Sprintf("%d 天前", age/(24*time.Hour))
+	case age >= time.Hour:
+		return fmt.Sprintf("%d 小时前", age/time.Hour)
+	case age >= time.Minute:
+		return fmt.Sprintf("%d 分钟前", age/time.Minute)
+	default:
+		return "刚刚"
+	}
 }

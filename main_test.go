@@ -56,10 +56,7 @@ func TestPluginBoundary(t *testing.T) {
 }
 
 func TestRegisteredRoots(t *testing.T) {
-	home, err := filepath.EvalSymlinks(testenv.Home(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := testenv.Home(t)
 	if len(agent.All()) != 4 {
 		t.Fatal(agent.All())
 	}

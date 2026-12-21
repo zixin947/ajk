@@ -148,26 +148,24 @@ func (s *scanner) visit(dir string, depth int) {
 			continue
 		}
 		path := filepath.Join(dir, name)
-		if r, known := rules[name]; known {
-			if s.matches(path, r) {
-				root, err := project(dir)
-				if err != nil {
-					s.warn(err)
-				}
-				if root == "" {
-					root = dir
-				}
-				item := Item{
-					ID:   fmt.Sprintf("%x", sha256.Sum256([]byte(path))),
-					Path: path, Project: Project{root, filepath.Base(root)},
-					Agent: s.owner(path), Kind: r.kind,
-					Rebuildable: r.rebuildable, DeleteMode: Permanent,
-				}
-				if err != nil {
-					item.Protected = "unknown project"
-				}
-				s.result.Items = append(s.result.Items, item)
+		if r, known := rules[name]; known && s.matches(path, r) {
+			root, err := project(dir)
+			if err != nil {
+				s.warn(err)
 			}
+			if root == "" {
+				root = dir
+			}
+			item := Item{
+				ID:   fmt.Sprintf("%x", sha256.Sum256([]byte(path))),
+				Path: path, Project: Project{root, filepath.Base(root)},
+				Agent: s.owner(path), Kind: r.kind,
+				Rebuildable: r.rebuildable, DeleteMode: Permanent,
+			}
+			if err != nil {
+				item.Protected = "unknown project"
+			}
+			s.result.Items = append(s.result.Items, item)
 			continue
 		}
 		if strings.HasPrefix(name, ".") {
@@ -188,28 +186,31 @@ func (s *scanner) visit(dir string, depth int) {
 	}
 }
 
-// Check every component, including ancestors of explicitly supplied roots.
-func usable(root string) (bool, error) {
+func excluded(root string) bool {
 	for p := root; filepath.Dir(p) != p; p = filepath.Dir(p) {
 		name := filepath.Base(p)
-		if _, artifact := rules[name]; artifact || name == "vendor" || name == "Pods" || synced(name) {
-			return false, nil
+		if name == "vendor" || name == "Pods" || synced(name) {
+			return true
 		}
 	}
-	var parts []string
-	for p := root; filepath.Dir(p) != p; p = filepath.Dir(p) {
-		parts = append(parts, p)
+	return false
+}
+
+// Explicit roots may be aliases. Below the resolved root we never follow links.
+func (s *scanner) resolveRoot(root string) (string, error) {
+	if excluded(root) {
+		return "", nil
 	}
-	for i := len(parts) - 1; i >= 0; i-- {
-		info, err := os.Lstat(parts[i])
-		if err != nil {
-			return false, err
-		}
-		if !info.IsDir() {
-			return false, fmt.Errorf("not a real directory: %s", parts[i])
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil || excluded(real) {
+		return "", err
+	}
+	for p := real; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if r, ok := rules[filepath.Base(p)]; ok && s.matches(p, r) {
+			return "", nil
 		}
 	}
-	return true, nil
+	return real, nil
 }
 
 func Run(home string, config appdir.Config, roots []string) Result {
@@ -218,6 +219,9 @@ func Run(home string, config appdir.Config, roots []string) Result {
 	for _, p := range s.plugins {
 		if p.HomeRelative != "" {
 			dir := filepath.Join(home, p.HomeRelative)
+			if real, err := filepath.EvalSymlinks(dir); err == nil && !excluded(dir) {
+				s.agents[real] = p.ID
+			}
 			defaults = append(defaults, dir)
 			s.agents[dir] = p.ID
 		}
@@ -234,16 +238,20 @@ func Run(home string, config appdir.Config, roots []string) Result {
 			s.warn(err)
 			continue
 		}
-		ok, err := usable(abs)
+		abs, err = s.resolveRoot(abs)
 		if err != nil && !(i < optional && os.IsNotExist(err)) {
 			s.warn(err)
 		}
-		if !ok {
+		if abs == "" {
 			continue
 		}
 		info, err := os.Lstat(abs)
 		if err != nil {
 			s.warn(err)
+			continue
+		}
+		if !info.IsDir() {
+			s.warn(fmt.Errorf("not a directory: %s", abs))
 			continue
 		}
 		duplicate := false

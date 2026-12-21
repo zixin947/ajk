@@ -12,10 +12,7 @@ import (
 
 func sandbox(t *testing.T) string {
 	t.Helper()
-	dir, err := filepath.EvalSymlinks(testenv.Home(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	dir := testenv.Home(t)
 	return dir
 }
 func mkdir(t *testing.T, path string) {
@@ -49,7 +46,7 @@ func TestRules(t *testing.T) {
 				}
 				write(t, filepath.Join(base, marker), "")
 				got := scanRoot(root)
-				if len(got.Items) != 1 || got.Items[0].Kind != r.kind || got.Items[0].DefaultSelected || got.Items[0].Path != path {
+				if len(got.Items) != 1 || got.Items[0].Kind != r.kind || got.Items[0].DefaultSelected || !sameDir(got.Items[0].Path, path) {
 					t.Fatal(got)
 				}
 			})
@@ -85,6 +82,7 @@ func TestPruneAndLinks(t *testing.T) {
 func TestWorktree(t *testing.T) {
 	root := sandbox(t)
 	repo := filepath.Join(root, "main")
+	mkdir(t, repo)
 	dir := filepath.Join(root, "worktree")
 	write(t, filepath.Join(dir, ".git"), "gitdir: ../main/.git/worktrees/w\n")
 	write(t, filepath.Join(dir, "sub", "package.json"), "")
@@ -95,7 +93,7 @@ func TestWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := scanRoot(root)
-	if len(got.Items) != 1 || got.Items[0].Project.Root != repo || !got.Items[0].DefaultSelected {
+	if len(got.Items) != 1 || !sameDir(got.Items[0].Project.Root, repo) || !got.Items[0].DefaultSelected {
 		t.Fatal(got)
 	}
 }
@@ -126,4 +124,50 @@ func TestUnknown(t *testing.T) {
 	if item.Size.Status != "unknown" {
 		t.Fatal(item)
 	}
+}
+
+func TestRootAlias(t *testing.T) {
+	home := testenv.Home(t)
+	for _, name := range []string{"real", "Dropbox", "node_modules"} {
+		dir := filepath.Join(home, name, "app")
+		write(t, filepath.Join(dir, "package.json"), "")
+		mkdir(t, filepath.Join(dir, "dist"))
+		if name == "node_modules" {
+			write(t, filepath.Join(home, "package.json"), "")
+		}
+		alias := filepath.Join(home, "alias-"+name)
+		if err := os.Symlink(dir, alias); err != nil {
+			t.Skip(err)
+		}
+		got := scanRoot(alias)
+		want := 0
+		if name == "real" {
+			want = 1
+		}
+		if len(got.Items) != want || len(got.Warnings) != 0 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestBuildContainer(t *testing.T) {
+	home := testenv.Home(t)
+	dir := filepath.Join(home, "build", "app")
+	write(t, filepath.Join(dir, "package.json"), "")
+	mkdir(t, filepath.Join(dir, "node_modules"))
+	for _, root := range []string{home, dir} {
+		got := scanRoot(root)
+		if len(got.Items) != 1 || got.Items[0].Kind != Dependency {
+			t.Errorf("%s: %+v", root, got)
+		}
+	}
+}
+
+func sameDir(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
 }

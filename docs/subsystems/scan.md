@@ -22,7 +22,7 @@
 | .gradle | build.gradle | 是 | [Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
 | .dart_tool | pubspec.yaml | 是 | [Dart](https://dart.dev/tools/pub/package-layout) |
 
-发现深度最多 16 层。跳过符号链接、vendor、Pods、常见同步盘目录以及未登记且不是产物的隐藏子目录。同步盘按目录名识别，无法发现任意改名的同步目录。产物名目录停止向内发现项目。最近的 .git 确定项目，标准 `.git/worktrees/<名称>` 指针映射到主仓库，未找到仓库时按产物父目录分组。
+发现深度最多 16 层。先解析根目录的符号链接并复核真实路径，遍历时跳过符号链接、vendor、Pods、常见同步盘目录以及未登记且不是产物的隐藏子目录。同步盘按目录名识别，无法发现任意改名的同步目录。仅当目录名与依据文件都匹配时才停止向内发现项目。最近的 .git 确定项目，标准 `.git/worktrees/<名称>` 指针映射到主仓库，未找到仓库时按产物父目录分组。
 
 ## 统计与限制
 

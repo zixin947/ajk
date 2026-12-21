@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
@@ -13,10 +14,7 @@ import (
 )
 
 func TestScan(t *testing.T) {
-	home, err := filepath.EvalSymlinks(testenv.Home(t))
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := testenv.Home(t)
 	paths, err := appdir.Resolve()
 	if err != nil {
 		t.Fatal(err)
@@ -52,5 +50,19 @@ func TestScan(t *testing.T) {
 	var out bytes.Buffer
 	if run("dev", args, &out, &out) == 0 {
 		t.Fatal("invalid config accepted")
+	}
+}
+
+func TestScanFormat(t *testing.T) {
+	testenv.Home(t)
+	for n, want := range map[int64]string{1200: "1.2 KB", 1500000: "1.5 MB", 1157220910: "1.2 GB"} {
+		if got := formatSize(n); got != want {
+			t.Errorf("%s != %s", got, want)
+		}
+	}
+	for d, want := range map[time.Duration]string{3 * 24 * time.Hour: "3 天前", 5 * time.Hour: "5 小时前", time.Minute: "1 分钟前", 0: "刚刚"} {
+		if got := formatAge(d); got != want {
+			t.Errorf("%s != %s", got, want)
+		}
 	}
 }
