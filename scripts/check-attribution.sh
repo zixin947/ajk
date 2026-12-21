@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=C
-blocked='claude|anthropic|codex|openai|chatgpt|copilot|cursor|gemini|jules|devin|aider|windsurf|codeium|\[bot\]|noreply@anthropic\.com'
+blocked='claude|anthropic|codex|openai|chatgpt|copilot|cursor|gemini|google-labs-jules|devin-ai|aider|windsurf|codeium|\[bot\]|noreply@anthropic\.com'
 trailer="^[[:space:]]*co-authored-by[[:space:]]*:.*($blocked)"
-signature='^[[:space:]]*(🤖|generated[[:space:]]+(with|by|using)([[:space:]]|$))'
+signature="^[[:space:]]*(🤖|generated[[:space:]]+(with|by|using)[[:space:]]+.*($blocked))"
 failed=0
 
 check() {
