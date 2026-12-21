@@ -124,6 +124,7 @@ func TestBusy(t *testing.T) {
 	cmd.Dir = item.Path
 	must(t, cmd.Start())
 	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	isolateProcesses(t, cmd.Process.Pid)
 	reject(t, p, item, "正被占用")
 }
 
@@ -138,6 +139,7 @@ func TestUnknownUsage(t *testing.T) {
 
 func TestPermanent(t *testing.T) {
 	p, item := fixture(t)
+	isolateProcesses(t)
 	r := p.Delete(t.Context(), item)
 	if r.Error != "" || r.Bytes != 3 || r.Mode != scan.Permanent {
 		t.Fatal(r)
@@ -149,6 +151,7 @@ func TestPermanent(t *testing.T) {
 
 func TestPartial(t *testing.T) {
 	p, item := fixture(t)
+	isolateProcesses(t)
 	must(t, os.WriteFile(filepath.Join(item.Path, "remaining"), nil, 0600))
 	item = scan.Run(p.Home, appdir.Config{}, p.Roots).Items[0]
 	r := p.apply(t.Context(), item, func(root *os.Root, stage string) error {
@@ -166,6 +169,7 @@ func TestPartial(t *testing.T) {
 
 func TestTrash(t *testing.T) {
 	p, item := fixture(t)
+	isolateProcesses(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("covered by isolated Windows CI test")
 	}
