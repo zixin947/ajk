@@ -171,6 +171,14 @@ func TestTrash(t *testing.T) {
 	}
 	item.DeleteMode = scan.Trash
 	r := p.Delete(t.Context(), item)
+	if runtime.GOOS == "linux" && r.Warning != "" && r.Error == "占用状态未知" {
+		_, err := os.Stat(item.Path)
+		must(t, err)
+		if r.Bytes != 0 || r.TrashPath != "" {
+			t.Fatal(r)
+		}
+		return
+	}
 	if r.Error != "" || r.Bytes != 3 || r.TrashPath == "" {
 		t.Fatal(r)
 	}

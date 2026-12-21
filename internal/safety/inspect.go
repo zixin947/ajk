@@ -3,6 +3,7 @@ package safety
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -19,13 +20,18 @@ type Inspector struct {
 	Policy  Policy
 	paths   map[string]bool
 	unknown bool
+	Warning string
 }
 
 func NewInspector(ctx context.Context, p Policy) *Inspector {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	paths, err := openPaths(ctx)
-	return &Inspector{p, paths, err != nil || ctx.Err() != nil}
+	paths, denied, err := openPaths(ctx)
+	i := &Inspector{Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
+	if denied > 0 {
+		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
+	}
+	return i
 }
 
 func mark(paths map[string]bool, path string) {
@@ -103,7 +109,8 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	if i.unknown || ctx.Err() != nil {
+	partialAllowed := item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
+	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}
 	path, err := filepath.EvalSymlinks(item.Path)

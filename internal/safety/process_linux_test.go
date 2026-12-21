@@ -12,7 +12,7 @@ import (
 // Report only operation categories and errno, never process data.
 func TestProcSnapshot(t *testing.T) {
 	testenv.Home(t)
-	_, err := openPaths(t.Context())
+	_, _, err := openPaths(t.Context())
 	if err == nil {
 		return
 	}

@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-func openPaths(ctx context.Context) (map[string]bool, error) {
+func openPaths(ctx context.Context) (map[string]bool, int, error) {
 	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-u", fmt.Sprint(os.Getuid()), "-Fn0")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	paths := map[string]bool{}
 	for _, field := range strings.Split(string(out), "\x00") {
@@ -23,7 +23,7 @@ func openPaths(ctx context.Context) (map[string]bool, error) {
 		}
 	}
 	if len(paths) == 0 {
-		return nil, fmt.Errorf("empty lsof result")
+		return nil, 0, fmt.Errorf("empty lsof result")
 	}
-	return paths, nil
+	return paths, 0, nil
 }

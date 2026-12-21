@@ -13,6 +13,7 @@ import (
 )
 
 type Result struct {
+	Warning     string          `json:"warning,omitempty"`
 	Bytes       int64           `json:"bytes"`
 	Mode        scan.DeleteMode `json:"mode"`
 	TrashPath   string          `json:"trashPath,omitempty"`
@@ -48,7 +49,9 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
 	}
-	if reason := NewInspector(ctx, p).Inspect(ctx, item); reason != "" {
+	inspector := NewInspector(ctx, p)
+	result.Warning = inspector.Warning
+	if reason := inspector.Inspect(ctx, item); reason != "" {
 		return fail(errors.New(reason))
 	}
 	if err := ctx.Err(); err != nil {
