@@ -1,6 +1,10 @@
 package scan
 
-import "time"
+import (
+	"time"
+
+	"github.com/zixin947/ajk/internal/safety/check"
+)
 
 type Kind string
 
@@ -34,17 +38,18 @@ type Size struct {
 	Status string `json:"status"`
 }
 type Item struct {
-	ID              string     `json:"id"`
-	Path            string     `json:"path"`
-	Kind            Kind       `json:"kind"`
-	Project         Project    `json:"project"`
-	Agent           string     `json:"agent"`
-	Size            Size       `json:"size"`
-	LastActivity    time.Time  `json:"lastActivity"`
-	Rebuildable     bool       `json:"rebuildable"`
-	DefaultSelected bool       `json:"defaultSelected"`
-	Protected       string     `json:"protected"`
-	DeleteMode      DeleteMode `json:"deleteMode"`
+	Fingerprint     check.Fingerprint `json:"-"`
+	ID              string            `json:"id"`
+	Path            string            `json:"path"`
+	Kind            Kind              `json:"kind"`
+	Project         Project           `json:"project"`
+	Agent           string            `json:"agent"`
+	Size            Size              `json:"size"`
+	LastActivity    time.Time         `json:"lastActivity"`
+	Rebuildable     bool              `json:"rebuildable"`
+	DefaultSelected bool              `json:"defaultSelected"`
+	Protected       string            `json:"protected"`
+	DeleteMode      DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
 	Schema           int      `json:"schema"`

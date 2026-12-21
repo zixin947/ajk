@@ -1,0 +1,160 @@
+//go:build darwin || linux
+
+package trash
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"time"
+
+	"github.com/zixin947/ajk/internal/appdir"
+)
+
+func device(path string) (uint64, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+	return uint64(info.Sys().(*syscall.Stat_t).Dev), nil
+}
+
+func destination(path string) (string, string, error) {
+	home, err := appdir.HomeTrash()
+	if err != nil {
+		return "", "", err
+	}
+	dev, err := device(path)
+	if err != nil {
+		return "", "", err
+	}
+	base := home
+	for {
+		d, err := device(base)
+		if os.IsNotExist(err) && filepath.Dir(base) != base {
+			base = filepath.Dir(base)
+			continue
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if dev == d {
+			return home, path, nil
+		}
+		break
+	}
+	top := filepath.Dir(path)
+	for {
+		d, err := device(top)
+		if err != nil {
+			return "", "", err
+		}
+		if d != dev {
+			return "", "", errors.New("cannot trash mount root")
+		}
+		parent := filepath.Dir(top)
+		if parent == top {
+			break
+		}
+		d, err = device(parent)
+		if err != nil {
+			return "", "", err
+		}
+		if d != dev {
+			break
+		}
+		top = parent
+	}
+	rel, err := filepath.Rel(top, path)
+	return appdir.VolumeTrash(top), rel, err
+}
+
+func privateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) || info.Mode().Perm()&0077 != 0 {
+		return errors.New("unsafe trash directory")
+	}
+	return nil
+}
+
+func move(path string) (string, error) {
+	return moveWithRename(path, os.Rename)
+}
+
+func moveWithRename(path string, rename func(string, string) error) (string, error) {
+	dir, original, err := destination(path)
+	if err != nil {
+		return "", err
+	}
+	if rel, e := filepath.Rel(path, dir); e == nil && filepath.IsLocal(rel) {
+		return "", errors.New("trash inside source")
+	}
+	if err := privateDir(dir); err != nil {
+		return "", err
+	}
+	name := rand.Text() + "-" + filepath.Base(path)
+	if len(name) > 240 {
+		name = rand.Text() + filepath.Ext(path)
+		if len(name) > 240 {
+			name = rand.Text()
+		}
+	}
+	files := dir
+	if runtime.GOOS == "linux" {
+		files = filepath.Join(dir, "files")
+		info := filepath.Join(dir, "info")
+		for _, d := range []string{files, info} {
+			if err := privateDir(d); err != nil {
+				return "", err
+			}
+		}
+		metadata := filepath.Join(info, name+".trashinfo")
+		if err := writeInfo(metadata, original); err != nil {
+			return "", err
+		}
+		defer func() {
+			if err != nil {
+				os.Remove(metadata)
+			}
+		}()
+	}
+	dest := filepath.Join(files, name)
+	// EXDEV is terminal. Never fall back to copying.
+	err = rename(path, dest)
+	if err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+func writeInfo(path, original string) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".info-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	escaped := (&url.URL{Path: original}).EscapedPath()
+	_, err = fmt.Fprintf(f, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", escaped, time.Now().Format("2006-01-02T15:04:05"))
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Link(f.Name(), path)
+}

@@ -1,0 +1,35 @@
+# 清理安全层与回收站
+
+当前仅提供内部库，不提供执行清理的命令。扫描结果中的默认选择只用于估算。调用方仍需处理白名单、用户确认和历史记录。
+
+## 从扫描到执行
+
+1. 扫描统计大小时，`internal/safety/check` 从目录取得设备号、文件编号和修改时间。Windows 使用卷序列号和文件索引。指纹不进入 JSON，调用方必须使用本次扫描的内存对象，不能信任外部传入的路径、类型、大小或删除方式。
+2. 同一遍遍历识别嵌套的 `.git`、同步目录和密钥文件。只有 build 检查证书、私钥、凭证及环境文件名。dependency 包可能自带测试证书，跳过这项检查。文件名无法识别所有敏感内容，不能保证依赖目录里没有用户文件。
+3. 调用方用真实家目录和全部可信扫描根、Agent 登记根构造 `safety.Policy`。即使外层目录已覆盖某个根，也要传入该根以保护它本身。Validate 要求绝对且已规范化的路径，拒绝 NUL、路径回退、系统根、家目录及其上级、用户常用目录本身和同步盘。家目录下的 Library、AppData、.ssh、.gnupg、.aws、.config 连同子树均受保护。解析链接后再次校验，目标必须严格位于允许范围内，不能是链接、根本身或包含其他根的目录。
+4. 一批候选项共用一个 `NewInspector(ctx, policy)`，对每项调用 Inspect。它复用扫描的内容检查，核对指纹和路径。从实际工作区向上寻找最近的 .git，使用字面路径执行 `git ls-files -z`，避免误用主仓库索引。存在跟踪文件、查询失败或超过 3 秒均阻止操作。非仓库跳过 Git 检查。
+5. macOS 每批调用一次当前用户的 `lsof -nP -u UID -Fn0`，Linux 读取同一用户的 /proc 进程 cwd 与 fd。按路径分量建立祖先集合，限时 5 秒，无法确认时保护。快照不能捕获之后新打开的文件或其他用户的占用。Windows 不做预查，重命名若因共享冲突失败则停止。允许共享删除的句柄不一定阻止重命名。
+6. `Policy.Delete` 重走目录树检查内容和设备边界，重新获取占用快照、复核 Git、路径和指纹。仅可重建的依赖和构建产物允许永久清理。先通过打开的父目录句柄在同一目录改名为 `.<原名>.ajk-deleting-<随机串>`，再核对指纹，最后只对暂存名执行 RemoveAll。失败后检查返回值的 stagingPath 和 error，不自动重试或覆盖原路径。成功的 bytes 为扫描统计值，部分失败按 0 记，不承诺等于实际释放空间。
+
+校验和文件系统操作之间仍有竞态窗口。目录 mtime 不能证明每个后代文件内容都没变化，同设备绑定挂载也不一定能识别。不要在有对抗性并发写入的工作区中执行清理。
+
+## 回收站
+
+`internal/trash.Move` 只负责搬移已获授权的对象。Unix 使用随机名称，同卷改名，跨设备错误直接返回，绝不复制后删除。
+
+- macOS 优先使用 `~/.Trash`，其他卷使用卷根的 `.Trashes/<uid>`。不调用 Finder 或 AppleScript，避免触发自动化权限弹窗。Finder 没有“放回原处”信息，原路径和实际位置需由后续历史与 undo 功能关联。
+- Linux 按 [freedesktop 回收站规范](https://specifications.freedesktop.org/trash/latest/) 使用 `$XDG_DATA_HOME/Trash`，默认在 `~/.local/share` 下。其他挂载点使用 `.Trash-<uid>`。先在 info 中发布带 URL 编码路径和本地删除时间的 .trashinfo，再移到 files。其他卷记录相对挂载根的路径。
+- Windows 使用 [SHFileOperationW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shfileoperationw) 和 [FOF_ALLOWUNDO](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw)，仅接受本地固定盘的常规长度路径。使用双 NUL 终止，检查返回码和中止标志。成功只返回 recycle-bin 标记，无法定位具体条目。系统策略和容量会影响能否还原，不能把这个标记当作可恢复的证明。
+
+## 验证
+
+在仓库根目录运行以下命令。文件操作只使用临时 HOME、USERPROFILE 和 XDG_DATA_HOME。Windows 的真实 Shell 测试仅在 GitHub Actions 内运行，操作临时文件。
+
+```sh
+make test
+go test -race ./...
+go test ./internal/safety -fuzz=FuzzValidate -fuzztime=5s
+go test -v ./internal/safety ./internal/trash
+```
+
+危险路径语料位于 `internal/safety/testdata/dangerous_paths.txt`，只用于拒绝测试。跨设备失败由测试注入，不对真实外接盘操作。

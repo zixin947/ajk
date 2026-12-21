@@ -1,0 +1,217 @@
+package safety
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func fixture(t *testing.T) (Policy, scan.Item) {
+	t.Helper()
+	home := testenv.Home(t)
+	root := filepath.Join(home, "repo")
+	path := filepath.Join(root, "dist")
+	must(t, os.MkdirAll(path, 0700))
+	must(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(path, "file"), []byte("abc"), 0600))
+	got := scan.Run(home, appdir.Config{}, []string{root})
+	if len(got.Items) != 1 {
+		t.Fatal(got)
+	}
+	return Policy{home, []string{root}}, got.Items[0]
+}
+
+func reject(t *testing.T, p Policy, item scan.Item, want string) {
+	t.Helper()
+	r := p.Delete(t.Context(), item)
+	if r.Error == "" || !strings.Contains(r.Error, want) || r.Bytes != 0 {
+		t.Fatal(r)
+	}
+	_, err := os.Lstat(item.Path)
+	must(t, err)
+}
+
+func TestFingerprint(t *testing.T) {
+	p, item := fixture(t)
+	old := item.Fingerprint
+	stamp := time.Now().Add(-24 * time.Hour)
+	must(t, os.Chtimes(item.Path, stamp, stamp))
+	reject(t, p, item, "扫描后有改动")
+	must(t, os.Rename(item.Path, item.Path+"-old"))
+	must(t, os.Mkdir(item.Path, 0700))
+	must(t, os.Chtimes(item.Path, old.Modified, old.Modified))
+	reject(t, p, item, "扫描后有改动")
+}
+
+func TestReplacedLink(t *testing.T) {
+	p, item := fixture(t)
+	must(t, os.Rename(item.Path, item.Path+"-old"))
+	if err := os.Symlink(item.Path+"-old", item.Path); err != nil {
+		t.Skip(err)
+	}
+	reject(t, p, item, "")
+	_, err := os.Stat(filepath.Join(item.Path+"-old", "file"))
+	must(t, err)
+}
+
+func TestTracked(t *testing.T) {
+	p, item := fixture(t)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "--", "dist/file"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = p.Roots[0]
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	reject(t, p, item, "Git 跟踪")
+}
+
+func TestUnknownGit(t *testing.T) {
+	p, item := fixture(t)
+	must(t, os.Mkdir(filepath.Join(p.Roots[0], ".git"), 0700))
+	reject(t, p, item, "Git 状态未知")
+}
+
+func TestContent(t *testing.T) {
+	for _, name := range []string{".git", ".env", ".env.local", "a.pem", "b.KEY", "id_rsa.pub", "id_ed25519", "id_ecdsa", "a.p12", "b.pfx", "c.keystore", "d.jks", "credentials.json", "Dropbox"} {
+		t.Run(name, func(t *testing.T) {
+			p, item := fixture(t)
+			must(t, os.Mkdir(filepath.Join(item.Path, name), 0700))
+			got := scan.Run(p.Home, appdir.Config{}, p.Roots).Items[0]
+			reason := check.Entry(name, true)
+			if reason == "" || got.Protected == "" || got.DefaultSelected {
+				t.Fatal(got)
+			}
+			reject(t, p, got, reason)
+			if name != ".git" && name != "Dropbox" && check.Entry(name, false) != "" {
+				t.Fatal("dependency certificate rejected")
+			}
+		})
+	}
+}
+
+func TestFinalInspection(t *testing.T) {
+	p, item := fixture(t)
+	must(t, os.Mkdir(filepath.Join(item.Path, "sub"), 0700))
+	item = scan.Run(p.Home, appdir.Config{}, p.Roots).Items[0]
+	must(t, os.WriteFile(filepath.Join(item.Path, "sub", ".env"), nil, 0600))
+	reject(t, p, item, "密钥")
+}
+
+func TestBusy(t *testing.T) {
+	p, item := fixture(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("sharing checked on rename")
+	}
+	cmd := exec.Command("sleep", "30")
+	cmd.Dir = item.Path
+	must(t, cmd.Start())
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	reject(t, p, item, "正被占用")
+}
+
+func TestUnknownUsage(t *testing.T) {
+	p, item := fixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if reason := NewInspector(ctx, p).Inspect(ctx, item); reason != "占用状态未知" {
+		t.Fatal(reason)
+	}
+}
+
+func TestPermanent(t *testing.T) {
+	p, item := fixture(t)
+	r := p.Delete(t.Context(), item)
+	if r.Error != "" || r.Bytes != 3 || r.Mode != scan.Permanent {
+		t.Fatal(r)
+	}
+	if _, err := os.Lstat(item.Path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestPartial(t *testing.T) {
+	p, item := fixture(t)
+	must(t, os.WriteFile(filepath.Join(item.Path, "remaining"), nil, 0600))
+	item = scan.Run(p.Home, appdir.Config{}, p.Roots).Items[0]
+	r := p.apply(t.Context(), item, func(root *os.Root, stage string) error {
+		if err := root.Remove(filepath.Join(stage, "file")); err != nil {
+			t.Fatal(err)
+		}
+		return errors.New("injected failure")
+	})
+	if !strings.Contains(r.Error, "injected failure") || r.Bytes != 0 || !strings.HasPrefix(r.StagingPath, filepath.Join(filepath.Dir(item.Path), ".dist.ajk-deleting-")) {
+		t.Fatal(r)
+	}
+	_, err := os.Stat(filepath.Join(r.StagingPath, "remaining"))
+	must(t, err)
+}
+
+func TestTrash(t *testing.T) {
+	p, item := fixture(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("covered by isolated Windows CI test")
+	}
+	item.DeleteMode = scan.Trash
+	r := p.Delete(t.Context(), item)
+	if r.Error != "" || r.Bytes != 3 || r.TrashPath == "" {
+		t.Fatal(r)
+	}
+	b, err := os.ReadFile(filepath.Join(r.TrashPath, "file"))
+	must(t, err)
+	if string(b) != "abc" {
+		t.Fatal("wrong contents")
+	}
+}
+
+func TestDependencyCertificate(t *testing.T) {
+	home := testenv.Home(t)
+	root := filepath.Join(home, "project")
+	dir := filepath.Join(root, "node_modules")
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(dir, "test.pem"), nil, 0600))
+	got := scan.Run(home, appdir.Config{}, []string{root})
+	if len(got.Items) != 1 || got.Items[0].Protected != "" {
+		t.Fatal(got)
+	}
+}
+
+func TestFailClosed(t *testing.T) {
+	p, item := fixture(t)
+	item.DeleteMode = scan.ReportOnly
+	reject(t, p, item, "不支持")
+	item.DeleteMode = scan.Permanent
+	item.Size.Status = "unknown"
+	reject(t, p, item, "未知")
+	item.Size.Status = "complete"
+	item.Fingerprint = check.Fingerprint{}
+	reject(t, p, item, "扫描后有改动")
+}
+
+func TestGitTimeout(t *testing.T) {
+	p, item := fixture(t)
+	must(t, os.Mkdir(filepath.Join(p.Roots[0], ".git"), 0700))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if gitStatus(ctx, item.Path) != "Git 状态未知" {
+		t.Fatal("cancelled git accepted")
+	}
+}

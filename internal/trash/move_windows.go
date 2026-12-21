@@ -1,0 +1,55 @@
+package trash
+
+import (
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+
+type fileOp struct {
+	window   uintptr
+	function uint32
+	from, to *uint16
+	flags    uint16
+	aborted  int32
+	mappings uintptr
+	title    *uint16
+}
+
+var shellOperation = syscall.NewLazyDLL("shell32.dll").NewProc("SHFileOperationW")
+
+func move(path string) (string, error) {
+	const (
+		foDelete       = 3
+		silent         = 0x4
+		noConfirmation = 0x10
+		allowUndo      = 0x40
+		noErrorUI      = 0x400
+	)
+	from, err := syscall.UTF16FromString(path)
+	if err != nil {
+		return "", err
+	}
+	if len(from) > 260 || len(filepath.VolumeName(path)) != 2 {
+		return "", fmt.Errorf("unsupported recycle path")
+	}
+	drive, err := syscall.UTF16PtrFromString(filepath.VolumeName(path) + `\`)
+	if err != nil {
+		return "", err
+	}
+	driveType, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetDriveTypeW").Call(uintptr(unsafe.Pointer(drive)))
+	runtime.KeepAlive(drive)
+	if driveType != 3 {
+		return "", fmt.Errorf("recycle requires a local fixed drive")
+	}
+	from = append(from, 0)
+	op := fileOp{function: foDelete, from: &from[0], flags: allowUndo | noConfirmation | noErrorUI | silent}
+	code, _, _ := shellOperation.Call(uintptr(unsafe.Pointer(&op)))
+	runtime.KeepAlive(from)
+	if code != 0 || op.aborted != 0 {
+		return "", fmt.Errorf("SHFileOperationW code=%d aborted=%d", code, op.aborted)
+	}
+	return "recycle-bin", nil
+}
