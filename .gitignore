@@ -30,3 +30,6 @@ logs/
 # Coverage / cache
 coverage/
 .cache/
+
+/ajk
+/bin/

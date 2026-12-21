@@ -1,0 +1,55 @@
+package appdir
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+type Paths struct{ Config, Cache string }
+
+// Resolve computes paths without creating directories.
+func Resolve() (Paths, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return Paths{}, err
+	}
+	return resolve(filepath.Dir(exe))
+}
+
+func resolve(dir string) (Paths, error) {
+	data := filepath.Join(dir, "data")
+	for _, name := range []string{"data", ".portable"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return Paths{}, err
+		}
+		if (name == "data" && info.IsDir()) || (name == ".portable" && info.Mode().IsRegular()) {
+			return Paths{filepath.Join(data, "config"), filepath.Join(data, "cache")}, nil
+		}
+	}
+	config, err := xdg("XDG_CONFIG_HOME", ".config")
+	if err != nil {
+		return Paths{}, err
+	}
+	cache, err := xdg("XDG_CACHE_HOME", ".cache")
+	if err != nil {
+		return Paths{}, err
+	}
+	return Paths{config, cache}, nil
+}
+
+func xdg(key, fallback string) (string, error) {
+	base := os.Getenv(key)
+	if !filepath.IsAbs(base) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, fallback)
+	}
+	return filepath.Join(base, "ajk"), nil
+}
