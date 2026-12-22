@@ -19,7 +19,7 @@ const zh = {
   "list.search": "搜索项目或路径", "list.group": "分组方式", "list.sort": "排序方式",
   "group.none": "不属于某个项目", "stack.name": "{agent} 的会话和日志", "stack.files": "{n} 个文件", "stack.old": "{n} 个超过 30 天没用",
   "cache.title": "开发工具缓存", "cache.sub": "所有项目共用，清掉后会重新下载",
-  "tool.npm": "npm", "tool.pnpm": "pnpm 存储 {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go 构建缓存", "tool.go-mod": "Go 模块", "tool.note.go-mod": "清掉后，离线时可能无法构建", "tool.note.bun": "清掉后，可能要重新安装依赖",
+  "tool.npm": "npm", "tool.pnpm": "pnpm 存储 {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go 构建缓存", "tool.go-mod": "Go 模块", "tool.note.go-mod": "清掉后，离线时可能无法构建", "tool.note.pnpm": "pnpm 只清掉没有项目在用的部分，实际腾出的会比这个少", "tool.note.bun": "清掉后，可能要重新安装依赖",
   "group.project": "项目", "group.agent": "Agent", "group.kind": "类型", "sort.size": "占用最大", "sort.idle": "最久没动",
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
   "list.workedHere": "{agents} 在这里工作过", "list.unknownAgent": "来源未知",
@@ -77,7 +77,7 @@ const en = {
   "list.search": "Search projects or paths", "list.group": "Group by", "list.sort": "Sort by",
   "group.none": "Not in a project", "stack.name": "{agent} sessions and logs", "stack.files": "{n} files", "stack.old": "{n} idle for over 30 days",
   "cache.title": "Developer tool caches", "cache.sub": "shared by every project, downloaded again when needed",
-  "tool.npm": "npm", "tool.pnpm": "pnpm store {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go build cache", "tool.go-mod": "Go modules", "tool.note.go-mod": "Builds may fail offline afterwards", "tool.note.bun": "Dependencies may need installing again",
+  "tool.npm": "npm", "tool.pnpm": "pnpm store {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go build cache", "tool.go-mod": "Go modules", "tool.note.go-mod": "Builds may fail offline afterwards", "tool.note.pnpm": "pnpm only removes what no project uses, so less than this will be freed", "tool.note.bun": "Dependencies may need installing again",
   "group.project": "Project", "group.agent": "Agent", "group.kind": "Kind", "sort.size": "Largest", "sort.idle": "Longest idle",
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
   "list.workedHere": "{agents} worked here", "list.unknownAgent": "Unknown source",
@@ -127,7 +127,7 @@ const reasons = [
   [/^白名单/, "On your Never clean list"], [/^嵌套 Git 仓库/, "Contains another Git repository"], [/^存在未提交或未跟踪改动/, "Has uncommitted changes"],
   [/^未推送或合并状态未知/, "Has commits that may not be pushed"], [/^工作树已锁定/, "Worktree is locked"], [/^存在被 Git 隐藏的本地文件/, "Has local changes hidden from Git"],
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
-  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find/i, "It is already gone"], [/^同步盘/, "In a cloud-synced folder"],
+  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find/i, "It is already gone"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
 ];
 
 let current = "zh";
@@ -143,7 +143,7 @@ export function t(key, vars = {}) {
 }
 export function reason(text) {
   const parts = text.split("；").filter(Boolean);
-  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份"));
+  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份"));
   return parts.map((p) => {
     const known = reasons.find(([pattern]) => pattern.test(p));
     const name = p.match(/"(.*)"/);
@@ -158,5 +158,9 @@ export function toolName(id) {
   const name = t("tool." + base, { v });
   return name.startsWith("tool.") ? id : name;
 }
+export const toolNote = (id) => {
+  const key = "tool.note." + (/^pnpm-/.test(id) ? "pnpm" : id), note = t(key);
+  return note === key ? "" : note;
+};
 export const listing = (names) => names.join(current === "zh" ? "、" : ", ");
 export const dictionaries = { zh, en };
