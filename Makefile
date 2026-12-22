@@ -19,8 +19,8 @@ app: build
 	rm -rf bin/AJK.app
 	mkdir -p bin/AJK.app/Contents/MacOS bin/AJK.app/Contents/Resources
 	mv ajk-desktop bin/AJK.app/Contents/MacOS/ajk
-	cp -R build/darwin/ajk.icns build/darwin/en.lproj build/darwin/zh-Hans.lproj bin/AJK.app/Contents/Resources/
-	sed 's/@VERSION@/$(or $(VERSION),dev)/g' build/darwin/Info.plist > bin/AJK.app/Contents/Info.plist
+	cp -R packaging/macos/ajk.icns packaging/macos/en.lproj packaging/macos/zh-Hans.lproj bin/AJK.app/Contents/Resources/
+	sed 's/@VERSION@/$(or $(VERSION),dev)/g' packaging/macos/Info.plist > bin/AJK.app/Contents/Info.plist
 	codesign --force --sign - bin/AJK.app
 
 test-ui:

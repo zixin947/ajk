@@ -1,0 +1,5 @@
+"NSDocumentsFolderUsageDescription" = "你的编程 Agent 在这里工作过。AJK 要在这里查找它们留下的依赖和构建产物；在你确认清理之前，只读取，不改动。";
+"NSDownloadsFolderUsageDescription" = "你的编程 Agent 在这里工作过。AJK 要在这里查找它们留下的依赖和构建产物；在你确认清理之前，只读取，不改动。";
+"NSDesktopFolderUsageDescription" = "你的编程 Agent 在这里工作过。AJK 要在这里查找它们留下的依赖和构建产物；在你确认清理之前，只读取，不改动。";
+"NSRemovableVolumesUsageDescription" = "你的编程 Agent 在这里工作过。AJK 要在这里查找它们留下的依赖和构建产物；在你确认清理之前，只读取，不改动。";
+"NSNetworkVolumesUsageDescription" = "你的编程 Agent 在这里工作过。AJK 要在这里查找它们留下的依赖和构建产物；在你确认清理之前，只读取，不改动。";

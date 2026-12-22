@@ -1,0 +1,5 @@
+"NSDocumentsFolderUsageDescription" = "AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.";
+"NSDownloadsFolderUsageDescription" = "AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.";
+"NSDesktopFolderUsageDescription" = "AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.";
+"NSRemovableVolumesUsageDescription" = "AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.";
+"NSNetworkVolumesUsageDescription" = "AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.";
