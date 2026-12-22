@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>AJK</string>
+  <key>CFBundleDisplayName</key><string>AJK</string>
+  <key>CFBundleIdentifier</key><string>io.github.zixin947.ajk</string>
+  <key>CFBundleExecutable</key><string>ajk</string>
+  <key>CFBundleIconFile</key><string>ajk</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
+  <key>CFBundleAllowMixedLocalizations</key><true/>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>AJK looks here for dependencies and build output your coding agents left. It only reads until you confirm a clean-up.</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>MIT License</string>
+</dict>
+</plist>

@@ -78,12 +78,16 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		p.warn("工作树删除时再检测占用")
 	}
 	explicit := len(ids) > 0
+	wanted := []scan.Item{}
 	for _, item := range result.Items {
-		if explicit && !ids[item.ID] {
-			continue
+		if !explicit || ids[item.ID] {
+			wanted = append(wanted, item)
+			delete(ids, item.ID)
 		}
-		delete(ids, item.ID)
-		item.Protected = inspector.Inspect(ctx, item)
+	}
+	reasons := inspector.InspectAll(ctx, wanted)
+	for n, item := range wanted {
+		item.Protected = reasons[n]
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
 		}

@@ -1,0 +1,346 @@
+import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
+import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
+import { size, sizeParts, ago, tilde } from "../format.js";
+import { inApp } from "../api.js";
+import { store, scan, send, busy } from "../store.js";
+import * as model from "../model.js";
+import { confirmClean } from "../sheet.js";
+
+const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
+const known = (kind) => model.KINDS.includes(kind);
+
+export function cleanView() {
+  const top = h("section", { class: "summary" });
+  const list = h("div", { class: "lists" });
+  const dock = h("div", { class: "dock", hidden: true });
+  const el = h("main", { class: "view clean", id: "view" }, h("div", { class: "column" }, top, list), dock);
+
+  let items = [], idx, chosen = new Set(), rows = [], seen = null;
+
+  const pick = (ids, on) => {
+    for (const id of ids) store.overrides.set(id, on);
+    chosen = model.selection(items, store.overrides);
+    refresh();
+  };
+
+  function read() {
+    const result = store.state.result;
+    if (result?.scanId !== store.scanId) store.scanId = result?.scanId || "";
+    items = result?.items || [];
+    idx = model.index(items);
+    chosen = model.selection(items, store.overrides);
+  }
+
+  // The bar: every byte found, by kind. The solid part is what is chosen, so
+  // ticking a row visibly moves it.
+  let bar;
+  function spaceBar() {
+    const sums = model.totals(items, chosen, idx);
+    const kinds = [...model.KINDS, ...[...sums.byKind.keys()].filter((k) => !known(k))].filter((k) => sums.byKind.get(k)?.all > 0);
+    const parts = new Map();
+    const track = h("div", { class: "bar", role: "group", "aria-label": t("group.kind") });
+    const legend = h("div", { class: "legend" });
+    for (const kind of kinds) {
+      const colour = { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" };
+      const name = t("kind." + kind);
+      const filter = () => { ui.kind = ui.kind === kind ? "" : kind; draw(); };
+      const fill = h("i");
+      const segment = h("span", { class: "part", vars: colour, onclick: filter }, fill);
+      const amount = h("span", { class: "num" });
+      const key = h("button", { type: "button", class: "key", vars: colour, "aria-pressed": "false", title: t("kind.filterOn", { kind: name }), onclick: filter }, h("i"), h("span", {}, name), amount);
+      for (const node of [segment, key]) {
+        node.addEventListener("pointerenter", () => { track.dataset.on = kind; segment.classList.add("on"); });
+        node.addEventListener("pointerleave", () => { delete track.dataset.on; segment.classList.remove("on"); });
+      }
+      track.append(segment);
+      legend.append(key);
+      parts.set(kind, { segment, fill, key, amount });
+    }
+    const update = () => {
+      const now = model.totals(items, chosen, idx);
+      for (const [kind, p] of parts) {
+        const sum = now.byKind.get(kind);
+        p.segment.style.flexGrow = Math.max(sum.all, now.all * 0.006);
+        p.fill.style.width = (sum.all ? (sum.chosen / sum.all) * 100 : 0) + "%";
+        p.amount.textContent = size(sum.all);
+        p.segment.title = `${t("kind." + kind)}: ${t("kind.of", { a: size(sum.chosen), b: size(sum.all) })}`;
+        p.key.setAttribute("aria-pressed", String(ui.kind === kind));
+        p.segment.classList.toggle("dim", Boolean(ui.kind) && ui.kind !== kind);
+      }
+    };
+    update();
+    return { el: h("div", { class: "space" }, track, legend), update };
+  }
+
+  const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
+
+  let live = null;
+  function summary() {
+    const { scan: s, run, result } = store.state;
+    live = null; bar = null;
+    top.className = "summary";
+    if (run?.status === "running") {
+      const number = h("strong"), unit = h("span"), count = h("span"), now = h("span", { class: "path" }), fill = h("i");
+      top.classList.add("working");
+      top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("run.title")), h("p", { class: "figure" }, number, unit), h("p", { class: "sub" }, count, now)),
+        h("div", { class: "face busy" }, mark(56)), h("div", { class: "progress", role: "progressbar", "aria-label": t("run.title") }, fill));
+      live = () => {
+        const r = store.state.run;
+        [number.textContent, unit.textContent] = sizeParts(r.bytes);
+        count.textContent = t("run.progress", { done: r.done, total: r.total });
+        now.textContent = r.current ? tilde(r.current) : "";
+        fill.style.width = (r.total ? (r.done / r.total) * 100 : 0) + "%";
+      };
+      live();
+      return;
+    }
+    if (s?.status === "running") {
+      const count = h("span", { class: "num" }), now = h("span", { class: "path" }), fill = h("i"), progress = h("div", { class: "progress endless" }, fill);
+      top.classList.add("working");
+      top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.note")), h("p", { class: "headline" }, t("scan.title")), h("p", { class: "sub" }, count, now)),
+        h("div", { class: "face busy" }, mark(56)), progress);
+      live = () => {
+        const p = store.state.scan;
+        // First it looks, for as long as that takes. Then it measures a known number.
+        progress.classList.toggle("endless", !p.total);
+        fill.style.width = p.total ? (p.done / p.total) * 100 + "%" : "";
+        count.textContent = p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : "";
+        // Finding where to look takes a moment. Longer than that, the system is
+        // waiting for an answer, and its question may be behind another window.
+        const asking = inApp && store.state.platform === "darwin" && !p.found && !p.total && !p.current && Date.now() - Date.parse(p.startedAt) > 3000;
+        now.classList.toggle("wrap", asking);
+        now.textContent = asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "";
+      };
+      live();
+      return;
+    }
+    if (run && run.runId !== store.dismissed && (run.status === "done" || run.status === "error")) {
+      const failures = (run.items || []).filter((i) => i.error);
+      const nothing = !run.success;
+      top.replaceChildren();
+      add(top, [h("div", { class: "lead" },
+        h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : t("run.done")),
+        nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : figure(run.bytes),
+        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing ? "" : t("run.doneSub", { n: run.success }))),
+      h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" })),
+      failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
+        h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
+      ]);
+      return;
+    }
+    if (s?.status === "error" || !result) {
+      top.classList.add("first");
+      const failed = s?.status === "error";
+      top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t(failed ? "scan.failed" : "scan.first")),
+        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), scan, { kind: "ink" }));
+      return;
+    }
+    const cleanable = items.filter((i) => !model.reportOnly(i));
+    if (!cleanable.length) {
+      top.classList.add("first");
+      top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), scan));
+      return;
+    }
+    const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
+    bar = spaceBar();
+    const facts = h("p", { class: "facts" }, h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(s?.finishedAt) })));
+    top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, bar.el);
+    live = () => {
+      const now = model.totals(items, chosen, idx);
+      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
+      const quiet = pristine && now.count === 0, aged = pristine && now.byKind.get("session")?.chosen > 0;
+      label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
+      [number.textContent, unit.textContent] = sizeParts(now.chosen);
+      why.textContent = quiet ? t("sum.recentOnlyWhy") : t(aged ? "sum.whyAged" : pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      bar.update();
+    };
+    live();
+  }
+
+  function itemRow(item) {
+    const covered = () => model.included(item, chosen, idx);
+    const name = item.kind === "tool-cache" ? toolName(item.tool) : item.kind === "worktree" ? item.path.split(/[\\/]/).slice(-2).join("/") : item.path.split(/[\\/]/).pop();
+    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick([item.id], box.checked) });
+    const note = h("span", { class: "cover" });
+    const kind = model.kindOf(item);
+    const where = item.kind === "worktree"
+      ? (item.branch && item.branch !== "HEAD" ? t("list.branch", { name: item.branch }) : t("list.detached"))
+      : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
+    const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
+      box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "tools" },
+        h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
+        h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
+      h("span", { class: "age" }, ago(item.lastActivity)),
+      h("span", { class: "num" }, size(item.size.bytes), item.size.status !== "complete" && h("small", {}, t("list.partial"))));
+    return { el, item, update: () => {
+      const inside = covered();
+      box.checked = chosen.has(item.id) || inside;
+      box.disabled = inside || busy();
+      note.textContent = inside ? t("list.included") : "";
+      el.classList.toggle("off", !box.checked);
+    } };
+  }
+
+  // One line for a pile of sessions and logs.
+  function stackRow(pile) {
+    if (pile.length === 1 && model.kindOf(pile[0]) !== "session") return itemRow(pile[0]);
+    const agent = agentName(pile[0].agent), old = pile.filter((i) => i.defaultSelected).length;
+    const name = ui.by === "kind" ? model.groupBy([pile[0]], "project")[0].name || t("group.none") : t("stack.name", { agent });
+    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick(pile.map((i) => i.id), box.checked) });
+    const bytes = pile.reduce((sum, i) => sum + i.size.bytes, 0), newest = pile.map((i) => i.lastActivity).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    const el = h("div", { class: "item", onclick: (e) => { if (e.target !== box && !box.disabled) box.click(); } },
+      box, h("i", { class: "dot", vars: { "--k": "var(--k-session)" }, title: t("kind.session") }),
+      h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path" }, t("stack.files", { n: pile.length }), old > 0 && ` · ${t("stack.old", { n: old })}`)),
+      h("span", { class: "age" }, ago(newest)), h("span", { class: "num" }, size(bytes)));
+    return { el, update: () => {
+      const on = pile.filter((i) => chosen.has(i.id)).length;
+      box.checked = on === pile.length;
+      box.indeterminate = on > 0 && on < pile.length;
+      box.disabled = busy();
+      el.classList.toggle("off", !on);
+    } };
+  }
+
+  // Caches every project shares. They are not an agent's leftovers, so they
+  // have their own card, below, and are never picked for the user.
+  function cacheCard(caches) {
+    const group = { key: "cache", name: t("cache.title"), items: caches, sub: t("cache.sub") };
+    model.sortGroups([group], ui.sort, idx);
+    return groupCard([group]);
+  }
+
+  function groupCard(groups) {
+    const max = Math.max(...groups.map((g) => g.bytes), 1);
+    const card = h("section", { class: "card" });
+    for (const group of groups) {
+      const title = group.sub ? group.name : ui.by === "agent" ? agentName(group.key) : ui.by === "kind" ? t("kind." + group.key) : group.name || t("group.none");
+      const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectGroup", { name: title }) });
+      const free = group.items.filter(model.selectable);
+      box.addEventListener("change", () => pick(free.map((i) => i.id), box.checked));
+      const open = ui.open.has(ui.by + group.key);
+      const inner = h("div", { class: "items" });
+      const shell = h("div", { class: "fold" }, inner);
+      let built = null;
+      const build = () => { if (!built) { built = model.stacks(group.items, ui.by).map(stackRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
+      const meter = h("span", { class: "meter", vars: { "--w": Math.max(2, (group.bytes / max) * 100) + "%" }, "aria-hidden": "true" });
+      const shares = new Map();
+      for (const i of group.items) shares.set(model.kindOf(i), (shares.get(model.kindOf(i)) || 0) + idx.own.get(i.id));
+      for (const k of [...model.KINDS, ...shares.keys()].filter((k, n, a) => a.indexOf(k) === n && shares.get(k) > 0)) {
+        meter.append(h("i", { vars: { "--k": known(k) ? `var(--k-${k})` : "var(--ink-3)", "--g": shares.get(k) } }));
+      }
+      const picked = h("span", { class: "picked" });
+      const agents = [...new Set(group.items.flatMap((i) => i.project.agents || []))].sort();
+      const worked = ui.by === "project" && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
+      const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(open), onclick: () => {
+        const now = head.getAttribute("aria-expanded") !== "true";
+        if (now) { build(); ui.open.add(ui.by + group.key); } else ui.open.delete(ui.by + group.key);
+        head.setAttribute("aria-expanded", String(now));
+        wrap.classList.toggle("open", now);
+        inner.inert = !now;
+      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path", title: group.path }, [t("list.items", { n: group.items.length }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "))),
+        meter, picked, h("span", { class: "num" }, size(group.bytes)), icon("chevron", 16));
+      const wrap = h("div", { class: "group" + (open ? " open" : "") }, h("div", { class: "group-row" }, box, head), shell);
+      inner.inert = !open;
+      if (open) build();
+      rows.push({ update: () => {
+        const on = free.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
+        box.checked = on > 0 && on === free.length;
+        box.indeterminate = on > 0 && on < free.length;
+        box.disabled = busy() || !free.length;
+        picked.textContent = on ? `${on}/${free.length}` : "";
+        if (built) for (const r of built) r.update();
+      } });
+      card.append(wrap);
+    }
+    return card;
+  }
+
+  // Rows the page only explains: nothing in them can be ticked.
+  function quietCard(key, name, title, sub, rowsOf) {
+    const open = ui.open.has(key);
+    const inner = h("div", { class: "items" });
+    let built = false;
+    const build = () => { if (!built) { built = true; add(inner, rowsOf()); } };
+    const wrap = h("div", { class: "group" + (open ? " open" : "") });
+    const head = h("button", { type: "button", class: "group-head quiet", "aria-expanded": String(open), onclick: () => {
+      const now = head.getAttribute("aria-expanded") !== "true";
+      if (now) { build(); ui.open.add(key); } else ui.open.delete(key);
+      head.setAttribute("aria-expanded", String(now));
+      wrap.classList.toggle("open", now);
+      inner.inert = !now;
+    } }, icon(name, 18), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
+    inner.inert = !open;
+    if (open) build();
+    add(wrap, [h("div", { class: "group-row" }, head), h("div", { class: "fold" }, inner)]);
+    return h("section", { class: "card" }, wrap);
+  }
+
+  const search = h("input", { type: "search", class: "field", id: "search", placeholder: t("list.search"), "aria-label": t("list.search"), autocomplete: "off", spellcheck: "false", oninput: () => { ui.query = search.value.trim(); draw(); } });
+  search.value = ui.query;
+  const tools = h("div", { class: "listbar" }, h("label", { class: "find" }, icon("search", 15), search),
+    segmented([["project", t("group.project")], ["agent", t("group.agent")], ["kind", t("group.kind")]], ui.by, (v) => { ui.by = v; draw(); }, t("list.group")),
+    segmented([["size", t("sort.size")], ["idle", t("sort.idle")]], ui.sort, (v) => { ui.sort = v; draw(); }, t("list.sort")));
+
+  function lists() {
+    rows = [];
+    const hide = !store.state.result || !items.length || store.state.scan?.status === "running";
+    if (hide) { list.replaceChildren(); return; }
+    const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
+    const open = shown.filter(model.selectable);
+    const held = shown.filter((i) => i.protected && !model.reportOnly(i));
+    const reports = shown.filter(model.reportOnly);
+    const parts = [];
+    if (items.some((i) => !model.reportOnly(i))) parts.push(tools);
+    const caches = open.filter((i) => i.kind === "tool-cache"), junk = open.filter((i) => i.kind !== "tool-cache");
+    if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
+    if (caches.length) parts.push(cacheCard(caches));
+    if (!open.length && !held.length && !reports.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => b.size.bytes - a.size.bytes).map((i) =>
+      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(i.size.bytes))))));
+    if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
+      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), i.agent && h("em", {}, agentName(i.agent))), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(i.size.bytes))))));
+    // Typing in the search box must not lose the caret when the list is redrawn.
+    const typing = document.activeElement === search;
+    list.replaceChildren(...parts);
+    if (typing) search.focus();
+  }
+
+  const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
+  const go = button(t("bar.clean"), () => confirmClean(store.state.result.scanId, [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx))), { kind: "ink" });
+  const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
+  const none = button(t("bar.clear"), () => pick(items.filter(model.selectable).map((i) => i.id), false), { kind: "quiet" });
+  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));
+
+  function refresh() {
+    for (const row of rows) row.update();
+    live?.();
+    const ready = Boolean(store.state.result) && items.some(model.selectable) && !busy();
+    dock.hidden = !ready;
+    if (!ready) return;
+    const now = model.totals(items, chosen, idx);
+    label.textContent = now.count ? t("bar.picked", { n: now.count }) : t("bar.none");
+    amount.textContent = now.count ? size(now.chosen) : "";
+    go.disabled = now.count === 0;
+    none.disabled = now.count === 0;
+    reset.disabled = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
+  }
+
+  function draw() {
+    read();
+    summary();
+    lists();
+    el.classList.toggle("locked", store.state.run?.status === "running");
+    refresh();
+    seen = store.state;
+  }
+
+  el.addEventListener("scroll", () => { ui.scroll = el.scrollTop; }, { passive: true });
+  return {
+    el,
+    update(change) { if (change.progress) live?.(); else if (store.state !== seen) draw(); },
+    shown() { draw(); el.scrollTop = ui.scroll; },
+    find() { search.focus(); search.select(); },
+  };
+}

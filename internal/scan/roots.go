@@ -45,6 +45,28 @@ func unsafeRoot(home, path string) bool {
 	return name == "/users" || name == "/home" || name == "/volumes" || name == "/opt" || name == "/mnt"
 }
 
+// Spelled returns path with the names the disk itself uses. Where case is
+// ignored, ~/code and ~/Code are one folder, and comparing the two as text
+// would find everything inside it twice.
+func Spelled(path string) string {
+	parent, name := filepath.Dir(path), filepath.Base(path)
+	if parent == path {
+		return path
+	}
+	parent = Spelled(parent)
+	path = filepath.Join(parent, name)
+	entries, err := os.ReadDir(parent)
+	if err != nil || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+		return path
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Name(), name) {
+			return filepath.Join(parent, e.Name())
+		}
+	}
+	return path
+}
+
 var errProtected = errors.New("protected scan root")
 
 func ValidateRoot(home, path string) (string, error) {
@@ -130,6 +152,7 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 		if abs == "" {
 			return
 		}
+		abs = Spelled(abs)
 		if session {
 			root, err := project(abs)
 			if err != nil {

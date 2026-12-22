@@ -7,11 +7,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/crew"
 	"github.com/zixin947/ajk/internal/safety/check"
 )
 
@@ -39,6 +43,10 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	mu       sync.Mutex
+	pool     *crew.Crew
+	watch    func(Progress)
+	told     time.Time
 	home     string
 	projects map[string][]string
 	result   Result
@@ -47,7 +55,16 @@ type scanner struct {
 	visited  map[string]bool
 }
 
-func (s *scanner) warn(err error) { s.result.Warnings = append(s.result.Warnings, err.Error()) }
+func (s *scanner) warn(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.result.Warnings = append(s.result.Warnings, err.Error())
+}
+func (s *scanner) add(item Item) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.result.Items = append(s.result.Items, item)
+}
 func (s *scanner) matches(path string, r rule) bool {
 	base := filepath.Dir(path)
 	if r.inside {
@@ -123,15 +140,39 @@ func (s *scanner) owner(path string) string {
 	return ""
 }
 
-func (s *scanner) visit(dir string, depth int) {
-	if s.visited[dir] {
+// Progress is what a scan is doing now. Total is 0 while it is still looking.
+type Progress struct {
+	Found, Done, Total int
+	Current            string
+}
+
+func (s *scanner) tell(p Progress) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last := p.Total > 0 && p.Done == p.Total
+	if s.watch == nil || time.Since(s.told) < 80*time.Millisecond && !last {
 		return
 	}
+	s.told = time.Now()
+	p.Found = len(s.result.Items)
+	s.watch(p)
+}
+
+// Folders are read side by side. Whatever they add to is behind the lock, and
+// the result is sorted at the end, so the order they finish in does not show.
+func (s *scanner) visit(dir string, depth int) {
 	if depth > 16 {
 		s.warn(fmt.Errorf("depth limit: %s", dir))
 		return
 	}
+	s.mu.Lock()
+	seen := s.visited[dir]
 	s.visited[dir] = true
+	s.mu.Unlock()
+	if seen {
+		return
+	}
+	s.tell(Progress{Current: dir})
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		s.worktree(dir)
 	}
@@ -170,7 +211,7 @@ func (s *scanner) visit(dir string, depth int) {
 			if err != nil {
 				item.Protected = "unknown project"
 			}
-			s.result.Items = append(s.result.Items, item)
+			s.add(item)
 			continue
 		}
 		if strings.HasPrefix(name, ".") {
@@ -179,8 +220,10 @@ func (s *scanner) visit(dir string, depth int) {
 					wt := filepath.Join(dir, p.RepoRelative)
 					info, err := os.Lstat(wt)
 					if err == nil && info.IsDir() {
+						s.mu.Lock()
 						s.result.Roots = append(s.result.Roots, wt)
-						s.visit(wt, depth+2)
+						s.mu.Unlock()
+						s.pool.Add(func() { s.visit(wt, depth+2) })
 					} else if err != nil && !os.IsNotExist(err) {
 						s.warn(err)
 					}
@@ -188,7 +231,7 @@ func (s *scanner) visit(dir string, depth int) {
 			}
 			continue
 		}
-		s.visit(path, depth+1)
+		s.pool.Add(func() { s.visit(path, depth+1) })
 	}
 }
 
@@ -224,11 +267,25 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
+	return run(home, config, roots, discover, nil)
+}
+
+// RunWatched scans the usual places and reports how far it is.
+func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
+	return run(home, config, nil, true, watch)
+}
+
+func run(home string, config appdir.Config, roots []string, discover bool, watch func(Progress)) Result {
 	s := newScanner()
 	s.home = home
+	s.watch = watch
+	s.pool = crew.New()
 	for _, r := range s.roots(home, config, roots, discover) {
-		s.visit(r.Path, 0)
+		s.pool.Add(func() { s.visit(r.Path, 0) })
 	}
+	s.pool.Run(crew.Size())
+	slices.Sort(s.result.Roots)
+	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
 		s.records()
 		s.evidence()
@@ -246,7 +303,8 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 			items[i].Protected = "白名单"
 		}
 	}
-	measure(&s.result)
+	measure(&s.result, func(n int) { s.tell(Progress{Done: n, Total: len(items)}) })
+	var trees []*Item
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -255,10 +313,13 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 					item.Protected = strings.Trim(item.Protected+"；内部产物："+child.Protected, "；")
 				}
 			}
-			if reason := CheckWorktree(context.Background(), home, item); reason != "" {
-				item.Protected = strings.Trim(item.Protected+"；"+reason, "；")
-			}
+			trees = append(trees, item)
 		}
 	}
+	crew.Each(len(trees), func(n int) {
+		if reason := CheckWorktree(context.Background(), home, trees[n]); reason != "" {
+			trees[n].Protected = strings.Trim(trees[n].Protected+"；"+reason, "；")
+		}
+	})
 	return s.result
 }

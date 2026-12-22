@@ -19,10 +19,13 @@ func Main(version string) int { return run(version, os.Args[1:], os.Stdout, os.S
 func run(version string, args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
 		args = []string{"help"}
+		if gui.Desktop {
+			args = []string{"app"} // what a double click on the app runs
+		}
 	}
 	switch args[0] {
 	case "help":
-		fmt.Fprintln(out, "Usage: ajk help | version | update | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
+		fmt.Fprintln(out, "Usage: ajk help | app | version | update | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
 	case "update":
 		if len(args) != 1 {
 			return 2
@@ -32,6 +35,14 @@ func run(version string, args []string, out, errs io.Writer) int {
 			return 1
 		}
 		fmt.Fprintln(out, "已更新")
+	case "app":
+		if len(args) != 1 {
+			return 2
+		}
+		if err := gui.RunApp(version); err != nil {
+			fmt.Fprintln(errs, err)
+			return 1
+		}
 	case "version":
 		fmt.Fprintln(out, version)
 	case "clean":

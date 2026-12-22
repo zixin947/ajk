@@ -32,4 +32,5 @@ coverage/
 .cache/
 
 /ajk
+/ajk-desktop
 /bin/
