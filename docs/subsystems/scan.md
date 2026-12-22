@@ -28,7 +28,7 @@
 
 最多 4 个工作线程。每项遍历限深 128 层，每次访问条目检查 30 秒期限，不能中断已阻塞的系统调用。按设备和文件编号去重，跨项硬链接归到排序靠前的项。统计逻辑字节数，不保证等于实际释放空间。
 
-JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。依赖和构建产物要求统计完整、可重建、未受保护，项目和产物均闲置超过 7 天。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
+JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。依赖和构建产物要求统计完整、可重建、未受保护，项目和产物均闲置超过 7 天。命令行、网页和自动清理复用进程快照，项目中有其他进程的工作目录或打开的文件时取消预选。Windows 无进程快照，仍在执行时检查占用。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
 
 验证命令为 `go test ./internal/scan ./internal/cli`、`make cli` 和 `./ajk scan --json`。
 
