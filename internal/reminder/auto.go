@@ -159,6 +159,13 @@ func identity(i scan.Item) string {
 	return digest([]any{i.ID, i.Path, i.Kind, i.Fingerprint, i.LastActivity, i.Size, i.ProjectActivity, i.Restore})
 }
 func autoTick(ctx context.Context, now time.Time, notify func(Update)) {
+	cycle(ctx, now, notify, (*clean.Plan).Prepare, (*clean.Plan).ExecuteAutoLocked)
+}
+
+type prepareFunc func(*clean.Plan, context.Context, appdir.Paths, string, scan.Result, map[string]bool, bool) error
+type executeFunc func(*clean.Plan, context.Context, appdir.Paths, safety.Policy, string) error
+
+func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prepareFunc, execute executeFunc) {
 	emit := func(a *Auto) { notify(Update{Auto: a, Bytes: a.Bytes, Notify: false}) }
 	fail := func(reason string) { emit(&Auto{Stage: "skipped", Reason: reason}) }
 	p, e := appdir.Resolve()
@@ -255,7 +262,7 @@ func autoTick(ctx context.Context, now time.Time, notify func(Update)) {
 	}
 	var plan clean.Plan
 	plan.Summary = history.Summary{RunID: rand.Text()}
-	if plan.Prepare(ctx, p, home, r, nil, true) != nil || len(plan.Warnings) > 0 {
+	if prepare(&plan, ctx, p, home, r, nil, true) != nil || len(plan.Warnings) > 0 {
 		skip("复核不完整")
 		return
 	}
@@ -321,7 +328,7 @@ func autoTick(ctx context.Context, now time.Time, notify func(Update)) {
 	running.Store(true)
 	defer running.Store(false)
 	os.Remove(p.LastScan())
-	if e := plan.ExecuteAutoLocked(ctx, p, safety.Policy{Home: home, Roots: r.Roots}, c.Scope()); e != nil {
+	if e := execute(&plan, ctx, p, safety.Policy{Home: home, Roots: r.Roots}, c.Scope()); e != nil {
 		skip("执行中断")
 		return
 	}

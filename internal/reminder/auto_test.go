@@ -1,9 +1,12 @@
 package reminder
 
 import (
+	"context"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 	"os"
 	"path/filepath"
@@ -12,102 +15,150 @@ import (
 )
 
 func TestAutoCycle(t *testing.T) {
-	for _, scenario := range []string{"restart", "source", "protected", "replace", "tamper", "clock", "lock", "cancel", "unconfirmed", "disabled"} {
-		t.Run(scenario, func(t *testing.T) {
-			h := testenv.Home(t)
-			p, e := appdir.Resolve()
-			if e != nil {
-				t.Fatal(e)
-			}
-			must := func(e error) {
-				if e != nil {
-					t.Fatal(e)
-				}
-			}
-			c, e := p.ReadConfig()
-			must(e)
-			if c.Preferences.AutoClean.Enabled {
-				t.Fatal("default enabled")
-			}
-			c.Preferences.AutoClean.Enabled = true
-			must(p.SaveConfig(c))
-			root := filepath.Join(h, "code", "demo")
-			d := filepath.Join(root, "dist")
-			src := filepath.Join(root, "package.json")
-			must(os.MkdirAll(d, 0700))
-			must(os.WriteFile(src, nil, 0600))
-			now := time.Now()
-			old := now.Add(-720 * time.Hour)
-			age := func(f string) { must(os.Chtimes(f, old, old)) }
-			age(d)
-			age(src)
-			tickAt := func(at time.Time) *Auto {
-				var event *Auto
-				autoTick(t.Context(), at, func(u Update) {
-					event = u.Auto
-					if scenario != "unconfirmed" && event.Stage == "preview" {
-						event.Confirm()
+	for _, real := range []bool{true, false} {
+		t.Run(map[bool]string{true: "integration", false: "scheduler"}[real], func(t *testing.T) {
+			for _, scenario := range []string{"restart", "source", "protected", "replace", "tamper", "clock", "lock", "cancel", "unconfirmed", "disabled"} {
+				t.Run(scenario, func(t *testing.T) {
+					h := testenv.Home(t)
+					p, e := appdir.Resolve()
+					if e != nil {
+						t.Fatal(e)
+					}
+					must := func(e error) {
+						if e != nil {
+							t.Fatal(e)
+						}
+					}
+					c, e := p.ReadConfig()
+					must(e)
+					if c.Preferences.AutoClean.Enabled {
+						t.Fatal("default enabled")
+					}
+					c.Preferences.AutoClean.Enabled = true
+					must(p.SaveConfig(c))
+					root := filepath.Join(h, "code", "demo")
+					d := filepath.Join(root, "dist")
+					src := filepath.Join(root, "package.json")
+					must(os.MkdirAll(d, 0700))
+					must(os.WriteFile(src, nil, 0600))
+					now := time.Now()
+					old := now.Add(-720 * time.Hour)
+					age := func(f string) { must(os.Chtimes(f, old, old)) }
+					age(d)
+					age(src)
+					var selected []string
+					tickAt := func(at time.Time) *Auto {
+						var event *Auto
+						notify := func(u Update) {
+							event = u.Auto
+							if scenario != "unconfirmed" && event.Stage == "preview" {
+								event.Confirm()
+							}
+						}
+						if real {
+							autoTick(t.Context(), at, notify)
+						} else {
+							// Exercise every scheduler transition even on hosts with restricted /proc.
+							// This adapter records decisions only and cannot delete anything.
+							cycle(t.Context(), at, notify, func(plan *clean.Plan, _ context.Context, _ appdir.Paths, _ string, r scan.Result, _ map[string]bool, _ bool) error {
+								for _, i := range r.Items {
+									plan.Items = append(plan.Items, clean.Choice{Item: i})
+								}
+								return nil
+							}, func(plan *clean.Plan, _ context.Context, _ appdir.Paths, _ safety.Policy, _ string) error {
+								for _, c := range plan.Items {
+									if c.Selected {
+										selected = append(selected, c.Path)
+									}
+								}
+								return nil
+							})
+						}
+						return event
+					}
+					u := tickAt(now)
+					if real && u != nil && u.Stage == "skipped" && u.Reason == "复核不完整" {
+						ins := safety.NewInspector(t.Context(), safety.Policy{Home: h})
+						if ins.Warning == "" {
+							t.Fatal("unexpected incomplete scan")
+						}
+						t.Log(ins.Warning)
+						_, err := os.Stat(d)
+						must(err)
+						if _, err = os.Stat(p.HistoryFile()); !os.IsNotExist(err) {
+							t.Fatal("unexpected deletion history")
+						}
+						return
+					}
+					if scenario == "unconfirmed" {
+						if u == nil || u.Stage != "skipped" || u.Reason != "预告未送达" {
+							t.Fatal(u)
+						}
+					} else if u == nil || u.Stage != "preview" {
+						t.Fatal(u)
+					}
+					_, e = os.Stat(d)
+					must(e)
+					tickAt(now.Add(23 * time.Hour))
+					_, e = os.Stat(d)
+					must(e)
+					switch scenario {
+					case "source":
+						must(os.WriteFile(src, []byte("new"), 0600))
+					case "protected":
+						c.Protect.Paths = []string{d}
+						must(p.SaveConfig(c))
+					case "replace":
+						must(os.Rename(d, d+"old"))
+						must(os.Mkdir(d, 0700))
+						age(d)
+					case "tamper":
+						must(os.WriteFile(p.AutoFile(), []byte("{}"), 0600))
+					case "clock":
+						tickAt(now)
+					case "lock":
+						release, e := clean.Lock(p)
+						must(e)
+						defer release()
+					case "cancel":
+						must(Cancel(p))
+					case "disabled":
+						c.Preferences.AutoClean.Enabled = false
+						must(p.SaveConfig(c))
+						c.Preferences.AutoClean.Enabled = true
+						must(p.SaveConfig(c))
+					}
+					next := filepath.Join(root, ".next")
+					must(os.Mkdir(next, 0700))
+					age(next)
+					u = tickAt(now.Add(25 * time.Hour))
+					_, e = os.Stat(next)
+					must(e)
+					_, e = os.Stat(d)
+					if !real {
+						must(e)
+						if scenario == "restart" {
+							if len(selected) != 1 || filepath.Base(selected[0]) != "dist" {
+								t.Fatal(selected)
+							}
+						} else if len(selected) != 0 {
+							t.Fatal(selected)
+						}
+						return
+					}
+					if scenario == "restart" {
+						if !os.IsNotExist(e) {
+							t.Fatal(u, e)
+						}
+						runs, e := history.Read(p.HistoryFile())
+						must(e)
+						if len(runs) != 1 || runs[0].Trigger != "auto" {
+							t.Fatal(runs)
+						}
+					} else {
+						must(e)
 					}
 				})
-				return event
-			}
-			u := tickAt(now)
-			if scenario == "unconfirmed" {
-				if u == nil || u.Stage != "skipped" || u.Reason != "预告未送达" {
-					t.Fatal(u)
-				}
-			} else if u == nil || u.Stage != "preview" {
-				t.Fatal(u)
-			}
-			_, e = os.Stat(d)
-			must(e)
-			tickAt(now.Add(23 * time.Hour))
-			_, e = os.Stat(d)
-			must(e)
-			switch scenario {
-			case "source":
-				must(os.WriteFile(src, []byte("new"), 0600))
-			case "protected":
-				c.Protect.Paths = []string{d}
-				must(p.SaveConfig(c))
-			case "replace":
-				must(os.Rename(d, d+"old"))
-				must(os.Mkdir(d, 0700))
-				age(d)
-			case "tamper":
-				must(os.WriteFile(p.AutoFile(), []byte("{}"), 0600))
-			case "clock":
-				tickAt(now)
-			case "lock":
-				release, e := clean.Lock(p)
-				must(e)
-				defer release()
-			case "cancel":
-				must(Cancel(p))
-			case "disabled":
-				c.Preferences.AutoClean.Enabled = false
-				must(p.SaveConfig(c))
-				c.Preferences.AutoClean.Enabled = true
-				must(p.SaveConfig(c))
-			}
-			next := filepath.Join(root, ".next")
-			must(os.Mkdir(next, 0700))
-			age(next)
-			u = tickAt(now.Add(25 * time.Hour))
-			_, e = os.Stat(next)
-			must(e)
-			_, e = os.Stat(d)
-			if scenario == "restart" {
-				if !os.IsNotExist(e) {
-					t.Fatal(u, e)
-				}
-				runs, e := history.Read(p.HistoryFile())
-				must(e)
-				if len(runs) != 1 || runs[0].Trigger != "auto" {
-					t.Fatal(runs)
-				}
-			} else {
-				must(e)
 			}
 		})
 	}
