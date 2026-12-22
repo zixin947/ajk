@@ -253,8 +253,9 @@ export function cleanView() {
       }
       const picked = h("span", { class: "picked" }), amount = h("span", { class: "num" }, size(group.bytes)), about = h("span", { class: "path", title: group.path });
       for (const i of group.items) places.set(i.id, { ...places.get(i.id), group: meter });
-      const agents = [...new Set(group.items.flatMap((i) => i.project.agents || []))].sort();
-      const worked = ui.by === "project" && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
+      // An agent that left a worktree here worked here too, session or not.
+      const agents = [...new Set(group.items.flatMap((i) => [...(i.project.agents || []), i.agent]).filter(Boolean))].sort();
+      const worked = ui.by === "project" && group.key && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(open), onclick: () => {
         const now = head.getAttribute("aria-expanded") !== "true";
         if (now) { build(); ui.open.add(ui.by + group.key); } else ui.open.delete(ui.by + group.key);

@@ -98,7 +98,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (running()) throw refuse(409, "busy", "正在扫描或清理");
       state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: silent ? "" : "/Users/sam/code" };
       let n = 0;
-      const step = silent ? 0 : setInterval(() => { const half = ++n > 4; state.scan.found = half ? items.length : n * 2; state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, (n - 4) * 4) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(half ? items.length : n * 4, state.scan.done); state.rev++; }, scanMs / 8);
+      const steps = Math.max(8, Math.round(scanMs / 300));
+      const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
       return bump();
     },

@@ -88,7 +88,7 @@ export function scanBoard() {
           if (!calm()) row.el.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(fresh++, 12) * 35, easing: "ease-out", fill: "backwards" });
         }
         const row = rows.get(key);
-        row.path.textContent = [t("list.items", { n: p.items }), p.root === "cache" ? t("cache.sub") : p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
+        row.path.textContent = [t("list.items", { n: p.items }), p.root === "cache" ? t("cache.sub") : p.root && p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
         if (p.bytes - row.bytes > gain) { gain = p.bytes - row.bytes; active = row; }
         row.bytes = p.bytes;
         row.el.classList.toggle("measured", p.done >= p.items && scan.total > 0);
