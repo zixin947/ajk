@@ -34,7 +34,7 @@ func TestWorktree(t *testing.T) {
 		{"unknown", ""},
 		{"remove", ""},
 		{"remote", ""},
-		{"detached", ""},
+		{"detached", ""}, {"squash", ""}, {"squashDetached", "未推送"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, e := filepath.EvalSymlinks(testenv.Home(t))
@@ -94,6 +94,17 @@ func TestWorktree(t *testing.T) {
 				git(main, "remote", "add", "origin", bare)
 				git(wt, "push", "origin", "topic")
 				git(wt, "checkout", "--detach")
+			case "squash", "squashDetached":
+				for _, v := range []string{"one", "two"} {
+					write(filepath.Join(wt, v), v)
+					git(wt, "add", v)
+					git(wt, "commit", "-m", v)
+				}
+				git(main, "merge", "--squash", "topic")
+				git(main, "commit", "-m", "combined")
+				if tc.name == "squashDetached" {
+					git(wt, "checkout", "--detach")
+				}
 			case "detached":
 				git(wt, "checkout", "--detach")
 			}
@@ -111,6 +122,9 @@ func TestWorktree(t *testing.T) {
 				t.Fatalf("%+v", r)
 			}
 			item := r.Items[0]
+			if strings.HasPrefix(tc.name, "squash") && item.Merged != "yes" {
+				t.Fatal(item.Merged)
+			}
 			p := Policy{Home: home, Roots: r.Roots}
 			if tc.reason != "" {
 				if !strings.Contains(item.Protected, tc.reason) || tc.name == "ignored" && (!strings.Contains(item.Protected, "锁定") || !strings.Contains(item.Protected, ".env")) {

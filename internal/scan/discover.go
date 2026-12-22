@@ -346,6 +346,23 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 			items[i].Protected = "白名单"
 		}
 	}
+	// Git and size checks read the same checkout, but must never write
+	// the same Item concurrently. Join before publishing the final result.
+	slices.Sort(s.repos)
+	groups := make([][]Branch, len(s.repos))
+	gitItems := make(map[int]*Item)
+	jobs := crew.New()
+	for n, r := range s.repos {
+		jobs.Add(func() { groups[n] = s.oldBranches(context.Background(), r, config) })
+	}
+	for n, v := range items {
+		if v.Kind == Worktree {
+			gitItems[n] = &v
+			jobs.Add(func() { v.Protected = CheckWorktree(context.Background(), home, &v) })
+		}
+	}
+	var gitDone sync.WaitGroup
+	gitDone.Go(func() { jobs.Run(crew.Size()) })
 	if watch == nil {
 		measure(&s.result, func(int) {})
 	} else {
@@ -371,7 +388,7 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 		}
 	}
 	s.activity()
-	var trees []*Item
+	gitDone.Wait()
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -380,18 +397,14 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 					item.Protected = strings.Trim(item.Protected+"；内部产物："+child.Protected, "；")
 				}
 			}
-			trees = append(trees, item)
+			v := gitItems[i]
+			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
+			if v.Protected != "" {
+				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")
+			}
 		}
 	}
-	crew.Each(len(trees), func(n int) {
-		if reason := CheckWorktree(context.Background(), home, trees[n]); reason != "" {
-			trees[n].Protected = strings.Trim(trees[n].Protected+"；"+reason, "；")
-		}
-	})
 	s.result.Branches = []Branch{}
-	slices.Sort(s.repos)
-	groups := make([][]Branch, len(s.repos))
-	crew.Each(len(groups), func(n int) { groups[n] = s.oldBranches(context.Background(), s.repos[n], config) })
 	for _, group := range groups {
 		s.result.Branches = append(s.result.Branches, group...)
 	}

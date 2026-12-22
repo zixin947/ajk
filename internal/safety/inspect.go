@@ -100,6 +100,12 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}
+	if item.Kind == scan.AgentTemp && item.Protected != "" {
+		return item.Protected
+	}
+	if item.Kind == scan.AgentTemp && item.Agent == "claudecode" && i.paths[scan.ClaudeSessionRecord(i.Policy.Home, item.Path)] {
+		return "会话记录正被占用"
+	}
 	if item.Kind == scan.AgentTemp && runtime.GOOS == "windows" {
 		return "占用状态未知"
 	}
