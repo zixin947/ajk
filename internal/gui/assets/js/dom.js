@@ -61,6 +61,8 @@ export function mark(size = 22) {
     ["body", "M7.500 5.600h9a4 4 0 0 1 4 4V17a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4V9.600a4 4 0 0 1 4-4Z"],
     ["eye", "M8.900 11.500v2.500"],
     ["eye", "M15.100 11.500v2.500"],
+    ["smile", "M7.500 13.500q1.400-2.300 2.800 0"],
+    ["smile", "M13.700 13.500q1.400-2.300 2.800 0"],
   ];
   for (const [name, d] of parts) {
     const path = document.createElementNS(SVG, "path");

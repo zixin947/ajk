@@ -4,6 +4,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KINDS, estimate, index, kindOf, reportOnly, within } from "../assets/js/model.js";
 
 const assets = fileURLToPath(new URL("../assets/", import.meta.url));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -70,8 +71,23 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     },
   };
   function result() {
-    const sum = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
-    return { scanId: "S" + Date.now(), items, totalBytes: sum(items), reclaimableBytes: sum(items.filter((i) => i.defaultSelected)), warnings: [], roots: [] };
+    const sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(items);
+    return { scanId: "S" + Date.now(), items, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
+  }
+  // What the contract calls scan.projects: named when found, then measured.
+  function projects(found, done) {
+    const all = items.filter((i) => !reportOnly(i)), { own } = index(all), out = new Map();
+    all.slice(0, found).forEach((i, n) => {
+      const home = kindOf(i) === "session" && /^\/Users\/[^/]+$/.test(i.project.root);
+      const root = i.kind === "tool-cache" ? "cache" : home ? "" : i.project.root;
+      if (!out.has(root)) out.set(root, { root, name: root === "cache" || home ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) });
+      const p = out.get(root);
+      p.items++;
+      p.agents = [...new Set([...p.agents, ...i.project.agents])].sort();
+      if (n >= done) return;
+      p.done++; p.bytes += own.get(i.id); p.kinds[kindOf(i)] += own.get(i.id);
+    });
+    return [...out.values()];
   }
   const bump = () => { state.rev++; return state; };
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
@@ -82,7 +98,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (running()) throw refuse(409, "busy", "正在扫描或清理");
       state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: silent ? "" : "/Users/sam/code" };
       let n = 0;
-      const step = silent ? 0 : setInterval(() => { const half = ++n > 4; state.scan.found = half ? items.length : n * 2; state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, (n - 4) * 4) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.rev++; }, scanMs / 8);
+      const steps = Math.max(8, Math.round(scanMs / 300));
+      const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
       return bump();
     },
@@ -90,7 +107,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       await new Promise((done) => setTimeout(done, planMs));
       const all = ids.map((id) => items.find((i) => i.id === id));
       const picked = all.filter((i) => !i.protected);
-      const bytes = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
+      const bytes = (list) => list.reduce((n, i) => n + estimate(i), 0);
       const trash = picked.filter((i) => i.deleteMode === "trash");
       plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], warnings: [] };
       return plan;
@@ -104,7 +121,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         const item = todo[state.run.done];
         if (!item) {
           const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
-          items = items.filter((i) => !gone.has(i.id));
+          const lost = items.filter((i) => gone.has(i.id));
+          items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
+            const inside = i.kind === "worktree" ? lost.filter((x) => within(i.path, x.path)) : [];
+            if (!inside.length) return i;
+            const size = { ...i.size, bytes: i.size.bytes - inside.reduce((n, x) => n + x.size.bytes, 0) };
+            if (i.size.freeable != null) size.freeable = Math.max(0, i.size.freeable - inside.reduce((n, x) => n + estimate(x), 0));
+            return { ...i, size };
+          });
           state.result = { ...result(), scanId: state.result.scanId };
           state.run.status = "done";
           state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, complete: true, undoable: false });
@@ -114,8 +138,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         const error = fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path;
         state.run.done++;
-        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += item.size.bytes; }
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : item.size.bytes, error });
+        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error });
         state.rev++;
         setTimeout(next, stepMs);
       };
@@ -135,7 +160,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
     try {
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
-      if (url.pathname === "/api/state") return send(200, state);
+      if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
       if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, run: state.run && { ...state.run, items: undefined } });
       if (url.pathname.startsWith("/api/")) {
         const name = url.pathname.slice(5);

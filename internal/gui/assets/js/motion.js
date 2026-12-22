@@ -1,0 +1,178 @@
+// Everything that moves. Each piece shows something true: what has been found
+// so far while scanning, and what has actually gone while cleaning. With
+// "reduce motion" on, the same information appears without the movement.
+import { h, add, mark } from "./dom.js";
+import { t, agentName, listing } from "./i18n.js";
+import { size, sizeParts, tilde } from "./format.js";
+import { KINDS } from "./model.js";
+
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const colour = (kind) => (KINDS.includes(kind) ? `var(--k-${kind})` : "var(--ink-3)");
+
+// Counts a number to its new value from whatever it shows now.
+const shown = new WeakMap();
+export function count(el, to, show, { from, ms = 320 } = {}) {
+  const was = shown.get(el);
+  if (was?.to === to && from === undefined) return;
+  cancelAnimationFrame(was?.frame);
+  const start = from ?? was?.now ?? to;
+  const state = { to, now: start };
+  shown.set(el, state);
+  if (calm() || start === to || document.hidden) { state.now = to; show(to); return; }
+  const began = performance.now();
+  const step = (time) => {
+    const k = Math.min(1, Math.max(0, (time - began) / ms));
+    state.now = start + (to - start) * (1 - (1 - k) ** 3);
+    show(k === 1 ? to : state.now);
+    if (k < 1) state.frame = requestAnimationFrame(step);
+  };
+  show(start);
+  state.frame = requestAnimationFrame(step);
+}
+
+export const countFigure = (number, unit, to, options) => count(number, to, (v) => { [number.textContent, unit.textContent] = sizeParts(v); }, options);
+
+// The first scan. Projects are named as soon as they are found, then each one
+// gets its size, and the largest rise to the top. What is on the page when the
+// scan ends is already the result.
+export function scanBoard() {
+  const number = h("strong"), unit = h("span"), note = h("span", { class: "num" }), now = h("span", { class: "path" });
+  const face = h("div", { class: "face busy watch" }, mark(56));
+  const track = h("div", { class: "bar filling", role: "progressbar", "aria-label": t("scan.title") });
+  const legend = h("div", { class: "legend" });
+  const kinds = new Map(KINDS.map((kind) => {
+    const part = h("i", { vars: { "--k": colour(kind) } }), amount = h("span", { class: "num" });
+    const key = h("span", { class: "key quiet", vars: { "--k": colour(kind) } }, h("i"), h("span", {}, t("kind." + kind)), amount);
+    track.append(part);
+    legend.append(key);
+    return [kind, { part, key, amount }];
+  }));
+  const card = h("section", { class: "card board", hidden: true }), shared = h("section", { class: "card board", hidden: true });
+  const rows = new Map();
+
+  function make(p) {
+    const name = p.root === "cache" ? t("cache.title") : p.rest ? t("scan.rest") : p.name || t("group.none");
+    const row = { bytes: 0, path: h("span", { class: "path" }), meter: h("span", { class: "meter" }), size: h("span", { class: "num" }), bars: new Map() };
+    for (const kind of KINDS) { const bar = h("i", { vars: { "--k": colour(kind), "--g": 0 } }); row.bars.set(kind, bar); row.meter.append(bar); }
+    row.el = h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box ghost", "aria-hidden": "true" }),
+      h("div", { class: "group-head" }, h("span", { class: "what" }, h("span", { class: "name" }, name), row.path), row.meter, h("span", { class: "picked" }), row.size, h("span", { class: "chevron-gap" }))));
+    return row;
+  }
+
+  function look(row) {
+    const a = face.getBoundingClientRect(), b = row.el.getBoundingClientRect();
+    const bound = (v) => Math.max(-1, Math.min(1, v));
+    face.style.setProperty("--ex", bound((b.left + b.width / 2 - a.left - a.width / 2) / 260) * 1.5 + "px");
+    face.style.setProperty("--ey", bound((Math.min(b.top + b.height / 2, innerHeight) - a.top - a.height / 2) / 300) * 1.7 + "px");
+  }
+
+  const board = {
+    total: 0,
+    top: [h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.soFar")), h("p", { class: "figure" }, number, unit), h("p", { class: "sub" }, note, now)), face, h("div", { class: "space" }, track, legend)],
+    lists: [card, shared],
+    update(scan, words) {
+      note.textContent = words.note;
+      now.textContent = words.now;
+      now.classList.toggle("wrap", words.asking);
+      const projects = scan.projects || [];
+      const sums = Object.fromEntries(KINDS.map((k) => [k, 0]));
+      let active = null, gain = 0, fresh = 0;
+      for (const p of projects) {
+        const key = p.rest ? "rest" : p.root;
+        const home = p.root === "cache" ? shared : card;
+        if (!rows.has(key)) {
+          const row = make(p);
+          rows.set(key, row);
+          home.hidden = false;
+          home.append(row.el);
+          if (!calm()) row.el.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(fresh++, 12) * 35, easing: "ease-out", fill: "backwards" });
+        }
+        const row = rows.get(key);
+        row.path.textContent = [t("list.items", { n: p.items }), p.root === "cache" ? t("cache.sub") : p.root && p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
+        if (p.bytes - row.bytes > gain) { gain = p.bytes - row.bytes; active = row; }
+        row.bytes = p.bytes;
+        row.el.classList.toggle("measured", p.done >= p.items && scan.total > 0);
+        row.el.classList.toggle("waiting", !p.bytes);
+        if (p.bytes) count(row.size, p.bytes, (v) => { row.size.textContent = size(v); }); else row.size.textContent = "…";
+        for (const kind of KINDS) { const bytes = p.kinds?.[kind] || 0; sums[kind] += bytes; row.bars.get(kind).style.setProperty("--g", bytes); }
+      }
+      const largest = Math.max(1, ...projects.filter((p) => p.root !== "cache").map((p) => p.bytes));
+      for (const p of projects) rows.get(p.rest ? "rest" : p.root).meter.style.setProperty("--w", (p.bytes ? Math.max(2, (p.root === "cache" ? 1 : p.bytes / largest) * 100) : 0) + "%");
+
+      board.total = KINDS.reduce((sum, k) => sum + sums[k], 0);
+      countFigure(number, unit, board.total);
+      // How far the bar reaches is how much has been measured. How it is
+      // divided is what that turned out to be.
+      const reach = scan.total ? scan.done / scan.total : 0;
+      track.setAttribute("aria-valuenow", Math.round(reach * 100));
+      for (const [kind, k] of kinds) {
+        k.part.style.width = (board.total ? (sums[kind] / board.total) * reach * 100 : 0) + "%";
+        k.key.classList.toggle("in", sums[kind] > 0);
+        if (sums[kind]) count(k.amount, sums[kind], (v) => { k.amount.textContent = size(v); });
+      }
+      settleOrder();
+      if (active) look(active);
+    },
+  };
+
+  // Largest first. A row that changes place slides there.
+  function settleOrder() {
+    const before = [...card.children];
+    const wanted = [...rows.values()].filter((r) => r.el.parentNode === card).map((r, at) => ({ r, at })).sort((a, b) => b.r.bytes - a.r.bytes || a.at - b.at).map((x) => x.r.el);
+    if (wanted.every((el, n) => el === before[n])) return;
+    const from = calm() ? null : new Map(before.map((el) => [el, el.getBoundingClientRect().top]));
+    card.append(...wanted);
+    if (!from) return;
+    for (const el of wanted) {
+      const to = el.getBoundingClientRect().top, moved = from.get(el) - to;
+      if (moved && to < innerHeight && from.get(el) > -60) el.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.7,.2,1)" });
+    }
+  }
+  return board;
+}
+
+// Cleaning. A piece flies into the bin only once its item is really gone.
+export function pour(view) {
+  const layer = h("div", { class: "pour", "aria-hidden": "true" });
+  view.append(layer);
+  let gulped = 0;
+  const gulp = (face) => {
+    if (performance.now() - gulped < 110) return;
+    gulped = performance.now();
+    face.firstElementChild?.animate([{ transform: "none" }, { transform: "scale(1.07, .9) translateY(1.5px)", offset: 0.35 }, { transform: "scale(.98, 1.03)", offset: 0.7 }, { transform: "none" }], { duration: 230, easing: "ease-out" });
+  };
+  return {
+    // from is where the item was on the page, or null when it was out of sight.
+    drop({ from, face, kind, bytes }, delay = 0) {
+      if (calm() || !face || document.hidden) return;
+      const bin = face.getBoundingClientRect();
+      if (bin.bottom < 0) return;
+      const side = Math.max(7, Math.min(18, 7 + Math.log10(Math.max(1, bytes / 1e6)) * 3.2));
+      const x0 = (from ? from.left + from.width / 2 : bin.left - 260) - side / 2;
+      const y0 = Math.max(60, Math.min(innerHeight - 20, from ? from.top + from.height / 2 : innerHeight - 20)) - side / 2;
+      const x1 = bin.left + bin.width / 2 - side / 2, y1 = bin.top + bin.height * 0.45, peak = bin.top - 30;
+      const piece = h("i", { vars: { "--k": colour(kind) } }), arm = h("span", {}, piece);
+      piece.style.width = piece.style.height = side + "px";
+      layer.append(arm);
+      const timing = { duration: 640, delay, fill: "both" };
+      arm.animate([{ transform: `translateX(${x0}px)`, easing: "cubic-bezier(.4,0,.5,1)" }, { transform: `translateX(${x1}px)`, offset: 0.74 }, { transform: `translateX(${x1}px)` }], timing);
+      const fall = piece.animate([
+        { transform: `translateY(${y0}px) scale(.4)`, opacity: 0, easing: "cubic-bezier(.2,.75,.45,1)" },
+        { opacity: 1, offset: 0.12 },
+        { transform: `translateY(${peak}px) rotate(110deg)`, offset: 0.7, easing: "cubic-bezier(.55,0,.9,.6)" },
+        { transform: `translateY(${y1}px) rotate(170deg) scale(.8)`, opacity: 1 },
+      ], timing);
+      fall.finished.then(() => { arm.remove(); if (face.isConnected) gulp(face); }, () => arm.remove());
+    },
+    // Closes the gap an item leaves behind.
+    fold(el) {
+      if (el.dataset.gone) return;
+      el.dataset.gone = "1";
+      const done = () => { el.hidden = true; };
+      if (calm() || !el.offsetHeight) return done();
+      const height = el.offsetHeight;
+      el.style.overflow = "hidden";
+      el.animate([{ height: height + "px", opacity: 1 }, { height: height + "px", opacity: 0, offset: 0.35 }, { height: 0, opacity: 0 }], { duration: 380, easing: "ease-in-out" }).finished.then(done, done);
+    },
+  };
+}
