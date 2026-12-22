@@ -47,6 +47,9 @@ type Size struct {
 	Status   string `json:"status"`
 }
 type Item struct {
+	ProjectActivity string            `json:"projectActivity"`
+	Restore         string            `json:"restore"`
+	RestoreCommand  string            `json:"restoreCommand"`
 	Tool            string            `json:"tool,omitempty"`
 	Notice          string            `json:"notice,omitempty"`
 	Session         string            `json:"session,omitempty"`

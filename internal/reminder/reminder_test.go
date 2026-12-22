@@ -33,6 +33,7 @@ func TestReminder(t *testing.T) {
 	must(os.WriteFile(file, []byte("abc"), 0600))
 	now := time.Now()
 	old := now.Add(-10 * 24 * time.Hour)
+	must(os.Chtimes(filepath.Join(root, "package.json"), old, old))
 	must(os.Chtimes(file, old, old))
 	must(os.Chtimes(dist, old, old))
 	cfg.Roots = []string{root}

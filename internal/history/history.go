@@ -17,16 +17,17 @@ import (
 )
 
 type Event struct {
-	Fingerprint *check.Fingerprint `json:"fingerprint,omitempty"`
-	Main        string             `json:"main,omitempty"`
-	Branch      string             `json:"branch,omitempty"`
-	Head        string             `json:"head,omitempty"`
-	Type        string             `json:"type"`
-	RunID       string             `json:"runId"`
-	Time        time.Time          `json:"time"`
-	ID          string             `json:"id,omitempty"`
-	Path        string             `json:"path,omitempty"`
-	Result      *safety.Result     `json:"result,omitempty"`
+	RestoreCommand string             `json:"restoreCommand"`
+	Fingerprint    *check.Fingerprint `json:"fingerprint,omitempty"`
+	Main           string             `json:"main,omitempty"`
+	Branch         string             `json:"branch,omitempty"`
+	Head           string             `json:"head,omitempty"`
+	Type           string             `json:"type"`
+	RunID          string             `json:"runId"`
+	Time           time.Time          `json:"time"`
+	ID             string             `json:"id,omitempty"`
+	Path           string             `json:"path,omitempty"`
+	Result         *safety.Result     `json:"result,omitempty"`
 }
 
 type Summary struct {

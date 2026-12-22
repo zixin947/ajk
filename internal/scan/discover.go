@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	times    map[string]activity
 	mu       sync.Mutex
 	pool     *crew.Crew
 	snapshot []Item
@@ -172,7 +173,18 @@ func (s *scanner) publish(p Progress, force bool) {
 // Folders are read side by side. Whatever they add to is behind the lock, and
 // the result is sorted at the end, so the order they finish in does not show.
 func (s *scanner) visit(dir string, depth int) {
+	var a activity
+	defer func() {
+		s.mu.Lock()
+		if s.times != nil {
+			if _, ok := s.times[dir]; !ok || a.bad || !a.latest.IsZero() {
+				s.times[dir] = a
+			}
+		}
+		s.mu.Unlock()
+	}()
 	if depth > 16 {
+		a.bad = true
 		s.warn(fmt.Errorf("depth limit: %s", dir))
 		return
 	}
@@ -185,6 +197,7 @@ func (s *scanner) visit(dir string, depth int) {
 	}
 	s.tell(Progress{Current: dir})
 	if err := localDirectory(dir); err != nil {
+		a.bad = true
 		s.warn(err)
 		return
 	}
@@ -192,12 +205,20 @@ func (s *scanner) visit(dir string, depth int) {
 		s.worktree(dir)
 	}
 	entries, err := os.ReadDir(dir)
+	a.bad = err != nil
 	if err != nil {
 		s.warn(err)
 		return
 	}
 	for _, e := range entries {
 		name := e.Name()
+		if e.Type().IsRegular() && name != ".git" {
+			if f, err := e.Info(); err == nil {
+				a.add(f.ModTime())
+			} else {
+				a.bad = true
+			}
+		}
 		if !e.IsDir() || check.Synced(name) || name == "vendor" || name == "Pods" {
 			continue
 		}
@@ -292,6 +313,7 @@ func RunWatched(home string, config appdir.Config, watch func(Progress)) Result 
 
 func run(home string, config appdir.Config, roots []string, discover bool, watch func(Progress)) Result {
 	s := newScanner()
+	s.times = map[string]activity{}
 	s.home = home
 	s.watch = watch
 	s.pool = crew.New()
@@ -337,6 +359,7 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 		}
 		s.publish(Progress{Done: len(items), Total: len(items)}, true)
 	}
+	s.activity()
 	var trees []*Item
 	for i := range items {
 		item := &items[i]
