@@ -128,7 +128,7 @@ func (s *scanner) evidence() {
 	}
 	for path, item := range seen {
 		for n, parent := range s.result.Items {
-			if (parent.Kind == Build || parent.Kind == Dependency) && contains(parent.Path, path) {
+			if (parent.Kind.BuildLike() || parent.Kind == Dependency) && contains(parent.Path, path) {
 				s.result.Items[n].Protected = "包含仅报告文件"
 			}
 		}

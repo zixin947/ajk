@@ -68,7 +68,7 @@ func (s *scanner) activity() {
 	cache := map[string]activity{}
 	for j := range items {
 		i := &items[j]
-		if i.Kind != Build && i.Kind != Dependency && i.Kind != Worktree {
+		if !i.Kind.BuildLike() && i.Kind != Dependency && i.Kind != Worktree {
 			continue
 		}
 		root := i.Project.Root

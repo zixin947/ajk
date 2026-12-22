@@ -164,7 +164,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && c.Kind != scan.Build) {
+			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && !c.Kind.BuildLike()) {
 				return fmt.Errorf("自动清理条件已变化")
 			}
 		}

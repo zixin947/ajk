@@ -163,7 +163,7 @@ func Cancel(p appdir.Paths) error {
 func eligible(i scan.Item, now time.Time, days int) bool {
 	t, e := time.Parse(time.RFC3339Nano, i.ProjectActivity)
 	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
-	return e == nil && i.DefaultSelected && i.Rebuildable && i.DeleteMode == scan.Permanent && i.Protected == "" && i.Size.Status == "complete" && t.Before(cutoff) && !i.LastActivity.IsZero() && i.LastActivity.Before(cutoff) && (i.Kind == scan.Build || i.Kind == scan.Dependency && (i.Restore == "listed" || i.Restore == "locked"))
+	return e == nil && i.DefaultSelected && i.Rebuildable && i.DeleteMode == scan.Permanent && i.Protected == "" && i.Size.Status == "complete" && t.Before(cutoff) && !i.LastActivity.IsZero() && i.LastActivity.Before(cutoff) && (i.Kind.BuildLike() || i.Kind == scan.Dependency && (i.Restore == "listed" || i.Restore == "locked"))
 }
 func identity(i scan.Item) string {
 	return digest([]any{i.ID, i.Path, i.Kind, i.Fingerprint, i.LastActivity, i.Size, i.ProjectActivity, i.Restore})

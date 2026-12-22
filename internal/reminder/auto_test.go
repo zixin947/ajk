@@ -17,7 +17,7 @@ import (
 func TestAutoCycle(t *testing.T) {
 	for _, real := range []bool{true, false} {
 		t.Run(map[bool]string{true: "integration", false: "scheduler"}[real], func(t *testing.T) {
-			for _, scenario := range []string{"restart", "source", "protected", "replace", "tamper", "clock", "lock", "cancel", "unconfirmed", "disabled"} {
+			for _, scenario := range []string{"output", "restart", "source", "protected", "replace", "tamper", "clock", "lock", "cancel", "unconfirmed", "disabled"} {
 				t.Run(scenario, func(t *testing.T) {
 					h := testenv.Home(t)
 					p, e := appdir.Resolve()
@@ -37,13 +37,22 @@ func TestAutoCycle(t *testing.T) {
 					c.Preferences.AutoClean.Enabled = true
 					must(p.SaveConfig(c))
 					root := filepath.Join(h, "code", "demo")
-					d := filepath.Join(root, "dist")
+					name := "dist"
+					if scenario == "output" {
+						name = ".pytest_cache"
+					}
+					d := filepath.Join(root, name)
 					src := filepath.Join(root, "package.json")
 					must(os.MkdirAll(d, 0700))
 					must(os.WriteFile(src, nil, 0600))
 					now := time.Now()
 					old := now.Add(-720 * time.Hour)
 					age := func(f string) { must(os.Chtimes(f, old, old)) }
+					if scenario == "output" {
+						tag := filepath.Join(d, "CACHEDIR.TAG")
+						must(os.WriteFile(tag, []byte("Signature: 8a477f597d28d172789f06886806bc55"), 0600))
+						age(tag)
+					}
 					age(d)
 					age(src)
 					var selected []string
@@ -151,8 +160,8 @@ func TestAutoCycle(t *testing.T) {
 					_, e = os.Stat(d)
 					if !real {
 						must(e)
-						if scenario == "restart" {
-							if len(selected) != 1 || filepath.Base(selected[0]) != "dist" {
+						if scenario == "restart" || scenario == "output" {
+							if len(selected) != 1 || filepath.Base(selected[0]) != name {
 								t.Fatal(selected)
 							}
 						} else if len(selected) != 0 {
@@ -160,7 +169,7 @@ func TestAutoCycle(t *testing.T) {
 						}
 						return
 					}
-					if scenario == "restart" {
+					if scenario == "restart" || scenario == "output" {
 						if !os.IsNotExist(e) {
 							t.Fatal(u, e)
 						}
