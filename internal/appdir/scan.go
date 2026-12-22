@@ -150,7 +150,7 @@ func (p Paths) SaveConfig(c Config) error {
 		return e
 	}
 	if prev.Scope() != c.Scope() {
-		if e := os.Remove(p.AutoFile()); e != nil && !os.IsNotExist(e) {
+		if e := os.Rename(p.AutoFile(), p.AutoFile()+".schedule"); e != nil && !os.IsNotExist(e) {
 			return e
 		}
 	}

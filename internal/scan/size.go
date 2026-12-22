@@ -141,7 +141,7 @@ func measureLive(result *Result, done func(int, int)) {
 		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
-			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
+			item.DefaultSelected = false
 		}
 	}
 	result.Recount()
@@ -322,7 +322,7 @@ func (t *tally) merge(part *tally) {
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		if reason := check.Entry(d.Name(), item.Kind == Build || item.Kind == AgentTemp); reason != "" && (t.reason == "" || path < t.where) {
+		if reason := check.Entry(d.Name(), item.Kind == Build); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
 		}
 	}

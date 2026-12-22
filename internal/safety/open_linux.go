@@ -50,6 +50,8 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 		return nil, 0, err
 	}
 	paths := map[string]bool{}
+	own := map[string]bool{}
+	defer includeSelf(paths, own)
 	total, denied := 0, 0
 	other := false
 	for _, entry := range entries {
@@ -73,7 +75,11 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 		if info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
 			continue
 		}
-		err = readProcess(ctx, filepath.Join("/proc", entry.Name()), paths)
+		target := paths
+		if pid == os.Getpid() {
+			target = own
+		}
+		err = readProcess(ctx, filepath.Join("/proc", entry.Name()), target)
 		switch {
 		case gone(err):
 			continue

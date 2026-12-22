@@ -2,6 +2,8 @@ package gui
 
 import (
 	"encoding/json"
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/testenv"
 	"net/http/httptest"
 	"os"
@@ -97,6 +99,19 @@ func TestAPI(t *testing.T) {
 		t.Fatal(e)
 	}
 	body := object{"planId": plan["planId"]}
+	paths, err := appdir.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := clean.Lock(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := call("/api/clean", body, 409)
+	release()
+	if busy["code"] != "busy" {
+		t.Fatal(busy)
+	}
 	call("/api/clean", body, 200)
 	wait("run")
 	call("/api/clean", body, 409)

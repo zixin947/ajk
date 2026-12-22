@@ -153,7 +153,7 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			return
 		}
 		abs = Spelled(abs)
-		if h, e := filepath.EvalSymlinks(home); e == nil && (contains(filepath.Join(h, ".t3/scratch"), abs) || contains(filepath.Join(h, ".t3/caches/npm"), abs)) {
+		if h, e := filepath.EvalSymlinks(home); e == nil && (contains(filepath.Join(h, ".t3/caches/npm"), abs)) {
 			return
 		}
 		if session {
@@ -189,6 +189,15 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			add(path, "--root", false)
 		}
 	} else {
+		for _, plugin := range s.plugins {
+			if plugin.ID == "t3" {
+				if h, e := filepath.EvalSymlinks(home); e == nil {
+					if d := filepath.Join(h, ".t3/scratch"); realDir(d) {
+						add(d, "T3", false)
+					}
+				}
+			}
+		}
 		for _, path := range appdir.ScanRoots(home) {
 			add(path, "默认", false)
 		}

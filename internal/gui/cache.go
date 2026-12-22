@@ -36,7 +36,7 @@ func (a *api) restore() {
 		return
 	}
 	var s snapshot
-	if json.Unmarshal(b, &s) != nil || s.Format != 1 || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
+	if json.Unmarshal(b, &s) != nil || s.Format != 2 || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
 		return
 	}
 	if _, e = time.Parse(time.RFC3339, s.ScannedAt); e != nil {
@@ -51,9 +51,14 @@ func (a *api) restore() {
 	a.protect(c)
 }
 func (a *api) protect(c appdir.Config) {
+
 	r := a.result
 	r.ReclaimableBytes = 0
 	for n, v := range r.Items {
+		if scan.IsRecord(v) {
+			r.Items[n].DefaultSelected = false
+			r.Items[n].DeleteMode = scan.ReportOnly
+		}
 		if scan.Protected(c.Protect, v) {
 			r.Items[n].Protected = "白名单"
 			r.Items[n].DefaultSelected = false
@@ -74,7 +79,7 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 		return
 	}
 	defer os.Remove(f.Name())
-	e = json.NewEncoder(f).Encode(snapshot{1, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
+	e = json.NewEncoder(f).Encode(snapshot{2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
 	if e == nil {
 		e = f.Sync()
 	}

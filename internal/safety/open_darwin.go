@@ -10,16 +10,25 @@ import (
 )
 
 func openPaths(ctx context.Context) (map[string]bool, int, error) {
-	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-u", fmt.Sprint(os.Getuid()), "-Fn0")
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-u", fmt.Sprint(os.Getuid()), "-Fpn0")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, 0, err
 	}
 	paths := map[string]bool{}
+	own := map[string]bool{}
+	target := paths
+	defer includeSelf(paths, own)
 	for _, field := range strings.Split(string(out), "\x00") {
+		if pid, ok := strings.CutPrefix(strings.TrimPrefix(field, "\n"), "p"); ok {
+			target = paths
+			if pid == fmt.Sprint(os.Getpid()) || pid == fmt.Sprint(cmd.Process.Pid) {
+				target = own
+			}
+		}
 		if name, ok := strings.CutPrefix(strings.TrimPrefix(field, "\n"), "n"); ok {
-			mark(paths, name)
+			mark(target, name)
 		}
 	}
 	if len(paths) == 0 {

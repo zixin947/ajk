@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 	"time"
 
@@ -37,6 +37,27 @@ func NewInspector(ctx context.Context, p Policy) *Inspector {
 	return i
 }
 
+func (i *Inspector) Incomplete() bool { return i.unknown || i.Warning != "" }
+
+// Keep self-open files protected without treating AJK itself as project activity.
+func includeSelf(paths, own map[string]bool) {
+	for path := range own {
+		if !paths[path] {
+			paths[path] = true
+			paths["\x00"+path] = true
+		}
+	}
+}
+func (i *Inspector) ProjectBusy(item scan.Item) bool {
+	if item.Kind != scan.Build && item.Kind != scan.Dependency {
+		return false
+	}
+	root := item.ActivityRoot
+	if root == "" {
+		root = item.Project.Root
+	}
+	return i.paths[root] && !i.paths["\x00"+root]
+}
 func mark(paths map[string]bool, path string) {
 	if !filepath.IsAbs(path) {
 		return
@@ -97,23 +118,14 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if item.StrictOccupancy && i.ProjectBusy(item) {
+		return "项目正在使用"
+	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}
-	if item.Kind == scan.AgentTemp && item.Protected != "" {
-		return item.Protected
-	}
-	if item.Kind == scan.AgentTemp && item.Agent == "claudecode" && i.paths[scan.ClaudeSessionRecord(i.Policy.Home, item.Path)] {
-		return "会话记录正被占用"
-	}
-	if item.Kind == scan.AgentTemp && runtime.GOOS == "windows" {
-		return "占用状态未知"
-	}
-	if item.Kind == scan.AgentTemp && !scan.ValidTemp(i.Policy.Home, item) {
-		return "临时目录状态未知"
-	}
-	if scan.IsRecord(item) && !scan.ValidRecord(i.Policy.Home, item) {
-		return "非登记文件或最近仍有写入"
+	if scan.IsRecord(item) {
+		return "会话和日志只显示占用"
 	}
 	if item.Kind == scan.Worktree {
 		reasons := []string{}
@@ -194,11 +206,7 @@ func verify(item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if scan.IsRecord(item) {
-		if !info.Mode().IsRegular() || info.Size() != item.Size.Bytes {
-			return errors.New("文件已变化")
-		}
-	} else if !info.IsDir() {
+	if !info.IsDir() {
 		return errors.New("不是目录")
 	}
 	if fp != item.Fingerprint {
@@ -212,19 +220,13 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if err != nil {
 			return err
 		}
-		if item.Kind == scan.AgentTemp {
-			info, e := d.Info()
-			if e != nil || time.Since(info.ModTime()) <= scan.TempIdle(item.Agent) {
-				return errors.New("临时目录有近期活动")
-			}
-		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
-		if reason := check.Entry(d.Name(), item.Kind == scan.Build || item.Kind == scan.AgentTemp); reason != "" {
+		if reason := check.Entry(d.Name(), item.Kind == scan.Build); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {
@@ -241,11 +243,5 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
-	if i.Kind == scan.AgentTemp {
-		if !scan.ValidTemp(p.Home, i) {
-			return errors.New("临时目录状态未知")
-		}
-		p.Roots = []string{filepath.Dir(i.Path)}
-	}
 	return p.Validate(i.Path)
 }

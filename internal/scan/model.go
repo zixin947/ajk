@@ -47,6 +47,7 @@ type Size struct {
 	Status   string `json:"status"`
 }
 type Item struct {
+	ActivityRoot    string            `json:"-"`
 	StrictOccupancy bool              `json:"-"`
 	Merged          string            `json:"merged,omitempty"`
 	MergedInto      string            `json:"mergedInto,omitempty"`
@@ -73,6 +74,7 @@ type Item struct {
 	DeleteMode      DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
+	ReadableRoot     bool     `json:"-"`
 	Branches         []Branch `json:"branches"`
 	Roots            []string `json:"-"`
 	Schema           int      `json:"schema"`

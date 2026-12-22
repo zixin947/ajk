@@ -84,6 +84,7 @@ func (s *scanner) activity() {
 		if i.Kind == Worktree {
 			root = i.Path
 		}
+		i.ActivityRoot = root
 		a, ok := cache[root]
 		if !ok {
 			a = totals[root]

@@ -24,6 +24,7 @@ type Choice struct {
 }
 
 type Plan struct {
+	OccupancyIncomplete bool `json:"-"`
 	history.Summary
 	Branches     []scan.Branch `json:"branches"`
 	Schema       int           `json:"schema"`
@@ -75,12 +76,19 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	inspector := safety.NewInspector(ctx, policy)
 	inspector.Items = result.Items
 	p.warn(inspector.Warning)
+	p.OccupancyIncomplete = inspector.Incomplete()
 	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
 		p.warn("工作树删除时再检测占用")
 	}
 	explicit := len(ids) > 0
 	wanted := []scan.Item{}
 	for _, item := range result.Items {
+		if scan.IsRecord(item) {
+			if ids[item.ID] {
+				return fmt.Errorf("会话和日志只显示占用")
+			}
+			continue
+		}
 		if !explicit || ids[item.ID] {
 			wanted = append(wanted, item)
 			delete(ids, item.ID)
@@ -88,6 +96,9 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	}
 	reasons := inspector.InspectAll(ctx, wanted)
 	for n, item := range wanted {
+		if inspector.ProjectBusy(item) {
+			item.DefaultSelected = false
+		}
 		item.Protected = reasons[n]
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
@@ -115,6 +126,11 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	}
 	defer unlock()
 	return p.execute(ctx, paths, policy, out, progress, "")
+}
+
+// ExecuteLocked requires the caller to hold Lock for the entire run.
+func (p *Plan) ExecuteLocked(ctx context.Context, paths appdir.Paths, policy safety.Policy, progress func(Choice)) error {
+	return p.execute(ctx, paths, policy, io.Discard, progress, "")
 }
 
 // ExecuteAutoLocked shares execution with manual plans. Caller holds Lock throughout the rescan.

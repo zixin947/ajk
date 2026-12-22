@@ -55,25 +55,27 @@ func runScan(args []string, out, errs io.Writer) int {
 		return 1
 	}
 	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
-	var inspector *safety.Inspector
+	inspector := safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
+	inspector.Items = result.Items
+	hasTree := false
 	for i, item := range result.Items {
-		if item.Kind == scan.Worktree || item.Kind == scan.AgentTemp {
-			if inspector == nil {
-				inspector = safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
-				inspector.Items = result.Items
-			}
+		if item.DefaultSelected && inspector.ProjectBusy(item) {
+			result.Items[i].DefaultSelected = false
+			result.ReclaimableBytes -= item.Size.Estimate()
+		}
+		if item.Kind == scan.Worktree {
+			hasTree = hasTree || item.Kind == scan.Worktree
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
 		}
 	}
-	if inspector != nil {
-		if inspector.Warning != "" {
-			result.Warnings = append(result.Warnings, inspector.Warning)
-		}
-		if runtime.GOOS == "windows" {
-			result.Warnings = append(result.Warnings, "工作树删除时再检测占用")
-		}
+
+	if inspector.Warning != "" {
+		result.Warnings = append(result.Warnings, inspector.Warning)
 	}
-	if inspector != nil && !*machine {
+	if hasTree && runtime.GOOS == "windows" {
+		result.Warnings = append(result.Warnings, "工作树删除时再检测占用")
+	}
+	if hasTree && !*machine {
 		fmt.Fprintln(out, "工作树远端状态仅依据本地远端跟踪分支，未联网更新")
 	}
 	if *machine {

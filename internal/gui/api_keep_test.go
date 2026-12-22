@@ -286,3 +286,18 @@ func TestAutoSettings(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestRecordPlan(t *testing.T) {
+	a := scanned(testenv.Home(t))
+	for _, k := range []scan.Kind{scan.AgentSession, scan.AgentLog} {
+		a.result.Items = []scan.Item{{ID: "old", Kind: k, DeleteMode: scan.Trash, DefaultSelected: true, Size: scan.Size{Bytes: 20}}}
+		if code, _ := post(t, a, "/api/plan", object{"scanId": "S", "ids": []string{"old"}}); code != 400 {
+			t.Error(code)
+		}
+		a.protect(appdir.Config{})
+		i := a.result.Items[0]
+		if i.DefaultSelected || i.DeleteMode != scan.ReportOnly || a.result.ReclaimableBytes != 0 {
+			t.Fatal(i)
+		}
+	}
+}
