@@ -39,6 +39,11 @@ type Options struct {
 }
 
 func Handler(o Options) http.Handler {
+	h, _ := newHandler(o)
+	return h
+}
+
+func newHandler(o Options) (http.Handler, *api) {
 	if o.Shell == "" {
 		o.Shell = "web"
 	}
@@ -98,5 +103,5 @@ func Handler(o Options) http.Handler {
 			return
 		}
 		static.ServeHTTP(w, r)
-	})
+	}), a
 }

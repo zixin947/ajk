@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
@@ -31,9 +33,11 @@ type api struct {
 	rev            int
 	scan, run      object
 	result         *scan.Result
+	found          []scan.Root
 	scanID, planID string
 	plan           *clean.Plan
 	expires        time.Time
+	cleaning       atomic.Bool
 }
 type request struct {
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
@@ -54,7 +58,31 @@ func problem(w http.ResponseWriter, status int, code, msg string) {
 	reply(w, status, object{"error": msg, "code": code})
 }
 func now() string { return time.Now().Format(time.RFC3339) }
+
+// answer keeps a reply until the lock is free again. In the desktop app the
+// webview takes a reply on the main thread, and the main thread may itself be
+// waiting for the lock, so writing while holding it can stop the whole app.
+type answer struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (b *answer) Header() http.Header         { return b.header }
+func (b *answer) WriteHeader(status int)      { b.status = status }
+func (b *answer) Write(p []byte) (int, error) { return b.body.Write(p) }
+
 func (a *api) serve(w http.ResponseWriter, r *http.Request) {
+	b := &answer{header: http.Header{}, status: 200}
+	a.handle(b, r)
+	for name, values := range b.header {
+		w.Header()[name] = values
+	}
+	w.WriteHeader(b.status)
+	w.Write(b.body.Bytes())
+}
+
+func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	var q request
 	if r.Method == "POST" {
 		var body json.RawMessage
@@ -99,16 +127,16 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 		a.state(w, paths, cfg, home)
 		return
 	}
-	if a.scan["status"] == "running" || a.run["status"] == "running" {
-		problem(w, 409, "busy", "任务进行中")
+	// Reading a past run, pinning a folder or changing how the page looks does
+	// not touch what a scan or a clean-up is working on.
+	quiet := path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
+	if !quiet && (a.scan["status"] == "running" || a.run["status"] == "running") {
+		problem(w, 409, "busy", "正在扫描或清理，请等它完成")
 		return
 	}
 	switch path {
 	case "/api/scan":
-		a.result = nil
-		a.plan = nil
-		a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "扫描项目", "found": 0, "error": ""}
-		go a.start(paths, cfg, home)
+		a.begin(paths, cfg, home)
 	case "/api/plan":
 		if a.result == nil || q.ScanID != a.scanID || len(q.IDs) == 0 {
 			problem(w, 409, "scan_expired", "请重新扫描并选择项目")
@@ -160,9 +188,8 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		policy := safety.Policy{Home: home, Roots: a.result.Roots}
-		a.result = nil
-		a.scanID = ""
 		a.run = object{"status": "running", "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		a.cleaning.Store(true)
 		go a.execute(paths, policy, p)
 	case "/api/history/detail":
 		events, err := history.Detail(paths.HistoryFile(), q.RunID)
@@ -178,7 +205,6 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		lines, err := history.Undo(paths.HistoryFile(), q.RunID)
-		a.result = nil
 		a.plan = nil
 		if err != nil {
 			problem(w, 409, "undo", strings.Join(lines, "；")+err.Error())
@@ -215,9 +241,7 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 			problem(w, 500, "config", "配置保存失败")
 			return
 		}
-		a.plan = nil
-		a.result = nil
-		a.scan["status"] = "idle"
+		a.settled(path, q, cfg)
 	default:
 		problem(w, 404, "missing", "接口不存在")
 		return
@@ -226,8 +250,27 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 	a.state(w, paths, cfg, home)
 }
 
+// begin starts a scan unless something is already running. Call it locked.
+func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
+	if a.scan["status"] == "running" || a.run["status"] == "running" {
+		return
+	}
+	a.result = nil
+	a.plan = nil
+	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
+	a.rev++
+	go a.start(paths, cfg, home)
+}
+
 func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
-	r := scan.Run(home, cfg, nil)
+	step := func(p scan.Progress) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
+		a.rev++
+	}
+	r := scan.RunWatched(home, cfg, step)
+	found, _ := scan.ListRoots(home, cfg)
 	ctx := context.Background()
 	ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: r.Roots})
 	ins.Items = r.Items
@@ -235,8 +278,9 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 		r.Warnings = append(r.Warnings, ins.Warning)
 	}
 	r.ReclaimableBytes = 0
+	reasons := ins.InspectAll(ctx, r.Items)
 	for n, i := range r.Items {
-		reason := ins.Inspect(ctx, i)
+		reason := reasons[n]
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
 			reason = "AJK 配置或历史"
 		}
@@ -246,15 +290,11 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 		} else if i.DefaultSelected {
 			r.ReclaimableBytes += i.Size.Bytes
 		}
-		a.mu.Lock()
-		a.scan["found"] = n + 1
-		a.scan["current"] = i.Path
-		a.rev++
-		a.mu.Unlock()
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.result = &r
+	a.found = found
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
 	a.scan["finishedAt"] = now()
@@ -262,6 +302,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	a.rev++
 }
 func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
+	defer a.cleaning.Store(false)
 	err := p.Execute(context.Background(), paths, policy, io.Discard, func(c clean.Choice) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -277,17 +318,84 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	defer a.mu.Unlock()
 	a.run["status"] = "done"
 	a.run["current"] = ""
-	if err != nil || p.Failed > 0 {
+	if err != nil {
 		a.run["status"] = "error"
-		a.run["error"] = "部分清理失败，请检查历史"
+		a.run["error"] = "清理中途停止: " + err.Error()
 	}
+	a.forget(p)
 	a.rev++
 }
-func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string) {
-	runs, e := history.Read(paths.HistoryFile())
-	if e != nil {
-		problem(w, 500, "history", "历史记录损坏")
+
+// forget drops what a run removed, so the rest of the list stays usable
+// without a new scan. Every later plan checks its items again anyway.
+func (a *api) forget(p *clean.Plan) {
+	if a.result == nil {
 		return
+	}
+	gone := map[string]bool{}
+	var trees []string
+	for _, c := range p.Items {
+		if c.Result != nil && c.Result.Error == "" {
+			gone[c.ID] = true
+			if c.Kind == scan.Worktree {
+				trees = append(trees, c.Path)
+			}
+		}
+	}
+	next := *a.result
+	next.Items = []scan.Item{}
+	next.ReclaimableBytes = 0
+	for _, i := range a.result.Items {
+		inside := slices.ContainsFunc(trees, func(tree string) bool {
+			rel, err := filepath.Rel(tree, i.Path)
+			return err == nil && filepath.IsLocal(rel)
+		})
+		if gone[i.ID] || inside {
+			continue
+		}
+		next.Items = append(next.Items, i)
+		if i.DefaultSelected {
+			next.ReclaimableBytes += i.Size.Bytes
+		}
+	}
+	a.result = &next
+}
+
+// settled keeps the scan when a saved setting cannot change what it found.
+func (a *api) settled(path string, q request, cfg appdir.Config) {
+	if path == "/api/settings" && len(q.Agents) == 0 {
+		return
+	}
+	a.plan = nil
+	if a.result == nil {
+		return
+	}
+	if path == "/api/protect" && q.Action == "add" {
+		next := *a.result
+		next.Items = slices.Clone(next.Items)
+		next.ReclaimableBytes = 0
+		for n, i := range next.Items {
+			if i.Protected == "" && scan.Protected(cfg.Protect, i) {
+				next.Items[n].Protected = "白名单"
+				next.Items[n].DefaultSelected = false
+			}
+			if next.Items[n].DefaultSelected {
+				next.ReclaimableBytes += i.Size.Bytes
+			}
+		}
+		a.result = &next
+		return
+	}
+	a.result = nil
+	a.scan["status"] = "idle"
+}
+func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string) {
+	// A damaged history must not lock the user out of the app.
+	runs, e := history.Read(paths.HistoryFile())
+	historyError := ""
+	if e != nil {
+		runs = []history.Summary{}
+		historyError = "历史记录读不出来: " + e.Error()
 	}
 	runs = runs[:min(len(runs), 50)]
 	var result object
@@ -305,13 +413,21 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		source := "默认"
 		if manual {
 			source = "用户添加"
-		} else if _, e := os.Stat(path); e != nil {
-			continue
+		} else {
+			path = scan.Spelled(path)
+			if _, e := os.Stat(path); e != nil || slices.ContainsFunc(roots, func(o object) bool { return o["path"] == path }) {
+				continue
+			}
 		}
 		roots = append(roots, object{"path": path, "sources": []string{source}, "removable": manual})
 	}
+	for _, r := range a.found {
+		if !slices.ContainsFunc(roots, func(o object) bool { return o["path"] == r.Path }) {
+			roots = append(roots, object{"path": r.Path, "sources": r.Sources, "removable": false})
+		}
+	}
 	prefs := c.Preferences
-	reply(w, 200, object{"schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "reminder": prefs.Reminder}})
+	reply(w, 200, object{"historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "reminder": prefs.Reminder}})
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {
