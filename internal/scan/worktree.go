@@ -17,7 +17,16 @@ import (
 )
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	removing := len(args) == 3 && args[0] == "worktree" && args[1] == "remove"
+	limit := 5 * time.Second
+	if removing {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		limit = 30 * time.Minute
+		ctx = context.WithoutCancel(ctx)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0"}, args...)...)
 	for _, v := range os.Environ() {
@@ -26,6 +35,9 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 		}
 	}
 	cmd.Env = append(cmd.Env, "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	if removing {
+		detachGit(cmd)
+	}
 	cmd.WaitDelay = time.Second
 	b, err := cmd.Output()
 	if err != nil {
@@ -190,6 +202,23 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 			add(name + " 状态未知")
 		}
 	}
+	flags, err := git(ctx, path, "ls-files", "-v", "-z")
+	if err != nil {
+		add("隐藏文件状态未知")
+	} else {
+		for _, entry := range strings.Split(flags, "\x00") {
+			if len(entry) < 3 || !(entry[0] == 'S' || entry[0] >= 'a' && entry[0] <= 'z') {
+				continue
+			}
+			if _, err := os.Lstat(filepath.Join(path, entry[2:])); err == nil {
+				add("存在被 Git 隐藏的本地文件")
+				break
+			} else if !os.IsNotExist(err) {
+				add("隐藏文件状态未知")
+				break
+			}
+		}
+	}
 	files, e := git(ctx, path, "ls-files", "--stage", "-z")
 	if e != nil {
 		add("子模块状态未知")
@@ -236,5 +265,8 @@ func RemoveWorktree(ctx context.Context, home string, item Item) error {
 		return fmt.Errorf("扫描后有改动")
 	}
 	_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
-	return err
+	if err != nil {
+		return fmt.Errorf("%w，可能已部分删除，主仓库 %q，工作树 %q，分支 %q，HEAD %s", err, item.Project.Root, item.Path, item.Branch, item.Head)
+	}
+	return nil
 }

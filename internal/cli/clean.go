@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"time"
@@ -128,6 +129,9 @@ func (p *plan) confirm(in io.Reader, out io.Writer, interactive bool) bool {
 	if !interactive || p.Planned == 0 {
 		return true
 	}
+	if slices.ContainsFunc(p.Items, func(c choice) bool { return c.Selected && c.Kind == scan.Worktree }) {
+		fmt.Fprintln(out, "删除后，绑定该 worktree 的 Agent 会话可能无法继续。")
+	}
 	fmt.Fprintln(out, "将永久删除所选目录，输入 yes 确认")
 	return input.Scan() && input.Text() == "yes"
 }
@@ -210,7 +214,11 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	policy := safety.Policy{Home: home, Roots: result.Roots}
 	ctx := context.Background()
 	inspector := safety.NewInspector(ctx, policy)
+	inspector.Items = result.Items
 	p.warn(inspector.Warning)
+	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
+		p.warn("工作树删除时再检测占用")
+	}
 	explicit := len(ids) > 0
 	for _, item := range result.Items {
 		if explicit && !ids[item.ID] {

@@ -4,7 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 	"testing"
 
@@ -18,7 +18,7 @@ func init() { agent.Register(agent.Plugin{ID: "fixture", HomeRelative: ".fixture
 
 func TestWorktree(t *testing.T) {
 	for _, tc := range []struct{ name, reason string }{
-		{"dirty", "未提交"},
+		{"skip-worktree", "被 Git 隐藏"}, {"assume-unchanged", "被 Git 隐藏"}, {"secret", "密钥或环境文件"}, {"lateSecret", ""}, {"sparse", ""}, {"dirty", "未提交"},
 		{"untracked", "未跟踪"},
 		{"unpushed", "未推送"},
 		{"locked", "锁定"},
@@ -54,7 +54,7 @@ func TestWorktree(t *testing.T) {
 			write := func(path, s string) { must(t, os.WriteFile(path, []byte(s), 0600)) }
 			git(home, "init", "-b", "main", main)
 			write(filepath.Join(main, "package.json"), "{}")
-			write(filepath.Join(main, ".gitignore"), "node_modules/\nlocal.db\n.env\n")
+			write(filepath.Join(main, ".gitignore"), "dist/\nnode_modules/\nlocal.db\n.env\n")
 			git(main, "add", ".")
 			git(main, "commit", "-m", "base")
 			git(main, "worktree", "add", "-b", "topic", wt)
@@ -62,6 +62,13 @@ func TestWorktree(t *testing.T) {
 			meta := filepath.Join(main, ".git", "worktrees", "topic")
 			commit := func() { git(wt, "commit", "--allow-empty", "-m", "new") }
 			switch tc.name {
+			case "skip-worktree", "assume-unchanged":
+				git(wt, "update-index", "--"+tc.name, "package.json")
+				write(filepath.Join(wt, "package.json"), "private")
+			case "sparse":
+				git(wt, "update-index", "--skip-worktree", ".gitignore")
+				must(t, os.Remove(filepath.Join(wt, ".gitignore")))
+				write(filepath.Join(main, ".git", "info", "exclude"), "node_modules/\n")
 			case "dirty":
 				write(filepath.Join(wt, "package.json"), "changed")
 			case "untracked":
@@ -91,8 +98,14 @@ func TestWorktree(t *testing.T) {
 				git(wt, "checkout", "--detach")
 			}
 			dep := filepath.Join(wt, "node_modules")
+			if tc.name == "secret" || tc.name == "lateSecret" {
+				dep = filepath.Join(wt, "dist")
+			}
 			must(t, os.Mkdir(dep, 0700))
 			write(filepath.Join(dep, "lib"), "content")
+			if tc.name == "secret" {
+				write(filepath.Join(dep, ".env"), "secret")
+			}
 			r := scan.RunWithDiscovery(home, appdir.Config{}, []string{filepath.Dir(wt), other, main}, false)
 			if len(r.Items) != 2 || r.Items[0].Path != wt || r.Items[0].Kind != scan.Worktree || r.TotalBytes != r.Items[0].Size.Bytes || r.Items[0].DefaultSelected || r.Items[0].Rebuildable {
 				t.Fatalf("%+v", r)
@@ -109,6 +122,8 @@ func TestWorktree(t *testing.T) {
 				t.Fatal(item.Protected)
 			}
 			switch tc.name {
+			case "lateSecret":
+				write(filepath.Join(dep, ".env"), "secret")
 			case "changed":
 				write(filepath.Join(wt, "package.json"), "new")
 			case "commit":
@@ -116,7 +131,7 @@ func TestWorktree(t *testing.T) {
 			case "busy", "unknown":
 				i := &Inspector{Policy: p, paths: map[string]bool{wt: tc.name == "busy"}}
 				if tc.name == "unknown" {
-					i.Warning = "partial"
+					i.unknown = true
 				}
 				if i.Inspect(t.Context(), item) == "" {
 					t.Fatal("missing process protection")
@@ -125,13 +140,7 @@ func TestWorktree(t *testing.T) {
 			}
 			isolateWorktreeProcesses(t)
 			result := p.Delete(t.Context(), item)
-			if runtime.GOOS == "windows" {
-				if !strings.Contains(result.Error, "占用状态未知") {
-					t.Fatal(result)
-				}
-				return
-			}
-			if tc.name == "changed" || tc.name == "commit" {
+			if tc.name == "lateSecret" || tc.name == "changed" || tc.name == "commit" {
 				if result.Error == "" {
 					t.Fatal("deleted changed worktree")
 				}
@@ -146,5 +155,26 @@ func TestWorktree(t *testing.T) {
 			git(main, "show-ref", "--verify", "refs/heads/topic")
 			git(other, "status", "--short")
 		})
+	}
+}
+
+func TestProbeRename(t *testing.T) {
+	path := filepath.Join(testenv.Home(t), "wt")
+	must(t, os.Mkdir(path, 0700))
+	if _, e := probeRename(path, os.Rename); e != nil {
+		t.Fatal(e)
+	}
+	for _, fail := range []int{1, 2} {
+		n := 0
+		tmp, e := probeRename(path, func(a, b string) error {
+			n++
+			if n == fail {
+				return os.ErrPermission
+			}
+			return os.Rename(a, b)
+		})
+		if e == nil || n != fail || fail == 2 && tmp == "" {
+			t.Fatal(tmp, e)
+		}
 	}
 }

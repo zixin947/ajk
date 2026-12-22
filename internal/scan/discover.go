@@ -245,6 +245,11 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
+			for _, child := range items {
+				if child.Kind != Worktree && child.Protected != "" && contains(item.Path, child.Path) && !strings.Contains(item.Protected, child.Protected) {
+					item.Protected = strings.Trim(item.Protected+"；内部产物："+child.Protected, "；")
+				}
+			}
 			if reason := CheckWorktree(context.Background(), home, item); reason != "" {
 				item.Protected = strings.Trim(item.Protected+"；"+reason, "；")
 			}

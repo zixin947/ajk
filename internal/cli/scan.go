@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -59,8 +60,17 @@ func runScan(args []string, out, errs io.Writer) int {
 		if item.Kind == scan.Worktree {
 			if inspector == nil {
 				inspector = safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
+				inspector.Items = result.Items
 			}
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
+		}
+	}
+	if inspector != nil {
+		if inspector.Warning != "" {
+			result.Warnings = append(result.Warnings, inspector.Warning)
+		}
+		if runtime.GOOS == "windows" {
+			result.Warnings = append(result.Warnings, "工作树删除时再检测占用")
 		}
 	}
 	if inspector != nil && !*machine {

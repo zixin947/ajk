@@ -17,6 +17,7 @@ import (
 
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
+	Items   []scan.Item
 	Policy  Policy
 	paths   map[string]bool
 	unknown bool
@@ -105,12 +106,18 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		if err := verify(item); err != nil {
 			reasons = append(reasons, err.Error())
 		}
-		// Windows has no process snapshot. A Git removal cannot rely on a staging rename.
-		if i.paths == nil || i.unknown || i.Warning != "" || ctx.Err() != nil {
+		if i.unknown || ctx.Err() != nil {
 			reasons = append(reasons, "占用状态未知")
 		}
 		if i.paths[item.Path] {
 			reasons = append(reasons, "正被占用")
+		}
+		for _, child := range i.Items {
+			if (child.Kind == scan.Build || child.Kind == scan.Dependency) && below(item.Path, child.Path) {
+				if reason := i.Inspect(ctx, child); reason != "" && !strings.Contains(strings.Join(reasons, "；"), reason) {
+					reasons = append(reasons, "内部产物："+reason)
+				}
+			}
 		}
 		if item.Size.Status != "complete" {
 			reasons = append(reasons, "统计不完整")

@@ -69,7 +69,7 @@ ajk history --json
 
 用 `ajk scan --json` 查看工作树 ID，`ajk clean --dry-run --id ID` 预演，`ajk clean --id ID` 核对并确认。工作树默认不选，`--safe` 不会删除工作树。内部构建产物仍可单独清理。
 
-远端状态只依据本机的远端跟踪分支，不联网更新。工作树仅通过 Git 移除，保留分支。Windows 暂无法确认工作树占用状态，只提供查看。详见[工作树保护与重建](docs/subsystems/worktrees.md)。
+远端状态只依据本机的远端跟踪分支，不联网更新。工作树仅通过 Git 移除，保留分支。Windows 删除时再检测占用。详见[工作树保护与重建](docs/subsystems/worktrees.md)。
 
 ## 功能规划
 

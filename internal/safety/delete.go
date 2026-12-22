@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"github.com/zixin947/ajk/internal/appdir"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/trash"
@@ -38,8 +40,41 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		if err := inspectTree(ctx, item); err != nil {
 			return fail(err)
 		}
-		if reason := NewInspector(ctx, p).Inspect(ctx, item); reason != "" {
+		paths, err := appdir.Resolve()
+		if err != nil {
+			return fail(err)
+		}
+		cfg, err := paths.ReadConfig()
+		if err != nil {
+			return fail(err)
+		}
+		if scan.Protected(cfg.Protect, item) {
+			return fail(errors.New("白名单"))
+		}
+		current := scan.RunWithDiscovery(p.Home, cfg, []string{item.Path}, false)
+		inspector := NewInspector(ctx, p)
+		result.Warning = inspector.Warning
+		found := false
+		for _, child := range current.Items {
+			if child.Path == item.Path && child.Kind == scan.Worktree {
+				found = true
+			}
+			if reason := inspector.Inspect(ctx, child); reason != "" {
+				return fail(errors.New(reason))
+			}
+		}
+		if !found || len(current.Warnings) > 0 {
+			return fail(errors.New("工作树复查不完整"))
+		}
+		if reason := inspector.Inspect(ctx, item); reason != "" {
 			return fail(errors.New(reason))
+		}
+		if runtime.GOOS == "windows" {
+			var err error
+			result.StagingPath, err = probeRename(item.Path, os.Rename)
+			if err != nil {
+				return fail(err)
+			}
 		}
 		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
 			return fail(err)
@@ -110,4 +145,15 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	}
 	result.Bytes = item.Size.Bytes
 	return result
+}
+
+func probeRename(path string, rename func(string, string) error) (string, error) {
+	tmp := filepath.Join(filepath.Dir(path), ".ajk-probe-"+rand.Text())
+	if err := rename(path, tmp); err != nil {
+		return "", fmt.Errorf("可能被占用: %w", err)
+	}
+	if err := rename(tmp, path); err != nil {
+		return tmp, fmt.Errorf("改回失败，工作树位于 %q: %w", tmp, err)
+	}
+	return "", nil
 }

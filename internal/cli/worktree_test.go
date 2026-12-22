@@ -46,9 +46,6 @@ func TestWorktreeSelection(t *testing.T) {
 	}
 	var p plan
 	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--dry-run", "--json")), &p))
-	if len(p.Protected) > 0 && p.Protected[0].Protected == "占用状态未知" {
-		t.Skip("strict process check unavailable")
-	}
 	if len(p.Items) != 2 || p.Items[0].Kind != scan.Worktree || p.Planned != 0 {
 		t.Fatal(p)
 	}
