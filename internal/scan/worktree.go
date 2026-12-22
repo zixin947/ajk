@@ -116,7 +116,7 @@ func (s *scanner) worktree(path string) {
 	if main == "" {
 		return
 	}
-	s.result.Items = append(s.result.Items, Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
+	s.add(Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
 }
 
 func ignoredArtifact(root, name string) bool {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zixin947/ajk/internal/crew"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 )
@@ -161,6 +162,14 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "正被占用"
 	}
 	return ""
+}
+
+// InspectAll checks many items side by side. An Inspector is only read from
+// once it is made, so each answer is the one Inspect would give alone.
+func (i *Inspector) InspectAll(ctx context.Context, items []scan.Item) []string {
+	reasons := make([]string, len(items))
+	crew.Each(len(items), func(n int) { reasons[n] = i.Inspect(ctx, items[n]) })
+	return reasons
 }
 
 func verify(item scan.Item) error {

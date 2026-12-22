@@ -31,3 +31,9 @@
 JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。统计完整、可重建、未受保护的项在至少 7 天没有活动后默认选中。[删除暂存目录](clean.md)免等待期。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
 
 验证命令为 `go test ./internal/scan ./internal/cli`、`make cli` 和 `./ajk scan --json`。
+
+## 并行
+
+查找目录、统计大小、检查 worktree 和安全复核都由 [crew](../../internal/crew/crew.go) 并行执行，并发数随处理器核数在 4 到 12 之间。结果在最后排序，与完成顺序无关。统计时先做完一棵目录树再开始下一棵，单项 30 秒的上限只计算它自己的时间。
+
+根目录按磁盘上的真实名称记录。不区分大小写的磁盘上，`~/code` 和 `~/Code` 是同一个目录，只扫描一次。

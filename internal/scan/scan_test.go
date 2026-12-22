@@ -119,9 +119,12 @@ func TestPermission(t *testing.T) {
 }
 
 func TestUnknown(t *testing.T) {
-	item := Item{Path: sandbox(t)}
-	weigh(&item, time.Now().Add(-time.Second))
-	if item.Size.Status != "unknown" {
+	old := measureLimit
+	defer func() { measureLimit = old }()
+	measureLimit = -time.Second
+	result := Result{Items: []Item{{Path: sandbox(t)}}}
+	measure(&result, func(int) {})
+	if item := result.Items[0]; item.Size.Status != "unknown" || item.Protected == "" {
 		t.Fatal(item)
 	}
 }
