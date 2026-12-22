@@ -12,3 +12,5 @@
 | [pip](https://pip.pypa.io/en/stable/cli/pip_cache/) | pip cache dir | pip cache purge |
 
 工具决定实际清理范围。pnpm 只裁剪无引用内容，也可能清理元数据。Bun 全局存储变化可能需重装依赖。Go 模块需重新下载。按目录前后大小估算释放量。验证用 go test ./internal/safety -run TestCacheSelection 和 ajk clean --dry-run。
+
+T3 专用 npm 缓存按 [Agent 目录依据](agents.md) 验证位置。通过单独的参数指定 `--cache`，先核实 npm 报告的位置再清理，不递归删除整个 T3 缓存父目录。

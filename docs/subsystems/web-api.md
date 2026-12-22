@@ -19,3 +19,10 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 硬链接的内容按全局顺序去重，可释放量按当前项是否包含全部链接判断。工作区与子项分别估算，汇总时避免重复。macOS 对可能共享且小于 32 KiB 的文件按零估算，更大的文件按私有大小估算，查询失败按内容大小回退。
 
 清理成功后，保留的工作区扣除已移除产物的内容大小和估算值，最低为零。服务重新计算 totalBytes 和 reclaimableBytes，并将新结果保存到快照。随工作区一起移除的子项不再单独扣减。并发写入和跨项硬链接归属变化要到重新扫描后才会反映。
+
+## v0.3.0
+
+- Item 的 projectActivity 是 RFC3339 时间，未知为空。restore 取 locked、listed、none，非依赖为空。restoreCommand 只用于显示。agent-temp 使用 trash，进度分类为 temp。
+- 工作区的 merged 为 yes、no 或 unknown，mergedInto 给出目标分支。result.branches 单列旧分支，不计入空间。计划可传 branches ID 数组，允许只选分支。清理结果与历史用 branch、repo 和 head 描述本地引用。
+- settings.autoClean 可写 enabled、intervalDays、idleDays。lastRunAt、nextRunAt、skipped 和 preview 只读。预告包含 at、runAfter、bytes 和 items。向 `POST /api/auto-clean` 提交 `{"action":"cancel"}` 可取消预告。网页只管理设置，不运行调度器。
+- 历史 trigger 区分 manual 和 auto，旧记录按 manual 读取。每项保留 restoreCommand。
