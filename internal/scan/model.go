@@ -52,6 +52,7 @@ type Item struct {
 	DeleteMode      DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
+	Roots            []string `json:"-"`
 	Schema           int      `json:"schema"`
 	Items            []Item   `json:"items"`
 	TotalBytes       int64    `json:"totalBytes"`

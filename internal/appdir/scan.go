@@ -6,14 +6,24 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
+type Protection struct {
+	Paths    []string `json:"paths"`
+	Projects []string `json:"projects"`
+}
+
+func (p Paths) HistoryFile() string { return filepath.Join(p.State, "history.jsonl") }
+
 type Config struct {
-	extra map[string]json.RawMessage
-	Roots []string `json:"roots"`
+	Protect Protection `json:"protect"`
+	extra   map[string]json.RawMessage
+	Roots   []string `json:"roots"`
 }
 
 func (p Paths) ConfigFile() string { return filepath.Join(p.Config, "config.json") }
+
 func (p Paths) ReadConfig() (Config, error) {
 	var c Config
 	data, err := os.ReadFile(p.ConfigFile())
@@ -40,6 +50,24 @@ func (p Paths) ReadConfig() (Config, error) {
 	if err := json.Unmarshal(data, &parsed.extra); err != nil {
 		return c, err
 	}
+	if raw, ok := parsed.extra["protect"]; ok {
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil || fields == nil {
+			return c, errors.New("invalid protect config")
+		}
+		for _, key := range []string{"paths", "projects"} {
+			if string(fields[key]) == "null" {
+				return c, errors.New("invalid protect list")
+			}
+		}
+	}
+	for _, list := range [][]string{parsed.Protect.Paths, parsed.Protect.Projects} {
+		for _, path := range list {
+			if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
+				return c, errors.New("invalid protected path")
+			}
+		}
+	}
 	return *parsed, nil
 }
 
@@ -52,11 +80,26 @@ func (p Paths) SaveConfig(c Config) error {
 	if err != nil {
 		return err
 	}
+	defer os.Remove(f.Name())
 	fields := c.extra
 	if fields == nil {
 		fields = make(map[string]json.RawMessage)
 	}
-	fields["roots"], err = json.Marshal(c.Roots)
+	if raw, ok := fields["protect"]; ok || c.Protect.Paths != nil || c.Protect.Projects != nil {
+		protected := map[string]json.RawMessage{}
+		if ok {
+			if err := json.Unmarshal(raw, &protected); err != nil {
+				f.Close()
+				return err
+			}
+		}
+		protected["paths"], _ = json.Marshal(append([]string{}, c.Protect.Paths...))
+		protected["projects"], _ = json.Marshal(append([]string{}, c.Protect.Projects...))
+		fields["protect"], err = json.Marshal(protected)
+	}
+	if err == nil {
+		fields["roots"], err = json.Marshal(c.Roots)
+	}
 	if err == nil {
 		err = json.NewEncoder(f).Encode(fields)
 	}

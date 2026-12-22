@@ -141,7 +141,14 @@ func (s *scanner) visit(dir string, depth int) {
 			continue
 		}
 		path := filepath.Join(dir, name)
-		if r, known := rules[name]; known && s.matches(path, r) {
+		r, known := rules[name]
+		if staged(name) {
+			r = rule{kind: Build, rebuildable: true}
+			known = true
+		} else if known {
+			known = s.matches(path, r)
+		}
+		if known {
 			root, err := project(dir)
 			if err != nil {
 				s.warn(err)
@@ -167,6 +174,7 @@ func (s *scanner) visit(dir string, depth int) {
 					wt := filepath.Join(dir, p.RepoRelative)
 					info, err := os.Lstat(wt)
 					if err == nil && info.IsDir() {
+						s.result.Roots = append(s.result.Roots, wt)
 						s.visit(wt, depth+2)
 					} else if err != nil && !os.IsNotExist(err) {
 						s.warn(err)
@@ -222,6 +230,11 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 		}
 		return items[i].Path < items[j].Path
 	})
+	for i := range items {
+		if Protected(config.Protect, items[i]) {
+			items[i].Protected = "白名单"
+		}
+	}
 	measure(&s.result)
 	return s.result
 }

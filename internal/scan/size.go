@@ -41,7 +41,7 @@ func measure(result *Result) {
 				item.Size.Bytes += n
 			}
 		}
-		item.DefaultSelected = item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && !item.LastActivity.After(cutoff)
+		item.DefaultSelected = item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		result.TotalBytes += item.Size.Bytes
 		if item.DefaultSelected {
 			result.ReclaimableBytes += item.Size.Bytes

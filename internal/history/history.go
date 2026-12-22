@@ -1,0 +1,147 @@
+// Package history journals clean runs one durable record at a time.
+package history
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/zixin947/ajk/internal/safety"
+)
+
+type Event struct {
+	Type   string         `json:"type"`
+	RunID  string         `json:"runId"`
+	Time   time.Time      `json:"time"`
+	ID     string         `json:"id,omitempty"`
+	Path   string         `json:"path,omitempty"`
+	Result *safety.Result `json:"result,omitempty"`
+}
+
+type Summary struct {
+	RunID    string    `json:"runId"`
+	Time     time.Time `json:"time"`
+	Bytes    int64     `json:"bytes"`
+	Success  int       `json:"success"`
+	Failed   int       `json:"failed"`
+	Complete bool      `json:"complete"`
+}
+
+func (s *Summary) Count(r safety.Result) {
+	if r.Error != "" {
+		s.Failed++
+	} else {
+		s.Success++
+		s.Bytes += r.Bytes
+	}
+}
+
+type Journal struct {
+	f  *os.File
+	id string
+}
+
+func Start(path, id string) (*Journal, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return nil, err
+	}
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, errors.New("历史文件类型异常")
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	j := &Journal{f, id}
+	// Mark a torn tail explicitly so a subsequent run remains readable.
+	info, err := f.Stat()
+	if err == nil && info.Size() > 0 {
+		var last [1]byte
+		if _, err = f.ReadAt(last[:], info.Size()-1); err == nil && last[0] != '\n' {
+			_, err = f.WriteString("\x1e\n")
+		}
+	}
+	if err == nil {
+		err = j.Write(Event{Type: "run-start"})
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return j, nil
+}
+
+func (j *Journal) Close() error { return j.f.Close() }
+
+func (j *Journal) Write(e Event) error {
+	e.RunID = j.id
+	e.Time = time.Now()
+	if err := json.NewEncoder(j.f).Encode(e); err != nil {
+		return err
+	}
+	return j.f.Sync()
+}
+
+func Read(path string) ([]Summary, error) {
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return []Summary{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	reader := bufio.NewReader(f)
+	runs := []Summary{}
+	index := map[string]int{}
+	for n := 1; ; n++ {
+		line, err := reader.ReadBytes('\n')
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(line) >= 2 && line[len(line)-2] == 0x1e {
+			continue
+		}
+		var e Event
+		invalid := fmt.Errorf("历史记录第 %d 行损坏", n)
+		if json.Unmarshal(line, &e) != nil || e.RunID == "" || e.Time.IsZero() {
+			return nil, invalid
+		}
+		i, found := index[e.RunID]
+		if e.Type == "run-start" {
+			if found {
+				return nil, invalid
+			}
+			index[e.RunID] = len(runs)
+			runs = append(runs, Summary{RunID: e.RunID, Time: e.Time})
+			continue
+		}
+		if !found || runs[i].Complete {
+			return nil, invalid
+		}
+		switch e.Type {
+		case "item":
+			if e.Result == nil || e.Path == "" || e.ID == "" {
+				return nil, invalid
+			}
+			runs[i].Count(*e.Result)
+		case "run-end":
+			runs[i].Complete = true
+		default:
+			return nil, invalid
+		}
+	}
+	slices.Reverse(runs)
+	return runs, nil
+}
