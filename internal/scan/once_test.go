@@ -33,3 +33,38 @@ func TestSingleWalk(t *testing.T) {
 		t.Fatal(count.Load(), r)
 	}
 }
+
+func TestAllLinksInside(t *testing.T) {
+	home := testenv.Home(t)
+	root := filepath.Join(home, "tree")
+	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
+	mkdir(t, a)
+	mkdir(t, b)
+	file := filepath.Join(a, "one")
+	write(t, file, "abc")
+	link := func(path string) {
+		if err := os.Link(file, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want ...int64) {
+		r := Result{Items: []Item{{Kind: Worktree, Path: root}, {Kind: Dependency, Path: a}, {Kind: Build, Path: b}}}
+		measure(&r, func(int) {})
+		var total int64
+		for i, item := range r.Items {
+			total += item.Size.Bytes
+			if item.Size.Estimate() != want[i] {
+				t.Fatalf("item %d got %d want %d", i, item.Size.Estimate(), want[i])
+			}
+		}
+		if total != 3 {
+			t.Fatal(total)
+		}
+	}
+	link(filepath.Join(a, "two"))
+	check(3, 3, 0)
+	link(filepath.Join(b, "three"))
+	check(3, 0, 0)
+	link(filepath.Join(home, "outside"))
+	check(0, 0, 0)
+}

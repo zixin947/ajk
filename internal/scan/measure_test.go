@@ -44,7 +44,7 @@ func TestMeasureMatchesAPlainWalk(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		k, err := linkKey(info, path)
+		k, _, err := linkKey(info, path)
 		if k != (key{}) {
 			if inodes[k] {
 				return err

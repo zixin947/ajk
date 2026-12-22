@@ -14,7 +14,21 @@ import (
 
 type key struct{ device, inode uint64 }
 type footprint struct{ content, delta int64 }
-type links map[key]footprint
+type linkCount struct {
+	footprint
+	found, total uint64
+}
+type links map[key]linkCount
+
+func (l links) record(k key, v linkCount) {
+	if old, ok := l[k]; ok {
+		v.found += old.found
+		if old.total != v.total || old.content != v.content {
+			v.total = 0
+		}
+	}
+	l[k] = v
+}
 
 func (s *Size) add(f footprint) {
 	estimate := s.Estimate() + f.content + f.delta
@@ -114,10 +128,16 @@ func measureLive(result *Result, done func(int, int)) {
 	for i := range items {
 		item := &items[i]
 		for k, n := range shared[i] {
+			// Content has one global owner. Reclaimability depends on this item's scope.
+			var content, estimate int64
 			if !seen[k] {
 				seen[k] = true
-				item.Size.add(n)
+				content = n.content
 			}
+			if n.found == n.total {
+				estimate = n.content + n.delta
+			}
+			item.Size.add(footprint{content, estimate - content})
 		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
@@ -279,7 +299,7 @@ func (t *tally) merge(part *tally) {
 		t.item.LastActivity = part.newest
 	}
 	for k, n := range part.shared {
-		t.shared[k] = n
+		t.shared.record(k, n)
 	}
 	t.incomplete = t.incomplete || part.incomplete
 	t.observed = t.observed || part.observed
@@ -316,7 +336,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		return true
 	}
 	if info.Mode().IsRegular() {
-		k, err := linkKey(info, path)
+		k, count, err := linkKey(info, path)
 		if err != nil {
 			t.incomplete = true
 			return false
@@ -329,7 +349,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {
-			t.shared[k] = f
+			t.shared.record(k, linkCount{f, 1, count})
 		}
 	}
 	t.observed = true
