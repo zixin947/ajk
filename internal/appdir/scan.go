@@ -16,11 +16,23 @@ type Protection struct {
 
 func (p Paths) HistoryFile() string { return filepath.Join(p.State, "history.jsonl") }
 
+type AutoClean struct {
+	Enabled      bool `json:"enabled"`
+	IntervalDays int  `json:"intervalDays"`
+	IdleDays     int  `json:"idleDays"`
+}
+
+func (a AutoClean) Valid() bool {
+	return a.IntervalDays >= 1 && a.IntervalDays <= 3650 && a.IdleDays >= 7 && a.IdleDays <= 3650
+}
+func (p Paths) AutoFile() string { return filepath.Join(p.State, "auto.json") }
+
 type Preferences struct {
-	Language string          `json:"language"`
-	Theme    string          `json:"theme"`
-	Agents   map[string]bool `json:"agents"`
-	Reminder Reminder        `json:"reminder"`
+	AutoClean AutoClean       `json:"autoClean"`
+	Language  string          `json:"language"`
+	Theme     string          `json:"theme"`
+	Agents    map[string]bool `json:"agents"`
+	Reminder  Reminder        `json:"reminder"`
 }
 type Reminder struct {
 	Enabled   bool  `json:"enabled"`
@@ -29,7 +41,7 @@ type Reminder struct {
 }
 
 func Defaults() Preferences {
-	return Preferences{"system", "system", map[string]bool{}, Reminder{true, 24, 10000000000}}
+	return Preferences{AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{true, 24, 10000000000}}
 }
 
 type Config struct {
@@ -133,9 +145,22 @@ func (p Paths) SaveConfig(c Config) error {
 	if closeErr != nil {
 		return closeErr
 	}
+	prev, e := p.ReadConfig()
+	if e != nil {
+		return e
+	}
+	if prev.Scope() != c.Scope() {
+		if e := os.Remove(p.AutoFile()); e != nil && !os.IsNotExist(e) {
+			return e
+		}
+	}
 	return os.Rename(f.Name(), p.ConfigFile())
 }
 
+func (c Config) Scope() string {
+	b, _ := json.Marshal([]any{c.Preferences.AutoClean, c.Preferences.Agents, append([]string{}, c.Roots...), append([]string{}, c.Protect.Paths...), append([]string{}, c.Protect.Projects...)})
+	return string(b)
+}
 func ScanRoots(home string) []string {
 	var roots []string
 	for _, name := range []string{"code", "Code", "Projects", "projects", "dev", "src", "GitHub", "github", "workspace", "Developer"} {

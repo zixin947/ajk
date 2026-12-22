@@ -4,7 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
+
 	"time"
 )
 
@@ -52,6 +52,19 @@ func (s *scanner) activity() {
 			s.times[v.Project.Root] = a
 		}
 	}
+	// Fold each directory into its ancestors once, independent of the number of projects.
+	totals := map[string]activity{}
+	for dir, v := range s.times {
+		if v.latest.IsZero() && !v.bad {
+			continue
+		}
+		for d := dir; filepath.Dir(d) != d; d = filepath.Dir(d) {
+			a := totals[d]
+			a.add(v.latest)
+			a.bad = a.bad || v.bad
+			totals[d] = a
+		}
+	}
 	cache := map[string]activity{}
 	for j := range items {
 		i := &items[j]
@@ -73,13 +86,8 @@ func (s *scanner) activity() {
 		}
 		a, ok := cache[root]
 		if !ok {
-			a.bad = !s.visited[root]
-			for d, v := range s.times {
-				if d == root || strings.HasPrefix(d, root+string(filepath.Separator)) {
-					a.add(v.latest)
-					a.bad = a.bad || v.bad
-				}
-			}
+			a = totals[root]
+			a.bad = a.bad || !s.visited[root]
 			a.git(root)
 			cache[root] = a
 		}

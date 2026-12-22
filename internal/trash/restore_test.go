@@ -38,3 +38,21 @@ func TestRestoreExclusive(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestRestoreScratch(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	if e != nil {
+		t.Fatal(e)
+	}
+	dir := filepath.Join(h, "scratch")
+	if e := os.Mkdir(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	src, e := Move(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := Restore(src, dir); e != nil {
+		t.Fatal(e)
+	}
+}

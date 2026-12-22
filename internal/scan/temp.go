@@ -22,7 +22,7 @@ func realDir(p string) bool {
 	r, e := filepath.EvalSymlinks(p)
 	return e == nil && r == p
 }
-func sessionRecord(home, path string) string {
+func ClaudeSessionRecord(home, path string) string {
 	return filepath.Join(home, ".claude/projects", filepath.Base(filepath.Dir(path)), filepath.Base(path)+".jsonl")
 }
 func TempIdle(agent string) time.Duration {
@@ -42,7 +42,7 @@ func ValidTemp(home string, i Item) bool {
 	if i.Agent != "claudecode" || !sessionID.MatchString(filepath.Base(i.Path)) || !ownedSession(claudeRoot(h), i.Path) {
 		return false
 	}
-	record := sessionRecord(h, i.Path)
+	record := ClaudeSessionRecord(h, i.Path)
 	real, e := filepath.EvalSymlinks(record)
 	if e != nil || real != record {
 		return false
@@ -83,7 +83,7 @@ func (s *scanner) temps() {
 				}
 				i.Session = filepath.Base(path)
 				for _, v := range s.result.Items {
-					if v.Path == sessionRecord(h, path) {
+					if v.Path == ClaudeSessionRecord(h, path) {
 						i.Project = v.Project
 						break
 					}

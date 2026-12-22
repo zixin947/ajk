@@ -181,7 +181,7 @@ func Restore(src, dst string) error {
 	if filepath.Dir(src) != files || !regexp.MustCompile(`^[A-Z2-7]{26}[-.]`).MatchString(name) {
 		return errors.New("回收站来源异常")
 	}
-	if info, e := os.Lstat(src); e != nil || !info.Mode().IsRegular() {
+	if info, e := os.Lstat(src); e != nil || (!info.Mode().IsRegular() && !info.IsDir()) {
 		return errors.New("回收站文件不可用")
 	}
 	if e := exclusive(src, dst); e != nil {

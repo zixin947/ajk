@@ -107,6 +107,18 @@ func bulkRead(path string) ([]os.DirEntry, error) {
 	return readChecked(path, nil)
 }
 func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
+	return readMetadata(path, beforeCheck, true)
+}
+
+// Discovery needs source mtimes, but never needs allocation details.
+func sourceEntries(path string) ([]os.DirEntry, error) {
+	entries, e := readMetadata(path, nil, false)
+	if e != nil {
+		return os.ReadDir(path)
+	}
+	return entries, nil
+}
+func readMetadata(path string, beforeCheck func(), estimate bool) ([]os.DirEntry, error) {
 	fd, e := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if e != nil {
 		return nil, e
@@ -142,7 +154,7 @@ func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
 			if e != nil {
 				return nil, e
 			}
-			if m.shared {
+			if estimate && m.shared {
 				m.private = privateBytes(fd, m)
 			}
 			result = append(result, m)

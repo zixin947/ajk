@@ -269,3 +269,20 @@ func TestBranchOnlyPlan(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestAutoSettings(t *testing.T) {
+	a := scanned(testenv.Home(t))
+	_, s := post(t, a, "/api/state", nil)
+	cfg := s["settings"].(object)["autoClean"].(object)
+	if cfg["enabled"] != false || cfg["idleDays"] != float64(14) || cfg["intervalDays"] != float64(7) {
+		t.Fatal(cfg)
+	}
+	for _, bad := range []object{{"idleDays": 6}, {"preview": object{}}, {"lastRunAt": "x"}} {
+		if code, _ := post(t, a, "/api/settings", object{"autoClean": bad}); code != 400 {
+			t.Fatal(code)
+		}
+	}
+	if code, _ := post(t, a, "/api/settings", object{"autoClean": object{"enabled": true}}); code != 200 {
+		t.Fatal(code)
+	}
+}
