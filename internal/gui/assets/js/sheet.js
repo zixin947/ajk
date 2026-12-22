@@ -3,12 +3,13 @@ import { h, add, button, icon, mark } from "./dom.js";
 import { t, listing, reason } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { send, explain } from "./store.js";
+import { grow } from "./motion.js";
 
 // The one place a clean-up starts. It always shows the result of a fresh
 // check, and only that exact plan can be confirmed.
 export function confirmClean(scanId, ids, branches = []) {
   let gone = false;
-  const { title, body, foot, close } = sheet(() => { gone = true; });
+  const { title, body, foot, close, dialog } = sheet(() => { gone = true; });
 
   const check = async (note) => {
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
@@ -18,7 +19,7 @@ export function confirmClean(scanId, ids, branches = []) {
     cancel.focus();
     try {
       const plan = await send("plan", { scanId, ids, ...(branches.length && { branches: branches.map((b) => b.id) }) }, { quiet: true });
-      if (!gone) show(plan);
+      if (!gone) { grow(dialog, () => show(plan), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
     } catch (error) {
       if (gone) return;
       title.textContent = t("err.http");
@@ -63,7 +64,9 @@ export function confirmClean(scanId, ids, branches = []) {
     }, { kind: "danger" });
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel, go);
-    cancel.focus(); // Return must not start a deletion by accident.
+    // It appears where Cancel was a moment ago. A click already on its way must not hit it.
+    go.style.pointerEvents = "none";
+    setTimeout(() => { go.style.pointerEvents = ""; }, 400);
   };
   check();
 }
@@ -76,7 +79,7 @@ function sheet(onclose) {
   dialog.addEventListener("close", () => { onclose?.(); dialog.remove(); });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
   dialog.showModal();
-  return { title, body, foot, close };
+  return { title, body, foot, close, dialog };
 }
 
 // A list to read, with nothing to confirm.
@@ -95,7 +98,7 @@ function preview(items) {
   const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "num" }, size(estimate(i))));
   add(list, sorted.slice(0, 4).map(row));
   if (sorted.length > 4) {
-    const more = h("button", { type: "button", class: "more", onclick: () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); } }, t("sheet.more", { n: sorted.length - 4 }));
+    const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));
     list.append(h("li", {}, more));
   }
   return list;

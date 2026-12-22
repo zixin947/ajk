@@ -134,6 +134,54 @@ export function scanBoard() {
   return board;
 }
 
+// Rearranging the list. What stays slides to its new place, what is new fades
+// in, and what left fades away underneath. Rows carry a data-row to be known by.
+export function glide(view, list, change) {
+  const keyed = () => [...list.querySelectorAll("[data-row]")].filter((el) => el.offsetParent && !el.closest("[inert]"));
+  const top = () => list.getBoundingClientRect().top + view.scrollTop;
+  const before = calm() || document.hidden ? new Map() : new Map(keyed().map((el) => [el.dataset.row, { el, at: el.getBoundingClientRect() }]));
+  if (!before.size) return change();
+  const start = top();
+  change();
+  const shift = top() - start, now = keyed().map((el) => ({ el, at: el.getBoundingClientRect() })), kept = new Map(now.map((x) => [x.el.dataset.row, x.at]));
+  const seen = (at) => at && at.bottom > 0 && at.top < innerHeight;
+  const moves = new Map(), timing = { duration: 260, easing: "cubic-bezier(.2,.7,.2,1)" };
+  for (const { el, at } of now) { // a card comes before its rows
+    const was = before.get(el.dataset.row)?.at, inside = moves.get(el.parentElement.closest("[data-row]"));
+    if (inside === null || !was) { moves.set(el, null); if (inside !== null && seen(at)) el.animate([{ opacity: 0 }, {}], { duration: 200, easing: "ease-out" }); continue; }
+    const moved = Math.max(-was.height, Math.min(innerHeight, was.top + shift)) - at.top;
+    moves.set(el, moved);
+    const own = moved - (inside || 0);
+    if (Math.abs(own) >= 1 && (seen(was) || seen(at))) el.animate([{ transform: `translateY(${own}px)` }, { transform: "none" }], timing);
+  }
+  const box = view.getBoundingClientRect(), layer = h("div", { class: "ghosts", "aria-hidden": "true", inert: true });
+  Object.assign(layer.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" });
+  for (const [key, { el, at }] of before) {
+    const card = el.classList.contains("card");
+    if (!card && kept.has(key)) { el.style.height = at.height + "px"; el.replaceChildren(); } // it is in the new list
+    if (!card || !seen(at) || kept.get(key)?.height >= at.height) continue;
+    Object.assign(el.style, { left: at.left - box.left + "px", top: at.top - box.top + shift + "px", width: at.width + "px", height: at.height + "px" });
+    layer.append(el);
+  }
+  if (!layer.childNodes.length) return;
+  view.append(layer);
+  const gone = () => layer.remove();
+  layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: "ease-out", fill: "forwards" }).finished.then(gone, gone);
+}
+
+// Changes what a box holds, and lets it grow or shrink to fit.
+export function grow(box, change, fresh) {
+  const from = box.offsetHeight;
+  change();
+  const to = box.offsetHeight;
+  if (calm() || document.hidden) return;
+  if (fresh) for (const el of fresh.children) el.animate([{ opacity: 0 }, {}], { duration: 240, easing: "ease-out" });
+  if (from === to) return;
+  box.classList.add("growing");
+  const done = () => box.classList.remove("growing");
+  box.animate([{ height: from + "px" }, { height: to + "px" }], { duration: 240, easing: "cubic-bezier(.2,.7,.2,1)" }).finished.then(done, done);
+}
+
 // Cleaning. A piece flies into the bin only once its item is really gone.
 export function pour(view) {
   const layer = h("div", { class: "pour", "aria-hidden": "true" });
