@@ -13,21 +13,24 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 type Event struct {
-	Main   string         `json:"main,omitempty"`
-	Branch string         `json:"branch,omitempty"`
-	Head   string         `json:"head,omitempty"`
-	Type   string         `json:"type"`
-	RunID  string         `json:"runId"`
-	Time   time.Time      `json:"time"`
-	ID     string         `json:"id,omitempty"`
-	Path   string         `json:"path,omitempty"`
-	Result *safety.Result `json:"result,omitempty"`
+	Fingerprint *check.Fingerprint `json:"fingerprint,omitempty"`
+	Main        string             `json:"main,omitempty"`
+	Branch      string             `json:"branch,omitempty"`
+	Head        string             `json:"head,omitempty"`
+	Type        string             `json:"type"`
+	RunID       string             `json:"runId"`
+	Time        time.Time          `json:"time"`
+	ID          string             `json:"id,omitempty"`
+	Path        string             `json:"path,omitempty"`
+	Result      *safety.Result     `json:"result,omitempty"`
 }
 
 type Summary struct {
+	Undoable bool      `json:"undoable"`
 	RunID    string    `json:"runId"`
 	Time     time.Time `json:"time"`
 	Bytes    int64     `json:"bytes"`
@@ -152,6 +155,11 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 				return nil, invalid
 			}
 			runs[i].Count(*e.Result)
+			if e.Result.Error == "" && e.Result.TrashPath != "" {
+				if info, err := os.Lstat(e.Result.TrashPath); err == nil && info.Mode().IsRegular() {
+					runs[i].Undoable = true
+				}
+			}
 		case "run-end":
 			runs[i].Complete = true
 		default:
