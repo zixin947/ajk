@@ -7,3 +7,11 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 验证用 go test -race ./internal/gui，所有写操作使用临时 HOME。
 
 网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。只在完整扫描后原子保存，清理开始前作废，结束后保存剩余项。版本或范围不符、损坏时忽略。result.stale 为 true 时只可浏览和勾选，scannedAt 为上次完成时间。服务拒绝用旧快照生成计划。命令行不使用快照。
+
+## 进度与空间
+
+只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
+
+- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、worktree、session、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。无项目会话的 root 和 name 为空，工具缓存的 root 为 cache。只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
+- 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error。seq 从 1 开始，对应当时的 done。
+- `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
