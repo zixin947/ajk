@@ -56,21 +56,33 @@ func (p *plan) total() {
 	p.Skipped = len(p.Protected) + len(p.Items) - p.Planned
 }
 
+func cleanDetails(item scan.Item) string {
+	agent := item.Agent
+	if agent == "" {
+		agent = "未知"
+	}
+	age := "未知"
+	if !item.LastActivity.IsZero() {
+		age = formatAge(time.Since(item.LastActivity))
+	}
+	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, formatSize(item.Size.Bytes), age, item.Path)
+}
+
 func (p *plan) confirm(in io.Reader, out io.Writer, interactive bool) bool {
 	for _, item := range p.Protected {
-		fmt.Fprintf(out, "保护 [%s] %q\n", item.Protected, item.Path)
+		fmt.Fprintf(out, "保护 [%s] %s\n", item.Protected, cleanDetails(item))
 	}
 	input := bufio.NewScanner(in)
 	for {
 		for i, c := range p.Items {
-			if !interactive && !c.Selected {
+			if !interactive && !p.DryRun && !c.Selected {
 				continue
 			}
 			mark := " "
 			if c.Selected {
 				mark = "x"
 			}
-			fmt.Fprintf(out, "%d [%s] %s %q\n", i+1, mark, formatSize(c.Size.Bytes), c.Path)
+			fmt.Fprintf(out, "%d [%s] %s\n", i+1, mark, cleanDetails(c.Item))
 		}
 		if !interactive || len(p.Items) == 0 {
 			break

@@ -11,6 +11,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
@@ -209,5 +210,24 @@ func TestCleanRecheck(t *testing.T) {
 	mustClean(t, err)
 	if len(runs) != 1 || runs[0].Failed != 1 || !runs[0].Complete {
 		t.Fatal(runs)
+	}
+}
+
+func TestCleanListing(t *testing.T) {
+	testenv.Home(t)
+	now := time.Now()
+	p := plan{Items: []choice{
+		{Item: scan.Item{Path: "dist", Kind: scan.Build, LastActivity: now, Size: scan.Size{Bytes: 1000}}},
+		{Item: scan.Item{Path: "node_modules", Kind: scan.Dependency, Agent: "codex", LastActivity: now.Add(-10 * 24 * time.Hour), Size: scan.Size{Bytes: 2000}}, Selected: true},
+	}}
+	for _, interactive := range []bool{false, true} {
+		p.DryRun = !interactive
+		var out bytes.Buffer
+		p.confirm(strings.NewReader("\nno\n"), &out, interactive)
+		for _, want := range []string{`1 [ ] build 未知 1.0 KB 最近活动 刚刚 "dist"`, `2 [x] dependency codex 2.0 KB 最近活动 10 天前 "node_modules"`, "计划清理 1 项，共 2.0 KB"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("interactive=%v missing %q in %s", interactive, want, out.String())
+			}
+		}
 	}
 }
