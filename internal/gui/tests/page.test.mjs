@@ -219,8 +219,8 @@ test("a hand-made choice survives a new scan", async () => {
   await still(page);
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await page.getByRole("button", { name: "重新扫描" }).click();
-  await page.getByText(/正在更新上次结果/).waitFor();
-  await page.getByText(/正在更新上次结果/).waitFor({ state: "hidden" });
+  await page.getByText(/正在后台更新/).waitFor();
+  await page.getByText(/正在后台更新/).waitFor({ state: "hidden" });
   await still(page);
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await done();
@@ -288,19 +288,103 @@ test("a lost connection is said, and the page recovers by itself", async () => {
   await done();
 });
 
-test("cached choices remain visible until fresh results arrive", async () => {
-  const { page, done } = await visit({ stale: true, scanMs: 1800 });
+test("the last results can be cleaned at once, and the scan carries on afterwards", async () => {
+  const { page, server, done } = await visit({ stale: true, scanMs: 6000, planMs: 1200 });
+  const names = () => server.calls.map((c) => c.name);
   try {
+    await page.getByText(/正在后台更新/).waitFor({ timeout: 3000 });
     const button = dock(page).getByRole("button", { name: "清理…" });
-    await page.getByText(/正在更新上次结果/).waitFor({ timeout: 3000 });
-    assert.equal(await button.isDisabled(), true);
-    assert.equal(await page.getByText("更新完就能清理").isVisible(), true, "a grey button says why");
+    assert.equal(await button.isEnabled(), true, "nobody waits for the scan");
+    await button.click();
+    await sheet(page).getByText(/^[1-8] \/ 8 项$/).waitFor({ timeout: 3000 });
+    assert.equal(server.state.scan.status, "idle", "the scan makes way");
+    await sheet(page).locator(".danger").click();
+    await page.getByText("清理了 8 项").waitFor();
+    await page.waitForFunction(() => document.querySelector(".top.busy"), null, { timeout: 6000 });
+    assert.deepEqual(names(), ["scan", "plan", "clean", "scan"]);
+    assert.equal(await page.locator(".toast").count(), 0);
+  } finally { await done(); }
+});
+
+test("choices made in the last results stay when the new ones arrive", async () => {
+  const { page, done } = await visit({ stale: true, scanMs: 1500 });
+  try {
+    await page.getByText(/正在后台更新/).waitFor({ timeout: 3000 });
     const box = page.locator("input.box:visible").first();
     await box.click();
     const checked = await box.isChecked();
-    await page.waitForFunction(() => !document.querySelector(".dock-in .ink")?.disabled && !document.body.innerText.includes("正在更新上次结果"), null, { timeout: 6000 });
+    await page.getByText(/正在后台更新/).waitFor({ state: "hidden", timeout: 6000 });
     assert.equal(await box.isChecked(), checked);
-    assert.equal(await button.isEnabled(), true);
+  } finally { await done(); }
+});
+
+test("closing the sheet during the check lets the scan go on", async () => {
+  const { page, server, done } = await visit({ stale: true, scanMs: 900, planMs: 1500 });
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText(/^\d \/ 8 项$/).waitFor({ timeout: 3000 });
+    await page.waitForTimeout(300);
+    assert.equal(server.calls.filter((c) => c.name === "scan").length, 1, "not while the sheet is open");
+    await page.keyboard.press("Escape");
+    await page.getByText(/正在后台更新/).waitFor({ state: "hidden", timeout: 12000 });
+    assert.equal(server.calls.some((c) => c.name === "clean"), false);
+    assert.equal(await page.locator(".toast").count(), 0);
+  } finally { await done(); }
+});
+
+test("what changed since the last scan is left alone, unticked, and explained", async () => {
+  const { page, server, done } = await visit({ changed: { "id-1": "项目在上次扫描后有改动", "id-4": "已经不在了" } });
+  try {
+    // Ticked by hand, too: a change still starts it over.
+    await page.locator(".group-head", { hasText: "storefront" }).click();
+    const box = page.getByRole("checkbox", { name: "选择 node_modules" }).first();
+    await box.uncheck();
+    await box.check();
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    const kept = sheet(page).locator(".kept");
+    await kept.getByText("重新检查后，2 项不再清理").waitFor();
+    await kept.locator("li", { hasText: "storefront/node_modules" }).getByText("项目在上次扫描后有改动").waitFor();
+    await kept.locator("li", { hasText: "ledger-engine/target" }).getByText("已经不在了").waitFor();
+    assert.match(await sheet(page).locator("h2").textContent(), /清理 6 项，腾出约 4\.3 GB/);
+    await sheet(page).getByRole("button", { name: "取消" }).click();
+    await still(page);
+    assert.equal(await box.isChecked(), false);
+    assert.equal(await page.locator(".group-head", { hasText: "ledger-engine" }).count(), 0);
+    assert.match(await dock(page).textContent(), /已选 6 项4\.3 GB/);
+    // Asked for again, now that the change is known, it goes.
+    await box.check();
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText("清理 7 项，腾出约 5.7 GB？").waitFor();
+    assert.equal(await sheet(page).locator(".kept").count(), 0);
+    assert.equal(server.calls.some((c) => c.name === "clean"), false);
+  } finally { await done(); }
+});
+
+test("when all of it has changed there is nothing to confirm", async () => {
+  const items = fixture().filter((i) => i.project.name === "ledger-engine");
+  const { page, done } = await visit({ items, changed: { "id-4": "上次扫描后重新生成过" } });
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText("选中的项现在都不能清理").waitFor();
+    await sheet(page).getByText("上次扫描后重新生成过").waitFor();
+    assert.equal(await sheet(page).locator(".danger").count(), 0);
+    assert.equal(await sheet(page).getByText(/重新勾上/).count(), 1);
+  } finally { await done(); }
+  const gone = await visit({ items, changed: { "id-4": "已经不在了" } });
+  try {
+    await dock(gone.page).getByRole("button", { name: "清理…" }).click();
+    await sheet(gone.page).getByText("已经不在了").waitFor();
+    assert.equal(await sheet(gone.page).getByText(/重新勾上/).count(), 0, "there is nothing left to tick");
+  } finally { await gone.done(); }
+});
+
+test("a list replaced a moment before the click is read again by itself", async () => {
+  const { page, server, done } = await visit();
+  try {
+    server.state.result.scanId = "newer";
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger").waitFor();
+    assert.deepEqual(server.calls.map((c) => c.body.scanId === "newer"), [false, true]);
   } finally { await done(); }
 });
 

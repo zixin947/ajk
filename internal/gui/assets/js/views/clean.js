@@ -376,11 +376,10 @@ export function cleanView() {
   }
 
   const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
-  const go = button(t("bar.clean"), () => confirmClean(store.state.result.scanId, [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), twigs()), { kind: "ink" });
+  const go = button(t("bar.clean"), () => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) })), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
   const none = button(t("bar.clear"), () => pick([...items.filter(model.selectable), ...branches].map((i) => i.id), false), { kind: "quiet" });
-  const wait = h("span", { class: "dock-wait" }, t("bar.wait"));
-  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), wait, reset, none, go));
+  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));
 
   function refresh() {
     for (const row of rows) row.update();
@@ -391,9 +390,7 @@ export function cleanView() {
     const now = model.totals(items, chosen, idx), extra = twigs().length;
     label.textContent = [now.count && t("bar.picked", { n: now.count }), extra && t("branch.picked", { n: extra })].filter(Boolean).join(" · ") || t("bar.none");
     countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220 });
-    const updating = busy() || Boolean(store.state.result.stale);
-    go.disabled = now.count + extra === 0 || updating;
-    wait.hidden = !updating;
+    go.disabled = now.count + extra === 0; // what is picked is checked again first, however old the list is
     none.disabled = now.count + extra === 0;
     reset.disabled = !extra && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }

@@ -3,7 +3,8 @@ import { t, setLang } from "./i18n.js";
 import { toast } from "./dom.js";
 
 // One state object. Views subscribe and redraw what they own.
-export const store = { state: null, overrides: new Map(), scanId: "", offline: false };
+// checking: the clean-up sheet is open, so nothing else may start.
+export const store = { state: null, overrides: new Map(), scanId: "", offline: false, checking: false };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (change) => { for (const fn of [...listeners]) fn(change); };
@@ -66,9 +67,9 @@ async function tick() {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
 
-export async function send(path, body, { quiet } = {}) {
+export async function send(path, body, { quiet, signal } = {}) {
   try {
-    const state = await api(path, body);
+    const state = await api(path, body, signal);
     if (state && state.schema && state.settings) accept(state);
     return state;
   } catch (error) {
@@ -80,7 +81,20 @@ export async function send(path, body, { quiet } = {}) {
 // The answer can take a moment. Asking again meanwhile would only be refused.
 let asked = false;
 export async function scan() {
-  if (asked || busy()) return;
+  if (asked || busy() || store.checking) return;
   asked = true;
   try { await send("scan", {}); } catch { /* send has said why */ } finally { asked = false; }
+}
+
+// While the sheet is open the scan behind it rests. Letting go makes the page
+// look again whether one is due.
+let holds = 0;
+export function hold() {
+  holds++;
+  store.checking = true;
+  return () => {
+    if (--holds) return;
+    store.checking = false;
+    emit({ full: true, before: store.state });
+  };
 }
