@@ -166,7 +166,7 @@ func (s *scanner) publish(p Progress, force bool) {
 	if items == nil {
 		items = s.result.Items
 	}
-	p.Projects = liveProjects(s.home, items, s.sizes)
+	p.Projects = liveProjects(items, s.sizes)
 	s.watch(p)
 }
 

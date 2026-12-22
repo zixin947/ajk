@@ -29,7 +29,7 @@
   --k-dependency: #0d9488;
   --k-build: #e08a00;
   --k-worktree: #3b6fe0;
-  --k-session: #d1487f;
+  --k-test: #d1487f;
   --k-cache: #6d5bd0;
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
@@ -47,7 +47,7 @@
     --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
     --overlay: rgba(0, 0, 0, .5);
     --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
-    --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-session: #d2629a; --k-cache: #8f78e0;
+    --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-test: #d2629a; --k-cache: #8f78e0;
     color-scheme: dark;
   }
 }
@@ -61,7 +61,7 @@
   --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
   --overlay: rgba(0, 0, 0, .5);
   --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
-  --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-session: #d2629a; --k-cache: #8f78e0;
+  --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-test: #d2629a; --k-cache: #8f78e0;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }

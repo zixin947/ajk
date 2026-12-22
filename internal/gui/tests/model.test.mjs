@@ -34,19 +34,18 @@ test("protected and report-only items can never be chosen", () => {
   for (const item of items) if (item.protected || item.kind === "agent-file") assert.equal(chosen.has(item.id), false, item.path);
 });
 
-test("worktrees and sessions are off until picked, and a hand-made choice wins over the default", () => {
+test("worktrees are off until picked, and a hand-made choice wins over the default", () => {
   const start = model.selection(items, new Map());
   assert.equal(start.has(tree.id), false);
   assert.equal(start.has(find("target").id), true);
   assert.equal(model.selection(items, new Map([[find("target").id, false]])).has(find("target").id), false);
 });
 
-test("sessions are piled by agent, and everything else keeps its own line", () => {
-  const mine = items.filter((i) => i.project.name === "storefront" && !i.protected);
-  const rows = model.stacks(mine, "project");
-  assert.equal(rows.flat().length, mine.length);
-  assert.deepEqual(rows.filter((r) => model.kindOf(r[0]) === "session").map((r) => r.length).sort(), [1, 3]);
-  assert.ok(rows.every((r) => r.length === 1 || model.kindOf(r[0]) === "session"));
+test("sessions are summed by agent, never chosen, and never part of a total", () => {
+  assert.deepEqual(model.records(items).map((r) => [r.agent, r.files, r.bytes]), [["claudecode", 2, 216e6], ["codex", 3, 6e6]]);
+  const everything = model.selection(items, new Map(items.map((i) => [i.id, true])));
+  assert.equal(items.some((i) => model.kindOf(i) === "session" && everything.has(i.id)), false);
+  assert.equal(model.totals(items, everything, idx).byKind.has("session"), false);
 });
 
 test("search looks at project, path, agent and branch, all words together", () => {

@@ -14,11 +14,11 @@ type LiveProject struct {
 	Rest  bool           `json:"rest,omitempty"`
 }
 
-func liveProjects(home string, items []Item, done map[int]int64) []LiveProject {
+func liveProjects(items []Item, done map[int]int64) []LiveProject {
 	groups := map[string]*LiveProject{}
 	newGroup := func(p Project) *LiveProject {
 		p.Agents = append([]string{}, p.Agents...)
-		return &LiveProject{Project: p, Kinds: map[Kind]int64{Build: 0, Dependency: 0, Worktree: 0, "session": 0, "cache": 0, "test": 0}}
+		return &LiveProject{Project: p, Kinds: map[Kind]int64{Build: 0, Dependency: 0, Worktree: 0, "cache": 0, "test": 0}}
 	}
 	var trees []int
 	for i, v := range items {
@@ -39,16 +39,11 @@ func liveProjects(home string, items []Item, done map[int]int64) []LiveProject {
 		}
 	}
 	for i, v := range items {
-		if v.Kind == AgentFile {
+		if v.Kind == AgentFile || IsRecord(v) {
 			continue
 		}
 		p, k := v.Project, v.Kind
 		switch k {
-		case AgentSession, AgentLog:
-			k = "session"
-			if p.Root == home || p.Root == "" {
-				p = Project{}
-			}
 		case TestOutput:
 			k = "test"
 		case ToolCache:
