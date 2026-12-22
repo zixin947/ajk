@@ -27,6 +27,7 @@ var unsupported = errors.New("unsupported directory attributes")
 var buffers = sync.Pool{New: func() any { return new([64 << 10]byte) }}
 
 type metadata struct {
+	shared  bool
 	private int64
 	name    string
 	mode    fs.FileMode
@@ -73,8 +74,8 @@ func decodeEntry(b []byte) (*metadata, error) {
 		}
 		m.stat.Nlink = uint16(n)
 		m.private = -1
-		if le.Uint32(b[20:])&8 != 0 {
-			m.private = int64(le.Uint64(b[84:]))
+		if le.Uint32(b[20:])&0x200 != 0 {
+			m.shared = le.Uint64(b[84:])&1 != 0 // EF_MAY_SHARE_BLOCKS
 		}
 		m.stat.Size = int64(le.Uint64(b[76:]))
 		if m.stat.Size < 0 {
@@ -117,7 +118,7 @@ func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
 	}
 	buf := buffers.Get().(*[64 << 10]byte)
 	defer buffers.Put(buf)
-	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 8} // ATTR_CMNEXT_PRIVATESIZE
+	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 0x200} // ATTR_CMNEXT_EXT_FLAGS
 	var result []os.DirEntry
 	for {
 		n, _, errno := syscall.Syscall6(unix.SYS_GETATTRLISTBULK, uintptr(fd), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 8|32, 0)
@@ -140,6 +141,9 @@ func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
 			m, e := decodeEntry(b[:length])
 			if e != nil {
 				return nil, e
+			}
+			if m.shared {
+				m.private = privateBytes(fd, m)
 			}
 			result = append(result, m)
 			b = b[length:]
@@ -170,4 +174,25 @@ func directoryStatus(st syscall.Stat_t) error {
 		return unsupported
 	}
 	return nil
+}
+
+// Only query potentially shared large files. Unavailable attributes fall
+// back to logical length, while small clones are conservatively discounted.
+func privateBytes(fd int, m *metadata) int64 {
+	if m.Size() < 32<<10 {
+		return 0
+	}
+	name, e := unix.BytePtrFromString(m.name)
+	if e != nil {
+		return m.Size()
+	}
+	attrs := [6]uint32{5, 0x80000000, 0, 0, 0, 8} // returned attributes and private size
+	var b [32]byte
+	_, _, errno := syscall.Syscall6(unix.SYS_GETATTRLISTAT, uintptr(fd), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 32|1) // extended, nofollow
+	runtime.KeepAlive(name)
+	le := binary.LittleEndian
+	if errno != 0 || le.Uint32(b[:]) < 32 || le.Uint32(b[20:])&8 == 0 {
+		return m.Size()
+	}
+	return int64(min(uint64(m.Size()), le.Uint64(b[24:])))
 }

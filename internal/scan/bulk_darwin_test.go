@@ -3,6 +3,7 @@ package scan
 import (
 	"encoding/binary"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -115,29 +116,60 @@ func TestBulkBadRecords(t *testing.T) {
 }
 
 func TestBulkPrivateSize(t *testing.T) {
-	b := make([]byte, 96)
-	put := func(offset int, n uint32) { binary.LittleEndian.PutUint32(b[offset:], n) }
-	put(4, commonMask)
-	put(16, fileMask)
-	put(28, 64)
-	put(32, 2)
-	put(40, 1)
-	put(72, 1)
-	put(76, 100)
-	b[92] = 'x'
-	for _, v := range []struct{ valid, allocated, want uint32 }{{0, 0, 100}, {8, 0, 0}, {8, 4096, 4096}} {
-		put(20, v.valid)
-		put(84, v.allocated)
-		m, e := decodeEntry(b)
+	for _, n := range []int{1024, 32768, 2 << 20} {
+		root := testenv.Home(t)
+		src := filepath.Join(root, "src")
+		dst := filepath.Join(root, "dst")
+		write(t, src, strings.Repeat("x", n))
+		estimate := func(name string) int64 {
+			entries, e := bulkRead(root)
+			if e != nil {
+				t.Fatal(e)
+			}
+			for _, v := range entries {
+				if v.Name() == name {
+					m := v.(*metadata)
+					if m.private < 0 {
+						return m.Size()
+					}
+					return m.private
+				}
+			}
+			t.Fatal(name)
+			return -1
+		}
+		if v := estimate("src"); v != int64(n) {
+			t.Fatalf("plain %d got %d", n, v)
+		}
+		if e := unix.Clonefile(src, dst, 0); e != nil {
+			if e == unix.ENOTSUP {
+				t.Skip(e)
+			}
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v != 0 {
+			t.Fatalf("clone %d got %d", n, v)
+		}
+		if n < 32768 {
+			continue
+		}
+		f, e := os.OpenFile(dst, os.O_WRONLY, 0)
 		if e != nil {
 			t.Fatal(e)
 		}
-		part := tally{item: &Item{Kind: Build}}
-		part.entry("x", m, 1)
-		var s Size
-		s.add(part.bytes)
-		if s.Bytes != 100 || s.Estimate() != int64(v.want) {
-			t.Fatal(s, v)
+		_, e = f.WriteAt([]byte("changed"), 0)
+		f.Close()
+		if e != nil {
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v <= 0 || v >= int64(n) {
+			t.Fatalf("partial %d got %d", n, v)
+		}
+		if e := os.Remove(src); e != nil {
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v != int64(n) {
+			t.Fatalf("alone %d got %d", n, v)
 		}
 	}
 }
