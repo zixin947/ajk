@@ -1,0 +1,6 @@
+{
+  "name": "ajk",
+  "version": "0.1.0",
+  "author": {"name":"zixin947"}, "license":"MIT",
+  "description": "按项目查看 Agent 产物并预演清理"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ajk-tools",
+  "description": "本地 Agent 磁盘分析与清理",
+  "owner": {"name": "zixin947"},
+  "plugins": [{"name": "ajk", "source": "./integrations/ajk", "description": "预览 Agent 磁盘占用并按确认的 ID 清理"}]
+}
