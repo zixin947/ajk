@@ -45,6 +45,8 @@ var rules = map[string]rule{
 type scanner struct {
 	mu       sync.Mutex
 	pool     *crew.Crew
+	snapshot []Item
+	sizes    map[int]int64
 	watch    func(Progress)
 	told     time.Time
 	home     string
@@ -142,6 +144,7 @@ func (s *scanner) owner(path string) string {
 
 // Progress is what a scan is doing now. Total is 0 while it is still looking.
 type Progress struct {
+	Projects           []LiveProject
 	Found, Done, Total int
 	Current            string
 }
@@ -149,12 +152,20 @@ type Progress struct {
 func (s *scanner) tell(p Progress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.publish(p, false)
+}
+func (s *scanner) publish(p Progress, force bool) {
 	last := p.Total > 0 && p.Done == p.Total
-	if s.watch == nil || time.Since(s.told) < 80*time.Millisecond && !last {
+	if s.watch == nil || time.Since(s.told) < 80*time.Millisecond && !last && !force {
 		return
 	}
 	s.told = time.Now()
 	p.Found = len(s.result.Items)
+	items := s.snapshot
+	if items == nil {
+		items = s.result.Items
+	}
+	p.Projects = liveProjects(s.home, items, s.sizes)
 	s.watch(p)
 }
 
@@ -303,7 +314,25 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 			items[i].Protected = "白名单"
 		}
 	}
-	measure(&s.result, func(n int) { s.tell(Progress{Done: n, Total: len(items)}) })
+	if watch == nil {
+		measure(&s.result, func(int) {})
+	} else {
+		// Keep immutable discovery data separate from concurrent measurement.
+		s.snapshot = slices.Clone(items)
+		s.sizes = map[int]int64{}
+		s.publish(Progress{Total: len(items)}, true)
+		measureLive(&s.result, func(i, _ int) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.sizes[i] = items[i].Size.Bytes
+			s.publish(Progress{Done: len(s.sizes), Total: len(items)}, false)
+		})
+		// Hard links have now been assigned in stable order.
+		for i, v := range items {
+			s.sizes[i] = v.Size.Bytes
+		}
+		s.publish(Progress{Done: len(items), Total: len(items)}, true)
+	}
 	var trees []*Item
 	for i := range items {
 		item := &items[i]
