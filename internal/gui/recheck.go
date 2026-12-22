@@ -1,0 +1,244 @@
+package gui
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"maps"
+	"net/http"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/scan"
+)
+
+type operation struct {
+	cancel   context.CancelFunc
+	done     chan struct{}
+	progress object
+}
+type change struct {
+	scan.Item
+	Reason string `json:"reason"`
+}
+type reviewed struct {
+	plan    *clean.Plan
+	result  scan.Result
+	changed []change
+}
+
+func reason(old, i scan.Item) string {
+	switch {
+	case old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none":
+		return "没有恢复依据了"
+	case i.LastActivity.After(old.LastActivity):
+		return "上次扫描后重新生成过"
+	case i.ProjectActivity != old.ProjectActivity || i.ProjectActivity == "":
+		return "项目在上次扫描后有改动"
+	default:
+		return "项目正在使用"
+	}
+}
+
+func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, old scan.Result, q request, refresh bool, since time.Time, progress func(int, int)) (*reviewed, string) {
+	next := old
+	next.Items = slices.Clone(old.Items)
+	next.Branches = slices.Clone(old.Branches)
+	ids := map[string]bool{}
+	branches := map[string]bool{}
+	for _, id := range q.IDs {
+		ids[id] = true
+	}
+	for _, id := range q.Branches {
+		branches[id] = true
+	}
+	previous := map[string]scan.Item{}
+	repos := map[string]bool{}
+	known := map[string]scan.Branch{}
+	for _, v := range old.Items {
+		if ids[v.ID] {
+			if scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
+				return nil, "id"
+			}
+			if refresh && v.ID != fmt.Sprintf("%x", sha256.Sum256([]byte(v.Path))) {
+				return nil, "scan_expired"
+			}
+			previous[v.ID] = v
+		}
+	}
+	for _, b := range old.Branches {
+		if branches[b.ID] {
+			if refresh && b.ID != fmt.Sprintf("%x", sha256.Sum256([]byte(b.Repo+"\x00"+b.Name))) {
+				return nil, "scan_expired"
+			}
+			known[b.ID] = b
+			repos[b.Repo] = true
+		}
+	}
+	if len(previous) != len(ids) || len(known) != len(branches) {
+		return nil, "id"
+	}
+	disk := next
+	if refresh {
+		var hints []string
+		for _, v := range previous {
+			hints = append(hints, v.Path)
+		}
+		for repo := range repos {
+			hints = append(hints, repo)
+		}
+		disk = scan.RunContext(ctx, home, c, nil, &scan.Selection{Since: since, Paths: hints, IDs: ids, Repos: repos, Progress: progress})
+		if ctx.Err() != nil {
+			return nil, "superseded"
+		}
+		next.Roots = disk.Roots
+	}
+	plan := &clean.Plan{Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
+	changed := []change{}
+	valid := map[string]bool{}
+	reports := map[string]bool{}
+	for _, v := range old.Items {
+		if strings.Contains(v.Protected, "包含仅报告文件") {
+			reports[v.ID] = true
+		}
+	}
+	for j, v := range disk.Items {
+		if reports[v.ID] {
+			v.Protected = "包含仅报告文件"
+		}
+		if scan.Protected(c.Protect, v) {
+			v.Protected = "白名单"
+		}
+		if before, ok := previous[v.ID]; ok {
+			if before.Path != v.Path || before.Kind != v.Kind {
+				return nil, "scan_expired"
+			}
+			if v.Kind == scan.Worktree && (v.Head != before.Head || v.Branch != before.Branch) {
+				v.Protected = "扫描后 HEAD 或分支变化"
+			}
+			valid[v.ID] = true
+		}
+		disk.Items[j] = v
+	}
+	if len(valid) > 0 && plan.Prepare(ctx, p, home, disk, maps.Clone(valid), false) != nil {
+		return nil, "id"
+	}
+	checked := map[string]scan.Item{}
+	for _, v := range plan.Protected {
+		checked[v.ID] = v
+	}
+	plan.Items = slices.DeleteFunc(plan.Items, func(choice clean.Choice) bool {
+		v := choice.Item
+		before := previous[v.ID]
+		checked[v.ID] = v
+		if before.DefaultSelected && (!v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
+			v.DefaultSelected = false
+			checked[v.ID] = v
+			changed = append(changed, change{v, reason(before, v)})
+			return true
+		}
+		return false
+	})
+	next.Items = slices.DeleteFunc(next.Items, func(v scan.Item) bool {
+		if ids[v.ID] && !valid[v.ID] {
+			changed = append(changed, change{v, "已经不在了"})
+			return true
+		}
+		return false
+	})
+	for j, v := range next.Items {
+		if i, ok := checked[v.ID]; ok {
+			next.Items[j] = i
+		}
+	}
+	fresh := map[string]scan.Branch{}
+	for _, b := range disk.Branches {
+		fresh[b.ID] = b
+	}
+	for j, b := range next.Branches {
+		if !branches[b.ID] {
+			continue
+		}
+		current, ok := fresh[b.ID]
+		item := scan.Item{Kind: "branch", DeleteMode: scan.BranchDelete, Path: b.Repo, Project: scan.Project{Root: b.Repo}, Branch: b.Name, Head: b.Head, ID: b.ID}
+		if ok {
+			next.Branches[j] = current
+		}
+		if !ok || current.Head != b.Head || current.Name != b.Name || current.Repo != b.Repo {
+			changed = append(changed, change{item, "分支在上次扫描后有变化"})
+			continue
+		}
+		item.Protected = current.Protected
+		if scan.Protected(c.Protect, item) {
+			item.Protected = "白名单"
+		}
+		if item.Protected != "" {
+			plan.Protected = append(plan.Protected, item)
+			continue
+		}
+		plan.Branches = append(plan.Branches, current)
+		plan.Items = append(plan.Items, clean.Choice{Selected: true, Item: item})
+	}
+	next.Branches = slices.DeleteFunc(next.Branches, func(b scan.Branch) bool { _, ok := fresh[b.ID]; return branches[b.ID] && !ok })
+	next.Recount()
+	plan.Total()
+	return &reviewed{plan, next, changed}, ""
+}
+
+// Called with mu held. A replacement owns publication immediately.
+func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths appdir.Paths, c appdir.Config, home string) *reviewed {
+	if a.result == nil || q.ScanID != a.scanID || len(q.IDs)+len(q.Branches) == 0 || a.stale && runtime.GOOS != "darwin" {
+		problem(w, 409, "scan_expired", "请重新扫描并选择项目")
+		return nil
+	}
+	stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
+	refresh := runtime.GOOS == "darwin" && (a.stale || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
+	old := a.result
+	prev := a.check
+	if prev != nil {
+		prev.cancel()
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	job := &operation{cancel, make(chan struct{}), object{"done": 0, "total": 0}}
+	a.check = job
+	a.plan = nil
+	defer func() {
+		close(job.done)
+		if a.check == job {
+			a.check = nil
+		}
+	}()
+	a.mu.Unlock()
+	if prev != nil {
+		<-prev.done
+	}
+	result, errCode := review(ctx, paths, c, home, *old, q, refresh, stamp, func(n, total int) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		job.progress = object{"done": n, "total": total}
+	})
+	a.mu.Lock()
+	if ctx.Err() != nil || a.check != job {
+		problem(w, 409, "superseded", "核对已取消")
+		return nil
+	}
+	cfg, e := paths.ReadConfig()
+	if e != nil || c.Scope() != cfg.Scope() || a.result != old || a.scanID != q.ScanID || errCode == "scan_expired" || a.scopeKey != "" && scope(cfg) != a.scopeKey {
+		problem(w, 409, "scan_expired", "扫描范围或项目已变化")
+		return nil
+	}
+	if errCode != "" {
+		problem(w, 400, errCode, "选择项不存在或仅供查看")
+		return nil
+	}
+	a.result = &result.result
+	a.rev++
+	return result
+}

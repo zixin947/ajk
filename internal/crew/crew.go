@@ -2,6 +2,7 @@
 package crew
 
 import (
+	"context"
 	"runtime"
 	"sync"
 )
@@ -36,7 +37,10 @@ func (c *Crew) Add(tasks ...func()) {
 }
 
 // Run returns when every task, and every task those added, is done.
-func (c *Crew) Run(workers int) {
+func (c *Crew) Run(workers int) { c.RunContext(context.Background(), workers) }
+
+// RunContext discards pending tasks on cancellation and joins active workers.
+func (c *Crew) RunContext(ctx context.Context, workers int) {
 	var wg sync.WaitGroup
 	for range max(workers, 1) {
 		wg.Go(func() {
@@ -45,7 +49,7 @@ func (c *Crew) Run(workers int) {
 				for len(c.tasks) == 0 && c.busy > 0 {
 					c.wake.Wait()
 				}
-				if len(c.tasks) == 0 {
+				if ctx.Err() != nil || len(c.tasks) == 0 {
 					c.mu.Unlock()
 					c.wake.Broadcast()
 					return
