@@ -97,6 +97,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .working .figure strong { font-variant-numeric: tabular-nums; }
 .figure span { font-size: 21px; font-weight: 500; color: var(--ink-2); }
 .headline { font-size: 26px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; margin: 3px 0; text-wrap: balance; }
+.sub span:empty { display: none; }
 .sub { color: var(--ink-3); display: flex; gap: 10px; min-width: 0; min-height: 19px; }
 .facts { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink-3); font-size: 12.500px; line-height: 1.55; font-variant-numeric: tabular-nums; }
 .actions { align-self: center; }

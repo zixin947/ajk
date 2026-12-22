@@ -74,7 +74,7 @@ export function cleanView() {
 
   const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
 
-  let live = null;
+  let live = null, moved = { step: "", at: 0 };
   function summary() {
     const { scan: s, run, result } = store.state;
     live = null; bar = null;
@@ -105,9 +105,11 @@ export function cleanView() {
         progress.classList.toggle("endless", !p.total);
         fill.style.width = p.total ? (p.done / p.total) * 100 + "%" : "";
         count.textContent = p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : "";
-        // Finding where to look takes a moment. Longer than that, the system is
-        // waiting for an answer, and its question may be behind another window.
-        const asking = inApp && store.state.platform === "darwin" && !p.found && !p.total && !p.current && Date.now() - Date.parse(p.startedAt) > 3000;
+        // Looking through folders never pauses for long. When it does, the system
+        // is waiting for an answer, and its question may be behind another window.
+        const step = `${p.startedAt} ${p.found} ${p.current}`;
+        if (step !== moved.step) moved = { step, at: p.current || p.found ? Date.now() : Math.min(Date.now(), Date.parse(p.startedAt) || Date.now()) };
+        const asking = inApp && store.state.platform === "darwin" && !p.total && Date.now() - moved.at > 3000;
         now.classList.toggle("wrap", asking);
         now.textContent = asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "";
       };
