@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { fixture, mock } from "./mock.mjs";
+import { branches, fixture, mock, richer } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -263,7 +263,8 @@ test("language and theme change at once", async () => {
 
 test("nothing spills sideways in a narrow window, in either language", async () => {
   for (const lang of ["zh", "en"]) for (const path of ["", "#history", "#settings"]) {
-    const { page, done } = await visit({ lang }, { path, viewport: { width: 420, height: 700 } });
+    const preview = { runAfter: new Date().toISOString(), bytes: 3.4e9, items: [{ id: "a", path: "/a", kind: "build", bytes: 3.4e9 }] };
+    const { page, done } = await visit({ lang, items: richer(), twigs: branches(), autoClean: { enabled: true, preview } }, { path, viewport: { width: 420, height: 700 } });
     const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
     assert.ok(wide <= room + 1, `${lang} ${path}: ${wide} > ${room}`);
     await done();
@@ -317,5 +318,103 @@ test("a worktree stays smaller once the files inside it are gone", async () => {
     assert.match(await group.innerText(), /437 MB/);
     await group.click();
     await page.locator(".item", { hasText: "fix/cart-rounding" }).filter({ hasText: "220 MB" }).waitFor({ timeout: 4000 });
+  } finally { await done(); }
+});
+
+test("a project in progress is marked, and its cost is said before cleaning", async () => {
+  const { page, done } = await visit({ items: richer() });
+  try {
+    const notes = page.locator(".group", { hasText: "notes-app" });
+    assert.match(await notes.locator(".name").first().innerText(), /还在开发/);
+    assert.equal(await page.locator(".group-head", { hasText: "storefront" }).getByText("还在开发").count(), 0);
+    assert.equal(await page.getByRole("checkbox", { name: "选择 notes-app 的全部项" }).isChecked(), false);
+    await page.getByRole("checkbox", { name: "选择 notes-app 的全部项" }).check();
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText("notes-app。清理后，接着开发前要重新安装或构建。").waitFor();
+  } finally { await done(); }
+});
+
+test("dependencies say how to get them back, or that you may not", async () => {
+  const { page, done } = await visit({ items: richer() });
+  try {
+    await page.locator(".group-head", { hasText: "storefront" }).click();
+    await page.getByText("恢复用 pnpm install --frozen-lockfile").first().waitFor();
+    await page.locator(".group-head", { hasText: "forecast" }).click();
+    await page.getByText("没有依赖清单，删了可能装不回一样的").waitFor();
+    assert.equal(await page.getByRole("checkbox", { name: "选择 .venv" }).isChecked(), false, "never picked for the user");
+  } finally { await done(); }
+});
+
+test("scratch folders are named one by one, never picked, and go to the Trash", async () => {
+  const { page, server, done } = await visit({ items: richer() });
+  try {
+    await page.locator(".group-head", { hasText: "不属于某个项目" }).click();
+    const row = page.locator(".item", { hasText: "2026-11-08" });
+    await row.getByText(/可能有你要的东西/).waitFor();
+    await row.getByText("~/.t3/scratch/2026-11-08", { exact: true }).waitFor();
+    assert.equal(await row.getByRole("checkbox").isChecked(), false);
+    await row.getByRole("checkbox").check();
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText("日志、会话和 T3 的草稿文件夹。可以在历史里撤销。").waitFor();
+    assert.deepEqual(server.calls.at(-1).body.ids.filter((id) => id.startsWith("temp-")), ["temp-1"]);
+  } finally { await done(); }
+});
+
+test("only merged branches can be picked, never by default, and they go through the same check", async () => {
+  const { page, server, done } = await visit({ items: richer(), twigs: branches() });
+  try {
+    await page.getByText("4 个，其中 2 个已经合并").waitFor();
+    assert.equal(await page.getByRole("checkbox", { name: "选择全部已合并的分支" }).isChecked(), false);
+    await page.locator(".group-head", { hasText: "Agent 留下的旧分支" }).click();
+    const spike = page.locator(".item", { hasText: "codex/fx-spike" });
+    await spike.getByText("还没合并，仅供查看").waitFor();
+    assert.equal(await spike.getByRole("checkbox").count(), 0);
+    await dock(page).getByRole("button", { name: "全不选" }).click();
+    await page.getByRole("checkbox", { name: "选择全部已合并的分支" }).check();
+    assert.match(await dock(page).innerText(), /2 个分支/);
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText("删除 2 个分支？").waitFor();
+    assert.deepEqual(server.calls.at(-1).body.branches, ["b1", "b2"]);
+    assert.deepEqual(server.calls.at(-1).body.ids, []);
+    await sheet(page).getByRole("button", { name: "删除 2 个分支" }).click();
+    await page.locator(".finished").getByText("已删除 2 个分支").waitFor();
+    await page.getByText("2 个，都还没合并，仅供查看").waitFor();
+  } finally { await done(); }
+});
+
+test("automatic clean-up is off until asked for, and announces what it will take", async () => {
+  const { page, server, done } = await visit({ autoClean: {} }, { path: "#settings" });
+  try {
+    const on = page.getByRole("switch", { name: "自动清理" });
+    assert.equal(await on.isChecked(), false);
+    assert.equal(await page.getByText("项目多久没动才清理").count(), 0);
+    await on.check();
+    await page.getByText("项目多久没动才清理").waitFor();
+    assert.deepEqual(server.calls.at(-1), { name: "settings", body: { autoClean: { enabled: true, intervalDays: 7, idleDays: 14 } } });
+  } finally { await done(); }
+});
+
+test("an announced clean-up can be read and called off", async () => {
+  const preview = { at: new Date().toISOString(), runAfter: new Date(Date.now() + 864e5).toISOString(), bytes: 3.4e9, items: [{ id: "a", path: "/Users/sam/code/forecast/dist", kind: "build", bytes: 3e9 }, { id: "b", path: "/Users/sam/code/storefront/.next", kind: "build", bytes: 4e8 }] };
+  const { page, server, done } = await visit({ autoClean: { enabled: true, preview } });
+  try {
+    await page.getByText(/后会自动清理 2 项，约 3\.4 GB/).waitFor();
+    await page.getByRole("button", { name: "看看是哪些" }).click();
+    await sheet(page).getByText("~/code/forecast/dist").waitFor();
+    await sheet(page).getByRole("button", { name: "关闭" }).click();
+    await page.getByRole("button", { name: "这次不清理" }).click();
+    await page.getByText(/后会自动清理/).waitFor({ state: "hidden" });
+    assert.deepEqual(server.calls.at(-1), { name: "auto-clean", body: { action: "cancel" } });
+  } finally { await done(); }
+});
+
+test("history says what ran by itself and how to get dependencies back", async () => {
+  const { page, done } = await visit({}, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "自动" });
+    assert.equal(await run.count(), 1);
+    await run.locator(".group-head").click();
+    await run.getByText("恢复用 npm ci").waitFor();
+    await run.getByText(/分支 codex\/cart-rounding · ~\/code\/storefront/).waitFor();
   } finally { await done(); }
 });

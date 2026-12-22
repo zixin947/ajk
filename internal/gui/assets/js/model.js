@@ -4,11 +4,12 @@ export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 // No DOM here, so the arithmetic is tested on its own.
 
 // What the space bar tells apart. A kind the page does not know is still shown.
-export const KINDS = ["dependency", "build", "worktree", "session", "cache"];
+export const KINDS = ["dependency", "build", "worktree", "session", "temp", "cache"];
 
 export function kindOf(item) {
   if (item.kind === "agent-log" || item.kind === "agent-session") return "session";
   if (item.kind === "tool-cache") return "cache";
+  if (item.kind === "agent-temp") return "temp";
   return item.kind;
 }
 
@@ -58,7 +59,7 @@ export function totals(items, selected, idx) {
 
 // A session run from the home folder, or whose folder is unknown, belongs to no
 // project.
-const rootless = (item) => !item.project.root || (kindOf(item) === "session" && /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)$/.test(item.project.root));
+const rootless = (item) => !item.project.root || (["session", "temp"].includes(kindOf(item)) && /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)$/.test(item.project.root));
 
 // Sessions and logs are many small files with names nobody reads. One line
 // stands for all that share an agent, or a project when sorted by kind.
@@ -98,9 +99,19 @@ export function sortGroups(groups, sort, idx) {
   return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
 }
 
+// Someone is still working in this project, so what is cleaned here has to be
+// installed or built again right away.
+const WEEK = 7 * 86400e3;
+export const active = (item, now = Date.now()) => ["dependency", "build"].includes(item.kind) && now - (Date.parse(item.projectActivity) || 0) < WEEK;
+
+// Branches agents left behind. Only what the default branch already contains
+// can be picked, and never by default.
+export const branchFree = (branch) => branch.merged === "yes" && !branch.protected;
+export const pickedBranches = (branches, overrides) => branches.filter((b) => branchFree(b) && overrides.get(b.id));
+
 export function matches(item, query) {
   if (!query) return true;
-  const text = `${item.project.name} ${item.path} ${item.agent} ${item.branch || ""}`.toLowerCase();
+  const text = (item.project ? `${item.project.name} ${item.path} ${item.agent} ${item.branch || ""}` : `${item.name} ${item.repo} ${item.agent}`).toLowerCase();
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 

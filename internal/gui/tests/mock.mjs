@@ -49,9 +49,29 @@ export function fixture(now = Date.now()) {
   return items;
 }
 
+// What newer scans add: projects still in progress, how to get dependencies
+// back, scratch folders, merged worktrees and old branches.
+export function richer(now = Date.now()) {
+  const items = fixture(now), home = "/Users/sam", iso = (days) => new Date(now - days * day).toISOString();
+  for (const i of items) {
+    i.projectActivity = i.project.name === "notes-app" ? iso(0.1) : i.project.name === "forecast" ? iso(63) : iso(12);
+    if (i.kind === "dependency") [i.restore, i.restoreCommand] = i.path.includes("node_modules") ? ["locked", "pnpm install --frozen-lockfile"] : ["none", ""];
+    if (i.restore === "none") i.defaultSelected = false;
+    if (i.kind === "worktree") [i.merged, i.mergedInto] = i.protected ? ["no", "main"] : ["yes", "main"];
+  }
+  const temp = (n, path, agent, bytes, days) => items.push({ id: `temp-${n}`, path, kind: "agent-temp", agent, rebuildable: false, project: { root: "", name: "", agents: [agent] }, size: { bytes, status: "complete" }, lastActivity: iso(days), protected: "", defaultSelected: false, deleteMode: "trash" });
+  temp(1, `${home}/.t3/scratch/2026-11-08`, "t3", 540e6, 44);
+  temp(2, `${home}/.t3/scratch/2026-11-02`, "t3", 96e6, 50);
+  return items;
+}
+export function branches(now = Date.now()) {
+  const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
+  return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
+}
+
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0 } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], autoClean } = {}) {
   const token = "test-token";
   let plan = null;
   const calls = [];
@@ -60,7 +80,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
       { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
-      { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false },
+      { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false, trigger: "auto" },
     ],
     settings: {
       language: lang, theme,
@@ -68,11 +88,12 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       protect: { paths: [], projects: ["/Users/sam/code/thesis"] },
       agents: ["claudecode", "codex", "cursor", "t3"].map((id) => ({ id, enabled: true })),
       reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9 },
+      ...(autoClean && { autoClean: { enabled: false, intervalDays: 7, idleDays: 14, lastRunAt: "", nextRunAt: "", skipped: "", preview: null, ...autoClean } }),
     },
   };
   function result() {
     const sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(items);
-    return { scanId: "S" + Date.now(), items, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
+    return { scanId: "S" + Date.now(), items, branches: twigs, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
   }
   // What the contract calls scan.projects: named when found, then measured.
   function projects(found, done) {
@@ -103,18 +124,18 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
       return bump();
     },
-    async plan({ ids }) {
+    async plan({ ids, branches: wanted = [] }) {
       await new Promise((done) => setTimeout(done, planMs));
       const all = ids.map((id) => items.find((i) => i.id === id));
       const picked = all.filter((i) => !i.protected);
       const bytes = (list) => list.reduce((n, i) => n + estimate(i), 0);
       const trash = picked.filter((i) => i.deleteMode === "trash");
-      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], warnings: [] };
+      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], branches: twigs.filter((b) => wanted.includes(b.id) && b.merged === "yes"), warnings: [] };
       return plan;
     },
     clean({ planId }) {
       if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
-      const todo = plan.items;
+      const todo = [...plan.items, ...plan.branches.map((b) => ({ ...b, kind: "branch", path: "", size: { bytes: 0 } }))];
       plan = null;
       state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [] };
       const next = () => {
@@ -122,6 +143,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         if (!item) {
           const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
           const lost = items.filter((i) => gone.has(i.id));
+          twigs = twigs.filter((b) => !gone.has(b.id));
           items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
             const inside = i.kind === "worktree" ? lost.filter((x) => within(i.path, x.path)) : [];
             if (!inside.length) return i;
@@ -136,7 +158,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           return;
         }
         const error = fail.includes(item.id) ? "正被占用" : "";
-        state.run.current = item.path;
+        state.run.current = item.path || item.repo;
         state.run.done++;
         if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); }
         state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
@@ -148,10 +170,11 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return bump();
     },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
-    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
+    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", result: { bytes: 1.2e9 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
-    settings(patch) { const { agents, ...rest } = patch; Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
+    settings(patch) { const { agents, autoClean: rules, ...rest } = patch; if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
+    "auto-clean"({ action }) { if (action !== "cancel") throw refuse(400, "action", "操作无效"); state.settings.autoClean.preview = null; return bump(); },
     reveal: () => state,
   };
 

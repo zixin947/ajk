@@ -245,8 +245,16 @@ func (h *host) rescan() {
 func (h *host) watch(ctx context.Context, m trayMenu) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	last := ""
+	last, plans := "", ""
 	for {
+		// Automatic clean-up works on its own clock. The page asks for the full
+		// state only when told that something moved.
+		if now := autoState(); now != plans {
+			plans = now
+			h.api.mu.Lock()
+			h.api.rev++
+			h.api.mu.Unlock()
+		}
 		h.api.mu.Lock()
 		scanning, known, bytes := h.api.scan["status"] == "running", h.api.result != nil, int64(0)
 		if known {
@@ -275,25 +283,62 @@ func (h *host) watch(ctx context.Context, m trayMenu) {
 	}
 }
 
-// remind only ever tells. Nothing is deleted without the page's confirmation.
-func (h *host) remind(u reminder.Update) {
-	if u.Err != nil {
-		log.Println("reminder:", u.Err)
-		return
+func autoState() string {
+	paths, err := appdir.Resolve()
+	if err != nil {
+		return ""
 	}
-	if !u.Notify || !bundled() {
-		return
+	cfg, err := paths.ReadConfig()
+	if err != nil {
+		return ""
+	}
+	s := reminder.Status(paths, cfg)
+	return fmt.Sprint(s["lastRunAt"], s["nextRunAt"], s["skipped"], s["preview"])
+}
+
+func (h *host) remind(u reminder.Update) {
+	switch {
+	case u.Auto != nil:
+		h.auto(u.Auto)
+	case u.Err != nil:
+		log.Println("reminder:", u.Err)
+	case u.Notify:
+		h.tell("ajk-reminder", fmt.Sprintf(h.words("可以腾出 %s", "%s can be freed"), gigabytes(u.Bytes)),
+			h.words("Agent 留下的依赖和构建产物，所在项目 7 天没有动过。点开看看。", "Dependencies and build output your agents left, in projects idle for 7 days."))
+	}
+}
+
+// auto speaks for the automatic clean-up. Confirm is what lets it go ahead a
+// day later, so it is called only once the notice has really been posted.
+func (h *host) auto(a *reminder.Auto) {
+	switch a.Stage {
+	case "preview":
+		if h.tell("ajk-auto", fmt.Sprintf(h.words("明天会自动清理 %d 项", "%d items will be cleaned tomorrow"), a.Items),
+			fmt.Sprintf(h.words("约 %s，都能重新生成。点开查看或取消。", "About %s, all of it can be made again. Open AJK to see or cancel it."), gigabytes(a.Bytes))) {
+			a.Confirm()
+		}
+	case "done":
+		body := h.words("清理了哪些，历史里都有。", "History lists what was cleaned.")
+		if a.Failed > 0 {
+			body = fmt.Sprintf(h.words("%d 项没有清理，原因在历史里。", "%d items were left alone. History says why."), a.Failed)
+		}
+		h.tell("ajk-auto", fmt.Sprintf(h.words("已自动清理 %d 项，腾出约 %s", "Cleaned %d items, about %s freed"), a.Items, gigabytes(a.Bytes)), body)
+		h.rescan()
+	}
+}
+
+// tell posts a notification and says whether the system took it.
+func (h *host) tell(id, title, body string) bool {
+	if !bundled() {
+		return false
 	}
 	if ok, err := h.notify.RequestNotificationAuthorization(); err != nil || !ok {
-		return
+		return false
 	}
 	h.notify.OnNotificationResponse(func(notifications.NotificationResult) { h.show() })
-	err := h.notify.SendNotification(notifications.NotificationOptions{
-		ID:    "ajk-reminder",
-		Title: fmt.Sprintf(h.words("可以腾出 %s", "%s can be freed"), gigabytes(u.Bytes)),
-		Body:  h.words("Agent 留下的依赖和构建产物，7 天没有动过。点开看看。", "Dependencies and build output your agents left, idle for 7 days."),
-	})
-	if err != nil {
+	if err := h.notify.SendNotification(notifications.NotificationOptions{ID: id, Title: title, Body: body}); err != nil {
 		log.Println("notification:", err)
+		return false
 	}
+	return true
 }

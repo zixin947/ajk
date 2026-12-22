@@ -1,10 +1,10 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
-import { size, sizeParts, ago, tilde } from "../format.js";
+import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp } from "../api.js";
 import { store, scan, send, busy } from "../store.js";
 import * as model from "../model.js";
-import { confirmClean } from "../sheet.js";
+import { confirmClean, showList } from "../sheet.js";
 import { scanBoard, pour, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
@@ -16,12 +16,13 @@ export function cleanView() {
   const dock = h("div", { class: "dock", hidden: true });
   const el = h("main", { class: "view clean", id: "view" }, h("div", { class: "column" }, top, list), dock);
 
-  let items = [], idx, chosen = new Set(), rows = [], seen = null;
+  let items = [], branches = [], idx, chosen = new Set(), rows = [], seen = null;
   let board = null, handoff;
   // While a run is on: what is already gone, and where each item is shown.
   const bin = pour(el);
   let gone = new Set(), missed = new Set(), ran = "", played = 0, places = new Map(), face = null;
   const isGone = (item) => gone.has(item.id) || gone.has(idx.parent.get(item.id));
+  const twigs = () => model.pickedBranches(branches, store.overrides);
 
   const pick = (ids, on) => {
     for (const id of ids) store.overrides.set(id, on);
@@ -33,6 +34,7 @@ export function cleanView() {
     const result = store.state.result;
     if (result?.scanId !== store.scanId) store.scanId = result?.scanId || "";
     items = result?.items || [];
+    branches = result?.branches || [];
     idx = model.index(items);
     chosen = model.selection(items, store.overrides);
   }
@@ -123,14 +125,15 @@ export function cleanView() {
     }
     if (run && run.runId !== store.dismissed && (run.status === "done" || run.status === "error")) {
       const failures = (run.items || []).filter((i) => i.error);
-      const nothing = !run.success;
+      const nothing = !run.success, cleaned = (run.items || []).filter((i) => !i.error);
+      const onlyBranches = cleaned.length > 0 && cleaned.every((i) => i.kind === "branch"), reinstall = cleaned.some((i) => i.kind === "dependency");
       top.classList.add("finished");
       face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
       add(top, [h("div", { class: "lead" },
-        h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : t("run.done")),
-        nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : figure(run.bytes),
-        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing ? "" : t("run.doneSub", { n: run.success }))),
+        h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
+        nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
+        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
@@ -179,10 +182,10 @@ export function cleanView() {
     const kind = model.kindOf(item);
     const where = item.kind === "worktree"
       ? (item.branch && item.branch !== "HEAD" ? t("list.branch", { name: item.branch }) : t("list.detached"))
-      : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
+      : tilde(item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent)), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, item.restoreCommand && h("span", { class: "restore" }, ` · ${t("list.restore", { cmd: item.restoreCommand })}`)), note, item.restore === "none" && h("span", { class: "why" }, t("list.noRestore")), kind === "temp" && h("span", { class: "why" }, t("list.tempT3")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -262,7 +265,7 @@ export function cleanView() {
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), about),
+      } }, h("span", { class: "what" }, h("span", { class: "name" }, title, ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
         meter, picked, amount, icon("chevron", 16));
       const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
@@ -292,8 +295,43 @@ export function cleanView() {
     return card;
   }
 
+  // Branches take no space worth counting, so they stay out of every total.
+  function branchCard(found) {
+    const free = found.filter(model.branchFree), order = [...free, ...found.filter((b) => !free.includes(b))];
+    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("branch.all"), onchange: () => pick(free.map((b) => b.id), box.checked) });
+    const lines = order.map((b) => {
+      const can = free.includes(b);
+      const tick = can ? h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name: b.name }), onchange: () => pick([b.id], tick.checked) }) : h("span", { class: "box none", "aria-hidden": "true" });
+      const row = h("div", { class: "item" + (can ? "" : " still"), onclick: (e) => { if (can && e.target !== tick && !tick.disabled && !getSelection().toString()) tick.click(); } }, tick,
+        h("div", { class: "what" }, h("span", { class: "name" }, b.name, can && h("em", {}, t("list.merged", { into: b.mergedInto }))), h("span", { class: "path", title: b.repo }, tilde(b.repo)),
+          !can && h("span", { class: "path" }, b.merged === "yes" ? reason(b.protected).join(" · ") : t(b.merged === "no" ? "branch.unmerged" : "branch.unknown"))),
+        h("span", { class: "age" }, ago(b.updatedAt)));
+      if (can) places.set(b.id, { row });
+      return { b, can, tick, row };
+    });
+    const card = quietCard("branches", null, t("branch.title"), t(free.length ? "branch.sub" : "branch.subNone", { n: found.length, m: free.length }), () => lines.map((l) => l.row), free.length ? box : null);
+    rows.push({ update: () => {
+      const locked = store.state.run?.status === "running", on = free.filter((b) => store.overrides.get(b.id)).length;
+      for (const { b, can, tick, row } of lines) {
+        if (gone.has(b.id)) { bin.fold(row); continue; }
+        if (can) { tick.checked = Boolean(store.overrides.get(b.id)); tick.disabled = locked; row.classList.toggle("off", !tick.checked); row.classList.toggle("missed", missed.has(b.id)); }
+      }
+      box.checked = on > 0 && on === free.length;
+      box.indeterminate = on > 0 && on < free.length;
+      box.disabled = locked;
+    } });
+    return card;
+  }
+
+  // What the app means to clean by itself. Nothing goes that is not on this list.
+  function pendingCard({ preview }) {
+    const cancel = button(t("auto.cancel"), async () => { cancel.disabled = true; try { await send("auto-clean", { action: "cancel" }); toast(t("auto.cancelled")); } catch { cancel.disabled = false; } });
+    return h("section", { class: "card pending" }, icon("clock", 18), h("div", { class: "what" }, h("span", { class: "name" }, t("auto.pending", { when: clock(preview.runAfter), n: preview.items.length, size: size(preview.bytes) })), h("span", { class: "path" }, t("auto.pendingSub"))),
+      button(t("auto.show"), () => showList(t("auto.list", { n: preview.items.length }), preview.items), { kind: "quiet" }), cancel);
+  }
+
   // Rows the page only explains: nothing in them can be ticked.
-  function quietCard(key, name, title, sub, rowsOf) {
+  function quietCard(key, name, title, sub, rowsOf, box) {
     const open = ui.open.has(key);
     const inner = h("div", { class: "items" });
     let built = false;
@@ -305,10 +343,10 @@ export function cleanView() {
       head.setAttribute("aria-expanded", String(now));
       wrap.classList.toggle("open", now);
       inner.inert = !now;
-    } }, icon(name, 18), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
+    } }, name && icon(name, 18), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
     inner.inert = !open;
     if (open) build();
-    add(wrap, [h("div", { class: "group-row" }, head), h("div", { class: "fold" }, inner)]);
+    add(wrap, [h("div", { class: "group-row" }, box, head), h("div", { class: "fold" }, inner)]);
     return h("section", { class: "card" }, wrap);
   }
 
@@ -325,17 +363,20 @@ export function cleanView() {
     list.classList.toggle("scanning", scanning);
     tools.inert = scanning || store.state.run?.status === "running";
     if (scanning) { list.replaceChildren(tools, ...board.lists); return; }
-    if (!store.state.result || !items.length) { list.replaceChildren(); return; }
+    if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
     const held = shown.filter((i) => i.protected && !model.reportOnly(i));
     const reports = shown.filter(model.reportOnly);
-    const parts = [];
+    const parts = [], auto = store.state.settings?.autoClean;
+    const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
+    if (auto?.enabled && auto.preview && store.state.run?.status !== "running") parts.push(pendingCard(auto));
     if (items.some((i) => !model.reportOnly(i))) parts.push(tools);
     const caches = open.filter((i) => i.kind === "tool-cache"), junk = open.filter((i) => i.kind !== "tool-cache");
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     if (caches.length) parts.push(cacheCard(caches));
-    if (!open.length && !held.length && !reports.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (!open.length && !held.length && !reports.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (twigsShown.length) parts.push(branchCard(twigsShown));
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) =>
       h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(model.estimate(i)))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
@@ -347,26 +388,26 @@ export function cleanView() {
   }
 
   const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
-  const go = button(t("bar.clean"), () => confirmClean(store.state.result.scanId, [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx))), { kind: "ink" });
+  const go = button(t("bar.clean"), () => confirmClean(store.state.result.scanId, [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), twigs()), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
-  const none = button(t("bar.clear"), () => pick(items.filter(model.selectable).map((i) => i.id), false), { kind: "quiet" });
+  const none = button(t("bar.clear"), () => pick([...items.filter(model.selectable), ...branches].map((i) => i.id), false), { kind: "quiet" });
   const wait = h("span", { class: "dock-wait" }, t("bar.wait"));
   dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), wait, reset, none, go));
 
   function refresh() {
     for (const row of rows) row.update();
     live?.();
-    const ready = Boolean(store.state.result) && items.some(model.selectable) && store.state.run?.status !== "running";
+    const ready = Boolean(store.state.result) && (items.some(model.selectable) || branches.some(model.branchFree)) && store.state.run?.status !== "running";
     dock.hidden = !ready;
     if (!ready) return;
-    const now = model.totals(items, chosen, idx);
-    label.textContent = now.count ? t("bar.picked", { n: now.count }) : t("bar.none");
+    const now = model.totals(items, chosen, idx), extra = twigs().length;
+    label.textContent = [now.count && t("bar.picked", { n: now.count }), extra && t("branch.picked", { n: extra })].filter(Boolean).join(" · ") || t("bar.none");
     amount.textContent = now.count ? size(now.chosen) : "";
     const updating = busy() || Boolean(store.state.result.stale);
-    go.disabled = now.count === 0 || updating;
+    go.disabled = now.count + extra === 0 || updating;
     wait.hidden = !updating;
-    none.disabled = now.count === 0;
-    reset.disabled = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
+    none.disabled = now.count + extra === 0;
+    reset.disabled = !extra && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }
 
   // Plays what the last answer says was cleaned, once each.

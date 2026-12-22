@@ -1,10 +1,11 @@
 import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
-import { t, agentName, listing } from "../i18n.js";
-import { tilde } from "../format.js";
+import { t, agentName, listing, skipped } from "../i18n.js";
+import { clock, size, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, send } from "../store.js";
 
 const GB = 1e9;
+const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays, idleDays });
 
 export function settingsView() {
   const column = h("div", { class: "column settings" });
@@ -45,7 +46,7 @@ export function settingsView() {
     if (key === seen) return;
     seen = key;
     const at = el.scrollTop;
-    const roots = s.roots || [], agents = s.agents || [], remind = s.reminder;
+    const roots = s.roots || [], agents = s.agents || [], remind = s.reminder, auto = s.autoClean;
     const guarded = [...(s.protect?.projects || []), ...(s.protect?.paths || [])];
     column.replaceChildren();
     add(column, [
@@ -62,6 +63,12 @@ export function settingsView() {
         row(t("set.remind"), "", toggle(remind.enabled, (enabled, input) => save({ reminder: { ...remind, enabled } }, input, remind.enabled), t("set.remind"))),
         remind.enabled && row(t("set.interval"), "", segmented([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => save({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
         remind.enabled && row(t("set.threshold"), "", segmented([5, 10, 20, 50].map((n) => [String(n), `${n} GB`]), String(Math.round(remind.thresholdBytes / GB)), (v) => save({ reminder: { ...remind, thresholdBytes: Number(v) * GB } }), t("set.threshold")))),
+      auto && section(t("auto.title"), t("auto.sub"),
+        row(t("auto.title"), inApp ? "" : t("auto.web"), toggle(auto.enabled, (enabled, input) => save({ autoClean: { ...rules(auto), enabled } }, input, auto.enabled), t("auto.title"))),
+        auto.enabled && row(t("auto.interval"), "", segmented([["7", t("unit.week")], ["14", t("unit.twoWeeks")], ["30", t("unit.month")]], String(auto.intervalDays), (v) => save({ autoClean: { ...rules(auto), intervalDays: Number(v) } }), t("auto.interval"))),
+        auto.enabled && row(t("auto.idle"), "", segmented([7, 14, 30].map((n) => [String(n), t("unit.days", { n })]), String(auto.idleDays), (v) => save({ autoClean: { ...rules(auto), idleDays: Number(v) } }), t("auto.idle"))),
+        auto.enabled && auto.preview ? row(t("auto.pending", { when: clock(auto.preview.runAfter), n: auto.preview.items.length, size: size(auto.preview.bytes) }), t("auto.pendingSub")) : auto.enabled && auto.nextRunAt && row(t("auto.next"), "", h("span", { class: "num" }, clock(auto.nextRunAt))),
+        auto.enabled && auto.skipped ? row(t("auto.skipped"), skipped(auto.skipped)) : auto.enabled && auto.lastRunAt && row(t("auto.last"), "", h("span", { class: "num" }, clock(auto.lastRunAt)))),
       section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version))),
     ]);
     el.scrollTop = at;
