@@ -28,6 +28,9 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 }
 
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
+	return p.applyBatch(ctx, item, remove, nil)
+}
+func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
 	if item.Kind == scan.ToolCache {
@@ -122,18 +125,32 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
 	}
-	inspector := NewInspector(ctx, p)
-	result.Warning = inspector.Warning
-	if reason := inspector.Inspect(ctx, item); reason != "" {
-		return fail(errors.New(reason))
-	}
-	if err := ctx.Err(); err != nil {
-		return fail(err)
-	}
-	if err := verify(item); err != nil {
-		return fail(err)
+	// Only cross-item reuse has a deadline. A slow fresh read is valid
+	// for this item, but cannot be carried over to the next one.
+	checkCurrent := func() error {
+		for {
+			inspector, reused := b.occupancy(ctx, p)
+			result.Warning = inspector.Warning
+			reason := inspector.Inspect(ctx, item)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := verify(item); err != nil {
+				return err
+			}
+			if reused && b.expired() {
+				continue
+			}
+			if reason != "" {
+				return errors.New(reason)
+			}
+			return nil
+		}
 	}
 	if item.DeleteMode == scan.Trash {
+		if err := checkCurrent(); err != nil {
+			return fail(err)
+		}
 		dest, err := trash.Move(item.Path)
 		if err != nil {
 			return fail(err)
@@ -148,6 +165,12 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		defer root.Close()
 		name := filepath.Base(item.Path)
 		stage := "." + name + ".ajk-deleting-" + rand.Text()
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+		if err := checkCurrent(); err != nil {
+			return fail(err)
+		}
 		if err := root.Rename(name, stage); err != nil {
 			return fail(fmt.Errorf("暂存失败，可能被占用: %w", err))
 		}

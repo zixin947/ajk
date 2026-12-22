@@ -33,6 +33,8 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	space           *diskSpace
+	diskAt          time.Time
 	check, scanning *operation
 	planSerial      uint64
 	projects        []scan.LiveProject
@@ -133,6 +135,10 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			run["recent"] = recent
 		}
 		progress := object{"rev": a.rev, "scan": sc, "run": run}
+		if run["status"] == "running" {
+			home, _ := os.UserHomeDir()
+			progress["disk"] = a.disk(home, false)
+		}
 		if a.check != nil {
 			progress["check"] = a.check.progress
 		}
@@ -258,7 +264,11 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 500, "snapshot", "无法作废上次扫描，已停止清理")
 			return
 		}
-		a.run = object{"status": "running", "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		var before uint64
+		if d := a.disk(home, true); d != nil {
+			before = d.Free
+		}
+		a.run = object{"status": "running", "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
@@ -564,7 +574,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	reply(w, 200, object{"historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
+	reply(w, 200, object{"disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {

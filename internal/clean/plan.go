@@ -150,10 +150,14 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		return err
 	}
 	defer j.Close()
+	batch := policy.NewBatch()
 	for i := range p.Items {
 		c := &p.Items[i]
 		if !c.Selected || c.Included != "" {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		cfg, err := paths.ReadConfig()
 		if err != nil {
@@ -161,9 +165,6 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		if scope != "" {
 			c.StrictOccupancy = true
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
 			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && !c.Kind.BuildLike()) {
 				return fmt.Errorf("自动清理条件已变化")
 			}
@@ -182,7 +183,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				}
 			}
 		} else if !scan.Protected(cfg.Protect, c.Item) {
-			r = policy.Delete(ctx, c.Item)
+			r = batch.Delete(ctx, c.Item)
 		}
 		c.Result = &r
 		p.Count(r)

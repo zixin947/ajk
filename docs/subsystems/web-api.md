@@ -35,3 +35,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 - `POST /api/clean` 在开始前获取跨进程锁。锁冲突返回 409 `busy`，不消耗计划，在原有效期内可重试。
 - settings.autoClean 可写 enabled、intervalDays、idleDays。lastRunAt、nextRunAt、skipped 和 preview 只读。预告包含 at、runAfter、bytes 和 items。向 `POST /api/auto-clean` 提交 `{"action":"cancel"}` 可取消预告。网页只管理设置，不运行调度器。
 - 历史 trigger 区分 manual 和 auto，旧记录按 manual 读取。每项保留 restoreCommand。
+
+## 磁盘空间
+
+macOS 的 `/api/state` 和清理中的 `/api/progress` 返回 `disk`，其中 `free` 和 `total` 为家目录所在卷的用户可用字节数和总字节数。进度轮询最多每秒读取一次。清理开始前强制读取并保存为 `run.freeBefore`。读取失败或平台不支持时，`disk` 为 null，`freeBefore` 为 0。其他进程和 APFS 共享块都会影响磁盘读数，前后差值不能直接当作本次清理量。
