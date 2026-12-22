@@ -285,6 +285,7 @@ test("cached choices remain visible until fresh results arrive", async () => {
     const button = dock(page).getByRole("button", { name: "清理…" });
     await page.getByText(/正在更新上次结果/).waitFor({ timeout: 3000 });
     assert.equal(await button.isDisabled(), true);
+    assert.equal(await page.getByText("更新完就能清理").isVisible(), true, "a grey button says why");
     const box = page.locator("input.box:visible").first();
     await box.click();
     const checked = await box.isChecked();
@@ -300,7 +301,23 @@ test("an estimate explains the difference from content size", async () => {
   const { page, done } = await visit({ items });
   try {
     await page.locator(".group-head", { hasText: "storefront" }).click();
-    await page.getByText("内容 1.4 GB，实际约能腾出 820 MB").waitFor({ timeout: 4000 });
-    assert.match(await page.locator(".figure").first().innerText(), /≈/);
+    const row = page.locator(".item", { hasText: "共 1.4 GB，其余与别处共用" });
+    await row.waitFor({ timeout: 4000 });
+    assert.match(await row.innerText(), /820 MB/);
+    assert.equal(await page.getByText(/与别处共用/).count(), 1, "only a real difference is worth a line");
+    assert.match(await page.locator(".figure").first().innerText(), /11\.4\s*GB/, "the total uses what is really freed");
+  } finally { await done(); }
+});
+
+test("a worktree stays smaller once the files inside it are gone", async () => {
+  const { page, done } = await visit();
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByRole("button", { name: /^清理/ }).click();
+    await page.getByText("已腾出约", { exact: true }).waitFor({ timeout: 8000 });
+    const group = page.locator(".group-head", { hasText: "storefront" });
+    assert.match(await group.innerText(), /437 MB/);
+    await group.click();
+    assert.match(await page.locator(".item", { hasText: "fix/cart-rounding" }).innerText(), /220 MB/);
   } finally { await done(); }
 });

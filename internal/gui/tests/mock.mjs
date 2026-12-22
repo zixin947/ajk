@@ -4,7 +4,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, index, kindOf, reportOnly } from "../assets/js/model.js";
+import { KINDS, estimate, index, kindOf, reportOnly, within } from "../assets/js/model.js";
 
 const assets = fileURLToPath(new URL("../assets/", import.meta.url));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -71,8 +71,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     },
   };
   function result() {
-    const sum = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
-    return { scanId: "S" + Date.now(), items, totalBytes: sum(items), reclaimableBytes: sum(items.filter((i) => i.defaultSelected)), warnings: [], roots: [] };
+    const sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(items);
+    return { scanId: "S" + Date.now(), items, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
   }
   // What the contract calls scan.projects: named when found, then measured.
   function projects(found, done) {
@@ -107,7 +107,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       await new Promise((done) => setTimeout(done, planMs));
       const all = ids.map((id) => items.find((i) => i.id === id));
       const picked = all.filter((i) => !i.protected);
-      const bytes = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
+      const bytes = (list) => list.reduce((n, i) => n + estimate(i), 0);
       const trash = picked.filter((i) => i.deleteMode === "trash");
       plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], warnings: [] };
       return plan;
@@ -121,7 +121,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         const item = todo[state.run.done];
         if (!item) {
           const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
-          items = items.filter((i) => !gone.has(i.id));
+          const lost = items.filter((i) => gone.has(i.id));
+          items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
+            const inside = i.kind === "worktree" ? lost.filter((x) => within(i.path, x.path)) : [];
+            if (!inside.length) return i;
+            const size = { ...i.size, bytes: i.size.bytes - inside.reduce((n, x) => n + x.size.bytes, 0) };
+            if (i.size.freeable != null) size.freeable = Math.max(0, i.size.freeable - inside.reduce((n, x) => n + estimate(x), 0));
+            return { ...i, size };
+          });
           state.result = { ...result(), scanId: state.result.scanId };
           state.run.status = "done";
           state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, complete: true, undoable: false });
@@ -131,9 +138,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         const error = fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path;
         state.run.done++;
-        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += item.size.bytes; }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : item.size.bytes, error }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : item.size.bytes, error });
+        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error });
         state.rev++;
         setTimeout(next, stepMs);
       };

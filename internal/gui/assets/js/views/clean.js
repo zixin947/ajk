@@ -182,7 +182,7 @@ export function cleanView() {
       : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "why" }, t("list.estimate", { content: size(item.size.bytes), free: size(model.estimate(item)) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -350,7 +350,8 @@ export function cleanView() {
   const go = button(t("bar.clean"), () => confirmClean(store.state.result.scanId, [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx))), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
   const none = button(t("bar.clear"), () => pick(items.filter(model.selectable).map((i) => i.id), false), { kind: "quiet" });
-  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));
+  const wait = h("span", { class: "dock-wait" }, t("bar.wait"));
+  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), wait, reset, none, go));
 
   function refresh() {
     for (const row of rows) row.update();
@@ -361,7 +362,9 @@ export function cleanView() {
     const now = model.totals(items, chosen, idx);
     label.textContent = now.count ? t("bar.picked", { n: now.count }) : t("bar.none");
     amount.textContent = now.count ? size(now.chosen) : "";
-    go.disabled = now.count === 0 || busy() || !!store.state.result.stale;
+    const updating = busy() || Boolean(store.state.result.stale);
+    go.disabled = now.count === 0 || updating;
+    wait.hidden = !updating;
     none.disabled = now.count === 0;
     reset.disabled = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }

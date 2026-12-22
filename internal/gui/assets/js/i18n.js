@@ -24,11 +24,11 @@ const zh = {
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
   "list.workedHere": "{agents} 在这里工作过", "list.unknownAgent": "来源未知",
   "list.selectGroup": "选择 {name} 的全部项", "list.selectItem": "选择 {name}",
-  "list.included": "随工作区一起删除", "list.estimate": "内容 {content}，实际约能腾出 {free}", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
+  "list.included": "随工作区一起删除", "list.estimate": "共 {content}，其余与别处共用，删了不腾空间", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
   "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
 
-  "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
+  "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…", "bar.wait": "更新完就能清理",
 
   "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖和构建产物。删除后要重新安装或构建，不能撤销。",
@@ -82,11 +82,11 @@ const en = {
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
   "list.workedHere": "{agents} worked here", "list.unknownAgent": "Unknown source",
   "list.selectGroup": "Select everything in {name}", "list.selectItem": "Select {name}",
-  "list.included": "Removed with its worktree", "list.estimate": "{content} of content, about {free} reclaimable", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
+  "list.included": "Removed with its worktree", "list.estimate": "{content} in total. The rest is shared with other copies and frees nothing.", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
   "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
 
-  "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
+  "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…", "bar.wait": "Ready once the update is done",
 
   "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies and build output. You will need to install or build again. This cannot be undone.",
