@@ -144,18 +144,16 @@ test("a worktree takes its contents with it and is explained before removal", as
   await done();
 });
 
-test("sessions share one line, and ticking it takes them all", async () => {
-  const { page, server, done } = await visit();
-  await page.locator(".group-head", { hasText: "storefront" }).click();
-  const line = page.locator(".item", { hasText: "Codex 的会话和日志" });
-  assert.match(await line.textContent(), /3 个文件 · 1 个超过 30 天没用/);
-  assert.equal(await line.getByRole("checkbox").evaluate((e) => e.indeterminate), true);
-  await line.getByRole("checkbox").click();
-  await dock(page).getByRole("button", { name: "清理…" }).click();
-  await sheet(page).getByText("可以在历史里撤销").waitFor();
-  assert.equal(server.calls[0].body.ids.length, 10);
-  assert.equal(await page.locator(".group", { hasText: "不属于某个项目" }).count(), 1);
-  await done();
+test("sessions and logs are shown for their size, with nothing to tick", async () => {
+  const { page, done } = await visit();
+  try {
+    const card = page.locator(".group", { hasText: "Agent 的会话和日志" });
+    await card.getByText("共 222 MB。以后可能还要用，AJK 只显示占用，不清理").waitFor();
+    await card.locator(".group-head").click();
+    await card.locator(".item", { hasText: "Codex" }).filter({ hasText: "3 个文件" }).waitFor();
+    assert.equal(await card.getByRole("checkbox").count(), 0);
+    assert.equal(await page.locator(".legend").getByText(/会话/).count(), 0, "not part of what can be cleaned");
+  } finally { await done(); }
 });
 
 test("shared tool caches stand apart, are never picked for you, and say what they cost", async () => {
@@ -315,7 +313,7 @@ test("a worktree stays smaller once the files inside it are gone", async () => {
     await sheet(page).getByRole("button", { name: /^清理/ }).click();
     await page.getByText("已腾出约", { exact: true }).waitFor({ timeout: 8000 });
     const group = page.locator(".group-head", { hasText: "storefront" });
-    assert.match(await group.innerText(), /437 MB/);
+    assert.match(await group.innerText(), /220 MB/);
     await group.click();
     await page.locator(".item", { hasText: "fix/cart-rounding" }).filter({ hasText: "220 MB" }).waitFor({ timeout: 4000 });
   } finally { await done(); }
@@ -342,21 +340,6 @@ test("dependencies say how to get them back, or that you may not", async () => {
     await page.locator(".group-head", { hasText: "forecast" }).click();
     await page.getByText("没有依赖清单，删了可能装不回一样的").waitFor();
     assert.equal(await page.getByRole("checkbox", { name: "选择 .venv" }).isChecked(), false, "never picked for the user");
-  } finally { await done(); }
-});
-
-test("scratch folders are named one by one, never picked, and go to the Trash", async () => {
-  const { page, server, done } = await visit({ items: richer() });
-  try {
-    await page.locator(".group-head", { hasText: "不属于某个项目" }).click();
-    const row = page.locator(".item", { hasText: "2026-11-08" });
-    await row.getByText(/可能有你要的东西/).waitFor();
-    await row.getByText("~/.t3/scratch/2026-11-08", { exact: true }).waitFor();
-    assert.equal(await row.getByRole("checkbox").isChecked(), false);
-    await row.getByRole("checkbox").check();
-    await dock(page).getByRole("button", { name: "清理…" }).click();
-    await sheet(page).getByText("日志、会话和 T3 的草稿文件夹。可以在历史里撤销。").waitFor();
-    assert.deepEqual(server.calls.at(-1).body.ids.filter((id) => id.startsWith("temp-")), ["temp-1"]);
   } finally { await done(); }
 });
 

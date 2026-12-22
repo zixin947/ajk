@@ -1,4 +1,4 @@
-import { active, estimate, kindOf } from "./model.js";
+import { active, estimate } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, listing, reason } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -42,7 +42,6 @@ export function confirmClean(scanId, ids, branches = []) {
     const cacheBytes = caches.reduce((sum, i) => sum + estimate(i), 0);
     const others = items.filter((i) => i.kind !== "worktree" && i.kind !== "tool-cache");
     const direct = Math.max(0, plan.permanentBytes - treeBytes - cacheBytes);
-    const trash = others.filter((i) => i.deleteMode === "trash");
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
       h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, size(bytes))),
       h("p", {}, why), preview(items));
@@ -51,9 +50,8 @@ export function confirmClean(scanId, ids, branches = []) {
     add(body, [
       (busy.length > 0 || bare > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare }))),
       way(t("sheet.worktree"), t("sheet.worktreeWhy"), treeBytes, worktrees, "care"),
-      way(t("sheet.permanent"), t("sheet.permanentWhy"), direct, others.filter((i) => i.deleteMode !== "trash"), ""),
+      way(t("sheet.permanent"), t("sheet.permanentWhy"), direct, others, ""),
       way(t("sheet.cache"), t("sheet.cacheWhy"), cacheBytes, caches, ""),
-      way(t("sheet.trash"), t(trash.some((i) => kindOf(i) === "temp") ? "sheet.trashTemp" : "sheet.trashWhy"), plan.trashBytes, trash, ""),
       twigs.length > 0 && h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("sheet.branches"))), h("p", {}, t("sheet.branchesWhy")),
         h("ul", { class: "paths" }, twigs.map((b) => h("li", {}, h("span", { class: "path", title: b.name }, b.name), h("span", { class: "num" }, b.repo.split(/[\\/]/).pop()))))),
       dropped.length > 0 && droppedList(dropped),

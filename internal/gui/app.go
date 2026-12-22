@@ -304,7 +304,7 @@ func (h *host) remind(u reminder.Update) {
 		log.Println("reminder:", u.Err)
 	case u.Notify:
 		h.tell("ajk-reminder", fmt.Sprintf(h.words("可以腾出 %s", "%s can be freed"), gigabytes(u.Bytes)),
-			h.words("Agent 留下的依赖和构建产物，所在项目 7 天没有动过。点开看看。", "Dependencies and build output your agents left, in projects idle for 7 days."))
+			h.words("都能重新生成，所在项目 7 天没有动过。点开看看。", "All of it can be made again, in projects idle for 7 days."))
 	}
 }
 

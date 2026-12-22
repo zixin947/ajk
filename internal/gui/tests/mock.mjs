@@ -16,14 +16,14 @@ export function fixture(now = Date.now()) {
   const put = (project, rel, kind, bytes, days, extra = {}) => {
     const root = extra.root || `${home}/code/${project}`;
     const path = extra.path || `${root}/${rel}`;
-    const rebuildable = kind === "dependency" || kind === "build";
+    const rebuildable = ["dependency", "build", "test-output"].includes(kind);
     items.push({
       id: `id-${items.length + 1}`, path, kind, agent: extra.agent || "", rebuildable,
       project: { root, name: project, agents: extra.agents || [] },
       size: { bytes, status: extra.status || "complete" }, lastActivity: new Date(now - days * day).toISOString(),
-      protected: extra.protected || "", defaultSelected: (rebuildable && days > 7 && !extra.protected) || Boolean(extra.aged),
+      protected: extra.protected || "", defaultSelected: (rebuildable && days > 7 && !extra.protected),
       ...(extra.tool ? { tool: extra.tool } : {}),
-      deleteMode: { worktree: "git-worktree-remove", "agent-session": "trash", "agent-log": "trash", "agent-file": "report-only", "tool-cache": "owner-command" }[kind] || "permanent",
+      deleteMode: { worktree: "git-worktree-remove", "agent-session": "report-only", "agent-log": "report-only", "agent-file": "report-only", "tool-cache": "owner-command" }[kind] || "permanent",
       ...(extra.branch ? { branch: extra.branch, head: "9f2c1e7" } : {}),
     });
   };
@@ -40,17 +40,18 @@ export function fixture(now = Date.now()) {
   put("storefront", "", "dependency", 1.39e9, 12, { path: `${tree}/node_modules`, agent: "codex" });
   put("ledger-engine", "", "worktree", 74e6, 5, { path: `${home}/.t3/worktrees/ledger/7be0`, agent: "t3", protected: "存在未提交或未跟踪改动；未推送或合并状态未知", branch: "spike/fx" });
   put("storefront", "", "agent-session", 212e6, 48, { path: `${home}/.claude/projects/storefront/2f1c.jsonl`, agent: "claudecode" });
-  for (const [n, days] of [[1, 41], [2, 6], [3, 3]]) put("storefront", "", "agent-session", n * 1e6, days, { path: `${home}/.codex/sessions/2026/12/rollout-${n}.jsonl`, agent: "codex", aged: days > 30 });
+  for (const [n, days] of [[1, 41], [2, 6], [3, 3]]) put("storefront", "", "agent-session", n * 1e6, days, { path: `${home}/.codex/sessions/2026/12/rollout-${n}.jsonl`, agent: "codex" });
   put("", "", "agent-session", 4e6, 2, { root: home, path: `${home}/.claude/projects/home/77.jsonl`, agent: "claudecode" });
   put("开发工具缓存", "", "tool-cache", 9.4e9, 1, { root: home, path: `${home}/Library/Caches/go-build`, tool: "go" });
   put("开发工具缓存", "", "tool-cache", 1.4e9, 1, { root: home, path: `${home}/go/pkg/mod`, tool: "go-mod" });
   put("site", "dist", "build", 9e6, 90, { protected: "密钥或环境文件" });
   put("notes-app", "scratch_test.py", "agent-file", 4100, 3, { agent: "codex" });
+  put("storefront", "playwright-report", "test-output", 4e6, 34, { agents: ["claudecode", "codex"] });
   return items;
 }
 
 // What newer scans add: projects still in progress, how to get dependencies
-// back, scratch folders, merged worktrees and old branches.
+// back, merged worktrees and old branches.
 export function richer(now = Date.now()) {
   const items = fixture(now), home = "/Users/sam", iso = (days) => new Date(now - days * day).toISOString();
   for (const i of items) {
@@ -59,9 +60,6 @@ export function richer(now = Date.now()) {
     if (i.restore === "none") i.defaultSelected = false;
     if (i.kind === "worktree") [i.merged, i.mergedInto] = i.protected ? ["no", "main"] : ["yes", "main"];
   }
-  const temp = (n, path, agent, bytes, days) => items.push({ id: `temp-${n}`, path, kind: "agent-temp", agent, rebuildable: false, project: { root: "", name: "", agents: [agent] }, size: { bytes, status: "complete" }, lastActivity: iso(days), protected: "", defaultSelected: false, deleteMode: "trash" });
-  temp(1, `${home}/.t3/scratch/2026-11-08`, "t3", 540e6, 44);
-  temp(2, `${home}/.t3/scratch/2026-11-02`, "t3", 96e6, 50);
   return items;
 }
 export function branches(now = Date.now()) {
@@ -99,9 +97,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   function projects(found, done) {
     const all = items.filter((i) => !reportOnly(i)), { own } = index(all), out = new Map();
     all.slice(0, found).forEach((i, n) => {
-      const home = kindOf(i) === "session" && /^\/Users\/[^/]+$/.test(i.project.root);
-      const root = i.kind === "tool-cache" ? "cache" : home ? "" : i.project.root;
-      if (!out.has(root)) out.set(root, { root, name: root === "cache" || home ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) });
+      const root = i.kind === "tool-cache" ? "cache" : i.project.root;
+      if (!out.has(root)) out.set(root, { root, name: root === "cache" ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) });
       const p = out.get(root);
       p.items++;
       p.agents = [...new Set([...p.agents, ...i.project.agents])].sort();
@@ -129,8 +126,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       const all = ids.map((id) => items.find((i) => i.id === id));
       const picked = all.filter((i) => !i.protected);
       const bytes = (list) => list.reduce((n, i) => n + estimate(i), 0);
-      const trash = picked.filter((i) => i.deleteMode === "trash");
-      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], branches: twigs.filter((b) => wanted.includes(b.id) && b.merged === "yes"), warnings: [] };
+      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked), trashBytes: 0, items: picked, protected: all.filter((i) => i.protected), included: [], branches: twigs.filter((b) => wanted.includes(b.id) && b.merged === "yes"), warnings: [] };
       return plan;
     },
     clean({ planId }) {
