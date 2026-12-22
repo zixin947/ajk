@@ -40,6 +40,59 @@ test("a slow answer to the first scan does not start, or complain about, a secon
   await done();
 });
 
+test("the first scan fills the page with projects before their sizes are known", async () => {
+  const { page, done } = await visit({ scanned: false, scanMs: 4000 });
+  await page.locator(".board .group", { hasText: "ledger-engine" }).waitFor();
+  assert.equal(await page.locator(".board input").count(), 0, "nothing can be ticked yet");
+  assert.equal(await page.locator(".dock").isVisible(), false);
+  await page.locator(".board .measured", { hasText: "ledger-engine" }).waitFor();
+  const top = await page.locator(".board .group .name").first().textContent();
+  assert.equal(top, "ledger-engine", "the largest one known so far is first");
+  const before = await page.locator(".board").first().evaluate((e) => e.getBoundingClientRect().top);
+  await page.locator(".dock-in").waitFor();
+  const after = await page.locator(".lists .card").first().evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(Math.abs(before - after) < 2, `the list moved from ${before} to ${after}`);
+  assert.match(await dock(page).textContent(), /已选 8 项12\.0 GB/);
+  await done();
+});
+
+test("pieces fly only for what was really cleaned, and the list shrinks with them", async () => {
+  const { page, done } = await visit({ stepMs: 400, fail: ["id-4"] });
+  await page.evaluate(() => {
+    window.pieces = 0;
+    new MutationObserver((all) => { for (const m of all) window.pieces += m.addedNodes.length; }).observe(document.querySelector(".pour"), { childList: true });
+  });
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).locator(".danger").click();
+  await page.locator(".group", { hasText: "storefront" }).getByText(/^[0-6] 项/).waitFor();
+  await page.getByText("清理了 7 项").waitFor();
+  assert.equal(await page.evaluate(() => window.pieces), 7, "one for each item cleaned, none for the one that failed");
+  await page.locator(".group-head", { hasText: "ledger-engine" }).waitFor();
+  assert.equal(await page.locator(".face.happy").count(), 1);
+  await page.waitForTimeout(900);
+  assert.equal(await page.locator(".pour > *").count(), 0, "nothing is left behind");
+  await done();
+});
+
+test("with reduced motion nothing flies, and the numbers are the same", async () => {
+  const { page, done } = await visit({ stepMs: 200 }, { reducedMotion: "reduce" });
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).locator(".danger").click();
+  await page.locator(".summary.working").waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator(".pour > *").count(), 0);
+  await page.getByText("清理了 8 项").waitFor();
+  assert.match(await page.locator(".figure").first().textContent(), /12\.0GB/);
+  await done();
+});
+
+test("a backend without live data still shows a working scan", async () => {
+  const { page, server, done } = await visit({ scanned: false, scanMs: 60000, silent: true });
+  server.state.scan.found = 7;
+  await page.getByText("已找到 7 项").waitFor();
+  await done();
+});
+
 test("cleaning needs a fresh check, then a confirmation of that exact plan", async () => {
   const { page, server, done } = await visit();
   await dock(page).getByRole("button", { name: "清理…" }).click();

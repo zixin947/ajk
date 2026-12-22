@@ -5,6 +5,7 @@ import { inApp } from "../api.js";
 import { store, scan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { confirmClean } from "../sheet.js";
+import { scanBoard, pour, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
 const known = (kind) => model.KINDS.includes(kind);
@@ -16,6 +17,11 @@ export function cleanView() {
   const el = h("main", { class: "view clean", id: "view" }, h("div", { class: "column" }, top, list), dock);
 
   let items = [], idx, chosen = new Set(), rows = [], seen = null;
+  let board = null, handoff;
+  // While a run is on: what is already gone, and where each item is shown.
+  const bin = pour(el);
+  let gone = new Set(), missed = new Set(), ran = "", played = 0, places = new Map(), face = null;
+  const isGone = (item) => gone.has(item.id) || gone.has(idx.parent.get(item.id));
 
   const pick = (ids, on) => {
     for (const id of ids) store.overrides.set(id, on);
@@ -83,10 +89,11 @@ export function cleanView() {
       const number = h("strong"), unit = h("span"), count = h("span"), now = h("span", { class: "path" }), fill = h("i");
       top.classList.add("working");
       top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("run.title")), h("p", { class: "figure" }, number, unit), h("p", { class: "sub" }, count, now)),
-        h("div", { class: "face busy" }, mark(56)), h("div", { class: "progress", role: "progressbar", "aria-label": t("run.title") }, fill));
+        face = h("div", { class: "face busy" }, mark(56)), h("div", { class: "progress", role: "progressbar", "aria-label": t("run.title") }, fill));
       live = () => {
         const r = store.state.run;
-        [number.textContent, unit.textContent] = sizeParts(r.bytes);
+        countFigure(number, unit, r.bytes);
+        follow(r);
         count.textContent = t("run.progress", { done: r.done, total: r.total });
         now.textContent = r.current ? tilde(r.current) : "";
         fill.style.width = (r.total ? (r.done / r.total) * 100 : 0) + "%";
@@ -95,23 +102,21 @@ export function cleanView() {
       return;
     }
     if (!result && s?.status === "running") {
-      const count = h("span", { class: "num" }), now = h("span", { class: "path" }), fill = h("i"), progress = h("div", { class: "progress endless" }, fill);
-      top.classList.add("working");
-      top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.note")), h("p", { class: "headline" }, t("scan.title")), h("p", { class: "sub" }, count, now)),
-        h("div", { class: "face busy" }, mark(56)), progress);
+      top.classList.add("scanning");
+      board ||= scanBoard();
+      top.replaceChildren(...board.top);
       live = () => {
         const p = store.state.scan;
-        // First it looks, for as long as that takes. Then it measures a known number.
-        progress.classList.toggle("endless", !p.total);
-        fill.style.width = p.total ? (p.done / p.total) * 100 + "%" : "";
-        count.textContent = p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : "";
         // Looking through folders never pauses for long. When it does, the system
         // is waiting for an answer, and its question may be behind another window.
         const step = `${p.startedAt} ${p.found} ${p.current}`;
         if (step !== moved.step) moved = { step, at: p.current || p.found ? Date.now() : Math.min(Date.now(), Date.parse(p.startedAt) || Date.now()) };
         const asking = inApp && store.state.platform === "darwin" && !p.total && Date.now() - moved.at > 3000;
-        now.classList.toggle("wrap", asking);
-        now.textContent = asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "";
+        board.update(p, {
+          asking,
+          note: asking ? "" : p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : t("scan.note"),
+          now: asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "",
+        });
       };
       live();
       return;
@@ -119,12 +124,14 @@ export function cleanView() {
     if (run && run.runId !== store.dismissed && (run.status === "done" || run.status === "error")) {
       const failures = (run.items || []).filter((i) => i.error);
       const nothing = !run.success;
+      top.classList.add("finished");
+      face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
       add(top, [h("div", { class: "lead" },
         h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : t("run.done")),
         nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : figure(run.bytes),
         h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing ? "" : t("run.doneSub", { n: run.success }))),
-      h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" })),
+      h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
       ]);
@@ -152,8 +159,8 @@ export function cleanView() {
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
       const quiet = pristine && now.count === 0, aged = pristine && now.byKind.get("session")?.chosen > 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
-      [number.textContent, unit.textContent] = sizeParts(now.chosen);
-      if (items.some((i) => i.size.freeable != null)) number.textContent = "≈" + number.textContent;
+      countFigure(number, unit, now.chosen, handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
+      handoff = undefined;
       why.textContent = quiet ? t("sum.recentOnlyWhy") : t(aged ? "sum.whyAged" : pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       if (result.stale || store.state.scan.status === "running") {
         const p = store.state.scan;
@@ -175,13 +182,16 @@ export function cleanView() {
       : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, item.size.bytes !== model.estimate(item) && h("span", { class: "why" }, t("list.estimate", { content: size(item.size.bytes), free: size(model.estimate(item)) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "why" }, t("list.estimate", { content: size(item.size.bytes), free: size(model.estimate(item)) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
       h("span", { class: "age" }, ago(item.lastActivity)),
       h("span", { class: "num" }, size(model.estimate(item)), item.size.status !== "complete" && h("small", {}, t("list.partial"))));
+    places.set(item.id, { ...places.get(item.id), row: el });
     return { el, item, update: () => {
+      if (isGone(item)) return bin.fold(el);
+      el.classList.toggle("missed", missed.has(item.id));
       const inside = covered();
       box.checked = chosen.has(item.id) || inside;
       box.disabled = inside || store.state.run?.status === "running";
@@ -201,7 +211,9 @@ export function cleanView() {
       box, h("i", { class: "dot", vars: { "--k": "var(--k-session)" }, title: t("kind.session") }),
       h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path" }, t("stack.files", { n: pile.length }), old > 0 && ` · ${t("stack.old", { n: old })}`)),
       h("span", { class: "age" }, ago(newest)), h("span", { class: "num" }, size(bytes)));
+    for (const i of pile) places.set(i.id, { ...places.get(i.id), row: el });
     return { el, update: () => {
+      if (pile.every(isGone)) return bin.fold(el);
       const on = pile.filter((i) => chosen.has(i.id)).length;
       box.checked = on === pile.length;
       box.indeterminate = on > 0 && on < pile.length;
@@ -232,12 +244,15 @@ export function cleanView() {
       let built = null;
       const build = () => { if (!built) { built = model.stacks(group.items, ui.by).map(stackRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
       const meter = h("span", { class: "meter", vars: { "--w": Math.max(2, (group.bytes / max) * 100) + "%" }, "aria-hidden": "true" });
-      const shares = new Map();
-      for (const i of group.items) shares.set(model.kindOf(i), (shares.get(model.kindOf(i)) || 0) + idx.own.get(i.id));
-      for (const k of [...model.KINDS, ...shares.keys()].filter((k, n, a) => a.indexOf(k) === n && shares.get(k) > 0)) {
-        meter.append(h("i", { vars: { "--k": known(k) ? `var(--k-${k})` : "var(--ink-3)", "--g": shares.get(k) } }));
+      const shares = (of) => { const sums = new Map(); for (const i of of) sums.set(model.kindOf(i), (sums.get(model.kindOf(i)) || 0) + idx.own.get(i.id)); return sums; };
+      const all = shares(group.items), bars = new Map();
+      for (const k of [...model.KINDS, ...all.keys()].filter((k, n, a) => a.indexOf(k) === n && all.get(k) > 0)) {
+        const part = h("i", { vars: { "--k": known(k) ? `var(--k-${k})` : "var(--ink-3)", "--g": all.get(k) } });
+        bars.set(k, part);
+        meter.append(part);
       }
-      const picked = h("span", { class: "picked" });
+      const picked = h("span", { class: "picked" }), amount = h("span", { class: "num" }, size(group.bytes)), about = h("span", { class: "path", title: group.path });
+      for (const i of group.items) places.set(i.id, { ...places.get(i.id), group: meter });
       const agents = [...new Set(group.items.flatMap((i) => i.project.agents || []))].sort();
       const worked = ui.by === "project" && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(open), onclick: () => {
@@ -246,18 +261,30 @@ export function cleanView() {
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path", title: group.path }, [t("list.items", { n: group.items.length }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "))),
-        meter, picked, h("span", { class: "num" }, size(group.bytes)), icon("chevron", 16));
+      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), about),
+        meter, picked, amount, icon("chevron", 16));
+      const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
+      words(group.items.length);
       const wrap = h("div", { class: "group" + (open ? " open" : "") }, h("div", { class: "group-row" }, box, head), shell);
       inner.inert = !open;
       if (open) build();
       rows.push({ update: () => {
-        const on = free.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
-        box.checked = on > 0 && on === free.length;
-        box.indeterminate = on > 0 && on < free.length;
-        box.disabled = store.state.run?.status === "running" || !free.length;
-        picked.textContent = on ? `${on}/${free.length}` : "";
+        const left = gone.size ? group.items.filter((i) => !isGone(i)) : group.items;
         if (built) for (const r of built) r.update();
+        if (!left.length) return bin.fold(wrap);
+        const still = free.filter((i) => !isGone(i));
+        if (left.length !== group.items.length) {
+          const now = shares(left), bytes = [...now.values()].reduce((a, b) => a + b, 0);
+          words(left.length);
+          amount.textContent = size(bytes);
+          meter.style.setProperty("--w", Math.max(2, (bytes / max) * 100) + "%");
+          for (const [k, part] of bars) { part.style.setProperty("--g", now.get(k) || 0); if (!now.get(k)) part.style.minWidth = 0; }
+        }
+        const on = still.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
+        box.checked = on > 0 && on === still.length;
+        box.indeterminate = on > 0 && on < still.length;
+        box.disabled = store.state.run?.status === "running" || !free.length;
+        picked.textContent = on ? `${on}/${still.length}` : "";
       } });
       card.append(wrap);
     }
@@ -292,8 +319,12 @@ export function cleanView() {
 
   function lists() {
     rows = [];
-    const hide = !store.state.result || !items.length;
-    if (hide) { list.replaceChildren(); return; }
+    places = new Map();
+    const scanning = !store.state.result && store.state.scan?.status === "running";
+    list.classList.toggle("scanning", scanning);
+    tools.inert = scanning || store.state.run?.status === "running";
+    if (scanning) { list.replaceChildren(tools, ...board.lists); return; }
+    if (!store.state.result || !items.length) { list.replaceChildren(); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
     const held = shown.filter((i) => i.protected && !model.reportOnly(i));
@@ -334,14 +365,44 @@ export function cleanView() {
     reset.disabled = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }
 
+  // Plays what the last answer says was cleaned, once each.
+  function follow(run) {
+    let n = 0;
+    for (const done of run.recent || []) {
+      if (done.seq <= played) continue;
+      played = done.seq;
+      if (done.error) { missed.add(done.id); continue; }
+      const place = places.get(done.id);
+      const spot = [place?.row, place?.group].find((e) => e?.isConnected && e.offsetParent && !e.closest("[inert]"));
+      bin.drop({ from: spot?.getBoundingClientRect(), face, kind: model.kindOf(done), bytes: done.bytes }, n++ * 70);
+      gone.add(done.id);
+    }
+    if (n) for (const row of rows) row.update();
+  }
+
   function draw() {
     read();
     const at = el.scrollTop;
+    const run = store.state.run, cleaning = run?.status === "running";
+    if (cleaning && run.runId !== ran) {
+      ran = run.runId; played = 0; gone = new Set(); missed = new Set();
+      top.style.minHeight = top.offsetHeight + "px"; // the list below stays where it is
+      el.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    if (!cleaning) { gone = new Set(); missed = new Set(); }
+    if (!cleaning && (!run || run.runId === store.dismissed || store.state.scan?.status === "running")) top.style.minHeight = "";
+    const finished = board && store.state.result;
+    if (finished) {
+      handoff = board.total;
+      board = null;
+      for (const [node, name] of [[list, "settle"], [el, "settling"]]) { node.classList.add(name); setTimeout(() => node.classList.remove(name), 700); }
+    }
+    if (store.state.scan?.status !== "running") board = null;
     summary();
     lists();
     el.classList.toggle("locked", store.state.run?.status === "running");
     refresh();
-    el.scrollTop = at;
+    if (!cleaning) el.scrollTop = at;
     seen = store.state;
   }
 

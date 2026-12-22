@@ -1,0 +1,50 @@
+/* Scanning: the page fills with what has been found */
+.summary.scanning { align-items: center; }
+.bar.filling { background: var(--track); gap: 2px; overflow: hidden; border-radius: 5px; }
+.bar.filling i { display: block; width: 0; background: var(--k); transition: width .45s var(--ease); }
+.key.quiet { opacity: 0; transition: opacity .4s; }
+.key.quiet.in { opacity: 1; }
+.key.quiet:hover { background: none; }
+.lists.scanning .listbar { opacity: .45; }
+.board .group-head { cursor: default; }
+.board .group-row:hover { background: none; }
+.board .num { color: var(--ink-3); transition: color .3s; }
+.board .measured .num { color: var(--ink); }
+.board .meter { transition: none; }
+.board .meter i, .board .meter::after { transition: flex-grow .5s var(--ease), width .5s var(--ease); }
+.board .meter i { min-width: 0; }
+.board .waiting .meter { border-radius: 3px; background: linear-gradient(90deg, var(--track) 30%, var(--line-soft) 50%, var(--track) 70%) 0 0 / 300% 100%; animation: sheen 1.300s linear infinite; }
+.chevron-gap { width: 16px; }
+.box.ghost { opacity: .5; }
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* The eyes follow the project being measured */
+.watch .mark .eye { animation: none !important; transform: translate(var(--ex, 0), var(--ey, 0)); transition: transform .4s var(--ease); }
+
+/* From found to finished: only what is new comes in */
+.settle .box { animation: pop .34s var(--ease) backwards; }
+.settle .listbar { animation: wake .35s ease-out; }
+.settling .dock { animation: up .38s var(--ease); }
+.settling .facts { animation: wake .5s ease-out; }
+@keyframes pop { from { opacity: .4; transform: scale(.7); } }
+@keyframes wake { from { opacity: .45; } }
+@keyframes up { from { transform: translateY(100%); } }
+
+/* Cleaning: pieces fall in behind the bin's front */
+.pour { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.pour span { position: absolute; left: 0; top: 0; will-change: transform; }
+.pour i { display: block; border-radius: 4px; background: var(--k); will-change: transform; }
+.summary .face { position: relative; z-index: 2; }
+.locked .lists { opacity: 1; pointer-events: none; }
+.locked .listbar { opacity: .45; }
+.group .num, .item .num { transition: color .3s; }
+.locked .meter i, .locked .meter::after { transition: flex-grow .4s var(--ease), width .4s var(--ease); }
+.summary.working { align-content: center; padding-block: 8px 2px; }
+.item.missed .name { color: var(--warn); }
+.summary.finished { align-items: center; padding: 26px 2px 14px; }
+.finished .actions { display: flex; align-items: center; gap: 18px; }
+.mark .smile { display: none; fill: none; stroke: var(--bg); stroke-width: 1.800; stroke-linecap: round; }
+.happy .mark .eye { display: none; }
+.happy .mark .smile { display: inline; }
+.happy .mark { animation: hop .5s var(--ease); }
+@keyframes hop { 0% { transform: none; } 35% { transform: translateY(-7px); } 70% { transform: translateY(1px) scale(1.04, .96); } 100% { transform: none; } }

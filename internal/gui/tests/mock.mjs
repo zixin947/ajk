@@ -4,6 +4,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { KINDS, index, kindOf, reportOnly } from "../assets/js/model.js";
 
 const assets = fileURLToPath(new URL("../assets/", import.meta.url));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -73,6 +74,21 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     const sum = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
     return { scanId: "S" + Date.now(), items, totalBytes: sum(items), reclaimableBytes: sum(items.filter((i) => i.defaultSelected)), warnings: [], roots: [] };
   }
+  // What the contract calls scan.projects: named when found, then measured.
+  function projects(found, done) {
+    const all = items.filter((i) => !reportOnly(i)), { own } = index(all), out = new Map();
+    all.slice(0, found).forEach((i, n) => {
+      const home = kindOf(i) === "session" && /^\/Users\/[^/]+$/.test(i.project.root);
+      const root = i.kind === "tool-cache" ? "cache" : home ? "" : i.project.root;
+      if (!out.has(root)) out.set(root, { root, name: root === "cache" || home ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) });
+      const p = out.get(root);
+      p.items++;
+      p.agents = [...new Set([...p.agents, ...i.project.agents])].sort();
+      if (n >= done) return;
+      p.done++; p.bytes += own.get(i.id); p.kinds[kindOf(i)] += own.get(i.id);
+    });
+    return [...out.values()];
+  }
   const bump = () => { state.rev++; return state; };
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
   const running = () => state.scan.status === "running" || state.run?.status === "running";
@@ -82,7 +98,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (running()) throw refuse(409, "busy", "正在扫描或清理");
       state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: silent ? "" : "/Users/sam/code" };
       let n = 0;
-      const step = silent ? 0 : setInterval(() => { const half = ++n > 4; state.scan.found = half ? items.length : n * 2; state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, (n - 4) * 4) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.rev++; }, scanMs / 8);
+      const step = silent ? 0 : setInterval(() => { const half = ++n > 4; state.scan.found = half ? items.length : n * 2; state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, (n - 4) * 4) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(half ? items.length : n * 4, state.scan.done); state.rev++; }, scanMs / 8);
       setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
       return bump();
     },
@@ -115,6 +131,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         state.run.current = item.path;
         state.run.done++;
         if (error) state.run.failed++; else { state.run.success++; state.run.bytes += item.size.bytes; }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : item.size.bytes, error }].slice(-12);
         state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : item.size.bytes, error });
         state.rev++;
         setTimeout(next, stepMs);
@@ -135,7 +152,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
     try {
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
-      if (url.pathname === "/api/state") return send(200, state);
+      if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
       if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, run: state.run && { ...state.run, items: undefined } });
       if (url.pathname.startsWith("/api/")) {
         const name = url.pathname.slice(5);
