@@ -29,6 +29,8 @@ type tally struct {
 	newest               time.Time
 }
 
+var readFolder = os.ReadDir
+
 // measureLimit is how long one item may take before its size counts as partial.
 var measureLimit = 30 * time.Second
 
@@ -37,16 +39,61 @@ func measure(result *Result, done func(int)) {
 	shared := make([]links, len(items))
 	pool := crew.New()
 	var finished atomic.Int64
+	nestedRoots := map[string]int{}
+	for i, item := range items {
+		if item.Kind != Build && item.Kind != Dependency {
+			continue
+		}
+		for _, parent := range items {
+			if parent.Kind == Worktree && parent.Path != item.Path && contains(parent.Path, item.Path) {
+				nestedRoots[item.Path] = i
+				break
+			}
+		}
+	}
+	started := make([]atomic.Bool, len(items))
+	var start func(int, []walk)
+	start = func(i int, parents []walk) {
+		if !started[i].CompareAndSwap(false, true) {
+			if len(parents) > 0 {
+				folder(pool, items[i].Path, parents, nestedRoots, start)
+			}
+			return
+		}
+		t := &tally{item: &items[i], shared: links{}, left: 1}
+		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(int(finished.Add(1))) })
+	}
+	var small []int
 	for i := len(items) - 1; i >= 0; i-- {
+		if IsRecord(items[i]) {
+			small = append(small, i)
+			continue
+		}
+		if _, ok := nestedRoots[items[i].Path]; !ok {
+			pool.Add(func() { start(i, nil) })
+		}
+	}
+	// Batch cheap file stats to avoid a queue round trip per session.
+	for len(small) > 0 {
+		n := min(16, len(small))
+		batch := small[:n]
+		small = small[n:]
 		pool.Add(func() {
-			t := &tally{item: &items[i], shared: links{}, left: 1}
-			t.weigh(pool, func() {
-				shared[i] = t.shared
-				done(int(finished.Add(1)))
-			})
+			for _, i := range batch {
+				start(i, nil)
+			}
 		})
 	}
 	pool.Run(crew.Size())
+	// An unreadable or timed-out parent must not suppress independent children.
+	for _, i := range nestedRoots {
+		if !started[i].Load() {
+			pool.Add(func() { start(i, nil) })
+		}
+	}
+	if len(nestedRoots) > 0 {
+		pool.Run(crew.Size())
+	}
 	// Assign hard links in stable item order, independent of worker scheduling.
 	seen := map[key]bool{}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
@@ -78,7 +125,18 @@ func measure(result *Result, done func(int)) {
 	}
 }
 
-func (t *tally) weigh(pool *crew.Crew, end func()) {
+type walk struct {
+	t      *tally
+	depth  int
+	finish func()
+}
+
+func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, start func(int, []walk), end func()) {
+	defer func() {
+		if len(parents) > 0 {
+			folder(pool, t.item.Path, parents, nested, start)
+		}
+	}()
 	item := t.item
 	fp, err := check.Capture(item.Path)
 	if err != nil {
@@ -113,7 +171,7 @@ func (t *tally) weigh(pool *crew.Crew, end func()) {
 		part := tally{item: item, shared: links{}}
 		if part.entry(item.Path, fs.FileInfoToDirEntry(info), 0) {
 			t.merge(&part)
-			t.folder(pool, item.Path, 0, finish)
+			parents = append(parents, walk{t, 0, finish})
 			return
 		}
 		t.merge(&part)
@@ -129,36 +187,76 @@ func (t *tally) weigh(pool *crew.Crew, end func()) {
 }
 
 // folder reads one directory, adds up its files and queues the folders in it.
-func (t *tally) folder(pool *crew.Crew, dir string, depth int, finish func()) {
-	part := tally{item: t.item, shared: links{}}
+func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, start func(int, []walk)) {
+	parts := make([]tally, len(walks))
+	pending := make([]int, len(walks))
+	active := make([]bool, len(walks))
+	any := false
+	for j, w := range walks {
+		active[j] = time.Now().Before(w.t.deadline)
+		any = any || active[j]
+		parts[j] = tally{item: w.t.item, shared: links{}, incomplete: !active[j]}
+	}
 	var next []func()
-	if time.Now().After(t.deadline) {
-		part.incomplete = true
-	} else {
-		entries, err := os.ReadDir(dir)
+	if any {
+		entries, err := readFolder(dir)
 		if err != nil {
-			part.incomplete = true
+			for j := range parts {
+				parts[j].incomplete = true
+			}
 		}
 		for n, d := range entries {
-			if n%512 == 511 && time.Now().After(t.deadline) {
-				part.incomplete = true
-				break
+			if n%512 == 511 {
+				any = false
+				for j, w := range walks {
+					if time.Now().After(w.t.deadline) {
+						active[j] = false
+						parts[j].incomplete = true
+					}
+					any = any || active[j]
+				}
+				if !any {
+					break
+				}
 			}
 			path := filepath.Join(dir, d.Name())
-			if part.entry(path, d, depth+1) {
-				next = append(next, func() { t.folder(pool, path, depth+1, finish) })
+			// Share a single metadata lookup while keeping independent depth, deadline and safety rules.
+			if len(walks) > 1 && d.Type()&fs.ModeSymlink == 0 {
+				info, e := d.Info()
+				if e == nil {
+					d = fs.FileInfoToDirEntry(info)
+				}
+			}
+			var sub []walk
+			for j, w := range walks {
+				if active[j] && parts[j].entry(path, d, w.depth+1) {
+					sub = append(sub, walk{w.t, w.depth + 1, w.finish})
+					pending[j]++
+				}
+			}
+			if len(sub) > 0 {
+				next = append(next, func() {
+					if i, ok := nested[path]; ok {
+						start(i, sub)
+					} else {
+						folder(pool, path, sub, nested, start)
+					}
+				})
 			}
 		}
 	}
-	t.mu.Lock()
-	t.merge(&part)
-	t.left += len(next) - 1
-	last := t.left == 0
-	t.mu.Unlock()
-	pool.Add(next...)
-	if last {
-		finish()
+	for j, w := range walks {
+		t := w.t
+		t.mu.Lock()
+		t.merge(&parts[j])
+		t.left += pending[j] - 1
+		last := t.left == 0
+		t.mu.Unlock()
+		if last {
+			w.finish()
+		}
 	}
+	pool.Add(next...)
 }
 
 func (t *tally) merge(part *tally) {
