@@ -441,8 +441,13 @@ test("sorting slides rows to their new place, and leaves nothing behind", async 
     });
     assert.equal(jumped, 0, "every row sets off from where it was");
     assert.notDeepEqual(await names(), first);
-    await page.locator("#search").fill("ledger");
-    assert.equal(await page.locator(".ghosts").count(), 1, "what left is still fading");
+    const fading = await page.evaluate(() => {
+      const box = document.querySelector("#search");
+      box.value = "ledger";
+      box.dispatchEvent(new Event("input"));
+      return document.querySelectorAll(".ghosts").length;
+    });
+    assert.equal(fading, 1, "what left is still fading");
     await still(page);
     assert.equal(await page.locator(".ghosts").count(), 0);
     assert.equal(await page.locator(".listbar").textContent(), tools, "the controls keep their words");
@@ -489,19 +494,26 @@ test("pointing at a kind shows where it is in every row", async () => {
 test("the sheet grows into its answer, and Return still means Cancel", async () => {
   const { page, done } = await visit({ planMs: 300 });
   try {
+    // It lasts a quarter of a second, so the page itself keeps the record.
+    await page.evaluate(() => {
+      window.seen = [];
+      new MutationObserver(() => {
+        const sheet = document.querySelector("dialog.sheet");
+        if (sheet) window.seen.push({ height: sheet.offsetHeight, growing: sheet.classList.contains("growing") });
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    });
     await dock(page).getByRole("button", { name: "清理…" }).click();
-    await sheet(page).getByText(/正在重新检查/).waitFor();
-    const small = (await sheet(page).boundingBox()).height;
-    await page.locator("dialog.growing").waitFor();
+    await sheet(page).locator(".danger").waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消");
-    await page.locator("dialog.sheet:not(.growing)").waitFor();
-    assert.ok((await sheet(page).boundingBox()).height > small + 40);
+    await page.waitForFunction(() => window.seen.at(-1).growing === false && window.seen.some((s) => s.growing));
+    const seen = await page.evaluate(() => window.seen), start = seen.find((s) => s.growing).height;
+    assert.ok(start < seen.at(-1).height - 40, `it starts small: ${start} of ${seen.at(-1).height}`);
   } finally { await done(); }
 });
 
 test("a click meant for Cancel never lands on the button that deletes", async () => {
   for (const reducedMotion of ["no-preference", "reduce"]) {
-    const { page, server, done } = await visit({ planMs: 300 }, { reducedMotion });
+    const { page, server, done } = await visit({ planMs: 1500 }, { reducedMotion });
     try {
       await dock(page).getByRole("button", { name: "清理…" }).click();
       await sheet(page).getByText(/正在重新检查/).waitFor();
