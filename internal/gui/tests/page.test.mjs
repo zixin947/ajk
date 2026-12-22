@@ -21,6 +21,12 @@ async function visit(options = {}, { path = "", ...view } = {}) {
 }
 const dock = (page) => page.locator(".dock-in");
 const sheet = (page) => page.locator("dialog.sheet");
+// Numbers count up to where they stop, and rows slide. Wait until all is still.
+const still = (page) => page.waitForFunction(() => {
+  const now = document.querySelector("main").textContent, same = now === window.was;
+  window.was = now;
+  return same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
+}, null, { polling: 60, timeout: 5000 });
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
   const { page, server, done } = await visit({ scanned: false, scanMs: 300 });
@@ -137,6 +143,7 @@ test("a worktree takes its contents with it and is explained before removal", as
   await tree.getByRole("checkbox").check();
   const inside = page.locator(".item", { hasText: "随工作区一起删除" });
   assert.equal(await inside.getByRole("checkbox").isDisabled(), true);
+  await still(page);
   assert.match(await dock(page).textContent(), /已选 8 项12\.2 GB/);
   await dock(page).getByRole("button", { name: "清理…" }).click();
   await sheet(page).getByText("Agent 会话可能无法继续").waitFor();
@@ -209,10 +216,12 @@ test("a failed item is named, with its reason, and stays in the list", async () 
 test("a hand-made choice survives a new scan", async () => {
   const { page, done } = await visit({ scanMs: 200 });
   await page.getByRole("checkbox", { name: "选择 ledger-engine 的全部项" }).uncheck();
+  await still(page);
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await page.getByRole("button", { name: "重新扫描" }).click();
   await page.getByText(/正在更新上次结果/).waitFor();
   await page.getByText(/正在更新上次结果/).waitFor({ state: "hidden" });
+  await still(page);
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await done();
 });
@@ -232,6 +241,7 @@ test("typing in search keeps the caret, and clearing brings everything back", as
   const { page, done } = await visit();
   await page.keyboard.press("/");
   await page.keyboard.type("forecast", { delay: 15 });
+  await still(page);
   assert.equal(await page.locator(".group").count(), 1);
   assert.equal(await page.locator("#search").inputValue(), "forecast");
   await page.keyboard.type(" nothing");
@@ -413,5 +423,116 @@ test("every row starts with the mark of who worked there, and still says it in w
     assert.match(await page.locator(".group-head", { hasText: "storefront" }).innerText(), /Claude Code、Codex 在这里工作过/);
     const starts = await page.locator(".group-head > .what").evaluateAll((all) => [...new Set(all.map((e) => Math.round(e.getBoundingClientRect().left)))]);
     assert.equal(starts.length, 1, `titles share one edge: ${starts}`);
+  } finally { await done(); }
+});
+
+test("sorting slides rows to their new place, and leaves nothing behind", async () => {
+  const { page, done } = await visit();
+  try {
+    const names = () => page.locator(".lists .group .name").allTextContents();
+    const tools = await page.locator(".listbar").textContent();
+    const first = await names();
+    // Read in the same task as the click: this is the first thing that is painted.
+    const jumped = await page.evaluate(() => {
+      const at = () => new Map([...document.querySelectorAll(".lists .group")].filter((e) => e.offsetParent).map((e) => [e.querySelector(".name").textContent, e.getBoundingClientRect().top]));
+      const before = at();
+      document.querySelector(".listbar [data-key=idle]").click();
+      return [...at()].map(([name, top]) => Math.abs(top - before.get(name))).filter((d) => d > 1).length;
+    });
+    assert.equal(jumped, 0, "every row sets off from where it was");
+    assert.notDeepEqual(await names(), first);
+    await page.locator("#search").fill("ledger");
+    assert.equal(await page.locator(".ghosts").count(), 1, "what left is still fading");
+    await still(page);
+    assert.equal(await page.locator(".ghosts").count(), 0);
+    assert.equal(await page.locator(".listbar").textContent(), tools, "the controls keep their words");
+  } finally { await done(); }
+});
+
+test("with reduced motion the list changes at once", async () => {
+  const { page, done } = await visit({}, { reducedMotion: "reduce" });
+  try {
+    const left = await page.evaluate(() => {
+      const box = document.querySelector("#search");
+      box.value = "ledger";
+      box.dispatchEvent(new Event("input"));
+      return [document.querySelectorAll(".ghosts").length, document.querySelector(".lists .group").getAnimations().length];
+    });
+    assert.deepEqual(left, [0, 0]);
+  } finally { await done(); }
+});
+
+test("a word typed with pinyin arrives whole", { skip: engine !== "chromium" && "only Chromium can play an input method" }, async () => {
+  const { page, done } = await visit();
+  try {
+    const keys = await page.context().newCDPSession(page);
+    await page.locator("#search").click();
+    for (const text of ["g", "go", "gon", "gong"]) await keys.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await keys.send("Input.insertText", { text: "工" });
+    assert.equal(await page.locator("#search").inputValue(), "工");
+  } finally { await done(); }
+});
+
+test("pointing at a kind shows where it is in every row", async () => {
+  const { page, done } = await visit();
+  try {
+    const lit = () => page.locator(".meter i:not(.dim)").evaluateAll((all) => [...new Set(all.map((e) => e.dataset.kind))].sort());
+    const all = await lit();
+    assert.ok(all.length > 2);
+    await page.locator(".key", { hasText: "依赖" }).hover();
+    assert.deepEqual(await lit(), ["dependency"]);
+    await page.mouse.move(2, 400);
+    assert.deepEqual(await lit(), all);
+  } finally { await done(); }
+});
+
+test("the sheet grows into its answer, and Return still means Cancel", async () => {
+  const { page, done } = await visit({ planMs: 300 });
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText(/正在重新检查/).waitFor();
+    const small = (await sheet(page).boundingBox()).height;
+    await page.locator("dialog.growing").waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消");
+    await page.locator("dialog.sheet:not(.growing)").waitFor();
+    assert.ok((await sheet(page).boundingBox()).height > small + 40);
+  } finally { await done(); }
+});
+
+test("a click meant for Cancel never lands on the button that deletes", async () => {
+  for (const reducedMotion of ["no-preference", "reduce"]) {
+    const { page, server, done } = await visit({ planMs: 300 }, { reducedMotion });
+    try {
+      await dock(page).getByRole("button", { name: "清理…" }).click();
+      await sheet(page).getByText(/正在重新检查/).waitFor();
+      const hit = await page.evaluate(() => new Promise((found) => {
+        const sheet = document.querySelector("dialog.sheet"), at = sheet.querySelector(".sheet-foot button").getBoundingClientRect();
+        new MutationObserver(() => {
+          const go = sheet.querySelector(".danger");
+          if (!go) return;
+          const over = go.getBoundingClientRect(), x = at.x + at.width / 2, y = over.y + over.height / 2;
+          found({ over: x > over.left && x < over.right, danger: document.elementFromPoint(x, y)?.closest(".danger") !== null });
+        }).observe(sheet, { childList: true, subtree: true });
+      }));
+      assert.deepEqual(hit, { over: true, danger: false });
+      await sheet(page).locator(".danger").click(); // a moment later it works
+      await page.getByText("清理了 8 项").waitFor();
+      assert.equal(server.calls.at(-1).name, "clean");
+    } finally { await done(); }
+  }
+});
+
+test("with nothing to clean the mark dozes off, and wakes when someone comes near", async () => {
+  const { page, done } = await visit({ items: fixture().filter((i) => i.kind === "agent-session") });
+  try {
+    const eyes = (open) => page.waitForFunction((open) => { const see = (c) => Number(getComputedStyle(document.querySelector(`.nap .${c}`)).opacity); return open ? see("eye") === 1 && see("lid") === 0 : see("eye") === 0 && see("lid") === 1; }, open, { timeout: 4000 });
+    await eyes(false);
+    const face = await page.locator(".nap").boundingBox();
+    await page.mouse.move(face.x - 20, face.y + 20);
+    await eyes(true);
+    await page.mouse.move(2, 2);
+    await eyes(false);
+    // Asleep means still: nothing keeps running while the window sits there.
+    await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"), null, { timeout: 2000 });
   } finally { await done(); }
 });

@@ -67,10 +67,12 @@ ul { list-style: none; }
 .seg .thumb { position: absolute; left: 0; top: 2px; bottom: 2px; width: 0; border-radius: 7px; background: var(--thumb); box-shadow: var(--thumb-edge); transition: transform .22s var(--ease), width .22s var(--ease); }
 .nav button { padding: 0 18px; height: 28px; }
 
-.box { flex: none; appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 5px; border: 1.500px solid color-mix(in srgb, var(--ink-3) 62%, transparent); background: var(--card) center / 11px no-repeat; transition: background-color .12s, border-color .12s; }
+.box { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 16px; height: 16px; margin: 0; border-radius: 5px; border: 1.500px solid color-mix(in srgb, var(--ink-3) 62%, transparent); background: var(--card); transition: background-color .12s, border-color .12s; }
 .box:checked, .box:indeterminate { background-color: var(--ink); border-color: var(--ink); }
-.box:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 6.300 2.400 2.400 4.700-5'/%3E%3C/svg%3E"); }
-.box:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23fff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
+.box::before, .box::after { content: ""; position: absolute; inset: 1px; background: var(--on-ink); -webkit-mask: var(--sign) center / contain no-repeat; mask: var(--sign) center / contain no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path 0s .12s; }
+.box::before { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
+.box::after { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 6.300 2.400 2.400 4.700-5'/%3E%3C/svg%3E"); }
+.box:indeterminate::before, .box:checked:not(:indeterminate)::after { clip-path: inset(0); transition: clip-path .2s var(--ease); }
 .box:disabled { opacity: .4; }
 .switch { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 36px; height: 21px; margin: 0; border-radius: 11px; background: color-mix(in srgb, var(--ink-3) 38%, var(--card)); transition: background .18s; }
 .switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .2s var(--ease); }
@@ -80,13 +82,6 @@ ul { list-style: none; }
 .field::placeholder { color: var(--ink-3); }
 .field:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 input[type="search"]::-webkit-search-decoration { display: none; }
-[data-theme="dark"] .box:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23161a19' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 6.300 2.400 2.400 4.700-5'/%3E%3C/svg%3E"); }
-[data-theme="dark"] .box:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23161a19' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .box:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23161a19' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 6.300 2.400 2.400 4.700-5'/%3E%3C/svg%3E"); }
-  :root:not([data-theme="light"]) .box:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' stroke='%23161a19' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E"); }
-}
-
 /* Summary: the answer, then what it is made of */
 .summary { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 24px; padding: 8px 2px 2px; }
 .lead { min-width: 0; }
@@ -135,6 +130,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .card.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px; color: var(--ink-3); }
 .group + .group, .setting + .setting { border-top: 1px solid var(--line-soft); }
+.group { background: var(--card); }
 .group-row { display: flex; align-items: center; padding-left: 16px; transition: background .12s; }
 .group-row:hover { background: var(--well); }
 .group-row { position: relative; }
@@ -168,7 +164,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .group.open > .fold { grid-template-rows: 1fr; }
 .items { min-height: 0; overflow: hidden; background: var(--well); }
 .group.open .items { border-top: 1px solid var(--line-soft); }
-.item { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 44px 6px 30px; }
+.item { background: var(--well); display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 44px 6px 30px; }
 .item + .item { border-top: 1px solid var(--line-soft); }
 .item:not(.still):hover { background: var(--control); }
 .item .name { font-weight: 450; font-size: 13px; }
@@ -282,6 +278,10 @@ input[type="search"]::-webkit-search-decoration { display: none; }
   .pending { flex-wrap: wrap; }
   .pending .what { flex-basis: calc(100% - 40px); }
   .setting:has(.seg) { flex-wrap: wrap; }
+}
+@media (forced-colors: active) {
+  .box { appearance: auto; -webkit-appearance: auto; }
+  .box::before, .box::after { content: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }

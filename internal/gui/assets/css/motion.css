@@ -44,8 +44,34 @@
 .item.missed .name { color: var(--warn); }
 .summary.finished { align-items: center; padding: 26px 2px 14px; }
 .finished .actions { display: flex; align-items: center; gap: 18px; }
-.mark .smile { display: none; fill: none; stroke: var(--bg); stroke-width: 1.800; stroke-linecap: round; }
+.mark .smile, .mark .lid { display: none; fill: none; stroke: var(--bg); stroke-width: 1.800; stroke-linecap: round; }
 .happy .mark .eye { display: none; }
 .happy .mark .smile { display: inline; }
 .happy .mark { animation: hop .5s var(--ease); }
 @keyframes hop { 0% { transform: none; } 35% { transform: translateY(-7px); } 70% { transform: translateY(1px) scale(1.04, .96); } 100% { transform: none; } }
+
+/* Rearranging: what left the list fades away underneath it */
+.clean, .group, .item { isolation: isolate; } /* a row passes over another whole */
+.ghosts { position: fixed; z-index: -1; overflow: hidden; pointer-events: none; }
+.ghosts > .card { position: absolute; }
+
+/* Pointing at a kind shows where it is, in every row */
+.meter i { transition: opacity .15s; }
+.meter i.dim { opacity: .2; }
+
+/* The check is over: the sheet grows into its answer */
+.growing .sheet-body { overflow: hidden; }
+
+/* Nothing to clean: it dozes off, and looks up when someone comes near */
+.nap::before { content: ""; position: absolute; inset: -44px; }
+.nap .mark .eye { transform-box: fill-box; transform-origin: center; transform: scaleY(0); opacity: 0; animation: awake .18s 1s ease-in backwards; transition: transform .16s var(--ease); }
+.nap .mark .lid { display: inline; stroke-width: 1.400; animation: hidden .12s 1.120s backwards; }
+.nap .mark .ear { transition: transform .22s var(--ease); animation: awake .4s 1s var(--ease) backwards; }
+.nap .mark .left { transform: rotate(-9deg); }
+.nap .mark .right { transform: rotate(9deg); }
+.nap:hover .mark path { animation: none; }
+.nap:hover .mark .eye { transform: none; opacity: 1; }
+.nap:hover .mark .ear { transform: none; }
+.nap:hover .mark .lid { opacity: 0; }
+@keyframes awake { from { transform: none; opacity: 1; } }
+@keyframes hidden { from { opacity: 0; } }

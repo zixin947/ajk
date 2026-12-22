@@ -6,7 +6,7 @@ import { store, scan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
-import { scanBoard, pour, countFigure } from "../motion.js";
+import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
 const known = (kind) => model.KINDS.includes(kind);
@@ -44,6 +44,7 @@ export function cleanView() {
   // The bar: every byte found, by kind. The solid part is what is chosen, so
   // ticking a row visibly moves it.
   let bar;
+  const point = (kind) => { for (const part of list.querySelectorAll(".meter i")) part.classList.toggle("dim", Boolean(kind) && part.dataset.kind !== kind); };
   function spaceBar() {
     const sums = model.totals(items, chosen, idx);
     const kinds = [...model.KINDS, ...[...sums.byKind.keys()].filter((k) => !known(k))].filter((k) => sums.byKind.get(k)?.all > 0);
@@ -59,8 +60,8 @@ export function cleanView() {
       const amount = h("span", { class: "num" });
       const key = h("button", { type: "button", class: "key", vars: colour, "aria-pressed": "false", title: t("kind.filterOn", { kind: name }), onclick: filter }, h("i"), h("span", {}, name), amount);
       for (const node of [segment, key]) {
-        node.addEventListener("pointerenter", () => { track.dataset.on = kind; segment.classList.add("on"); });
-        node.addEventListener("pointerleave", () => { delete track.dataset.on; segment.classList.remove("on"); });
+        node.addEventListener("pointerenter", () => { track.dataset.on = kind; segment.classList.add("on"); point(kind); });
+        node.addEventListener("pointerleave", () => { delete track.dataset.on; segment.classList.remove("on"); point(""); });
       }
       track.append(segment);
       legend.append(key);
@@ -152,7 +153,7 @@ export function cleanView() {
     const cleanable = items.filter((i) => !model.reportOnly(i));
     if (!cleanable.length) {
       top.classList.add("first");
-      top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), scan));
+      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), scan));
       return;
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
@@ -185,7 +186,7 @@ export function cleanView() {
     const where = item.kind === "worktree"
       ? (item.branch && item.branch !== "HEAD" ? t("list.branch", { name: item.branch }) : t("list.detached"))
       : tilde(item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
-    const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
+    const el = h("div", { class: "item", data: { row: item.id }, onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
       h("div", { class: "what" }, h("span", { class: "name" }, name, by(item.agent), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, item.restoreCommand && h("span", { class: "restore" }, ` · ${t("list.restore", { cmd: item.restoreCommand })}`)), note, item.restore === "none" && h("span", { class: "why" }, t("list.noRestore")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
@@ -210,12 +211,12 @@ export function cleanView() {
   function cacheCard(caches) {
     const group = { key: "cache", name: t("cache.title"), items: caches, sub: t("cache.sub") };
     model.sortGroups([group], ui.sort, idx);
-    return groupCard([group]);
+    return groupCard([group], "caches");
   }
 
-  function groupCard(groups) {
+  function groupCard(groups, key = "junk") {
     const max = Math.max(...groups.map((g) => g.bytes), 1);
-    const card = h("section", { class: "card" });
+    const card = h("section", { class: "card", data: { row: key } });
     for (const group of groups) {
       const title = group.sub ? group.name : ui.by === "agent" ? agentName(group.key) : ui.by === "kind" ? t("kind." + group.key) : group.name || t("group.none");
       const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectGroup", { name: title }) });
@@ -230,7 +231,7 @@ export function cleanView() {
       const shares = (of) => { const sums = new Map(); for (const i of of) sums.set(model.kindOf(i), (sums.get(model.kindOf(i)) || 0) + idx.own.get(i.id)); return sums; };
       const all = shares(group.items), bars = new Map();
       for (const k of [...model.KINDS, ...all.keys()].filter((k, n, a) => a.indexOf(k) === n && all.get(k) > 0)) {
-        const part = h("i", { vars: { "--k": known(k) ? `var(--k-${k})` : "var(--ink-3)", "--g": all.get(k) } });
+        const part = h("i", { data: { kind: k }, vars: { "--k": known(k) ? `var(--k-${k})` : "var(--ink-3)", "--g": all.get(k) } });
         bars.set(k, part);
         meter.append(part);
       }
@@ -250,7 +251,7 @@ export function cleanView() {
         meter, picked, amount, icon("chevron", 16));
       const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
-      const wrap = h("div", { class: "group" + (open ? " open" : "") }, h("div", { class: "group-row" }, box, head), shell);
+      const wrap = h("div", { class: "group" + (open ? " open" : ""), data: { row: group.sub ? group.key : `${ui.by} ${group.key}` } }, h("div", { class: "group-row" }, box, head), shell);
       inner.inert = !open;
       if (open) build();
       rows.push({ update: () => {
@@ -283,7 +284,7 @@ export function cleanView() {
     const lines = order.map((b) => {
       const can = free.includes(b);
       const tick = can ? h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name: b.name }), onchange: () => pick([b.id], tick.checked) }) : h("span", { class: "box none", "aria-hidden": "true" });
-      const row = h("div", { class: "item" + (can ? "" : " still"), onclick: (e) => { if (can && e.target !== tick && !tick.disabled && !getSelection().toString()) tick.click(); } }, tick, team([b.agent]),
+      const row = h("div", { class: "item" + (can ? "" : " still"), data: { row: b.id }, onclick: (e) => { if (can && e.target !== tick && !tick.disabled && !getSelection().toString()) tick.click(); } }, tick, team([b.agent]),
         h("div", { class: "what" }, h("span", { class: "name" }, b.name, can && h("em", {}, t("list.merged", { into: b.mergedInto }))), h("span", { class: "path", title: b.repo }, tilde(b.repo)),
           !can && h("span", { class: "path" }, b.merged === "yes" ? reason(b.protected).join(" · ") : t(b.merged === "no" ? "branch.unmerged" : "branch.unknown"))),
         h("span", { class: "age" }, ago(b.updatedAt)));
@@ -307,7 +308,7 @@ export function cleanView() {
   // What the app means to clean by itself. Nothing goes that is not on this list.
   function pendingCard({ preview }) {
     const cancel = button(t("auto.cancel"), async () => { cancel.disabled = true; try { await send("auto-clean", { action: "cancel" }); toast(t("auto.cancelled")); } catch { cancel.disabled = false; } });
-    return h("section", { class: "card pending" }, icon("clock", 18), h("div", { class: "what" }, h("span", { class: "name" }, t("auto.pending", { when: clock(preview.runAfter), n: preview.items.length, size: size(preview.bytes) })), h("span", { class: "path" }, t("auto.pendingSub"))),
+    return h("section", { class: "card pending", data: { row: "auto" } }, icon("clock", 18), h("div", { class: "what" }, h("span", { class: "name" }, t("auto.pending", { when: clock(preview.runAfter), n: preview.items.length, size: size(preview.bytes) })), h("span", { class: "path" }, t("auto.pendingSub"))),
       button(t("auto.show"), () => showList(t("auto.list", { n: preview.items.length }), preview.items), { kind: "quiet" }), cancel);
   }
 
@@ -328,7 +329,7 @@ export function cleanView() {
     inner.inert = !open;
     if (open) build();
     add(wrap, [h("div", { class: "group-row" }, box || h("span", { class: "box none", "aria-hidden": "true" }), head), h("div", { class: "fold" }, inner)]);
-    return h("section", { class: "card" }, wrap);
+    return h("section", { class: "card", data: { row: key } }, wrap);
   }
 
   const search = h("input", { type: "search", class: "field", id: "search", placeholder: t("list.search"), "aria-label": t("list.search"), autocomplete: "off", spellcheck: "false", oninput: () => { ui.query = search.value.trim(); draw(); } });
@@ -364,10 +365,14 @@ export function cleanView() {
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
       h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), by(i.agent)), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(model.estimate(i)))))));
-    // Typing in the search box must not lose the caret when the list is redrawn.
-    const typing = document.activeElement === search;
-    list.replaceChildren(...parts);
-    if (typing) search.focus();
+    for (const row of rows) row.update(); // ticked before they show, so only a click draws a tick
+    // The search box is never taken off the page while someone types: that would
+    // lose the caret, and break up a word still being put together (pinyin).
+    const at = tools.parentNode === list ? parts.indexOf(tools) : -1;
+    if (at < 0) return list.replaceChildren(...parts);
+    for (const node of [...list.childNodes]) if (node !== tools) node.remove();
+    tools.before(...parts.slice(0, at));
+    tools.after(...parts.slice(at + 1));
   }
 
   const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
@@ -385,7 +390,7 @@ export function cleanView() {
     if (!ready) return;
     const now = model.totals(items, chosen, idx), extra = twigs().length;
     label.textContent = [now.count && t("bar.picked", { n: now.count }), extra && t("branch.picked", { n: extra })].filter(Boolean).join(" · ") || t("bar.none");
-    amount.textContent = now.count ? size(now.chosen) : "";
+    countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220 });
     const updating = busy() || Boolean(store.state.result.stale);
     go.disabled = now.count + extra === 0 || updating;
     wait.hidden = !updating;
@@ -408,7 +413,8 @@ export function cleanView() {
     if (n) for (const row of rows) row.update();
   }
 
-  function draw() {
+  const draw = () => glide(el, list, redraw);
+  function redraw() {
     read();
     const at = el.scrollTop;
     const run = store.state.run, cleaning = run?.status === "running";
@@ -438,7 +444,7 @@ export function cleanView() {
   return {
     el,
     update(change) { if (change.progress) live?.(); else if (store.state !== seen) draw(); },
-    shown() { draw(); el.scrollTop = ui.scroll; },
+    shown() { redraw(); el.scrollTop = ui.scroll; },
     find() { search.focus(); search.select(); },
   };
 }
