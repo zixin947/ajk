@@ -301,9 +301,7 @@ test("an estimate explains the difference from content size", async () => {
   const { page, done } = await visit({ items });
   try {
     await page.locator(".group-head", { hasText: "storefront" }).click();
-    const row = page.locator(".item", { hasText: "共 1.4 GB，其余与别处共用" });
-    await row.waitFor({ timeout: 4000 });
-    assert.match(await row.innerText(), /820 MB/);
+    await page.locator(".item", { hasText: "共 1.4 GB，其余与别处共用" }).filter({ hasText: "820 MB" }).waitFor({ timeout: 4000 });
     assert.equal(await page.getByText(/与别处共用/).count(), 1, "only a real difference is worth a line");
     assert.match(await page.locator(".figure").first().innerText(), /11\.4\s*GB/, "the total uses what is really freed");
   } finally { await done(); }
@@ -318,6 +316,6 @@ test("a worktree stays smaller once the files inside it are gone", async () => {
     const group = page.locator(".group-head", { hasText: "storefront" });
     assert.match(await group.innerText(), /437 MB/);
     await group.click();
-    assert.match(await page.locator(".item", { hasText: "fix/cart-rounding" }).innerText(), /220 MB/);
+    await page.locator(".item", { hasText: "fix/cart-rounding" }).filter({ hasText: "220 MB" }).waitFor({ timeout: 4000 });
   } finally { await done(); }
 });
