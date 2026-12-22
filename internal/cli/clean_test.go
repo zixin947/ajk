@@ -223,7 +223,7 @@ func TestCleanListing(t *testing.T) {
 	for _, interactive := range []bool{false, true} {
 		p.DryRun = !interactive
 		var out bytes.Buffer
-		p.confirm(strings.NewReader("\nno\n"), &out, interactive)
+		confirm(&p, strings.NewReader("\nno\n"), &out, interactive)
 		for _, want := range []string{`1 [ ] build 未知 1.0 KB 最近活动 刚刚 "dist"`, `2 [x] dependency codex 2.0 KB 最近活动 10 天前 "node_modules"`, "计划清理 1 项，共 2.0 KB"} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("interactive=%v missing %q in %s", interactive, want, out.String())

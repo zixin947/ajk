@@ -1,0 +1,162 @@
+package clean
+
+import (
+	"context"
+
+	"fmt"
+	"io"
+
+	"path/filepath"
+	"runtime"
+	"slices"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
+)
+
+type Choice struct {
+	scan.Item
+	Included string         `json:"included,omitempty"`
+	Selected bool           `json:"selected"`
+	Result   *safety.Result `json:"result,omitempty"`
+}
+
+type Plan struct {
+	history.Summary
+	Schema       int         `json:"schema"`
+	DryRun       bool        `json:"dryRun"`
+	Items        []Choice    `json:"items"`
+	Protected    []scan.Item `json:"protected"`
+	Skipped      int         `json:"skipped"`
+	PlannedBytes int64       `json:"plannedBytes"`
+	Planned      int         `json:"planned"`
+	Warnings     []string    `json:"warnings"`
+	Error        string      `json:"error,omitempty"`
+}
+
+func (p *Plan) warn(w string) {
+	if w != "" && !slices.Contains(p.Warnings, w) {
+		p.Warnings = append(p.Warnings, w)
+	}
+}
+
+func (p *Plan) Total() {
+	p.Planned = 0
+	p.PlannedBytes = 0
+	for i := range p.Items {
+		c := &p.Items[i]
+		c.Included = ""
+		if !c.Selected {
+			continue
+		}
+		for _, w := range p.Items {
+			if w.Selected && w.Kind == scan.Worktree && w.Path != c.Path {
+				if rel, err := filepath.Rel(w.Path, c.Path); err == nil && filepath.IsLocal(rel) {
+					c.Included = "随 worktree 一起删除"
+					break
+				}
+			}
+		}
+		if c.Included == "" {
+			p.Planned++
+			p.PlannedBytes += c.Size.Bytes
+		}
+	}
+	p.Skipped = len(p.Protected) + len(p.Items) - p.Planned
+}
+
+func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, result scan.Result, ids map[string]bool, safe bool) error {
+	p.Warnings = append([]string{}, result.Warnings...)
+	policy := safety.Policy{Home: home, Roots: result.Roots}
+
+	inspector := safety.NewInspector(ctx, policy)
+	inspector.Items = result.Items
+	p.warn(inspector.Warning)
+	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
+		p.warn("工作树删除时再检测占用")
+	}
+	explicit := len(ids) > 0
+	for _, item := range result.Items {
+		if explicit && !ids[item.ID] {
+			continue
+		}
+		delete(ids, item.ID)
+		item.Protected = inspector.Inspect(ctx, item)
+		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
+			item.Protected = "AJK 配置或历史"
+		}
+		if item.Protected != "" {
+			item.DefaultSelected = false
+			p.Protected = append(p.Protected, item)
+			continue
+		}
+		if safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {
+			continue
+		}
+		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
+	}
+	if len(ids) > 0 {
+		return fmt.Errorf("指定 ID 不在本次扫描结果中")
+	}
+	p.Total()
+	return nil
+}
+func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice)) error {
+	j, err := history.Start(paths.HistoryFile(), p.RunID)
+	if err != nil {
+		return err
+	}
+	defer j.Close()
+	for i := range p.Items {
+		c := &p.Items[i]
+		if !c.Selected || c.Included != "" {
+			continue
+		}
+		cfg, err := paths.ReadConfig()
+		if err != nil {
+			return err
+		}
+		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
+		if !scan.Protected(cfg.Protect, c.Item) {
+			r = policy.Delete(ctx, c.Item)
+		}
+		c.Result = &r
+		p.Count(r)
+		if progress != nil {
+			progress(*c)
+		}
+		p.warn(r.Warning)
+		status := "成功 " + formatSize(r.Bytes)
+		if r.Error != "" {
+			status = "失败 " + r.Error
+		}
+		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
+		event := history.Event{Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.Kind == scan.Worktree {
+			event.Main = c.Project.Root
+			event.Head = c.Head
+			event.Branch = c.Branch
+		}
+		if err := j.Write(event); err != nil {
+			return err
+		}
+	}
+	if err := j.Write(history.Event{Type: "run-end"}); err != nil {
+		return err
+	}
+	p.Complete = true
+	return nil
+}
+
+func formatSize(n int64) string {
+	value := float64(n)
+	for _, unit := range []string{"B", "KB", "MB", "GB"} {
+		if value < 1000 || unit == "GB" {
+			return fmt.Sprintf("%.1f %s", value, unit)
+		}
+		value /= 1000
+	}
+	return ""
+}

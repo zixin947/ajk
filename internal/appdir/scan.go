@@ -16,16 +16,33 @@ type Protection struct {
 
 func (p Paths) HistoryFile() string { return filepath.Join(p.State, "history.jsonl") }
 
+type Preferences struct {
+	Language string          `json:"language"`
+	Theme    string          `json:"theme"`
+	Agents   map[string]bool `json:"agents"`
+	Reminder Reminder        `json:"reminder"`
+}
+type Reminder struct {
+	Enabled   bool  `json:"enabled"`
+	Interval  int   `json:"intervalHours"`
+	Threshold int64 `json:"thresholdBytes"`
+}
+
+func Defaults() Preferences {
+	return Preferences{"system", "system", map[string]bool{}, Reminder{true, 24, 10000000000}}
+}
+
 type Config struct {
-	Protect Protection `json:"protect"`
-	extra   map[string]json.RawMessage
-	Roots   []string `json:"roots"`
+	Preferences Preferences `json:"preferences"`
+	Protect     Protection  `json:"protect"`
+	extra       map[string]json.RawMessage
+	Roots       []string `json:"roots"`
 }
 
 func (p Paths) ConfigFile() string { return filepath.Join(p.Config, "config.json") }
 
 func (p Paths) ReadConfig() (Config, error) {
-	var c Config
+	c := Config{Preferences: Defaults()}
 	data, err := os.ReadFile(p.ConfigFile())
 	if errors.Is(err, os.ErrNotExist) {
 		if _, e := os.Lstat(p.ConfigFile()); errors.Is(e, os.ErrNotExist) {
@@ -35,7 +52,7 @@ func (p Paths) ReadConfig() (Config, error) {
 	if err != nil {
 		return c, err
 	}
-	var parsed *Config
+	parsed := &Config{Preferences: Defaults()}
 	if err = json.Unmarshal(data, &parsed); err != nil {
 		return c, err
 	}
@@ -99,6 +116,9 @@ func (p Paths) SaveConfig(c Config) error {
 	}
 	if err == nil {
 		fields["roots"], err = json.Marshal(c.Roots)
+		if c.Preferences.Language != "" {
+			fields["preferences"], err = json.Marshal(c.Preferences)
+		}
 	}
 	if err == nil {
 		err = json.NewEncoder(f).Encode(fields)

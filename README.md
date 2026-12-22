@@ -95,3 +95,5 @@ make cli
 [MIT](LICENSE)
 
 默认扫描也包含[会话和日志](docs/subsystems/records.md)，超过 30 天默认选中，清理时移入系统回收站。
+
+本地网页后端提供[JSON 接口](docs/subsystems/web-api.md)，清理需要先生成计划再确认。
