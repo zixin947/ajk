@@ -83,7 +83,16 @@ export function cleanView() {
     return { el: h("div", { class: "space" }, track, legend), update };
   }
 
+  // The mark wears how much room the disk has left. A clean-up eases it, and
+  // once that is over it says again how things really are.
+  const wear = (node, strain) => { node.style.setProperty("--strain", strain.toFixed(3)); node.dataset.mood = model.mood(strain); return node; };
+  const before = (run) => model.strain(store.state.disk, run.freeBefore || undefined);
+
   const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
+
+  // Room before and after, when the disk says it made a difference. The system
+  // may hold on to what was deleted for a while, in its own snapshots.
+  const room = ({ freeBefore }) => { const free = store.state.disk?.free; return free > 0 && h("span", {}, freeBefore > 0 && free - freeBefore > 50e6 ? t("disk.change", { a: size(freeBefore), b: size(free) }) : t("disk.left", { size: size(free) })); };
 
   let live = null, moved = { step: "", at: 0 };
   function summary() {
@@ -102,6 +111,7 @@ export function cleanView() {
         count.textContent = t("run.progress", { done: r.done, total: r.total });
         now.textContent = r.current ? tilde(r.current) : "";
         fill.style.width = (r.total ? (r.done / r.total) * 100 : 0) + "%";
+        wear(face, before(r) * (1 - (r.total ? r.done / r.total : 0)));
       };
       live();
       return;
@@ -136,7 +146,7 @@ export function cleanView() {
       add(top, [h("div", { class: "lead" },
         h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
         nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
-        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), reinstall && h("span", {}, t("run.reinstall")))),
+        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
@@ -158,8 +168,9 @@ export function cleanView() {
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
-    const facts = h("p", { class: "facts" }, h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
-    top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, bar.el);
+    const { disk } = store.state, tight = model.strain(disk);
+    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));

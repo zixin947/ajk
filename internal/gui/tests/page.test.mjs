@@ -632,3 +632,41 @@ test("with nothing to clean the mark dozes off, and wakes when someone comes nea
     await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running"), null, { timeout: 2000 });
   } finally { await done(); }
 });
+
+test("the mark wears how much room is left, eases while cleaning, and is honest afterwards", async () => {
+  const { page, done } = await visit({ disk: { free: 8e9, total: 494e9 }, stepMs: 250 });
+  try {
+    const face = page.locator(".summary .face"), feels = () => face.evaluate((e) => e.dataset.mood);
+    await page.getByText("磁盘剩余 8.0 GB").waitFor();
+    assert.equal(await feels(), "full");
+    await still(page);
+    assert.equal(await page.evaluate(() => document.getAnimations().some((a) => a.playState === "running")), false, "worried, but it sits still");
+    await page.evaluate(() => {
+      window.felt = [];
+      new MutationObserver(() => { const f = document.querySelector(".face.busy"); if (f?.dataset.mood) window.felt.push([f.dataset.mood, Number(f.style.getPropertyValue("--strain"))]); })
+        .observe(document.querySelector(".summary"), { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    });
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger").click();
+    await page.getByText("磁盘剩余从 8.0 GB 到 20.0 GB").waitFor();
+    assert.equal(await page.locator(".face.happy").count(), 1);
+    const felt = await page.evaluate(() => window.felt), levels = felt.map((f) => f[1]);
+    assert.deepEqual([...new Set(felt.map((f) => f[0]))], ["full", "tight", "fine"]);
+    assert.deepEqual(levels, [...levels].sort((a, b) => b - a), "it only ever gets better");
+    await page.getByRole("button", { name: "完成" }).click();
+    await page.getByText("磁盘剩余 20.0 GB").waitFor();
+    assert.equal(await feels(), "tight", "20 GB is still not much");
+  } finally { await done(); }
+});
+
+test("without knowing the disk the mark is at ease and claims nothing", async () => {
+  const { page, done } = await visit({ disk: null });
+  try {
+    assert.equal(await page.locator(".summary .face").evaluate((e) => e.dataset.mood), "fine");
+    assert.equal(await page.getByText(/磁盘剩余/).count(), 0);
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger").click();
+    await page.getByText("清理了 8 项").waitFor();
+    assert.equal(await page.getByText(/磁盘剩余/).count(), 0);
+  } finally { await done(); }
+});

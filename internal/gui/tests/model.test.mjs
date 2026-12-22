@@ -74,3 +74,15 @@ test("private size includes zero and falls back to content size", () => {
   const rows = [0, 7, undefined].map((freeable, id) => ({ id, kind: "build", size: { bytes: 12, freeable } }));
   assert.equal(model.totals(rows, new Set([0, 1, 2]), model.index(rows)).chosen, 19);
 });
+
+test("a disk is only short of room when little is left both in share and in amount", () => {
+  const feel = (free, total) => model.mood(model.strain({ free: free * 1e9, total: total * 1e9 }));
+  assert.equal(feel(212, 494), "fine");
+  assert.equal(feel(300, 4000), "fine", "a small share of a large disk is still a lot");
+  assert.equal(feel(40, 128), "fine", "a third of a small disk is enough");
+  assert.equal(feel(60, 494), "tight");
+  assert.equal(feel(12, 494), "full");
+  assert.equal(feel(0, 494), "full");
+  for (const unknown of [null, undefined, {}, { free: 0, total: 0 }, { free: -1, total: 494e9 }]) assert.equal(model.strain(unknown), 0);
+  assert.equal(model.strain({ free: 74e9, total: 494e9 }, 8e9), 1, "how it was before a clean-up");
+});

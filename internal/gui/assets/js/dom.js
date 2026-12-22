@@ -54,7 +54,8 @@ export function icon(name, size = 16) {
   return svg;
 }
 
-// The mark: a bin with ears. The ears are separate shapes so they can twitch.
+// The mark: a bin with ears. The ears are separate shapes so they can twitch,
+// each in a group of its own that can droop at the same time.
 export function mark(size = 22) {
   const svg = document.createElementNS(SVG, "svg");
   for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, class: "mark", "aria-hidden": "true" })) svg.setAttribute(key, value);
@@ -68,12 +69,21 @@ export function mark(size = 22) {
     ["smile", "M13.700 13.500q1.400-2.300 2.800 0"],
     ["lid", "M7.200 12.700q1.600 1.500 3.200 0"],
     ["lid", "M13.600 12.700q1.600 1.500 3.200 0"],
+    ["brow", "M7.200 10.300l2.900-1.100"],
+    ["brow", "M16.800 10.300l-2.900-1.100"],
+    ["squint", "M7.500 11.100l2.500 1.500-2.500 1.500"],
+    ["squint", "M16.500 11.100l-2.500 1.500 2.500 1.500"],
+    ["sweat", "M23.300 6.200c.9 1.300 1.500 2.100 1.500 3a1.500 1.500 0 0 1-3 0c0-.9.6-1.700 1.500-3Z"],
   ];
   for (const [name, d] of parts) {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("class", name);
     path.setAttribute("d", d);
-    svg.append(path);
+    if (!/^(ear|eye)/.test(name)) { svg.append(path); continue; }
+    const pose = document.createElementNS(SVG, "g");
+    pose.setAttribute("class", "pose-" + name);
+    pose.append(path);
+    svg.append(pose);
   }
   return svg;
 }

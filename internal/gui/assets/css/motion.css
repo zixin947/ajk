@@ -43,8 +43,22 @@
 .summary.working { align-content: center; padding-block: 8px 2px; }
 .item.missed .name { color: var(--warn); }
 .summary.finished { align-items: center; padding: 26px 2px 14px; }
+.finished .sub { flex-wrap: wrap; gap: 0 10px; }
 .finished .actions { display: flex; align-items: center; gap: 18px; }
 .mark .smile, .mark .lid { display: none; fill: none; stroke: var(--bg); stroke-width: 1.800; stroke-linecap: round; }
+/* How much room the disk has left. The groups hold the pose, so the shapes in
+   them can still twitch and look around. */
+.mark .brow, .mark .squint { display: none; fill: none; stroke: var(--bg); stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; }
+.mark .sweat { display: none; fill: var(--k-worktree); }
+.mark [class^="pose"] { transform-box: fill-box; }
+.mark .pose-ear { transition: transform .4s var(--ease); }
+.mark .pose-ear.left { transform-origin: 70% 100%; transform: rotate(calc(var(--strain, 0) * -24deg)); }
+.mark .pose-ear.right { transform-origin: 30% 100%; transform: rotate(calc(var(--strain, 0) * 24deg)); }
+[data-mood="tight"] .mark .brow { display: inline; opacity: clamp(0, (var(--strain) - .12) * 9, 1); transition: opacity .4s; }
+.mark .pose-eye { transform-origin: 50% 100%; }
+[data-mood="tight"] .mark .pose-eye { transform: scaleY(.8); }
+[data-mood="full"] .mark .eye { display: none; }
+[data-mood="full"] .mark :is(.squint, .sweat) { display: inline; }
 .happy .mark .eye { display: none; }
 .happy .mark .smile { display: inline; }
 .happy .mark { animation: hop .5s var(--ease); }
@@ -67,8 +81,8 @@
 .nap .mark .eye { transform-box: fill-box; transform-origin: center; transform: scaleY(0); opacity: 0; animation: awake .18s 1s ease-in backwards; transition: transform .16s var(--ease); }
 .nap .mark .lid { display: inline; stroke-width: 1.400; animation: hidden .12s 1.120s backwards; }
 .nap .mark .ear { transition: transform .22s var(--ease); animation: awake .4s 1s var(--ease) backwards; }
-.nap .mark .left { transform: rotate(-9deg); }
-.nap .mark .right { transform: rotate(9deg); }
+.nap .mark .ear.left { transform: rotate(-9deg); }
+.nap .mark .ear.right { transform: rotate(9deg); }
 .nap:hover .mark path { animation: none; }
 .nap:hover .mark .eye { transform: none; opacity: 1; }
 .nap:hover .mark .ear { transform: none; }
