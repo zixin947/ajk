@@ -231,6 +231,7 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 	}
 	if len(roots) == 0 {
 		s.records()
+		s.evidence()
 	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {

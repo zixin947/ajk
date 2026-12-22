@@ -95,6 +95,9 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
+		return "仅报告项不可删除"
+	}
 	if scan.IsRecord(item) && !scan.ValidRecord(i.Policy.Home, item) {
 		return "非登记文件或最近仍有写入"
 	}

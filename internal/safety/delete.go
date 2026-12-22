@@ -30,6 +30,9 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if item.Kind == scan.AgentFile {
+		return fail(errors.New("仅报告项不可删除"))
+	}
 	if item.Kind == scan.Worktree {
 		if err := p.Validate(item.Path); err != nil {
 			return fail(err)
