@@ -4,6 +4,7 @@ import { size, sizeParts, ago } from "./format.js";
 import { shell } from "./api.js";
 import { store, scan, busy } from "./store.js";
 import * as model from "./model.js";
+import { common, team } from "./logos.js";
 
 // The menu bar panel: how much, where it is, and a way into the window.
 export function panelView() {
@@ -25,7 +26,7 @@ export function panelView() {
       result && h("p", { class: "label" }, result.stale || busy() ? t("scan.refresh") : t("sum.ready")),
       result && h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)),
       kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k})` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
-      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, g.name)), h("span", { class: "num" }, size(g.bytes))))),
+      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, g.items[0].kind === "tool-cache" ? common() : team([...new Set(g.items.flatMap((i) => [...(i.project.agents || []), i.agent]))]), h("div", { class: "what" }, h("span", { class: "name" }, g.name)), h("span", { class: "num" }, size(g.bytes))))),
       h("footer", {}, h("span", { class: "sub" }, s?.finishedAt ? t("sum.scanned", { ago: ago(s.finishedAt) }) : ""), h("span", { class: "gap" }), button(t("panel.quit"), () => ask("quit"), { kind: "quiet" }), button(t("panel.open"), () => ask("open"), { kind: "ink" })),
     ]);
   }
