@@ -35,6 +35,8 @@ func setupClean(t *testing.T) fixture {
 	root := filepath.Join(home, "demo")
 	mustClean(t, os.MkdirAll(root, 0700))
 	mustClean(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
+	old := time.Now().Add(-240 * time.Hour)
+	mustClean(t, os.Chtimes(filepath.Join(root, "package.json"), old, old))
 	return fixture{t, root, paths}
 }
 
@@ -183,7 +185,7 @@ func TestCleanStaging(t *testing.T) {
 	}
 	var p plan
 	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--dry-run", "--json")), &p))
-	if len(p.Items) != 1 || p.Planned != 1 || p.Items[0].Kind != "build" || p.Items[0].Project.Name != "demo" || filepath.Base(p.Items[0].Path) != name {
+	if len(p.Items) != 1 || p.Planned != 0 || p.Items[0].Kind != "build" || p.Items[0].Project.Name != "demo" || filepath.Base(p.Items[0].Path) != name {
 		t.Fatal(p)
 	}
 }

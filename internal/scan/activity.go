@@ -1,0 +1,132 @@
+package scan
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type activity struct {
+	latest time.Time
+	bad    bool
+}
+
+func (a *activity) add(t time.Time) {
+	if t.After(a.latest) {
+		a.latest = t
+	}
+}
+func (a *activity) git(root string) {
+	dir := filepath.Join(root, ".git")
+	st, e := os.Lstat(dir)
+	if os.IsNotExist(e) {
+		return
+	}
+	if e != nil {
+		a.bad = true
+		return
+	}
+	if !st.IsDir() {
+		dir, e = git(context.Background(), root, "rev-parse", "--absolute-git-dir")
+		if e != nil {
+			a.bad = true
+			return
+		}
+	}
+	for _, name := range []string{"index", "HEAD", "logs/HEAD"} {
+		if f, e := os.Lstat(filepath.Join(dir, name)); e == nil && f.Mode().IsRegular() {
+			a.add(f.ModTime())
+		} else if !os.IsNotExist(e) {
+			a.bad = true
+		}
+	}
+}
+func (s *scanner) activity() {
+	items := s.result.Items
+	for _, v := range items {
+		if v.Kind == AgentSession && v.Project.Root != "" {
+			a := s.times[v.Project.Root]
+			a.add(v.LastActivity)
+			s.times[v.Project.Root] = a
+		}
+	}
+	cache := map[string]activity{}
+	for j := range items {
+		i := &items[j]
+		if i.Kind != Build && i.Kind != Dependency && i.Kind != Worktree {
+			continue
+		}
+		root := i.Project.Root
+		for d := filepath.Dir(i.Path); d != filepath.Dir(d); d = filepath.Dir(d) {
+			if _, e := os.Lstat(filepath.Join(d, ".git")); e == nil {
+				root = d
+				break
+			}
+			if d == root {
+				break
+			}
+		}
+		if i.Kind == Worktree {
+			root = i.Path
+		}
+		a, ok := cache[root]
+		if !ok {
+			a.bad = !s.visited[root]
+			for d, v := range s.times {
+				if d == root || strings.HasPrefix(d, root+string(filepath.Separator)) {
+					a.add(v.latest)
+					a.bad = a.bad || v.bad
+				}
+			}
+			a.git(root)
+			cache[root] = a
+		}
+		if !a.bad && !a.latest.IsZero() {
+			i.ProjectActivity = a.latest.UTC().Format(time.RFC3339Nano)
+		}
+		if i.Kind == Dependency {
+			i.Restore, i.RestoreCommand = restore(i.Path, root)
+		}
+		if i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
+			i.DefaultSelected = false
+		}
+	}
+	s.result.Recount()
+}
+func restore(path, root string) (string, string) {
+	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
+	manifests := map[string]string{"package.json": "npm install"}
+	py := filepath.Base(path) == ".venv"
+	if py {
+		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
+		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}
+	}
+	state, cmd := "none", ""
+	for d := filepath.Dir(path); contains(root, d); d = filepath.Dir(d) {
+		for _, l := range locks {
+			if f, e := os.Lstat(filepath.Join(d, l[0])); e == nil && f.Mode().IsRegular() {
+				return "locked", l[1]
+			}
+		}
+		if state == "none" {
+			entries, e := os.ReadDir(d)
+			if e != nil {
+				return "none", ""
+			}
+			for _, f := range entries {
+				c, ok := manifests[f.Name()]
+				req, _ := filepath.Match("requirements*.txt", f.Name())
+				if f.Type().IsRegular() && (ok || py && req) {
+					state, cmd = "listed", c
+					break
+				}
+			}
+		}
+		if d == root || d == filepath.Dir(d) {
+			break
+		}
+	}
+	return state, cmd
+}

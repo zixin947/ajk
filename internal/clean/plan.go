@@ -137,7 +137,7 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			status = "失败 " + r.Error
 		}
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
-		event := history.Event{Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		event := history.Event{RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
 		if c.DeleteMode == scan.Trash {
 			event.Fingerprint = &c.Fingerprint
 		}

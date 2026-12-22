@@ -93,7 +93,7 @@ func TestWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := scanRoot(root)
-	if len(got.Items) != 1 || !sameDir(got.Items[0].Project.Root, repo) || !got.Items[0].DefaultSelected {
+	if len(got.Items) != 1 || !sameDir(got.Items[0].Project.Root, repo) || got.Items[0].DefaultSelected {
 		t.Fatal(got)
 	}
 }
