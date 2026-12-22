@@ -1,0 +1,164 @@
+package scan
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"github.com/zixin947/ajk/internal/appdir"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type Branch struct {
+	ID         string    `json:"id"`
+	Repo       string    `json:"repo"`
+	Name       string    `json:"name"`
+	Agent      string    `json:"agent"`
+	Head       string    `json:"head"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	Merged     string    `json:"merged"`
+	MergedInto string    `json:"mergedInto"`
+	Protected  string    `json:"protected"`
+}
+
+const BranchDelete DeleteMode = "git-branch-delete"
+
+func defaultName(ctx context.Context, r string) string {
+	ref, e := git(ctx, r, "symbolic-ref", "refs/remotes/origin/HEAD")
+	if e == nil && strings.HasPrefix(ref, "refs/remotes/origin/") {
+		return strings.TrimPrefix(ref, "refs/remotes/origin/")
+	}
+	for _, n := range []string{"main", "master"} {
+		if _, e := git(ctx, r, "show-ref", "--verify", "--quiet", "refs/heads/"+n); e == nil {
+			return n
+		}
+	}
+	return ""
+}
+func merged(ctx context.Context, r, h string) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	name := defaultName(ctx, r)
+	state := "unknown"
+	if name == "" || h == "" {
+		return state, name
+	}
+	for _, prefix := range []string{"refs/heads/", "refs/remotes/origin/"} {
+		ref := prefix + name
+		base, e := git(ctx, r, "merge-base", h, ref)
+		if e != nil {
+			continue
+		}
+		if base == h {
+			return "yes", name
+		}
+		rev, e := git(ctx, r, "rev-list", "--max-count=65", base+".."+ref)
+		if e != nil || len(strings.Fields(rev)) > 64 {
+			continue
+		}
+		diff, e := git(ctx, r, "diff", "--no-ext-diff", "--no-textconv", "--binary", base, h)
+		if e != nil || diff == "" || len(diff) > 8<<20 {
+			continue
+		}
+		id, e := gitInput(ctx, r, diff+"\n", "patch-id", "--stable")
+		if e != nil || len(strings.Fields(id)) != 2 {
+			continue
+		}
+		log, e := git(ctx, r, "log", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", "-64", base+".."+ref)
+		if e != nil || len(log) > 16<<20 {
+			continue
+		}
+		ids, e := gitInput(ctx, r, log+"\n", "patch-id", "--stable")
+		if e != nil {
+			continue
+		}
+		for _, line := range strings.Split(ids, "\n") {
+			if strings.HasPrefix(line, strings.Fields(id)[0]+" ") {
+				return "yes", name
+			}
+		}
+		state = "no"
+	}
+	return state, name
+}
+func (s *scanner) oldBranches(ctx context.Context, r string, c appdir.Config) []Branch {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	args := []string{"for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:iso-strict)%09%(worktreepath)%09%(symref)"}
+	for _, p := range s.plugins {
+		if p.BranchPrefix != "" {
+			args = append(args, "refs/heads/"+p.BranchPrefix)
+		}
+	}
+	if len(args) == 2 {
+		return nil
+	}
+	out, e := git(ctx, r, args...)
+	if e != nil || out == "" {
+		return nil
+	}
+	name := defaultName(ctx, r)
+	if name == "" {
+		return nil
+	}
+	var result []Branch
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) != 5 || f[3] != "" || f[4] != "" || !strings.HasPrefix(f[0], "refs/heads/") {
+			continue
+		}
+		n := strings.TrimPrefix(f[0], "refs/heads/")
+		if n == name {
+			continue
+		}
+		t, e := time.Parse(time.RFC3339, f[2])
+		if e != nil || time.Since(t) < 720*time.Hour {
+			continue
+		}
+		for _, p := range s.plugins {
+			if p.BranchPrefix == "" || !strings.HasPrefix(n, p.BranchPrefix) || disabled(c, p.ID) {
+				continue
+			}
+			b := Branch{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(r+"\x00"+n))), Repo: r, Name: n, Agent: p.ID, Head: f[1], UpdatedAt: t}
+			b.Merged, b.MergedInto = merged(ctx, r, b.Head)
+			if b.Merged != "yes" {
+				b.Protected = "未确认合并"
+			}
+			if Protected(c.Protect, Item{Path: r, Project: Project{Root: r}}) {
+				b.Protected = "白名单"
+			}
+			result = append(result, b)
+			break
+		}
+	}
+	return result
+}
+func (b Branch) Delete(ctx context.Context, c appdir.Config) error {
+	if real, e := filepath.EvalSymlinks(b.Repo); e == nil && real == b.Repo && realDir(filepath.Join(real, ".git")) {
+		for _, v := range newScanner().oldBranches(ctx, b.Repo, c) {
+			if v.ID == b.ID && v.Head == b.Head && v.Name == b.Name && v.Protected == "" && b.Protected == "" {
+				_, e := git(ctx, b.Repo, "update-ref", "--no-deref", "-d", "refs/heads/"+b.Name, b.Head)
+				return e
+			}
+		}
+	}
+	return errors.New("分支已变化或受保护")
+}
+
+var oid = regexp.MustCompile("^[a-f0-9]{40}([a-f0-9]{24})?$")
+
+func RestoreBranch(repo, name, head string) error {
+	if !oid.MatchString(head) || !realDir(filepath.Join(repo, ".git")) {
+		return errors.New("分支记录无效")
+	}
+	ctx := context.Background()
+	if _, e := git(ctx, repo, "check-ref-format", "refs/heads/"+name); e != nil {
+		return e
+	}
+	_, e := git(ctx, repo, "update-ref", "--no-deref", "refs/heads/"+name, head, strings.Repeat("0", len(head)))
+	return e
+}
+func disabled(c appdir.Config, id string) bool { v, ok := c.Preferences.Agents[id]; return ok && !v }

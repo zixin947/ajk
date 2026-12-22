@@ -29,6 +29,14 @@ func Undo(path, id string) ([]string, error) {
 			continue
 		}
 		switch v.Result.Mode {
+		case scan.BranchDelete:
+			if err := scan.RestoreBranch(v.Repo, v.Branch, v.Head); err != nil {
+				failed++
+				lines = append(lines, err.Error())
+			} else {
+				restored++
+				lines = append(lines, "已还原分支 "+v.Branch)
+			}
 		case scan.GitWorktreeRemove:
 			lines = append(lines, fmt.Sprintf("工作树不能撤销，可重建：git -C %s worktree add --detach %s %s", quote(v.Main), quote(v.Path), quote(v.Head)))
 		case scan.Trash:

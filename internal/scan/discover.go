@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	repos    []string
 	times    map[string]activity
 	mu       sync.Mutex
 	pool     *crew.Crew
@@ -203,6 +204,10 @@ func (s *scanner) visit(dir string, depth int) {
 	}
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		s.worktree(dir)
+	} else if err == nil && info.IsDir() {
+		s.mu.Lock()
+		s.repos = append(s.repos, dir)
+		s.mu.Unlock()
 	}
 	entries, err := os.ReadDir(dir)
 	a.bad = err != nil
@@ -383,5 +388,12 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 			trees[n].Protected = strings.Trim(trees[n].Protected+"；"+reason, "；")
 		}
 	})
+	s.result.Branches = []Branch{}
+	slices.Sort(s.repos)
+	groups := make([][]Branch, len(s.repos))
+	crew.Each(len(groups), func(n int) { groups[n] = s.oldBranches(context.Background(), s.repos[n], config) })
+	for _, group := range groups {
+		s.result.Branches = append(s.result.Branches, group...)
+	}
 	return s.result
 }

@@ -46,7 +46,7 @@ type api struct {
 }
 type request struct {
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
-	IDs                                                      []string
+	IDs, Branches                                            []string
 	Agents                                                   []struct {
 		ID      string
 		Enabled bool
@@ -156,7 +156,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	case "/api/scan":
 		a.begin(paths, cfg, home)
 	case "/api/plan":
-		if a.stale || a.result == nil || q.ScanID != a.scanID || len(q.IDs) == 0 {
+		if a.stale || a.result == nil || q.ScanID != a.scanID || len(q.IDs)+len(q.Branches) == 0 {
 			problem(w, 409, "scan_expired", "请重新扫描并选择项目")
 			return
 		}
@@ -172,10 +172,28 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				result.Items[i].Protected = "白名单"
 			}
 		}
-		if p.Prepare(r.Context(), paths, home, result, ids, false) != nil {
+		if len(q.IDs) > 0 && p.Prepare(r.Context(), paths, home, result, ids, false) != nil {
 			problem(w, 400, "id", "选择项不存在")
 			return
 		}
+		wanted := map[string]bool{}
+		for _, id := range q.Branches {
+			wanted[id] = true
+		}
+		p.Branches = []scan.Branch{}
+		for _, b := range result.Branches {
+			if !wanted[b.ID] || b.Protected != "" || scan.Protected(cfg.Protect, scan.Item{Path: b.Repo}) {
+				continue
+			}
+			delete(wanted, b.ID)
+			p.Branches = append(p.Branches, b)
+			p.Items = append(p.Items, clean.Choice{Selected: true, Item: scan.Item{Kind: "branch", DeleteMode: scan.BranchDelete, Path: b.Repo, Project: scan.Project{Root: b.Repo}, Branch: b.Name, Head: b.Head, ID: b.ID}})
+		}
+		if len(wanted) > 0 {
+			problem(w, 400, "branch", "分支不存在或受保护")
+			return
+		}
+		p.Total()
 		a.plan = p
 		a.planID = rand.Text()
 		a.expires = time.Now().Add(5 * time.Minute)
@@ -183,6 +201,9 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		items := []clean.Choice{}
 		var trash int64
 		for _, c := range p.Items {
+			if c.Kind == "branch" {
+				continue
+			}
 			if c.Included != "" {
 				included = append(included, c)
 				continue
@@ -192,7 +213,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				trash += c.Size.Estimate()
 			}
 		}
-		reply(w, 200, object{"planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
+		reply(w, 200, object{"branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
 		return
 	case "/api/clean":
 		if a.plan == nil || q.PlanID != a.planID || time.Now().After(a.expires) {
@@ -342,7 +363,7 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["bytes"] = p.Bytes
 		a.run["success"] = p.Success
 		a.run["failed"] = p.Failed
-		a.run["items"] = append(a.run["items"].([]object), object{"id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
+		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
 	a.mu.Lock()
@@ -377,6 +398,7 @@ func (a *api) forget(p *clean.Plan) {
 		}
 	}
 	next := *a.result
+	next.Branches = slices.DeleteFunc(slices.Clone(next.Branches), func(b scan.Branch) bool { return gone[b.ID] })
 	next.Items = []scan.Item{}
 	next.ReclaimableBytes = 0
 	for _, i := range a.result.Items {
@@ -447,7 +469,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	runs = runs[:min(len(runs), 50)]
 	var result object
 	if r := a.result; r != nil {
-		result = object{"stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
+		result = object{"branches": r.Branches, "stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
 	}
 	roots := []object{}
 	agents := []object{}

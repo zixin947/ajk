@@ -256,3 +256,16 @@ func TestForgetMatchesRescan(t *testing.T) {
 		}
 	}
 }
+
+func TestBranchOnlyPlan(t *testing.T) {
+	a := scanned(testenv.Home(t))
+	a.result.Branches = []scan.Branch{{ID: "branch", Name: "test/topic", Merged: "yes", Repo: "test"}}
+	code, p := post(t, a, "/api/plan", object{"scanId": "S", "branches": []string{"branch"}})
+	if code != 200 || len(p["branches"].([]any)) != 1 || len(p["items"].([]any)) != 0 || p["plannedBytes"] != float64(0) {
+		t.Fatal(code, p)
+	}
+	a.stale = true
+	if code, _ := post(t, a, "/api/plan", object{"scanId": "S", "branches": []string{"branch"}}); code != 409 {
+		t.Fatal(code)
+	}
+}

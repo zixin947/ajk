@@ -10,6 +10,7 @@ type Record struct {
 	Cwd     func([]byte) (string, error)
 }
 type Plugin struct {
+	BranchPrefix string
 	Records      []Record
 	ID           string
 	ProjectRoots Discover

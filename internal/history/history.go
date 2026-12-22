@@ -14,9 +14,12 @@ import (
 
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
 )
 
 type Event struct {
+	Kind           scan.Kind          `json:"kind,omitempty"`
+	Repo           string             `json:"repo,omitempty"`
 	RestoreCommand string             `json:"restoreCommand"`
 	Fingerprint    *check.Fingerprint `json:"fingerprint,omitempty"`
 	Main           string             `json:"main,omitempty"`
@@ -156,6 +159,9 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 				return nil, invalid
 			}
 			runs[i].Count(*e.Result)
+			if e.Result.Error == "" && e.Result.Mode == scan.BranchDelete {
+				runs[i].Undoable = true
+			}
 			if e.Result.Error == "" && e.Result.TrashPath != "" {
 				if info, err := os.Lstat(e.Result.TrashPath); err == nil && (info.Mode().IsRegular() || info.IsDir()) {
 					runs[i].Undoable = true
