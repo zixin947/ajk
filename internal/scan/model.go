@@ -38,6 +38,8 @@ type Size struct {
 	Status string `json:"status"`
 }
 type Item struct {
+	Tool            string            `json:"tool,omitempty"`
+	Notice          string            `json:"notice,omitempty"`
 	Session         string            `json:"session,omitempty"`
 	CreatedAt       *time.Time        `json:"createdAt,omitempty"`
 	Head            string            `json:"head,omitempty"`

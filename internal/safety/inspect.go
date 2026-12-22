@@ -136,7 +136,11 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Size.Status != "complete" {
 		return "大小未知或不完整"
 	}
-	if err := i.Policy.Validate(item.Path); err != nil {
+	if item.Kind == scan.ToolCache {
+		if !cacheValid(i.Policy.Home, item) {
+			return "缓存路径异常"
+		}
+	} else if err := i.Policy.Validate(item.Path); err != nil {
 		return err.Error()
 	}
 	if err := verify(item); err != nil {
@@ -145,7 +149,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	partialAllowed := item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
+	partialAllowed := item.Kind == scan.ToolCache || item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
 	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}

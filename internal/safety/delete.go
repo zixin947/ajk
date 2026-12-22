@@ -30,6 +30,22 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if item.Kind == scan.ToolCache {
+		ins := NewInspector(ctx, p)
+		result.Warning = ins.Warning
+		if reason := ins.Inspect(ctx, item); reason != "" {
+			return fail(errors.New(reason))
+		}
+		if err := inspectTree(ctx, item); err != nil {
+			return fail(err)
+		}
+		n, err := owner(ctx, p.Home, item)
+		if err != nil {
+			return fail(err)
+		}
+		result.Bytes = n
+		return result
+	}
 	if item.Kind == scan.AgentFile {
 		return fail(errors.New("仅报告项不可删除"))
 	}

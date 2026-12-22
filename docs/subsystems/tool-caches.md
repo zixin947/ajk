@@ -1,0 +1,14 @@
+# 开发工具缓存
+
+扫描只读 appdir 中的标准用户目录，跳过符号链接，不运行包管理器。非标准路径可能漏报。默认不勾选。确认后在用户主目录用固定参数向工具查询，只有工具报告路径与扫描路径一致且指纹未变才调用所属命令。找不到工具、路径不符或命令失败时停止该项，不递归删除兜底。
+
+| 工具与依据 | 查询 | 清理 |
+| --- | --- | --- |
+| [npm](https://docs.npmjs.com/cli/v11/commands/npm-cache) | npm config get cache | npm cache clean --force |
+| [pnpm](https://pnpm.io/cli/store) | pnpm store path | pnpm store prune |
+| [Yarn Classic](https://classic.yarnpkg.com/lang/en/docs/cli/cache/) | yarn cache dir | yarn cache clean |
+| [Bun](https://bun.com/docs/pm/cli/pm) | bun pm cache | bun pm cache rm |
+| [Go](https://pkg.go.dev/cmd/go) | go env GOCACHE 或 GOMODCACHE | go clean -cache 或 -modcache |
+| [pip](https://pip.pypa.io/en/stable/cli/pip_cache/) | pip cache dir | pip cache purge |
+
+工具决定实际清理范围。pnpm 只裁剪无引用内容，也可能清理元数据。Bun 全局存储变化可能需重装依赖。Go 模块需重新下载。按目录前后大小估算释放量。验证用 go test ./internal/safety -run TestCacheSelection 和 ajk clean --dry-run。
