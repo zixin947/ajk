@@ -99,3 +99,5 @@ make cli
 本地网页后端提供[JSON 接口](docs/subsystems/web-api.md)，清理需要先生成计划再确认。
 
 用 `ajk undo` 或 `ajk undo --run ID` [还原回收站文件](docs/subsystems/undo.md)。已存在的文件不会被覆盖。
+
+参见 [Claude Code 和 Codex 插件安装与使用](docs/subsystems/plugins.md)。
