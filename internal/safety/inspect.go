@@ -157,7 +157,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	partialAllowed := item.Kind == scan.ToolCache || item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
+	partialAllowed := item.Kind == scan.ToolCache || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
 	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}

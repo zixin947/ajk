@@ -209,7 +209,7 @@ func (s *scanner) visit(dir string, depth int) {
 		s.repos = append(s.repos, dir)
 		s.mu.Unlock()
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := sourceEntries(dir)
 	a.bad = err != nil
 	if err != nil {
 		s.warn(err)

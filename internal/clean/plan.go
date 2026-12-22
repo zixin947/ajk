@@ -109,7 +109,27 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	return nil
 }
 func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice)) error {
-	j, err := history.Start(paths.HistoryFile(), p.RunID)
+	unlock, e := Lock(paths)
+	if e != nil {
+		return e
+	}
+	defer unlock()
+	return p.execute(ctx, paths, policy, out, progress, "")
+}
+
+// ExecuteAutoLocked shares execution with manual plans. Caller holds Lock throughout the rescan.
+func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy safety.Policy, scope string) error {
+	if scope == "" {
+		return fmt.Errorf("自动清理范围未知")
+	}
+	return p.execute(ctx, paths, policy, io.Discard, nil, scope)
+}
+func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) error {
+	p.Trigger = "manual"
+	if scope != "" {
+		p.Trigger = "auto"
+	}
+	j, err := history.StartWithTrigger(paths.HistoryFile(), p.RunID, p.Trigger)
 	if err != nil {
 		return err
 	}
@@ -122,6 +142,15 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		cfg, err := paths.ReadConfig()
 		if err != nil {
 			return err
+		}
+		if scope != "" {
+			c.StrictOccupancy = true
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && c.Kind != scan.Build) {
+				return fmt.Errorf("自动清理条件已变化")
+			}
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
 		if c.Kind == "branch" {

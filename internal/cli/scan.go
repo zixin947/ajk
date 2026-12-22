@@ -57,7 +57,7 @@ func runScan(args []string, out, errs io.Writer) int {
 	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
 	var inspector *safety.Inspector
 	for i, item := range result.Items {
-		if item.Kind == scan.Worktree {
+		if item.Kind == scan.Worktree || item.Kind == scan.AgentTemp {
 			if inspector == nil {
 				inspector = safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
 				inspector.Items = result.Items
@@ -113,6 +113,17 @@ func runScan(args []string, out, errs io.Writer) int {
 		if item.Size.Freeable != nil {
 			fmt.Fprintln(out, "  实际约能腾出", formatSize(item.Size.Estimate()))
 		}
+		if item.ProjectActivity != "" {
+			if v, e := time.Parse(time.RFC3339Nano, item.ProjectActivity); e == nil {
+				fmt.Fprintln(out, "  项目活动", formatAge(time.Since(v)))
+			}
+		}
+		if item.Restore != "" {
+			fmt.Fprintln(out, "  恢复依据", item.Restore, item.RestoreCommand)
+		}
+		if item.Merged != "" {
+			fmt.Fprintf(out, "  合并至 %q %s（仅本地记录）\n", item.MergedInto, item.Merged)
+		}
 		if item.Notice != "" {
 			fmt.Fprintln(out, item.Notice)
 		}
@@ -122,6 +133,9 @@ func runScan(args []string, out, errs io.Writer) int {
 		if item.Protected != "" {
 			fmt.Fprintln(out, "  保护", item.Protected)
 		}
+	}
+	for _, b := range result.Branches {
+		fmt.Fprintf(out, "旧分支 %q %q 合并至 %q %s %s\n", b.Repo, b.Name, b.MergedInto, b.Merged, b.Protected)
 	}
 	fmt.Fprintf(out, "%d 项，已统计 %s，默认选择预计可回收 %s\n", len(result.Items), formatSize(result.TotalBytes), formatSize(result.ReclaimableBytes))
 	return 0

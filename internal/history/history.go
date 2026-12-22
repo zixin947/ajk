@@ -18,6 +18,7 @@ import (
 )
 
 type Event struct {
+	Trigger        string             `json:"trigger,omitempty"`
 	Kind           scan.Kind          `json:"kind,omitempty"`
 	Repo           string             `json:"repo,omitempty"`
 	RestoreCommand string             `json:"restoreCommand"`
@@ -34,6 +35,7 @@ type Event struct {
 }
 
 type Summary struct {
+	Trigger  string    `json:"trigger"`
 	Undoable bool      `json:"undoable"`
 	RunID    string    `json:"runId"`
 	Time     time.Time `json:"time"`
@@ -57,7 +59,8 @@ type Journal struct {
 	id string
 }
 
-func Start(path, id string) (*Journal, error) {
+func Start(path, id string) (*Journal, error) { return StartWithTrigger(path, id, "manual") }
+func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
@@ -80,7 +83,7 @@ func Start(path, id string) (*Journal, error) {
 		}
 	}
 	if err == nil {
-		err = j.Write(Event{Type: "run-start"})
+		err = j.Write(Event{Type: "run-start", Trigger: trigger})
 	}
 	if err != nil {
 		f.Close()
@@ -147,7 +150,10 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 				return nil, invalid
 			}
 			index[e.RunID] = len(runs)
-			runs = append(runs, Summary{RunID: e.RunID, Time: e.Time})
+			if e.Trigger == "" {
+				e.Trigger = "manual"
+			}
+			runs = append(runs, Summary{Trigger: e.Trigger, RunID: e.RunID, Time: e.Time})
 			continue
 		}
 		if !found || runs[i].Complete {

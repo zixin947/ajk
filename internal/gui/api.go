@@ -22,11 +22,16 @@ import (
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/reminder"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 )
 
 type object = map[string]any
+type cleaningFlag struct{ atomic.Bool }
+
+func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
+
 type api struct {
 	projects       []scan.LiveProject
 	stale          bool
@@ -42,7 +47,7 @@ type api struct {
 	scanID, planID string
 	plan           *clean.Plan
 	expires        time.Time
-	cleaning       atomic.Bool
+	cleaning       cleaningFlag
 }
 type request struct {
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
@@ -51,7 +56,8 @@ type request struct {
 		ID      string
 		Enabled bool
 	}
-	Reminder json.RawMessage
+	AutoClean json.RawMessage
+	Reminder  json.RawMessage
 }
 
 func reply(w http.ResponseWriter, status int, v any) {
@@ -153,6 +159,11 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch path {
+	case "/api/auto-clean":
+		if q.Action != "cancel" || reminder.Cancel(paths) != nil {
+			problem(w, 409, "cancel", "无法取消预告")
+			return
+		}
 	case "/api/scan":
 		a.begin(paths, cfg, home)
 	case "/api/plan":
@@ -298,12 +309,17 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	if a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
+	release, e := clean.Lock(paths)
+	if e != nil {
+		a.scan = object{"status": "error", "error": "正在扫描或清理"}
+		return
+	}
 	a.stale = a.result != nil
 	a.plan = nil
 	a.projects = nil
 	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
 	a.rev++
-	go a.start(paths, cfg, home)
+	go func() { defer release(); a.start(paths, cfg, home) }()
 }
 
 func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
@@ -496,7 +512,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	reply(w, 200, object{"historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "reminder": prefs.Reminder}})
+	reply(w, 200, object{"historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {
@@ -515,6 +531,13 @@ func settings(route string, q request, home string, c *appdir.Config) bool {
 				return false
 			}
 			p.Agents[v.ID] = v.Enabled
+		}
+		if q.AutoClean != nil {
+			d := json.NewDecoder(bytes.NewReader(q.AutoClean))
+			d.DisallowUnknownFields()
+			if string(q.AutoClean) == "null" || d.Decode(&p.AutoClean) != nil || !p.AutoClean.Valid() {
+				return false
+			}
 		}
 		if q.Reminder != nil && json.Unmarshal(q.Reminder, &p.Reminder) != nil {
 			return false

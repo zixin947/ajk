@@ -47,6 +47,7 @@ type Size struct {
 	Status   string `json:"status"`
 }
 type Item struct {
+	StrictOccupancy bool              `json:"-"`
 	Merged          string            `json:"merged,omitempty"`
 	MergedInto      string            `json:"mergedInto,omitempty"`
 	ProjectActivity string            `json:"projectActivity"`

@@ -13,6 +13,7 @@ import (
 )
 
 type Update struct {
+	Auto     *Auto
 	Bytes    int64
 	Notify   bool
 	Err      error
@@ -74,6 +75,7 @@ func Run(ctx context.Context, callback func(Update)) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			autoTick(ctx, now, callback)
 			if update, ok := tick(ctx, last, now); ok && ctx.Err() == nil {
 				if update.Err == nil {
 					last = now
