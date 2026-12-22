@@ -1,0 +1,28 @@
+const boot = window.AJK || {};
+
+export class ApiError extends Error {
+  constructor(message, code, status) {
+    super(message);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export async function api(path, body) {
+  const post = body !== undefined;
+  let response;
+  try {
+    response = await fetch("/api/" + path, {
+      method: post ? "POST" : "GET",
+      headers: post ? { "Content-Type": "application/json", "X-AJK-Token": boot.token || "" } : {},
+      body: post ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError("", "offline", 0);
+  }
+  let data = null;
+  try { data = await response.json(); } catch { /* an empty or broken body is reported below */ }
+  if (!response.ok) throw new ApiError(data?.error || "", data?.code || "http", response.status);
+  if (data === null) throw new ApiError("", "broken", response.status);
+  return data;
+}

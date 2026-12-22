@@ -1,0 +1,36 @@
+import { t, lang } from "./i18n.js";
+
+export function size(bytes) {
+  const [value, unit] = sizeParts(bytes);
+  return `${value} ${unit}`;
+}
+
+export function sizeParts(bytes) {
+  let value = bytes || 0;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (value >= 999.5 && i < units.length - 1) { value /= 1000; i++; }
+  const digits = i === 0 || value >= 100 ? 0 : 1;
+  return [value.toFixed(digits), units[i]];
+}
+
+export function ago(time, now = Date.now()) {
+  const at = Date.parse(time);
+  if (!at || at < 0) return t("time.unknown");
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) return t("time.now");
+  if (minutes < 60) return t("time.minutes", { n: minutes });
+  if (minutes < 1440) return t("time.hours", { n: Math.floor(minutes / 60) });
+  const days = Math.floor(minutes / 1440);
+  if (days < 60) return t("time.days", { n: days });
+  return t("time.months", { n: Math.floor(days / 30) });
+}
+
+export function clock(time) {
+  return new Intl.DateTimeFormat(lang() === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(time));
+}
+
+// Show a home folder as ~, on every platform's spelling of it.
+export function tilde(path) {
+  return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+}

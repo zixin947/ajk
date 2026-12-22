@@ -1,0 +1,95 @@
+// Pure functions over a scan result: grouping, sums and what a choice includes.
+// No DOM here, so the arithmetic is tested on its own.
+
+// What the space bar tells apart. A kind the page does not know is still shown.
+export const KINDS = ["dependency", "build", "worktree", "session", "cache"];
+
+export function kindOf(item) {
+  if (item.kind === "agent-log" || item.kind === "agent-session") return "session";
+  if (item.kind === "tool-cache") return "cache";
+  return item.kind;
+}
+
+export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file";
+export const selectable = (item) => !item.protected && !reportOnly(item);
+
+const sep = (path) => (path.includes("\\") && !path.startsWith("/") ? "\\" : "/");
+export const within = (parent, path) => path.length > parent.length && path.startsWith(parent.endsWith(sep(parent)) ? parent : parent + sep(parent));
+
+// Files inside a worktree are listed on their own too. Give each byte to one
+// item: a worktree owns what its listed contents do not.
+export function index(items) {
+  const worktrees = items.filter((i) => i.kind === "worktree").sort((a, b) => b.path.length - a.path.length);
+  const parent = new Map();
+  const own = new Map(items.map((i) => [i.id, i.size.bytes]));
+  for (const item of items) {
+    const home = worktrees.find((w) => within(w.path, item.path));
+    if (!home) continue;
+    parent.set(item.id, home.id);
+    own.set(home.id, Math.max(0, own.get(home.id) - item.size.bytes));
+  }
+  return { parent, own };
+}
+
+export function included(item, selected, idx) {
+  const home = idx.parent.get(item.id);
+  return home !== undefined && selected.has(home);
+}
+
+export function totals(items, selected, idx) {
+  const byKind = new Map();
+  let chosen = 0, count = 0, all = 0;
+  for (const item of items) {
+    if (reportOnly(item)) continue;
+    const bytes = idx.own.get(item.id);
+    const kind = kindOf(item);
+    const sum = byKind.get(kind) || { all: 0, chosen: 0 };
+    const inside = included(item, selected, idx);
+    sum.all += bytes;
+    all += bytes;
+    if (selected.has(item.id) || inside) { sum.chosen += bytes; chosen += bytes; }
+    if (selected.has(item.id) && !inside) count++;
+    byKind.set(kind, sum);
+  }
+  return { byKind, chosen, count, all };
+}
+
+export function groupBy(items, by) {
+  const groups = new Map();
+  for (const item of items) {
+    let key, name, path = "";
+    if (by === "agent") { key = item.agent || ""; name = key; }
+    else if (by === "kind") { key = kindOf(item); name = key; }
+    else { key = item.project.root; name = item.project.name; path = item.project.root; }
+    if (!groups.has(key)) groups.set(key, { key, name, path, items: [] });
+    groups.get(key).items.push(item);
+  }
+  return [...groups.values()];
+}
+
+export function sortGroups(groups, sort, idx) {
+  const bytes = (g) => g.items.reduce((sum, i) => sum + idx.own.get(i.id), 0);
+  const newest = (g) => Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0));
+  for (const g of groups) {
+    g.bytes = bytes(g);
+    g.newest = newest(g);
+    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : b.size.bytes - a.size.bytes));
+  }
+  return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
+}
+
+export function matches(item, query) {
+  if (!query) return true;
+  const text = `${item.project.name} ${item.path} ${item.agent} ${item.branch || ""}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
+
+// The scan's own defaults, with what the user changed by hand on top.
+export function selection(items, overrides) {
+  const chosen = new Set();
+  for (const item of items) {
+    if (!selectable(item)) continue;
+    if (overrides.get(item.id) ?? item.defaultSelected) chosen.add(item.id);
+  }
+  return chosen;
+}

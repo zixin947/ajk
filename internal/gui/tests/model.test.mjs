@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as model from "../assets/js/model.js";
+import { dictionaries, reason, setLang, t } from "../assets/js/i18n.js";
+import { fixture } from "./mock.mjs";
+
+globalThis.document ??= { documentElement: {} };
+const items = fixture();
+const idx = model.index(items);
+const find = (part) => items.find((i) => i.path.endsWith(part));
+const tree = items.find((i) => i.kind === "worktree" && !i.protected);
+const nested = items.find((i) => i.path === tree.path + "/node_modules");
+
+test("a byte inside a worktree is counted once", () => {
+  assert.equal(idx.parent.get(nested.id), tree.id);
+  assert.equal(idx.own.get(tree.id) + idx.own.get(nested.id), tree.size.bytes);
+  const both = model.totals(items, new Set([tree.id, nested.id]), idx);
+  const alone = model.totals(items, new Set([tree.id]), idx);
+  assert.equal(both.chosen, tree.size.bytes);
+  assert.equal(alone.chosen, tree.size.bytes);
+  assert.equal(both.count, 1);
+});
+
+test("a folder that only shares a prefix is not inside", () => {
+  assert.equal(model.within("/a/b", "/a/bc"), false);
+  assert.equal(model.within("/a/b", "/a/b"), false);
+  assert.equal(model.within("/a/b", "/a/b/c"), true);
+  assert.equal(model.within("C:\\a\\b", "C:\\a\\b\\c"), true);
+});
+
+test("protected and report-only items can never be chosen", () => {
+  const all = new Map(items.map((i) => [i.id, true]));
+  const chosen = model.selection(items, all);
+  for (const item of items) if (item.protected || item.kind === "agent-file") assert.equal(chosen.has(item.id), false, item.path);
+});
+
+test("worktrees and sessions are off until picked, and a hand-made choice wins over the default", () => {
+  const start = model.selection(items, new Map());
+  assert.equal(start.has(tree.id), false);
+  assert.equal(start.has(find("target").id), true);
+  assert.equal(model.selection(items, new Map([[find("target").id, false]])).has(find("target").id), false);
+});
+
+test("search looks at project, path, agent and branch, all words together", () => {
+  assert.equal(model.matches(tree, "storefront rounding"), true);
+  assert.equal(model.matches(tree, "storefront ledger"), false);
+});
+
+test("both languages say the same things", () => {
+  assert.deepEqual(Object.keys(dictionaries.en).sort(), Object.keys(dictionaries.zh).sort());
+  for (const key of Object.keys(dictionaries.zh)) {
+    const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(holes(dictionaries.en[key]), holes(dictionaries.zh[key]), key);
+  }
+  setLang("en");
+  assert.equal(t("list.items", { n: 1 }), "1 item");
+  assert.deepEqual(reason('正被占用；忽略的非产物 ".env"'), ["In use by a running program", "Has ignored files that may be your only copy: .env"]);
+  assert.deepEqual(reason("以后新增的原因"), ["以后新增的原因"]);
+  setLang("zh");
+});

@@ -1,0 +1,158 @@
+// Serves the real page over an in-memory backend that follows the UI contract.
+// Nothing here touches the disk outside this folder, and nothing is deleted.
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const assets = fileURLToPath(new URL("../assets/", import.meta.url));
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const day = 86400e3;
+
+export function fixture(now = Date.now()) {
+  const home = "/Users/sam";
+  const items = [];
+  const put = (project, rel, kind, bytes, days, extra = {}) => {
+    const root = extra.root || `${home}/code/${project}`;
+    const path = extra.path || `${root}/${rel}`;
+    const rebuildable = kind === "dependency" || kind === "build";
+    items.push({
+      id: `id-${items.length + 1}`, path, kind, agent: extra.agent || "", rebuildable,
+      project: { root, name: project, agents: extra.agents || [] },
+      size: { bytes, status: extra.status || "complete" }, lastActivity: new Date(now - days * day).toISOString(),
+      protected: extra.protected || "", defaultSelected: rebuildable && days > 7 && !extra.protected,
+      deleteMode: { worktree: "git-worktree-remove", "agent-session": "trash", "agent-log": "trash", "agent-file": "report-only", "tool-cache": "owner-command" }[kind] || "permanent",
+      ...(extra.branch ? { branch: extra.branch, head: "9f2c1e7" } : {}),
+    });
+  };
+  put("storefront", "node_modules", "dependency", 1.42e9, 34, { agents: ["claudecode", "codex"] });
+  put("storefront", ".next", "build", 612e6, 34, { agents: ["claudecode", "codex"] });
+  put("storefront", "packages/ui/node_modules", "dependency", 188e6, 41, { agents: ["claudecode", "codex"] });
+  put("ledger-engine", "target", "build", 6.3e9, 19, { agents: ["codex"] });
+  put("notes-app", "node_modules", "dependency", 874e6, 2, { agents: ["t3"] });
+  put("notes-app", "dist", "build", 41e6, 0.1, { agents: ["t3"] });
+  put("forecast", ".venv", "dependency", 2.1e9, 63, {});
+  put("forecast", "__pycache__", "build", 3.4e6, 63, {});
+  const tree = `${home}/.codex/worktrees/a41f/storefront`;
+  put("storefront", "", "worktree", 1.61e9, 12, { path: tree, agent: "codex", branch: "fix/cart-rounding" });
+  put("storefront", "", "dependency", 1.39e9, 12, { path: `${tree}/node_modules`, agent: "codex" });
+  put("ledger-engine", "", "worktree", 74e6, 5, { path: `${home}/.t3/worktrees/ledger/7be0`, agent: "t3", protected: "存在未提交或未跟踪改动；未推送或合并状态未知", branch: "spike/fx" });
+  put("storefront", "", "agent-session", 212e6, 48, { path: `${home}/.claude/projects/storefront/2f1c.jsonl`, agent: "claudecode" });
+  put("site", "dist", "build", 9e6, 90, { protected: "密钥或环境文件" });
+  put("notes-app", "scratch_test.py", "agent-file", 4100, 3, { agent: "codex" });
+  return items;
+}
+
+const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, current: "", error: "" });
+
+export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50 } = {}) {
+  const token = "test-token";
+  let plan = null;
+  const calls = [];
+  const state = {
+    schema: 1, rev: 1, version: "0.1.0", platform, scan: scanned ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
+    result: scanned ? result() : null, run: null,
+    history: [
+      { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
+      { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false },
+    ],
+    settings: {
+      language: lang, theme,
+      roots: [{ path: "/Users/sam/code", sources: ["默认"], removable: false }, { path: "/Users/sam/Documents/lab", sources: ["claudecode", "t3"], removable: false }, { path: "/Volumes/work", sources: ["用户添加"], removable: true }],
+      protect: { paths: [], projects: ["/Users/sam/code/thesis"] },
+      agents: ["claudecode", "codex", "cursor", "t3"].map((id) => ({ id, enabled: true })),
+      reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9 },
+    },
+  };
+  function result() {
+    const sum = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
+    return { scanId: "S" + Date.now(), items, totalBytes: sum(items), reclaimableBytes: sum(items.filter((i) => i.defaultSelected)), warnings: [], roots: [] };
+  }
+  const bump = () => { state.rev++; return state; };
+  const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
+  const running = () => state.scan.status === "running" || state.run?.status === "running";
+
+  const routes = {
+    scan() {
+      if (running()) throw refuse(409, "busy", "正在扫描或清理");
+      state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: "/Users/sam/code" };
+      let n = 0;
+      const step = setInterval(() => { state.scan.found = Math.min(items.length, ++n * 2); state.scan.current = items[n % items.length].project.root; state.rev++; }, scanMs / 8);
+      setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
+      return bump();
+    },
+    async plan({ ids }) {
+      await new Promise((done) => setTimeout(done, planMs));
+      const all = ids.map((id) => items.find((i) => i.id === id));
+      const picked = all.filter((i) => !i.protected);
+      const bytes = (list) => list.reduce((n, i) => n + i.size.bytes, 0);
+      const trash = picked.filter((i) => i.deleteMode === "trash");
+      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked) - bytes(trash), trashBytes: bytes(trash), items: picked, protected: all.filter((i) => i.protected), included: [], warnings: [] };
+      return plan;
+    },
+    clean({ planId }) {
+      if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
+      const todo = plan.items;
+      plan = null;
+      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [] };
+      const next = () => {
+        const item = todo[state.run.done];
+        if (!item) {
+          const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
+          items = items.filter((i) => !gone.has(i.id));
+          state.result = { ...result(), scanId: state.result.scanId };
+          state.run.status = "done";
+          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, complete: true, undoable: false });
+          state.rev++;
+          return;
+        }
+        const error = fail.includes(item.id) ? "正被占用" : "";
+        state.run.current = item.path;
+        state.run.done++;
+        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += item.size.bytes; }
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : item.size.bytes, error });
+        state.rev++;
+        setTimeout(next, stepMs);
+      };
+      setTimeout(next, stepMs);
+      return bump();
+    },
+    undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
+    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
+    roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); return bump(); },
+    protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
+    settings(patch) { const { agents, ...rest } = patch; Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
+    reveal: () => state,
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+    const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+    try {
+      if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
+      if (url.pathname === "/api/state") return send(200, state);
+      if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, run: state.run && { ...state.run, items: undefined } });
+      if (url.pathname.startsWith("/api/")) {
+        const name = url.pathname.slice(5);
+        let raw = "";
+        for await (const chunk of req) raw += chunk;
+        if (req.headers["x-ajk-token"] !== token) throw refuse(403, "token", "请求未授权");
+        if (!routes[name]) throw refuse(404, "missing", "没有这个接口");
+        const body = JSON.parse(raw);
+        calls.push({ name, body });
+        return send(200, await routes[name](body));
+      }
+      const file = normalize(url.pathname === "/" ? "/index.html" : url.pathname);
+      return send(200, await readFile(join(assets, file)), types[extname(file)] || "application/octet-stream");
+    } catch (error) {
+      if (error.code === "ENOENT") return send(404, "not found", "text/plain");
+      return send(error.status || 500, { error: error.message, code: error.code || "internal" });
+    }
+  });
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, close: () => { server.closeAllConnections(); server.close(); } })));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { url } = await mock({ scanned: process.argv[2] !== "fresh" });
+  console.log(url);
+}

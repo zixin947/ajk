@@ -1,0 +1,66 @@
+import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
+import { t, agentName, listing } from "../i18n.js";
+import { tilde } from "../format.js";
+import { store, send } from "../store.js";
+
+const GB = 1e9;
+
+export function settingsView() {
+  const column = h("div", { class: "column settings" });
+  const el = h("main", { class: "view", id: "view" }, column);
+  let seen = "";
+  const save = (patch, control, back) => send("settings", patch).catch(() => { if (control) control.checked = back; });
+
+  const section = (title, sub, ...rows) => h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, title), sub && h("p", {}, sub)), h("div", { class: "card" }, rows));
+  const row = (name, sub, ...controls) => h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, name), sub && h("span", { class: "path", title: sub }, sub)), controls);
+
+  function adder(id, path) {
+    const input = h("input", { type: "text", class: "field", id, placeholder: t("set.rootPath"), "aria-label": t("set.rootPath"), autocomplete: "off", spellcheck: "false" });
+    const form = h("form", { class: "setting adder", onsubmit: async (e) => {
+      e.preventDefault();
+      const value = input.value.trim();
+      if (!value) return;
+      try { await send(path, { action: "add", path: value }); toast(t("saved")); } catch { input.focus(); }
+    } }, icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
+    return form;
+  }
+  const remove = (path, value) => h("button", { type: "button", class: "tool", title: t("act.remove"), "aria-label": `${t("act.remove")} ${value}`, onclick: () => send(path, { action: "remove", path: value }).catch(() => {}) }, icon("close", 15));
+
+  function sources(list) {
+    const agents = list.filter((s) => agentName(s) !== s);
+    const words = [];
+    if (list.includes("用户添加") || list.includes("user")) words.push(t("src.user"));
+    if (list.includes("默认") || list.includes("default")) words.push(t("src.default"));
+    if (agents.length) words.push(t("src.agent", { agents: listing(agents.map(agentName)) }));
+    return words.join(" · ");
+  }
+
+  function draw() {
+    const s = store.state.settings || {};
+    const key = JSON.stringify([s, store.state.version, document.documentElement.lang]);
+    if (key === seen) return;
+    seen = key;
+    const at = el.scrollTop;
+    const roots = s.roots || [], agents = s.agents || [], remind = s.reminder;
+    const guarded = [...(s.protect?.projects || []), ...(s.protect?.paths || [])];
+    column.replaceChildren();
+    add(column, [
+      section(t("set.look"), "",
+        row(t("set.theme"), "", segmented([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => save({ theme }), t("set.theme"))),
+        row(t("set.lang"), "", segmented([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => save({ language }), t("set.lang")))),
+      section(t("set.roots"), t("set.rootsSub"),
+        roots.map((r) => row(tilde(r.path), sources(r.sources || []), r.removable && remove("roots", r.path))), adder("add-root", "roots")),
+      section(t("set.protect"), t("set.protectSub"),
+        guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone")), adder("add-protect", "protect")),
+      agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
+        agents.map((a) => row(agentName(a.id), "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
+      remind && section(t("set.remind"), t("set.remindSub"),
+        row(t("set.remind"), "", toggle(remind.enabled, (enabled, input) => save({ reminder: { ...remind, enabled } }, input, remind.enabled), t("set.remind"))),
+        remind.enabled && row(t("set.interval"), "", segmented([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => save({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
+        remind.enabled && row(t("set.threshold"), "", segmented([5, 10, 20, 50].map((n) => [String(n), `${n} GB`]), String(Math.round(remind.thresholdBytes / GB)), (v) => save({ reminder: { ...remind, thresholdBytes: Number(v) * GB } }), t("set.threshold")))),
+      section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version))),
+    ]);
+    el.scrollTop = at;
+  }
+  return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
+}

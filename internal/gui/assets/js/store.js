@@ -1,0 +1,80 @@
+import { api } from "./api.js";
+import { t, setLang } from "./i18n.js";
+import { toast } from "./dom.js";
+
+// One state object. Views subscribe and redraw what they own.
+export const store = { state: null, overrides: new Map(), scanId: "", offline: false };
+const listeners = new Set();
+export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = (change) => { for (const fn of [...listeners]) fn(change); };
+
+export const busy = () => store.state?.scan?.status === "running" || store.state?.run?.status === "running";
+
+export function explain(error) {
+  if (error.code === "offline") return t("err.offline");
+  if (error.code === "broken") return t("err.broken");
+  if (error.code === "busy") return t("err.busy");
+  return error.message || t("err.http");
+}
+
+export function accept(state) {
+  const before = store.state;
+  store.state = state;
+  store.offline = false;
+  const settings = state.settings || {};
+  if (settings.language !== before?.settings?.language) setLang(settings.language);
+  const root = document.documentElement;
+  if (settings.theme === "light" || settings.theme === "dark") root.dataset.theme = settings.theme;
+  else delete root.dataset.theme;
+  emit({ full: true, before });
+  schedule();
+}
+
+export async function load() {
+  try { accept(await api("state")); } catch (error) { lost(error); }
+}
+
+function lost(error) {
+  if (!store.offline) {
+    store.offline = true;
+    emit({ offline: explain(error) });
+  }
+  schedule(3000);
+}
+
+// While something runs, ask often and lightly. Otherwise only notice changes
+// made elsewhere: the tray, the terminal, a second window.
+let timer = 0;
+function schedule(wait) {
+  clearTimeout(timer);
+  timer = setTimeout(tick, wait ?? (busy() ? 350 : 4000));
+}
+async function tick() {
+  if (document.hidden && !busy()) return schedule();
+  try {
+    if (!store.state) return await load();
+    const next = await api("progress");
+    const moved = next.rev !== store.state.rev;
+    const ended = (now, was) => was?.status === "running" && now?.status !== "running";
+    if (store.offline || (moved && !(next.scan?.status === "running" || next.run?.status === "running")) || ended(next.scan, store.state.scan) || ended(next.run, store.state.run)) return await load();
+    store.state.scan = next.scan;
+    store.state.run = next.run && { ...store.state.run, ...next.run };
+    if (moved) store.state.rev = next.rev;
+    if (busy()) emit({ progress: true });
+    schedule();
+  } catch (error) { lost(error); }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+
+export async function send(path, body, { quiet } = {}) {
+  try {
+    const state = await api(path, body);
+    if (state && state.schema && state.settings) accept(state);
+    return state;
+  } catch (error) {
+    if (!quiet) toast(explain(error), "bad");
+    throw error;
+  }
+}
+
+export const scan = () => send("scan", {}).catch(() => {});

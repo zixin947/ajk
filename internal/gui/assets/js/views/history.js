@@ -1,0 +1,62 @@
+import { h, add, icon, mark, button, toast } from "../dom.js";
+import { t, reason } from "../i18n.js";
+import { size, sizeParts, clock, tilde } from "../format.js";
+import { store, send, busy } from "../store.js";
+
+export function historyView() {
+  const column = h("div", { class: "column" });
+  const el = h("main", { class: "view", id: "view" }, column);
+  const open = new Set();
+  let seen = "";
+
+  function detail(run, box) {
+    box.replaceChildren(h("p", { class: "loading" }, "…"));
+    send("history/detail", { runId: run.runId }, { quiet: true }).then((data) => {
+      const items = (data.items || []).filter((i) => i.path);
+      box.replaceChildren();
+      add(box, items.length ? items.map((i) => {
+        const r = i.result || i;
+        return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path }, tilde(i.path)), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error ? "" : size(r.bytes)));
+      }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
+    }, () => box.replaceChildren(h("p", { class: "loading" }, t("err.http"))));
+  }
+
+  function draw() {
+    const runs = store.state.history || [];
+    const key = JSON.stringify([runs, busy(), document.documentElement.lang]);
+    if (key === seen) return;
+    seen = key;
+    column.replaceChildren();
+    if (!runs.length) {
+      column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.empty")), h("p", { class: "sub" }, t("his.emptySub"))));
+      return;
+    }
+    const [n, unit] = sizeParts(runs.reduce((sum, r) => sum + r.bytes, 0));
+    const card = h("section", { class: "card" });
+    for (const run of runs) {
+      const inner = h("div", { class: "items" });
+      const wrap = h("div", { class: "group" });
+      const facts = [t("his.items", { n: run.success })];
+      if (run.failed) facts.push(t("his.failed", { n: run.failed }));
+      if (!run.complete) facts.push(t("his.incomplete"));
+      const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
+        h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time)), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, size(run.bytes)), icon("chevron", 16));
+      const toggle = (now = head.getAttribute("aria-expanded") !== "true") => {
+        head.setAttribute("aria-expanded", String(now));
+        wrap.classList.toggle("open", now);
+        inner.inert = !now;
+        if (now) { open.add(run.runId); if (!inner.childNodes.length) detail(run, inner); } else open.delete(run.runId);
+      };
+      const undo = run.undoable && button(t("act.undo"), async () => {
+        undo.disabled = true;
+        try { await send("undo", { runId: run.runId }); toast(t("his.undone")); } catch { undo.disabled = false; }
+      }, { kind: "plain undo", iconName: "undo", disabled: busy() });
+      inner.inert = true;
+      add(wrap, [h("div", { class: "group-row" }, head, undo), h("div", { class: "fold" }, inner)]);
+      card.append(wrap);
+      if (open.has(run.runId)) toggle(true);
+    }
+    add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
+  }
+  return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
+}

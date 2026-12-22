@@ -1,0 +1,169 @@
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import * as playwright from "playwright";
+import { fixture, mock } from "./mock.mjs";
+
+// The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
+const engine = process.env.AJK_ENGINE || "chromium";
+const channel = process.env.AJK_CHANNEL || undefined;
+let browser;
+before(async () => { browser = await playwright[engine].launch({ channel }); });
+after(async () => { await browser.close(); });
+
+async function visit(options = {}, { path = "", ...view } = {}) {
+  const server = await mock(options);
+  const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(server.url + path);
+  await page.locator("main").waitFor();
+  return { page, server, async done() { await page.close(); server.close(); assert.deepEqual(errors, []); } };
+}
+const dock = (page) => page.locator(".dock-in");
+const sheet = (page) => page.locator("dialog.sheet");
+
+test("opening the app scans once, and scanning deletes nothing", async () => {
+  const { page, server, done } = await visit({ scanned: false, scanMs: 300 });
+  await page.getByText("可以放心清理").waitFor();
+  assert.deepEqual(server.calls.map((c) => c.name), ["scan"]);
+  await done();
+});
+
+test("cleaning needs a fresh check, then a confirmation of that exact plan", async () => {
+  const { page, server, done } = await visit();
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByText("清理 7 项，腾出 12.0 GB？").waitFor();
+  assert.deepEqual(server.calls.map((c) => c.name), ["plan"]);
+  assert.equal(server.calls[0].body.ids.length, 7);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消", "Return must not start a deletion");
+  await sheet(page).getByRole("button", { name: "清理 12.0 GB" }).click();
+  await page.getByText("清理了 7 项").waitFor();
+  assert.deepEqual(server.calls.map((c) => c.name), ["plan", "clean"]);
+  await done();
+});
+
+test("Escape and Cancel leave everything alone", async () => {
+  const { page, server, done } = await visit();
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByRole("button", { name: "清理 12.0 GB" }).waitFor();
+  await page.keyboard.press("Escape");
+  await sheet(page).waitFor({ state: "detached" });
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByRole("button", { name: "取消" }).click();
+  await sheet(page).waitFor({ state: "detached" });
+  assert.equal(server.calls.some((c) => c.name === "clean"), false);
+  await done();
+});
+
+test("closing the sheet while it is still checking never opens a plan later", async () => {
+  const { page, server, done } = await visit({ planMs: 400 });
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(600);
+  assert.equal(await sheet(page).count(), 0);
+  assert.deepEqual(server.calls.map((c) => c.name), ["plan"]);
+  await done();
+});
+
+test("a worktree takes its contents with it and is explained before removal", async () => {
+  const { page, server, done } = await visit();
+  await page.locator(".group-head", { hasText: "storefront" }).click();
+  const tree = page.locator(".item", { hasText: "fix/cart-rounding" });
+  assert.equal(await tree.getByRole("checkbox").isChecked(), false);
+  await tree.getByRole("checkbox").check();
+  const inside = page.locator(".item", { hasText: "随工作区一起删除" });
+  assert.equal(await inside.getByRole("checkbox").isDisabled(), true);
+  assert.match(await dock(page).textContent(), /已选 7 项12\.2 GB/);
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByText("Agent 会话可能无法继续").waitFor();
+  assert.equal(server.calls[0].body.ids.length, 7, "the contents are not sent on their own");
+  await done();
+});
+
+test("protected items show why and have nothing to tick", async () => {
+  const { page, done } = await visit();
+  await page.getByRole("button", { name: /受保护，不会清理/ }).click();
+  await page.getByText("密钥或环境文件").waitFor();
+  assert.equal(await page.locator(".item.still input").count(), 0);
+  await done();
+});
+
+test("a failed item is named, with its reason, and stays in the list", async () => {
+  const { page, done } = await visit({ fail: ["id-7"] });
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).locator(".danger").click();
+  await page.locator(".failures", { hasText: "正被占用" }).waitFor();
+  await page.locator(".group-head", { hasText: "forecast" }).waitFor();
+  await done();
+});
+
+test("a hand-made choice survives a new scan", async () => {
+  const { page, done } = await visit({ scanMs: 200 });
+  await page.getByRole("checkbox", { name: "选择 ledger-engine 的全部项" }).uncheck();
+  assert.match(await dock(page).textContent(), /5\.7 GB/);
+  await page.getByRole("button", { name: "重新扫描" }).click();
+  await page.getByText("正在扫描").waitFor();
+  await page.locator(".dock-in").waitFor();
+  assert.match(await dock(page).textContent(), /5\.7 GB/);
+  await done();
+});
+
+test("a hostile file name is shown as text", async () => {
+  const items = fixture();
+  items[0].path = `/Users/sam/code/storefront/<img src=x onerror="window.hacked=1">/node_modules`;
+  items[0].project.name = `<b id="bold">storefront</b>`;
+  const { page, done } = await visit({ items });
+  await page.locator(".group-head", { hasText: "storefront" }).first().click();
+  assert.equal(await page.locator("#bold").count(), 0);
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+  await done();
+});
+
+test("typing in search keeps the caret, and clearing brings everything back", async () => {
+  const { page, done } = await visit();
+  await page.keyboard.press("/");
+  await page.keyboard.type("forecast", { delay: 15 });
+  assert.equal(await page.locator(".group").count(), 1);
+  assert.equal(await page.locator("#search").inputValue(), "forecast");
+  await page.keyboard.type(" nothing");
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  assert.equal(await page.locator(".group").count() > 3, true);
+  await done();
+});
+
+test("undo is offered only where something can come back", async () => {
+  const { page, server, done } = await visit({}, { path: "#history" });
+  assert.equal(await page.getByRole("button", { name: "撤销" }).count(), 1);
+  await page.getByRole("button", { name: "撤销" }).click();
+  await page.getByText("已放回原处").waitFor();
+  assert.deepEqual(server.calls, [{ name: "undo", body: { runId: "R2" } }]);
+  await done();
+});
+
+test("language and theme change at once", async () => {
+  const { page, done } = await visit({}, { path: "#settings" });
+  await page.getByRole("radio", { name: "深色" }).click();
+  await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(22, 26, 25)");
+  await page.getByRole("radio", { name: "English" }).click();
+  await page.getByText("Folders to scan").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), "en");
+  await done();
+});
+
+test("nothing spills sideways in a narrow window, in either language", async () => {
+  for (const lang of ["zh", "en"]) for (const path of ["", "#history", "#settings"]) {
+    const { page, done } = await visit({ lang }, { path, viewport: { width: 420, height: 700 } });
+    const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
+    assert.ok(wide <= room + 1, `${lang} ${path}: ${wide} > ${room}`);
+    await done();
+  }
+});
+
+test("a lost connection is said, and the page recovers by itself", async () => {
+  const { page, done } = await visit();
+  await page.route("**/api/**", (route) => route.abort());
+  await page.getByText("连不上 AJK").waitFor({ timeout: 8000 });
+  await page.unroute("**/api/**");
+  await page.getByText("连不上 AJK").waitFor({ state: "hidden", timeout: 8000 });
+  await done();
+});

@@ -1,0 +1,78 @@
+import { h, add, icon, mark, segmented } from "./dom.js";
+import { t, setLang } from "./i18n.js";
+import { store, subscribe, load, scan, busy } from "./store.js";
+import { cleanView } from "./views/clean.js";
+import { historyView } from "./views/history.js";
+import { settingsView } from "./views/settings.js";
+import { panelView } from "./panel.js";
+
+setLang(window.AJK?.lang);
+const app = document.getElementById("app");
+const panel = document.documentElement.dataset.mode === "panel";
+const makers = { clean: cleanView, history: historyView, settings: settingsView };
+let views = {}, current = "clean", language = "", nav, rescan, banner;
+
+function open(name, focus) {
+  current = name;
+  nav?.set(name);
+  if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
+  const view = (views[name] ||= makers[name]());
+  document.getElementById("view")?.remove();
+  app.append(view.el);
+  view.shown();
+  if (focus) view.el.focus?.();
+}
+
+function build() {
+  language = document.documentElement.lang;
+  views = {};
+  if (panel) {
+    views.panel = panelView();
+    app.replaceChildren(views.panel.el);
+    views.panel.shown();
+    return;
+  }
+  nav = segmented(["clean", "history", "settings"].map((key) => [key, t("nav." + key)]), current, (key) => open(key), t("nav.label"));
+  nav.classList.add("nav");
+  rescan = h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), onclick: () => { open("clean"); scan(); } }, icon("rescan", 18));
+  banner = h("div", { class: "banner", role: "alert", hidden: true });
+  app.replaceChildren(h("header", { class: "top" }, h("div", { class: "brand" }, mark(22), h("strong", {}, "AJK")), nav, h("div", { class: "top-end" }, rescan)), banner);
+  open(current);
+  chrome();
+}
+
+function chrome() {
+  if (!rescan) return;
+  rescan.disabled = busy();
+  document.querySelector(".top").classList.toggle("busy", busy());
+}
+
+subscribe((change) => {
+  if (change.offline) {
+    if (banner) { banner.hidden = false; banner.replaceChildren(icon("warn", 16), h("span", {}, change.offline)); }
+    else if (!store.state) add(app, [h("div", { class: "banner", role: "alert" }, icon("warn", 16), h("span", {}, change.offline))]);
+    return;
+  }
+  if (banner) banner.hidden = true;
+  if (document.documentElement.lang !== language) { build(); return; }
+  chrome();
+  (panel ? views.panel : views[current]).update(change);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (panel || !store.state || document.querySelector("dialog[open]")) return;
+  const mod = e.metaKey || e.ctrlKey;
+  const pages = ["clean", "history", "settings"];
+  if (mod && pages[Number(e.key) - 1]) { e.preventDefault(); open(pages[Number(e.key) - 1]); }
+  else if (mod && e.key === ",") { e.preventDefault(); open("settings"); }
+  else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy()) { open("clean"); scan(); } }
+  else if ((mod && e.key === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) { e.preventDefault(); if (current !== "clean") open("clean"); views.clean.find(); }
+});
+addEventListener("hashchange", () => { const name = location.hash.slice(1); if (makers[name] && name !== current) open(name); });
+
+const wanted = location.hash.slice(1);
+if (makers[wanted]) current = wanted;
+load().then(() => {
+  // Opening the app shows an answer, not an empty page: scanning only reads.
+  if (store.state && !store.state.result && store.state.scan?.status === "idle") scan();
+});

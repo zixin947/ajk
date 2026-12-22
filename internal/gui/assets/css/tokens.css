@@ -1,0 +1,67 @@
+/* AJK: one quiet surface, one grouped card, controls in ink.
+   Colour appears only where it tells kinds of files apart, or warns. */
+:root {
+  --bg: #f3f5f4;
+  --card: #ffffff;
+  --well: #f8faf9;
+  --control: #eef1f0;
+  --control-hover: #e5e9e7;
+  --track: #e4e8e6;
+  --thumb: #ffffff;
+  --thumb-edge: 0 1px 2px rgba(18, 32, 28, .14), 0 0 0 .5px rgba(18, 32, 28, .08);
+  --line: #dfe4e2;
+  --line-soft: #eaeeec;
+  --ink: #17201d;
+  --ink-2: #45504c;
+  --ink-3: #626d69;
+  --on-ink: #ffffff;
+  --accent: #0b7d6e;
+  --accent-soft: #e0f1ee;
+  --danger: #c23b3b;
+  --danger-soft: #fbeaea;
+  --warn: #9a5b06;
+  --warn-soft: #fbf1df;
+  --ok: #14804a;
+  --overlay: rgba(20, 30, 27, .28);
+  --pop: 0 18px 48px rgba(18, 32, 28, .18), 0 2px 8px rgba(18, 32, 28, .07), 0 0 0 .5px rgba(18, 32, 28, .1);
+
+  /* what the space bar tells apart, in this fixed order */
+  --k-dependency: #0d9488;
+  --k-build: #e08a00;
+  --k-worktree: #3b6fe0;
+  --k-session: #d1487f;
+  --k-cache: #6d5bd0;
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161a19; --card: #1f2423; --well: #1b201f; --control: #2a302e; --control-hover: #343b39;
+    --track: rgba(255, 255, 255, .05); --thumb: rgba(255, 255, 255, .15);
+    --thumb-edge: inset 0 .5px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .3);
+    --line: #313937; --line-soft: #2a312f;
+    --ink: #e9efec; --ink-2: #b7c1bd; --ink-3: #96a19d; --on-ink: #161a19;
+    --accent: #58c8b5; --accent-soft: #1d3833;
+    --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
+    --overlay: rgba(0, 0, 0, .5);
+    --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
+    --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-session: #d2629a; --k-cache: #8f78e0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161a19; --card: #1f2423; --well: #1b201f; --control: #2a302e; --control-hover: #343b39;
+  --track: rgba(255, 255, 255, .05); --thumb: rgba(255, 255, 255, .15);
+  --thumb-edge: inset 0 .5px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(0, 0, 0, .3);
+  --line: #313937; --line-soft: #2a312f;
+  --ink: #e9efec; --ink-2: #b7c1bd; --ink-3: #96a19d; --on-ink: #161a19;
+  --accent: #58c8b5; --accent-soft: #1d3833;
+  --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
+  --overlay: rgba(0, 0, 0, .5);
+  --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
+  --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-session: #d2629a; --k-cache: #8f78e0;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
