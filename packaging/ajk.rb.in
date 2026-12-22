@@ -1,0 +1,32 @@
+class Ajk < Formula
+  desc "Local agent workspace scanner"
+  homepage "https://github.com/zixin947/ajk"
+  license "MIT"
+  version "@VERSION@"
+  on_macos do
+    on_arm do
+      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-darwin-arm64.tar.gz"
+      sha256 "@DARWIN_ARM64@"
+    end
+    on_intel do
+      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-darwin-amd64.tar.gz"
+      sha256 "@DARWIN_AMD64@"
+    end
+  end
+  on_linux do
+    on_arm do
+      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-linux-arm64.tar.gz"
+      sha256 "@LINUX_ARM64@"
+    end
+    on_intel do
+      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-linux-amd64.tar.gz"
+      sha256 "@LINUX_AMD64@"
+    end
+  end
+  def install
+    bin.install "ajk"
+  end
+  test do
+    assert_match version.to_s, shell_output("#{bin}/ajk version")
+  end
+end

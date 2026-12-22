@@ -107,3 +107,7 @@ make cli
 默认扫描显示[Agent 写入证据](docs/subsystems/agent-files.md)，仅报告，不允许选择清理。
 
 [开发工具缓存](docs/subsystems/tool-caches.md)默认不勾选。使用 `ajk clean --dry-run` 预览，清理 Go 模块缓存会影响离线构建。
+
+## 安装与更新
+
+有正式版本后，macOS 和 Linux 可审阅并运行 `bash scripts/install.sh`，默认安装到 `~/.local/bin`。运行 `ajk update` 更新脚本安装的二进制。包管理器安装请用原渠道升级。参见[发布和签名验证](docs/subsystems/release.md)。

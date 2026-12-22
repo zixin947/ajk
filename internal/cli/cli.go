@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/gui"
+	"github.com/zixin947/ajk/internal/update"
 )
 
 func Main(version string) int { return run(version, os.Args[1:], os.Stdout, os.Stderr) }
@@ -21,7 +22,16 @@ func run(version string, args []string, out, errs io.Writer) int {
 	}
 	switch args[0] {
 	case "help":
-		fmt.Fprintln(out, "Usage: ajk help | version | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
+		fmt.Fprintln(out, "Usage: ajk help | version | update | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
+	case "update":
+		if len(args) != 1 {
+			return 2
+		}
+		if e := update.Run(); e != nil {
+			fmt.Fprintln(errs, e)
+			return 1
+		}
+		fmt.Fprintln(out, "已更新")
 	case "version":
 		fmt.Fprintln(out, version)
 	case "clean":
