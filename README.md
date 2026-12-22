@@ -101,3 +101,5 @@ make cli
 用 `ajk undo` 或 `ajk undo --run ID` [还原回收站文件](docs/subsystems/undo.md)。已存在的文件不会被覆盖。
 
 参见 [Claude Code 和 Codex 插件安装与使用](docs/subsystems/plugins.md)。
+
+[桌面提醒逻辑](docs/subsystems/reminder.md)只生成扫描结果，不自动清理，需桌面宿主接入。
