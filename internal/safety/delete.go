@@ -125,26 +125,32 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
 	}
-	for attempt := 0; ; attempt++ {
-		inspector := b.occupancy(ctx, p)
-		result.Warning = inspector.Warning
-		if reason := inspector.Inspect(ctx, item); reason != "" {
-			return fail(errors.New(reason))
-		}
-		if err := ctx.Err(); err != nil {
-			return fail(err)
-		}
-		if err := verify(item); err != nil {
-			return fail(err)
-		}
-		if !b.expired() {
-			break
-		}
-		if attempt > 0 {
-			return fail(errors.New("占用状态检查超时"))
+	// Only cross-item reuse has a deadline. A slow fresh read is valid
+	// for this item, but cannot be carried over to the next one.
+	checkCurrent := func() error {
+		for {
+			inspector, reused := b.occupancy(ctx, p)
+			result.Warning = inspector.Warning
+			reason := inspector.Inspect(ctx, item)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := verify(item); err != nil {
+				return err
+			}
+			if reused && b.expired() {
+				continue
+			}
+			if reason != "" {
+				return errors.New(reason)
+			}
+			return nil
 		}
 	}
 	if item.DeleteMode == scan.Trash {
+		if err := checkCurrent(); err != nil {
+			return fail(err)
+		}
 		dest, err := trash.Move(item.Path)
 		if err != nil {
 			return fail(err)
@@ -162,8 +168,8 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err := ctx.Err(); err != nil {
 			return fail(err)
 		}
-		if b.expired() {
-			return fail(errors.New("占用状态检查超时"))
+		if err := checkCurrent(); err != nil {
+			return fail(err)
 		}
 		if err := root.Rename(name, stage); err != nil {
 			return fail(fmt.Errorf("暂存失败，可能被占用: %w", err))
