@@ -34,7 +34,7 @@
 
 ```sh
 make build     # 当前平台的桌面版，得到 ajk-desktop
-make app       # macOS，得到 bin/AJK.app，本机临时签名
+make app       # macOS，得到 bin/AJK.app，只含本机架构，本机临时签名
 make test      # Go 测试
 make test-ui   # 界面测试
 ```

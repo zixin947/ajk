@@ -1,6 +1,6 @@
-# 命令行发布
+# 发布
 
-scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 构建 darwin、linux、windows 的 amd64 和 arm64 压缩包。SHA256SUMS 覆盖压缩包。PR 与手动触发只上传测试产物，不授予发布权限。工作流进入默认分支后可在 Actions 手动试跑。
+scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 构建 darwin、linux、windows 的 amd64 和 arm64 压缩包。scripts/package-macos.sh 在 macOS 上构建通用的 AJK.app，本机临时签名，未公证，得到 AJK-macos.zip。SHA256SUMS 覆盖全部压缩包。发布说明取自 docs/releases/版本号.md，没有时自动生成。PR 与手动触发只上传测试产物，不授予发布权限。工作流进入默认分支后可在 Actions 手动试跑。
 
 仅已有版本标签的 push 进入发布作业。用 GitHub OIDC 和 cosign keyless 对清单签名，验证后创建 GitHub Release。独立验证时将下列版本替换为实际标签，在下载目录运行：
 
