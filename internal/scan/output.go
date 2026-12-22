@@ -184,7 +184,7 @@ func (i Item) OutputValid() bool {
 	}
 	return ok && k == i.Kind
 }
-func (i Item) EntryReason(name string) string {
+func (i *Item) EntryReason(name string) string {
 	if i.Kind == TestOutput {
 		n := strings.ToLower(name)
 		if filepath.Base(i.Path) == "coverage" {
