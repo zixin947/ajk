@@ -12,7 +12,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
 
-- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、worktree、session、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。无项目会话的 root 和 name 为空，工具缓存的 root 为 cache。只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
+- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、session、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。无项目会话的 root 和 name 为空，工具缓存的 root 为 cache。只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
 - 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error。seq 从 1 开始，对应当时的 done。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
 
@@ -22,7 +22,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 ## v0.3.0
 
-- Item 的 projectActivity 是 RFC3339 时间，未知为空。restore 取 locked、listed、none，非依赖为空。restoreCommand 只用于显示。agent-temp 使用 trash，进度分类为 temp。
+- Item 的 projectActivity 是 RFC3339 时间，未知为空。restore 取 locked、listed、none，非依赖为空。restoreCommand 只用于显示。test-output 使用 permanent，进度分类为 test。会话和日志使用 report-only。保留 trashBytes 和旧历史还原字段。
 - 工作区的 merged 为 yes、no 或 unknown，mergedInto 给出目标分支。result.branches 单列旧分支，不计入空间。计划可传 branches ID 数组，允许只选分支。清理结果与历史用 branch、repo 和 head 描述本地引用。
 - `POST /api/clean` 在开始前获取跨进程锁。锁冲突返回 409 `busy`，不消耗计划，在原有效期内可重试。
 - settings.autoClean 可写 enabled、intervalDays、idleDays。lastRunAt、nextRunAt、skipped 和 preview 只读。预告包含 at、runAfter、bytes 和 items。向 `POST /api/auto-clean` 提交 `{"action":"cancel"}` 可取消预告。网页只管理设置，不运行调度器。

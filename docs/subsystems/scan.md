@@ -18,7 +18,6 @@
 | target | Cargo.toml 或 pom.xml | 是 | [Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html)、[Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html) |
 | .venv | 目录内的 pyvenv.cfg | 是 | [Python venv](https://docs.python.org/3/library/venv.html) |
 | __pycache__ | pyproject.toml 或 setup.py | 是 | [Python 模块缓存](https://docs.python.org/3/tutorial/modules.html) |
-| .pytest_cache | pyproject.toml 或 setup.py | 是 | [pytest](https://docs.pytest.org/en/stable/how-to/cache.html) |
 | .gradle | build.gradle | 是 | [Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
 | .dart_tool | pubspec.yaml | 是 | [Dart](https://dart.dev/tools/pub/package-layout) |
 
@@ -28,7 +27,7 @@
 
 最多 4 个工作线程。每项遍历限深 128 层，每次访问条目检查 30 秒期限，不能中断已阻塞的系统调用。按设备和文件编号去重，跨项硬链接归到排序靠前的项。统计逻辑字节数，不保证等于实际释放空间。
 
-JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。依赖和构建产物要求统计完整、可重建、未受保护，项目和产物均闲置超过 7 天。命令行、网页和自动清理复用进程快照，项目中有其他进程的工作目录或打开的文件时取消预选。Windows 无进程快照，仍在执行时检查占用。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
+JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。依赖、构建和测试产物要求统计完整、可重建、未受保护，项目和产物均闲置超过 7 天。命令行、网页和自动清理复用进程快照，项目中有其他进程的工作目录或打开的文件时取消预选。Windows 无进程快照，仍在执行时检查占用。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
 
 验证命令为 `go test ./internal/scan ./internal/cli`、`make cli` 和 `./ajk scan --json`。
 
@@ -53,3 +52,25 @@ macOS 批量读取 `ATTR_CMNEXT_EXT_FLAGS`。未标记为可能共享的文件�
 复用发现阶段读取的普通文件时间，排除识别出的产物与 Git 对象。合并 Git 的 index、HEAD、logs/HEAD 和已识别的项目会话时间。工作区按自身位置判断。未遍历的隐藏目录、vendor、Pods 和未识别的会话不计入活动。活动未知时不预选。
 
 从依赖所在目录向上查到项目根，锁文件优先于清单。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
+
+## 测试和新增构建产物
+
+工具文档用来确认输出用途，以下是 AJK 额外要求的本机证据。只认真实目录和普通文件，存在 [CACHEDIR.TAG](https://bford.info/cachedir/spec.html) 时必须匹配规范签名。清理前再次检查。未识别时不按此规则清理。
+
+| 工具 | 目录和证据 |
+| --- | --- |
+| [nyc](https://github.com/istanbuljs/nyc) | `.nyc_output` 内有 JSON |
+| [Playwright](https://playwright.dev/docs/test-reporters) | `playwright-report` 有 index.html 和配置、data 目录或内嵌报告标记之一。blob-report 有配置和 ZIP |
+| [tox](https://tox.wiki/en/latest/config.html)、[Nox](https://nox.thea.codes/en/stable/usage.html) | .tox 有 tox 配置，.nox 有 noxfile.py |
+| [mypy](https://mypy.readthedocs.io/en/stable/command_line.html)、[Ruff](https://docs.astral.sh/ruff/configuration/)、[pytest](https://docs.pytest.org/en/stable/how-to/cache.html) | .mypy_cache、.ruff_cache、.pytest_cache 有有效标记。无标记时还接受有 mypy 配置的 mypy 缓存或含 v/cache/nodeids 的 pytest 缓存 |
+| [Jest](https://jestjs.io/docs/configuration)、[coverage.py](https://coverage.readthedocs.io/en/latest/commands/cmd_html.html) | coverage 有 lcov.info、coverage-final.json、clover.xml 或 coverage-summary.json。htmlcov 有 index.html 和 status.json |
+| [Playwright运行记录](https://github.com/microsoft/playwright/blob/main/packages/playwright/src/runner/lastRun.ts)、[dotnet-test](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-test-vstest) | test-results 有 .last-run.json，TestResults 有 trx 文件 |
+| [Allure结果](https://allurereport.org/docs/how-it-works-test-result-file/)、[Allure报告](https://allurereport.org/docs/v2/generate-report/) | allure-results 有结果或容器 JSON，allure-report 有 index.html 和 widgets/summary.json |
+| [Storybook](https://storybook.js.org/docs/sharing/publish-storybook)、[SvelteKit](https://svelte.dev/docs/kit/project-structure) | storybook-static 有 index.html 和 iframe.html，.svelte-kit 有项目配置和生成的 tsconfig.json |
+| [Nuxt构建](https://nuxt.com/docs/4.x/directory-structure/nuxt)、[Nuxt输出](https://nuxt.com/docs/4.x/directory-structure/output) | .nuxt 有 nuxt.d.ts 或 nuxt.json，.output 有 Nuxt 配置及 nitro.json |
+| [Parcel](https://parceljs.org/features/cli/)、[Angular](https://angular.dev/cli/cache) | .parcel-cache 有 data.mdb 和项目清单，.angular/cache 对应 angular.json |
+| [Next.js](https://nextjs.org/docs/app/guides/static-exports) | out 有 Next 配置和真实的 _next 子目录 |
+| [.NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build) | bin、obj 同级有项目文件。bin 要求 Debug 或 Release 下框架目录有 deps.json，obj 要求 project.assets.json |
+| [SwiftPM](https://docs.swift.org/main/documentation/packagemanagerdocs/usingbuildconfigurations/) | .build 同级有 Package.swift，内部有 build.db 或 workspace-state.json |
+
+coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置、保护和永久删除规则。
