@@ -313,16 +313,16 @@ func (h *host) remind(u reminder.Update) {
 func (h *host) auto(a *reminder.Auto) {
 	switch a.Stage {
 	case "preview":
-		if h.tell("ajk-auto", fmt.Sprintf(h.words("明天会自动清理 %d 项", "%d items will be cleaned tomorrow"), a.Items),
+		if h.tell("ajk-auto", fmt.Sprintf(h.words("明天会自动清理 %d 项", "Clean-up tomorrow, items: %d"), a.Items),
 			fmt.Sprintf(h.words("约 %s，都能重新生成。点开查看或取消。", "About %s, all of it can be made again. Open AJK to see or cancel it."), gigabytes(a.Bytes))) {
 			a.Confirm()
 		}
 	case "done":
 		body := h.words("清理了哪些，历史里都有。", "History lists what was cleaned.")
 		if a.Failed > 0 {
-			body = fmt.Sprintf(h.words("%d 项没有清理，原因在历史里。", "%d items were left alone. History says why."), a.Failed)
+			body = fmt.Sprintf(h.words("%d 项没有清理，原因在历史里。", "Left alone: %d. History says why."), a.Failed)
 		}
-		h.tell("ajk-auto", fmt.Sprintf(h.words("已自动清理 %d 项，腾出约 %s", "Cleaned %d items, about %s freed"), a.Items, gigabytes(a.Bytes)), body)
+		h.tell("ajk-auto", fmt.Sprintf(h.words("已自动清理 %d 项，腾出约 %s", "Automatic clean-up freed about %[2]s"), a.Items, gigabytes(a.Bytes)), body)
 		h.rescan()
 	}
 }
