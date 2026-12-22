@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, t } from "../assets/js/i18n.js";
+import { dictionaries, reason, setLang, t, toolName, toolNote } from "../assets/js/i18n.js";
 import { fixture } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
@@ -65,4 +65,8 @@ test("both languages say the same things", () => {
   assert.deepEqual(reason('正被占用；忽略的非产物 ".env"'), ["In use by a running program", "Has ignored files that may be your only copy: .env"]);
   assert.deepEqual(reason("以后新增的原因"), ["以后新增的原因"]);
   setLang("zh");
+  assert.equal(toolName("pnpm-v10"), "pnpm 存储 v10");
+  assert.equal(toolName("some-new-tool"), "some-new-tool");
+  assert.match(toolNote("pnpm-v10"), /没有项目在用/);
+  assert.equal(toolNote("npm"), "");
 });
