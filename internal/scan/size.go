@@ -35,6 +35,9 @@ var readFolder = os.ReadDir
 var measureLimit = 30 * time.Second
 
 func measure(result *Result, done func(int)) {
+	measureLive(result, func(_, n int) { done(n) })
+}
+func measureLive(result *Result, done func(int, int)) {
 	items := result.Items
 	shared := make([]links, len(items))
 	pool := crew.New()
@@ -61,7 +64,7 @@ func measure(result *Result, done func(int)) {
 			return
 		}
 		t := &tally{item: &items[i], shared: links{}, left: 1}
-		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(int(finished.Add(1))) })
+		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int
 	for i := len(items) - 1; i >= 0; i-- {

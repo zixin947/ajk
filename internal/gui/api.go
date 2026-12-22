@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ import (
 
 type object = map[string]any
 type api struct {
+	projects       []scan.LiveProject
 	stale          bool
 	scannedAt      string
 	scopeKey       string
@@ -108,7 +110,20 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		reply(w, 200, object{"rev": a.rev, "scan": a.scan, "run": run})
+		sc := maps.Clone(a.scan)
+		if sc["status"] == "running" {
+			sc["projects"] = append([]scan.LiveProject{}, a.projects...)
+		}
+		if run["status"] == "running" {
+			items, _ := a.run["items"].([]object)
+			recent := []object{}
+			for i := max(0, len(items)-12); i < len(items); i++ {
+				v := items[i]
+				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "bytes": v["bytes"], "error": v["error"]})
+			}
+			run["recent"] = recent
+		}
+		reply(w, 200, object{"rev": a.rev, "scan": sc, "run": run})
 		return
 	}
 	paths, e := appdir.Resolve()
@@ -264,6 +279,7 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	}
 	a.stale = a.result != nil
 	a.plan = nil
+	a.projects = nil
 	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
 	a.rev++
 	go a.start(paths, cfg, home)
@@ -273,6 +289,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	step := func(p scan.Progress) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.projects = p.Projects
 		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
 		a.rev++
 	}
