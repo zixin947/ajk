@@ -1,5 +1,14 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
+// How short of room the disk is: 0 is plenty, 1 is about to run out. A tenth of
+// a large disk is still a lot, so both the share and the amount have to be low.
+export function strain(disk, free = disk?.free) {
+  if (!disk?.total || !(free >= 0)) return 0;
+  const share = (0.2 - free / disk.total) / 0.15, amount = (100e9 - free) / 90e9;
+  return Math.max(0, Math.min(1, share, amount));
+}
+export const mood = (strain) => (strain > 0.9 ? "full" : strain > 0.15 ? "tight" : "fine");
+
 // Pure functions over a scan result: grouping, sums and what a choice includes.
 // No DOM here, so the arithmetic is tested on its own.
 
