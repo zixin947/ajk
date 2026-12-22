@@ -6,6 +6,7 @@ import (
 	"github.com/zixin947/ajk/internal/testenv"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -13,7 +14,10 @@ import (
 func TestCacheSelection(t *testing.T) {
 	h := testenv.Home(t)
 	path := filepath.Join(h, ".npm")
-	must(t, os.Mkdir(path, 0700))
+	if runtime.GOOS == "windows" {
+		path = filepath.Join(h, "AppData", "Local", "npm-cache")
+	}
+	must(t, os.MkdirAll(path, 0700))
 	old := time.Now().Add(-60 * 24 * time.Hour)
 	must(t, os.Chtimes(path, old, old))
 	r := scan.RunWithDiscovery(h, appdir.Config{}, nil, false)
