@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -10,7 +11,7 @@ func TestDeletionSnapshotAge(t *testing.T) {
 	b := p.NewBatch()
 	stale := &Inspector{Policy: p, paths: map[string]bool{item.Path: true}}
 	b.inspector = stale
-	b.unchanged = func() bool { return true }
+	b.supplement = func(context.Context, *Inspector) bool { return true }
 	b.started = time.Now()
 	if got := b.occupancy(t.Context(), p); got != stale {
 		t.Fatal("fresh snapshot discarded")

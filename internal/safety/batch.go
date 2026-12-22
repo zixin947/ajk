@@ -11,10 +11,10 @@ import (
 
 // Batch belongs to one serial execution. Never seed it with a planning inspector.
 type Batch struct {
-	policy    Policy
-	inspector *Inspector
-	started   time.Time
-	unchanged func() bool
+	policy     Policy
+	inspector  *Inspector
+	started    time.Time
+	supplement func(context.Context, *Inspector) bool
 }
 
 func (p Policy) NewBatch() *Batch { return &Batch{policy: p} }
@@ -34,8 +34,8 @@ func (b *Batch) occupancy(ctx context.Context, p Policy) *Inspector {
 	if b == nil {
 		return NewInspector(ctx, p)
 	}
-	if b.inspector == nil || b.inspector.Incomplete() || b.expired() || !b.unchanged() {
-		b.unchanged = processGuard()
+	if b.inspector == nil || b.inspector.Incomplete() || b.expired() || !b.supplement(ctx, b.inspector) {
+		b.supplement = processGuard()
 		b.started = time.Now()
 		b.inspector = NewInspector(ctx, p)
 	}

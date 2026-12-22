@@ -2,4 +2,8 @@
 
 package safety
 
-func processGuard() func() bool { return func() bool { return false } }
+import "context"
+
+func processGuard() func(context.Context, *Inspector) bool {
+	return func(context.Context, *Inspector) bool { return false }
+}

@@ -10,7 +10,12 @@ import (
 )
 
 func openPaths(ctx context.Context) (map[string]bool, int, error) {
-	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", "-u", fmt.Sprint(os.Getuid()), "-Fpn0")
+	return readOpenPaths(ctx, "-u", fmt.Sprint(os.Getuid()))
+}
+func readOpenPaths(ctx context.Context, flag, value string) (map[string]bool, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", flag, value, "-Fpn0")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
