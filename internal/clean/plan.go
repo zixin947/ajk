@@ -25,15 +25,16 @@ type Choice struct {
 
 type Plan struct {
 	history.Summary
-	Schema       int         `json:"schema"`
-	DryRun       bool        `json:"dryRun"`
-	Items        []Choice    `json:"items"`
-	Protected    []scan.Item `json:"protected"`
-	Skipped      int         `json:"skipped"`
-	PlannedBytes int64       `json:"plannedBytes"`
-	Planned      int         `json:"planned"`
-	Warnings     []string    `json:"warnings"`
-	Error        string      `json:"error,omitempty"`
+	Branches     []scan.Branch `json:"branches"`
+	Schema       int           `json:"schema"`
+	DryRun       bool          `json:"dryRun"`
+	Items        []Choice      `json:"items"`
+	Protected    []scan.Item   `json:"protected"`
+	Skipped      int           `json:"skipped"`
+	PlannedBytes int64         `json:"plannedBytes"`
+	Planned      int           `json:"planned"`
+	Warnings     []string      `json:"warnings"`
+	Error        string        `json:"error,omitempty"`
 }
 
 func (p *Plan) warn(w string) {
@@ -123,7 +124,19 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			return err
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
-		if !scan.Protected(cfg.Protect, c.Item) {
+		if c.Kind == "branch" {
+			r.Error = "分支不在计划中"
+			for _, b := range p.Branches {
+				if b.ID == c.ID {
+					if e := b.Delete(ctx, cfg); e != nil {
+						r.Error = e.Error()
+					} else {
+						r.Error = ""
+					}
+					break
+				}
+			}
+		} else if !scan.Protected(cfg.Protect, c.Item) {
 			r = policy.Delete(ctx, c.Item)
 		}
 		c.Result = &r
@@ -137,7 +150,12 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			status = "失败 " + r.Error
 		}
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
-		event := history.Event{RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		event := history.Event{Kind: c.Kind, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.Kind == "branch" {
+			event.Repo = c.Path
+			event.Branch = c.Branch
+			event.Head = c.Head
+		}
 		if c.DeleteMode == scan.Trash {
 			event.Fingerprint = &c.Fingerprint
 		}

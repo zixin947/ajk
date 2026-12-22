@@ -17,6 +17,9 @@ import (
 )
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
+	return gitInput(ctx, dir, "", args...)
+}
+func gitInput(ctx context.Context, dir, input string, args ...string) (string, error) {
 	removing := len(args) == 3 && args[0] == "worktree" && args[1] == "remove"
 	limit := 5 * time.Second
 	if removing {
@@ -38,6 +41,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	if removing {
 		detachGit(cmd)
 	}
+	cmd.Stdin = strings.NewReader(input)
 	cmd.WaitDelay = time.Second
 	b, err := cmd.Output()
 	if err != nil {
@@ -188,7 +192,8 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 	}
 	item.Head = head
 	item.Branch = branch
-	if !reachable(ctx, main, head) {
+	item.Merged, item.MergedInto = merged(ctx, main, head)
+	if !reachable(ctx, main, head) && !(be == nil && branch != "" && branch != "HEAD" && item.Merged == "yes") {
 		add("未推送或合并状态未知")
 	}
 	for _, name := range []string{"locked", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD"} {
