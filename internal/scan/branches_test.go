@@ -36,8 +36,27 @@ func TestSquashBranch(t *testing.T) {
 		g("commit", "-m", n)
 	}
 	g("switch", "main")
+	if m, _ := merged(t.Context(), h, g("rev-parse", "test/topic")); m != "no" {
+		t.Error(m)
+	}
 	g("merge", "--squash", "test/topic")
+	write(t, filepath.Join(h, "other"), "other")
+	g("add", "other")
 	g("commit", "-m", "merged")
+	raw := strings.Replace(g("cat-file", "commit", "HEAD"), "\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n Zm9v\n -----END PGP SIGNATURE-----\n\n", 1)
+	write(t, filepath.Join(h, "signed"), raw+"\n")
+	g("update-ref", "refs/heads/main", g("hash-object", "-w", "-t", "commit", "signed"))
+	write(t, filepath.Join(h, "probe"), "#!/bin/sh\ntouch invoked\n")
+	if err := os.Chmod(filepath.Join(h, "probe"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	g("config", "log.showSignature", "true")
+	g("config", "gpg.program", "./probe")
+	t.Cleanup(func() {
+		if _, e := os.Stat(filepath.Join(h, "invoked")); !os.IsNotExist(e) {
+			t.Error("external verifier invoked")
+		}
+	})
 	s := newScanner()
 	s.plugins = []agent.Plugin{{ID: "test", BranchPrefix: "test/"}}
 	got := s.oldBranches(t.Context(), h, appdir.Config{})

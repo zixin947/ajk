@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -50,16 +51,29 @@ func merged(ctx context.Context, r, h string) (string, string) {
 		ref := prefix + name
 		base, e := git(ctx, r, "merge-base", h, ref)
 		if e != nil {
+			var exit *exec.ExitError
+			if errors.As(e, &exit) && exit.ExitCode() == 1 {
+				state = "no"
+			}
 			continue
 		}
 		if base == h {
 			return "yes", name
 		}
-		rev, e := git(ctx, r, "rev-list", "--max-count=65", base+".."+ref)
-		if e != nil || len(strings.Fields(rev)) > 64 {
+		tip, e := git(ctx, r, "rev-parse", "--verify", ref)
+		if e != nil {
 			continue
 		}
-		diff, e := git(ctx, r, "diff", "--no-ext-diff", "--no-textconv", "--binary", base, h)
+		if base == tip {
+			state = "no"
+			continue
+		}
+		files, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", base, h)
+		if e != nil || files == "" || len(files) > 128<<10 || strings.Count(files, "\x00") > 4096 {
+			continue
+		}
+		paths := strings.Split(strings.TrimSuffix(files, "\x00"), "\x00")
+		diff, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", base, h)
 		if e != nil || diff == "" || len(diff) > 8<<20 {
 			continue
 		}
@@ -67,8 +81,9 @@ func merged(ctx context.Context, r, h string) (string, string) {
 		if e != nil || len(strings.Fields(id)) != 2 {
 			continue
 		}
-		log, e := git(ctx, r, "log", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", "-64", base+".."+ref)
-		if e != nil || len(log) > 16<<20 {
+		args := []string{"log", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", "-1001", base + ".." + tip, "--"}
+		log, e := git(ctx, r, append(args, paths...)...)
+		if e != nil || len(log) > 16<<20 || strings.Count("\n"+log, "\ncommit ") > 1000 {
 			continue
 		}
 		ids, e := gitInput(ctx, r, log+"\n", "patch-id", "--stable")
