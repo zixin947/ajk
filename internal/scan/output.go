@@ -58,7 +58,8 @@ func hasFile(dir string, suffixes ...string) bool {
 	return false
 }
 
-func output(path string) (Kind, bool) {
+func output(path string) (Kind, bool) { return outputContext(context.Background(), path) }
+func outputContext(ctx context.Context, path string) (Kind, bool) {
 	name := filepath.Base(path)
 	parent := filepath.Dir(path)
 	kind := TestOutput
@@ -160,7 +161,7 @@ func output(path string) (Kind, bool) {
 		if outsideRepo != nil && outsideRepo(parent) {
 			return kind, false
 		}
-		_, e := git(context.Background(), parent, "check-ignore", "-q", "--", name+"/")
+		_, e := git(ctx, parent, "check-ignore", "-q", "--", name+"/")
 		return kind, e == nil
 	}
 	return kind, true
@@ -177,7 +178,8 @@ func containsText(dir, name, needle string) bool {
 	b, e := io.ReadAll(io.LimitReader(f, 2<<20))
 	return e == nil && strings.Contains(string(b), needle)
 }
-func (i Item) OutputValid() bool {
+func (i Item) OutputValid() bool { return i.OutputValidContext(context.Background()) }
+func (i Item) OutputValidContext(ctx context.Context) bool {
 	if platformValid != nil {
 		if valid, known := platformValid(i); known {
 			return valid
@@ -186,7 +188,7 @@ func (i Item) OutputValid() bool {
 	if !i.Kind.BuildLike() {
 		return true
 	}
-	k, ok := output(i.Path)
+	k, ok := outputContext(ctx, i.Path)
 	if k == "" {
 		return i.Kind != TestOutput
 	}

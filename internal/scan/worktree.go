@@ -119,14 +119,14 @@ func (s *scanner) worktree(path string) {
 	if owner == "" {
 		return
 	}
-	main, _ := identity(context.Background(), path)
+	main, _ := identity(s.ctx, path)
 	if main == "" {
 		return
 	}
 	s.add(Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
 }
 
-func ignoredArtifact(root, name string) bool {
+func ignoredArtifact(ctx context.Context, root, name string) bool {
 	rel := filepath.FromSlash(strings.TrimSuffix(name, "/"))
 	if !filepath.IsLocal(rel) {
 		return false
@@ -138,7 +138,7 @@ func ignoredArtifact(root, name string) bool {
 			return false
 		}
 		if info.IsDir() {
-			if _, ok := output(path); ok {
+			if _, ok := outputContext(ctx, path); ok {
 				return true
 			}
 		}
@@ -253,7 +253,7 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 				continue
 			}
 			if name, ok := strings.CutPrefix(line, "! "); ok {
-				if !ignoredArtifact(path, name) {
+				if !ignoredArtifact(ctx, path, name) {
 					add("忽略的非产物 " + strconv.Quote(name))
 				}
 			} else {

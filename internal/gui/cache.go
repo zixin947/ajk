@@ -44,6 +44,7 @@ func (a *api) restore() {
 	}
 	a.stale = true
 	a.scannedAt = s.ScannedAt
+	a.scopeKey = s.Scope
 	a.scanID = "cached"
 	a.result = &s.Result
 	a.result.Roots = s.Roots
@@ -71,7 +72,7 @@ func (a *api) protect(c appdir.Config) {
 	}
 }
 func (a *api) save(paths appdir.Paths, c appdir.Config) {
-	if a.result == nil || a.stale || os.MkdirAll(paths.Cache, 0700) != nil {
+	if a.result == nil || os.MkdirAll(paths.Cache, 0700) != nil {
 		return
 	}
 	f, e := os.CreateTemp(paths.Cache, ".last-*")

@@ -36,16 +36,15 @@ const batchLimit = 24000
 // untracked returns which of the files git lists as neither tracked nor
 // ignored. Names are relative to cwd, with slashes. It gives the answer of one
 // call per file, in as few calls as fit.
-func untracked(cwd string, files []string) map[string]bool {
+func untracked(ctx context.Context, cwd string, files []string) map[string]bool {
 	found := map[string]bool{}
 	if len(files) == 0 || noRepo(cwd) {
 		return found
 	}
-	ctx := context.Background()
 	usable, tested := true, false
 	var ask func([]string)
 	ask = func(batch []string) {
-		if !usable {
+		if !usable || ctx.Err() != nil {
 			return
 		}
 		out, err := git(ctx, cwd, append([]string{"--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--"}, batch...)...)

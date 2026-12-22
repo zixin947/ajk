@@ -6,7 +6,15 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 验证用 go test -race ./internal/gui，所有写操作使用临时 HOME。
 
-网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。只在完整扫描后原子保存，清理开始前作废，结束后保存剩余项。版本或范围不符、损坏时忽略。result.stale 为 true 时只可浏览和勾选，scannedAt 为上次完成时间。服务拒绝用旧快照生成计划。命令行不使用快照。
+网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。完整扫描后原子保存，清理开始前作废，结束后保存剩余项及原来的 scannedAt。版本或范围不符、损坏时忽略。命令行不使用快照。
+
+## macOS 上从旧列表生成计划
+
+`POST /api/plan` 接收当前 scanId 和用户选择的 ids、branches。遇到后台扫描时先取消并等锁释放。取消后扫描回到 idle，保留上次结果和完成时间。旧快照或超过十分钟的扫描要重新发现和测量选项。其他平台仍需完成新扫描。
+
+核对在接口锁外运行。只有 `GET /api/progress` 会临时返回 check.done 和 check.total，发现阶段 total 为 0。断开请求会取消核对，新请求取代旧请求时旧请求返回 409 superseded。核对时发起扫描或清理返回 409 busy。未知 ID 返回 400，扫描编号、配置范围或身份不符返回 409 scan_expired。
+
+计划的 changed 数组列出已消失、活动变化、恢复依据变化或项目占用导致取消预选的项，以及指向已变的分支。每项有 reason，不计入计划数或预计释放量。受保护项另列。手动勾选的非默认项仍需通过保护检查。核对更新列表与 rev，保留 scanId、scannedAt 和 stale。清理遇到扫描时也先取消扫描，锁冲突不消耗有效计划。
 
 ## 进度与空间
 
@@ -27,3 +35,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 - `POST /api/clean` 在开始前获取跨进程锁。锁冲突返回 409 `busy`，不消耗计划，在原有效期内可重试。
 - settings.autoClean 可写 enabled、intervalDays、idleDays。lastRunAt、nextRunAt、skipped 和 preview 只读。预告包含 at、runAfter、bytes 和 items。向 `POST /api/auto-clean` 提交 `{"action":"cancel"}` 可取消预告。网页只管理设置，不运行调度器。
 - 历史 trigger 区分 manual 和 auto，旧记录按 manual 读取。每项保留 restoreCommand。
+
+## 磁盘空间
+
+macOS 的 `/api/state` 和清理中的 `/api/progress` 返回 `disk`，其中 `free` 和 `total` 为家目录所在卷的用户可用字节数和总字节数。进度轮询最多每秒读取一次。清理开始前强制读取并保存为 `run.freeBefore`。读取失败或平台不支持时，`disk` 为 null，`freeBefore` 为 0。其他进程和 APFS 共享块都会影响磁盘读数，前后差值不能直接当作本次清理量。

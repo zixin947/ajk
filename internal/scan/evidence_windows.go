@@ -325,6 +325,9 @@ func (s *scanner) tableWrites() map[string]Item {
 		_ = table.save(paths)
 	}
 
+	if s.ctx.Err() != nil {
+		return seen
+	}
 	// Look at each named file once, however many records name it.
 	places := map[place]target{}
 	var names []place
@@ -353,7 +356,7 @@ func (s *scanner) tableWrites() map[string]Item {
 		cwds = append(cwds, cwd)
 	}
 	answers := make([]map[string]bool, len(cwds))
-	crew.Each(len(cwds), func(n int) { answers[n] = untracked(cwds[n], ask[cwds[n]]) })
+	crew.Each(len(cwds), func(n int) { answers[n] = untracked(s.ctx, cwds[n], ask[cwds[n]]) })
 	reported := map[string]map[string]bool{}
 	for n, cwd := range cwds {
 		reported[cwd] = answers[n]

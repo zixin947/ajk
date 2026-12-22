@@ -18,7 +18,7 @@ func (a *activity) add(t time.Time) {
 		a.latest = t
 	}
 }
-func (a *activity) git(root string) {
+func (a *activity) git(ctx context.Context, root string) {
 	dir := filepath.Join(root, ".git")
 	st, e := os.Lstat(dir)
 	if os.IsNotExist(e) {
@@ -29,7 +29,7 @@ func (a *activity) git(root string) {
 		return
 	}
 	if !st.IsDir() {
-		dir, e = git(context.Background(), root, "rev-parse", "--absolute-git-dir")
+		dir, e = git(ctx, root, "rev-parse", "--absolute-git-dir")
 		if e != nil {
 			a.bad = true
 			return
@@ -55,6 +55,9 @@ func (s *scanner) activity() {
 	// Fold each directory into its ancestors once, independent of the number of projects.
 	totals := map[string]activity{}
 	for dir, v := range s.times {
+		if s.ctx.Err() != nil {
+			return
+		}
 		if v.latest.IsZero() && !v.bad {
 			continue
 		}
@@ -67,6 +70,9 @@ func (s *scanner) activity() {
 	}
 	cache := map[string]activity{}
 	for j := range items {
+		if s.ctx.Err() != nil {
+			return
+		}
 		i := &items[j]
 		if !i.Kind.BuildLike() && i.Kind != Dependency && i.Kind != Worktree {
 			continue
@@ -89,7 +95,7 @@ func (s *scanner) activity() {
 		if !ok {
 			a = totals[root]
 			a.bad = a.bad || !s.visited[root]
-			a.git(root)
+			a.git(s.ctx, root)
 			if platformActivity != nil {
 				platformActivity(s, root, &a)
 			}

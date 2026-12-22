@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -239,6 +240,33 @@ func TestTableReadsOnlyWhatIsNew(t *testing.T) {
 }
 
 // Many names take several calls, and one bad name must not hide the others.
+// A scan that was called off leaves nothing behind, and reads no sessions.
+func TestCancelledScanReadsNothing(t *testing.T) {
+	home := sandbox(t)
+	withAgents(t)
+	project := filepath.Join(home, "project")
+	mkdir(t, project)
+	write(t, session(home, 1), meta(t, project))
+	paths, err := appdir.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if r := RunContext(ctx, home, appdir.Config{}, nil, nil); len(r.Items) != 0 || len(r.Found) != 0 {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(tableFile(paths)); !os.IsNotExist(err) {
+		t.Fatal("sessions were read", err)
+	}
+	if r := RunContext(t.Context(), home, appdir.Config{}, nil, nil); len(r.Found) != 1 {
+		t.Fatal(r.Found)
+	}
+	if _, err := os.Stat(tableFile(paths)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUntrackedInBatches(t *testing.T) {
 	repo := filepath.Join(sandbox(t), "repo")
 	mkdir(t, repo)
@@ -252,7 +280,7 @@ func TestUntrackedInBatches(t *testing.T) {
 		write(t, filepath.Join(repo, f), "x")
 	}
 	runGit(t, repo, "add", "tracked")
-	got := untracked(repo, files)
+	got := untracked(t.Context(), repo, files)
 	if len(got) != 500 || got["tracked"] || got["module/inside"] {
 		t.Fatal(len(got), got["tracked"], got["module/inside"])
 	}

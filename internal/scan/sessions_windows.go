@@ -28,9 +28,12 @@ const (
 // and on Windows these say as much about where the projects are. The sessions
 // come with it.
 func (s *scanner) sessionFolders(home string, p agent.Plugin) ([]string, []ran) {
+	if s.ctx.Err() != nil {
+		return nil, nil
+	}
 	var folders []string
 	if p.ProjectRoots != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), sessionTime)
+		ctx, cancel := context.WithTimeout(s.ctx, sessionTime)
 		paths, err := p.ProjectRoots(ctx, home)
 		cancel()
 		if err != nil {

@@ -3,7 +3,6 @@ package scan
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -46,6 +45,39 @@ func (e evidence) writes(owner string) []string {
 	}
 	return out
 }
+func (s *scanner) recentEvidence(since time.Time) {
+	if since.IsZero() {
+		return
+	}
+	var recent []Item
+	for _, v := range s.result.Items {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if v.Kind != AgentSession {
+			recent = append(recent, v)
+			continue
+		}
+		if info, e := os.Lstat(v.Path); e == nil && !info.ModTime().Before(since) {
+			recent = append(recent, v)
+		}
+	}
+	// Use a private slice. Only carry forward restrictions on products.
+	r := newScanner()
+	r.ctx = s.ctx
+	r.result.Roots = s.result.Roots
+	r.result.Items = recent
+	r.evidence()
+	for _, i := range r.result.Items {
+		if i.Protected == "包含仅报告文件" {
+			for j := range s.result.Items {
+				if s.result.Items[j].ID == i.ID {
+					s.result.Items[j].Protected = i.Protected
+				}
+			}
+		}
+	}
+}
 func (s *scanner) evidence() {
 	seen := map[string]Item{}
 	budget := int64(128 << 20)
@@ -54,6 +86,9 @@ func (s *scanner) evidence() {
 		seen, records = platformWrites(s), nil
 	}
 	for _, record := range records {
+		if s.ctx.Err() != nil {
+			return
+		}
 		if record.Kind != AgentSession || record.Project.Root == "" {
 			continue
 		}
@@ -88,7 +123,7 @@ func (s *scanner) evidence() {
 		lr := &io.LimitedReader{R: reader, N: limit}
 		lines := bufio.NewScanner(lr)
 		lines.Buffer(nil, 1<<20)
-		for lines.Scan() {
+		for s.ctx.Err() == nil && lines.Scan() {
 			raw := lines.Bytes()
 			if !bytes.Contains(raw, []byte("Write")) && !bytes.Contains(raw, []byte("apply_patch")) {
 				continue
@@ -119,7 +154,7 @@ func (s *scanner) evidence() {
 				if e != nil {
 					continue
 				}
-				output, e := git(context.Background(), cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.ToSlash(rel))
+				output, e := git(s.ctx, cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.ToSlash(rel))
 				if e != nil || output != filepath.ToSlash(rel)+"\x00" {
 					continue
 				}

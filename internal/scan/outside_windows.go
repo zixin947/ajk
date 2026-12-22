@@ -34,6 +34,9 @@ type job struct {
 // were started in, such as D:\work for a project on J:. With only, it asks
 // the sessions of the projects below these folders and no others.
 func (s *scanner) outside(home string, sessions []ran, only []string, add func(path, source string) (string, error)) int {
+	if s.ctx.Err() != nil {
+		return 0
+	}
 	real := map[string]string{}
 	var projects []string
 	for _, r := range sessions {

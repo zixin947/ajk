@@ -71,6 +71,9 @@ func (s *scanner) records() {
 
 			pattern := regexp.MustCompile(r.Pattern)
 			err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+				if s.ctx.Err() != nil {
+					return fs.SkipAll
+				}
 				if err != nil {
 					return err
 				}

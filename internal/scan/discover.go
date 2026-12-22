@@ -42,20 +42,22 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
-	repos    []string
-	times    map[string]activity
-	mu       sync.Mutex
-	pool     *crew.Crew
-	snapshot []Item
-	sizes    map[int]int64
-	watch    func(Progress)
-	told     time.Time
-	home     string
-	projects map[string][]string
-	result   Result
-	agents   map[string]string
-	plugins  []agent.Plugin
-	visited  map[string]bool
+	routes, expand map[string]bool
+	ctx            context.Context
+	repos          []string
+	times          map[string]activity
+	mu             sync.Mutex
+	pool           *crew.Crew
+	snapshot       []Item
+	sizes          map[int]int64
+	watch          func(Progress)
+	told           time.Time
+	home           string
+	projects       map[string][]string
+	result         Result
+	agents         map[string]string
+	plugins        []agent.Plugin
+	visited        map[string]bool
 	// outsides holds when the project behind a folder was last worked on.
 	// Only platformRoots fills it.
 	outsides map[string]time.Time
@@ -175,7 +177,10 @@ func (s *scanner) publish(p Progress, force bool) {
 
 // Folders are read side by side. Whatever they add to is behind the lock, and
 // the result is sorted at the end, so the order they finish in does not show.
-func (s *scanner) visit(dir string, depth int) {
+func (s *scanner) visitPath(dir string, depth int, expand bool) {
+	if s.ctx.Err() != nil {
+		return
+	}
 	var a activity
 	defer func() {
 		s.mu.Lock()
@@ -204,14 +209,17 @@ func (s *scanner) visit(dir string, depth int) {
 		s.warn(err)
 		return
 	}
+	expand = expand || s.expand[dir]
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
+		expand = true
 		s.worktree(dir)
 	} else if err == nil && info.IsDir() {
 		s.mu.Lock()
+		expand = true
 		s.repos = append(s.repos, dir)
 		s.mu.Unlock()
 	}
-	entries, err := sourceEntries(dir)
+	entries, err := sourceContext(s.ctx, dir)
 	if depth == 0 && err == nil {
 		s.mu.Lock()
 		s.result.ReadableRoot = true
@@ -223,6 +231,9 @@ func (s *scanner) visit(dir string, depth int) {
 		return
 	}
 	for _, e := range entries {
+		if s.ctx.Err() != nil {
+			return
+		}
 		name := e.Name()
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
@@ -235,6 +246,9 @@ func (s *scanner) visit(dir string, depth int) {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		if !expand && !s.routes[path] {
+			continue
+		}
 		r, known := rules[name]
 		if staged(name) {
 			r = rule{kind: Build, rebuildable: true}
@@ -243,7 +257,7 @@ func (s *scanner) visit(dir string, depth int) {
 			known = s.matches(path, r)
 		}
 		if !known {
-			if k, ok := output(path); ok {
+			if k, ok := outputContext(s.ctx, path); ok {
 				r = rule{kind: k, rebuildable: true}
 				known = true
 			}
@@ -283,7 +297,7 @@ func (s *scanner) visit(dir string, depth int) {
 						s.mu.Lock()
 						s.result.Roots = append(s.result.Roots, wt)
 						s.mu.Unlock()
-						s.pool.Add(func() { s.visit(wt, depth+2) })
+						s.pool.Add(func() { s.visitPath(wt, depth+2, expand) })
 					} else if err != nil && !os.IsNotExist(err) {
 						s.warn(err)
 					}
@@ -291,7 +305,7 @@ func (s *scanner) visit(dir string, depth int) {
 			}
 			continue
 		}
-		s.pool.Add(func() { s.visit(path, depth+1) })
+		s.pool.Add(func() { s.visitPath(path, depth+1, expand) })
 	}
 }
 
@@ -315,7 +329,7 @@ func (s *scanner) resolveRoot(root string) (string, error) {
 		return "", err
 	}
 	for p := real; filepath.Dir(p) != p; p = filepath.Dir(p) {
-		if _, ok := output(p); ok {
+		if _, ok := outputContext(s.ctx, p); ok {
 			return "", nil
 		}
 		if r, ok := rules[filepath.Base(p)]; ok && s.matches(p, r) {
@@ -330,31 +344,90 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(home, config, roots, discover, nil)
+	return run(context.Background(), home, config, roots, discover, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(home, config, nil, true, watch)
+	return run(context.Background(), home, config, nil, true, watch, nil)
 }
 
-func run(home string, config appdir.Config, roots []string, discover bool, watch func(Progress)) Result {
+// Selection contains identities only. Paths never become search roots.
+type Selection struct {
+	Since    time.Time
+	Paths    []string
+	IDs      map[string]bool
+	Repos    map[string]bool
+	Progress func(done, total int)
+}
+
+func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
+	return run(ctx, home, config, nil, true, watch, sel)
+}
+func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection) Result {
 	s := newScanner()
+	s.ctx = ctx
 	s.times = map[string]activity{}
 	s.home = home
 	s.watch = watch
 	s.pool = crew.New()
-	for _, r := range s.roots(home, config, roots, discover) {
-		s.pool.Add(func() { s.visit(r.Path, 0) })
+	s.result.Found = s.roots(home, config, roots, discover)
+	if sel != nil {
+		// Hints may prune a walk but never authorize an access. Only enter
+		// directories reached from current roots through normal discovery.
+		s.routes = map[string]bool{}
+		s.expand = map[string]bool{}
+		for _, path := range sel.Paths {
+			s.expand[filepath.Dir(path)] = true
+			for d := path; d != filepath.Dir(d); d = filepath.Dir(d) {
+				s.routes[d] = true
+			}
+		}
 	}
-	s.pool.Run(crew.Size())
+	for _, r := range s.result.Found {
+		if sel == nil || s.routes[r.Path] {
+			s.pool.Add(func() { s.visitPath(r.Path, 0, sel == nil) })
+		}
+	}
+	s.pool.RunContext(ctx, crew.Size())
+	if ctx.Err() != nil {
+		return Result{}
+	}
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
 		s.records()
-
+		if sel != nil {
+			// New records get a separate budget so old sessions cannot crowd them
+			// out. Also recheck older evidence: the saved timestamp is not trusted.
+			s.recentEvidence(sel.Since)
+		}
 		s.evidence()
 		s.tools()
+	}
+	if ctx.Err() != nil {
+		return Result{}
+	}
+	if sel != nil {
+		// Re-read session metadata rather than relying on timestamps in an untrusted snapshot.
+		var trees []string
+		for _, v := range s.result.Items {
+			if v.Kind == Worktree && sel.IDs[v.ID] {
+				trees = append(trees, v.Path)
+			}
+		}
+		s.result.Items = slices.DeleteFunc(s.result.Items, func(v Item) bool {
+			if sel.IDs[v.ID] || v.Kind == AgentSession {
+				return false
+			}
+			for _, tree := range trees {
+				if contains(tree, v.Path) {
+					return false
+				}
+			}
+			return true
+		})
+		s.repos = slices.DeleteFunc(s.repos, func(repo string) bool { return !sel.Repos[repo] })
 	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
@@ -375,37 +448,55 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 	gitItems := make(map[int]*Item)
 	jobs := crew.New()
 	for n, r := range s.repos {
-		jobs.Add(func() { groups[n] = s.oldBranches(context.Background(), r, config) })
+		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
 	}
 	for n, v := range items {
 		if v.Kind == Worktree {
 			gitItems[n] = &v
-			jobs.Add(func() { v.Protected = CheckWorktree(context.Background(), home, &v) })
+			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
 		}
 	}
 	var gitDone sync.WaitGroup
-	gitDone.Go(func() { jobs.Run(crew.Size()) })
+	gitDone.Go(func() { jobs.RunContext(ctx, crew.Size()) })
 	if watch == nil {
-		measure(&s.result, func(int) {})
+		var mu sync.Mutex
+		count := 0
+		measureContext(ctx, &s.result, func(i, _ int) {
+			if sel != nil && sel.Progress != nil && sel.IDs[items[i].ID] {
+				mu.Lock()
+				count++
+				sel.Progress(count, len(sel.IDs))
+				mu.Unlock()
+			}
+		})
 	} else {
 		// Keep immutable discovery data separate from concurrent measurement.
 		s.snapshot = slices.Clone(items)
 		s.sizes = map[int]int64{}
 		s.publish(Progress{Total: len(items)}, true)
-		measureLive(&s.result, func(i, _ int) {
+		measureContext(ctx, &s.result, func(i, _ int) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.sizes[i] = items[i].Size.Estimate()
 			s.publish(Progress{Done: len(s.sizes), Total: len(items)}, false)
 		})
+		if ctx.Err() != nil {
+			gitDone.Wait()
+			return Result{}
+		}
 		// Hard links have now been assigned in stable order.
 		for i, v := range items {
 			s.sizes[i] = v.Size.Estimate()
 		}
 		s.publish(Progress{Done: len(items), Total: len(items)}, true)
 	}
-	s.activity()
+	if ctx.Err() == nil {
+		s.activity()
+	}
 	gitDone.Wait()
+	if ctx.Err() != nil {
+		return Result{}
+	}
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -426,5 +517,9 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 		s.result.Branches = append(s.result.Branches, group...)
 	}
 
+	if sel != nil {
+		s.result.Items = slices.DeleteFunc(items, IsRecord)
+		s.result.Recount()
+	}
 	return s.result
 }
