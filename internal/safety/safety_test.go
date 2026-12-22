@@ -139,7 +139,7 @@ func TestUnknownUsage(t *testing.T) {
 func TestPermanent(t *testing.T) {
 	p, item := fixture(t)
 	r := p.Delete(t.Context(), item)
-	if r.Error != "" || r.Bytes != 3 || r.Mode != scan.Permanent {
+	if r.Error != "" || item.Size.Bytes != 3 || r.Bytes != item.Size.Estimate() || r.Mode != scan.Permanent {
 		t.Fatal(r)
 	}
 	if _, err := os.Lstat(item.Path); !os.IsNotExist(err) {
@@ -179,7 +179,7 @@ func TestTrash(t *testing.T) {
 		}
 		return
 	}
-	if r.Error != "" || r.Bytes != 3 || r.TrashPath == "" {
+	if r.Error != "" || item.Size.Bytes != 3 || r.Bytes != item.Size.Estimate() || r.TrashPath == "" {
 		t.Fatal(r)
 	}
 	b, err := os.ReadFile(filepath.Join(r.TrashPath, "file"))

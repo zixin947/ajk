@@ -43,7 +43,7 @@ test("a slow answer to the first scan does not start, or complain about, a secon
 test("cleaning needs a fresh check, then a confirmation of that exact plan", async () => {
   const { page, server, done } = await visit();
   await dock(page).getByRole("button", { name: "清理…" }).click();
-  await sheet(page).getByText("清理 8 项，腾出 12.0 GB？").waitFor();
+  await sheet(page).getByText("清理 8 项，腾出约 12.0 GB？").waitFor();
   assert.deepEqual(server.calls.map((c) => c.name), ["plan"]);
   assert.equal(server.calls[0].body.ids.length, 8);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消", "Return must not start a deletion");
@@ -238,5 +238,16 @@ test("cached choices remain visible until fresh results arrive", async () => {
     await page.waitForFunction(() => !document.querySelector(".dock-in .ink")?.disabled && !document.body.innerText.includes("正在更新上次结果"), null, { timeout: 6000 });
     assert.equal(await box.isChecked(), checked);
     assert.equal(await button.isEnabled(), true);
+  } finally { await done(); }
+});
+
+test("an estimate explains the difference from content size", async () => {
+  const items = fixture();
+  items[0].size.freeable = 820e6;
+  const { page, done } = await visit({ items });
+  try {
+    await page.locator(".group-head", { hasText: "storefront" }).click();
+    await page.getByText("内容 1.4 GB，实际约能腾出 820 MB").waitFor({ timeout: 4000 });
+    assert.match(await page.locator(".figure").first().innerText(), /≈/);
   } finally { await done(); }
 });

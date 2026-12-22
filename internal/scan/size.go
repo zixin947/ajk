@@ -13,7 +13,32 @@ import (
 )
 
 type key struct{ device, inode uint64 }
-type links map[key]int64
+type footprint struct{ content, delta int64 }
+type linkCount struct {
+	footprint
+	found, total uint64
+}
+type links map[key]linkCount
+
+func (l links) record(k key, v linkCount) {
+	if old, ok := l[k]; ok {
+		v.found += old.found
+		if old.total != v.total || old.content != v.content {
+			v.total = 0
+		}
+	}
+	l[k] = v
+}
+
+func (s *Size) add(f footprint) {
+	estimate := s.Estimate() + f.content + f.delta
+	s.Bytes += f.content
+	if estimate != s.Bytes {
+		s.Freeable = &estimate
+	} else {
+		s.Freeable = nil
+	}
+}
 
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
@@ -25,7 +50,7 @@ type tally struct {
 	incomplete, observed bool
 	reason, where        string
 	left                 int
-	bytes                int64
+	bytes                footprint
 	newest               time.Time
 }
 
@@ -103,15 +128,30 @@ func measureLive(result *Result, done func(int, int)) {
 	for i := range items {
 		item := &items[i]
 		for k, n := range shared[i] {
+			// Content has one global owner. Reclaimability depends on this item's scope.
+			var content, estimate int64
 			if !seen[k] {
 				seen[k] = true
-				item.Size.Bytes += n
+				content = n.content
 			}
+			if n.found == n.total {
+				estimate = n.content + n.delta
+			}
+			item.Size.add(footprint{content, estimate - content})
 		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
 		}
+	}
+	result.Recount()
+}
+
+// Recount rebuilds totals after measurement or removal of nested items.
+func (result *Result) Recount() {
+	result.TotalBytes, result.ReclaimableBytes = 0, 0
+	items := result.Items
+	for _, item := range items {
 		nested := false
 		for _, parent := range items {
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind == Build || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
@@ -123,7 +163,7 @@ func measureLive(result *Result, done func(int, int)) {
 			result.TotalBytes += item.Size.Bytes
 		}
 		if item.DefaultSelected {
-			result.ReclaimableBytes += item.Size.Bytes
+			result.ReclaimableBytes += item.Size.Estimate()
 		}
 	}
 }
@@ -263,12 +303,12 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 }
 
 func (t *tally) merge(part *tally) {
-	t.item.Size.Bytes += part.bytes
+	t.item.Size.add(part.bytes)
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
 	}
 	for k, n := range part.shared {
-		t.shared[k] = n
+		t.shared.record(k, n)
 	}
 	t.incomplete = t.incomplete || part.incomplete
 	t.observed = t.observed || part.observed
@@ -305,15 +345,20 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		return true
 	}
 	if info.Mode().IsRegular() {
-		k, err := linkKey(info, path)
+		k, count, err := linkKey(info, path)
 		if err != nil {
 			t.incomplete = true
 			return false
 		}
+		f := footprint{content: info.Size()}
+		if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
+			f.delta = m.privateSize() - f.content
+		}
 		if k == (key{}) {
-			t.bytes += info.Size()
+			t.bytes.content += f.content
+			t.bytes.delta += f.delta
 		} else {
-			t.shared[k] = info.Size()
+			t.shared.record(k, linkCount{f, 1, count})
 		}
 	}
 	t.observed = true

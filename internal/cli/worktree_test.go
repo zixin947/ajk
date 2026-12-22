@@ -51,7 +51,7 @@ func TestWorktreeSelection(t *testing.T) {
 	}
 	var result plan
 	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--yes", "--json", "--id", p.Items[1].ID, "--id", p.Items[0].ID)), &result))
-	if result.Planned != 1 || result.Success != 1 || result.Bytes != p.Items[0].Size.Bytes || result.Items[1].Included != "随 worktree 一起删除" {
+	if result.Planned != 1 || result.Success != 1 || result.Bytes != p.Items[0].Size.Estimate() || result.Items[1].Included != "随 worktree 一起删除" {
 		t.Fatal(result)
 	}
 	f.exists(wt, false)

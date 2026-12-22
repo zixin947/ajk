@@ -44,7 +44,7 @@ func TestMeasureMatchesAPlainWalk(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		k, err := linkKey(info, path)
+		k, _, err := linkKey(info, path)
 		if k != (key{}) {
 			if inodes[k] {
 				return err
@@ -64,7 +64,7 @@ func TestMeasureMatchesAPlainWalk(t *testing.T) {
 		calls := 0
 		measure(&result, func(int) { calls++ })
 		got := result.Items[0]
-		if got.Size != (Size{want, "complete"}) || !got.LastActivity.Equal(newest) || calls != 1 {
+		if got.Size.Bytes != want || got.Size.Status != "complete" || !got.LastActivity.Equal(newest) || calls != 1 {
 			t.Fatal(got.Size, want, got.LastActivity, newest, calls)
 		}
 		if got.Protected != "密钥或环境文件" {

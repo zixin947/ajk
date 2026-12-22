@@ -1,3 +1,5 @@
+export const estimate = (item) => item.size.freeable ?? item.size.bytes;
+
 // Pure functions over a scan result: grouping, sums and what a choice includes.
 // No DOM here, so the arithmetic is tested on its own.
 
@@ -21,12 +23,12 @@ export const within = (parent, path) => path.length > parent.length && path.star
 export function index(items) {
   const worktrees = items.filter((i) => i.kind === "worktree").sort((a, b) => b.path.length - a.path.length);
   const parent = new Map();
-  const own = new Map(items.map((i) => [i.id, i.size.bytes]));
+  const own = new Map(items.map((i) => [i.id, estimate(i)]));
   for (const item of items) {
     const home = worktrees.find((w) => within(w.path, item.path));
     if (!home) continue;
     parent.set(item.id, home.id);
-    own.set(home.id, Math.max(0, own.get(home.id) - item.size.bytes));
+    own.set(home.id, Math.max(0, own.get(home.id) - estimate(item)));
   }
   return { parent, own };
 }
@@ -91,7 +93,7 @@ export function sortGroups(groups, sort, idx) {
   for (const g of groups) {
     g.bytes = bytes(g);
     g.newest = newest(g);
-    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : b.size.bytes - a.size.bytes));
+    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : estimate(b) - estimate(a)));
   }
   return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
 }

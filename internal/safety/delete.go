@@ -98,7 +98,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
 			return fail(err)
 		}
-		result.Bytes = item.Size.Bytes
+		result.Bytes = item.Size.Estimate()
 		return result
 	}
 	switch item.DeleteMode {
@@ -165,7 +165,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		}
 		result.StagingPath = ""
 	}
-	result.Bytes = item.Size.Bytes
+	result.Bytes = item.Size.Estimate()
 	return result
 }
 

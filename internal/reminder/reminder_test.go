@@ -2,6 +2,7 @@ package reminder
 
 import (
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 	"os"
 	"path/filepath"
@@ -40,11 +41,15 @@ func TestReminder(t *testing.T) {
 		t.Fatal("early")
 	}
 	r := cfg.Preferences.Reminder
-	for _, n := range []int64{3, 2} {
+	want := scan.Run(h, cfg, []string{root}).Items[0].Size.Estimate()
+	if want <= 0 {
+		t.Fatal(want)
+	}
+	for _, n := range []int64{want, want - 1} {
 		r.Threshold = n
 		must(Save(r))
 		u, ok := tick(t.Context(), now, now.Add(24*time.Hour))
-		if !ok || u.Err != nil || u.Bytes != 3 || u.Notify != (n == 2) {
+		if !ok || u.Err != nil || u.Bytes != want || u.Notify != (n < want) {
 			t.Fatal(u)
 		}
 	}

@@ -9,8 +9,8 @@ const zh = {
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。",
   "scan.refresh": "正在更新上次结果，完成后可清理", "scan.title": "正在扫描", "scan.found": "已找到 {n} 项", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
-  "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出 {size}",
-  "run.done": "已腾出", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止",
+  "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
+  "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止",
 
   "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.session": "日志和会话", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件",
   "kind.agent-log": "日志", "kind.agent-session": "会话", "kind.tool-cache": "工具缓存",
@@ -24,21 +24,21 @@ const zh = {
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
   "list.workedHere": "{agents} 在这里工作过", "list.unknownAgent": "来源未知",
   "list.selectGroup": "选择 {name} 的全部项", "list.selectItem": "选择 {name}",
-  "list.included": "随工作区一起删除", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
+  "list.included": "随工作区一起删除", "list.estimate": "内容 {content}，实际约能腾出 {free}", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
   "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
-  "sheet.title": "清理 {n} 项，腾出 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
+  "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖和构建产物。删除后要重新安装或构建，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。", "sheet.trash": "移到回收站", "sheet.trashWhy": "日志和会话。可以在历史里撤销。",
   "sheet.worktree": "移除工作区", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
   "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
   "sheet.more": "另外 {n} 项",
 
-  "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
-  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出", "his.runs": "{n} 次清理",
+  "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
+  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理",
   "his.noDetail": "这次没有逐项记录", "his.broken": "历史记录读不出来", "his.brokenSub": "清理功能不受影响，但暂时看不到以前的记录，也不能撤销。",
 
   "set.look": "外观", "set.theme": "主题", "set.lang": "语言", "opt.system": "跟随系统", "opt.light": "浅色", "opt.dark": "深色",
@@ -67,8 +67,8 @@ const en = {
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.",
   "scan.refresh": "Updating previous results. Cleanup will be available shortly.", "scan.title": "Scanning", "scan.found": "{n} items so far", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
-  "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "{size} freed",
-  "run.done": "Freed", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early",
+  "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
+  "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early",
 
   "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.session": "Logs and sessions", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents",
   "kind.agent-log": "Log", "kind.agent-session": "Session", "kind.tool-cache": "Tool cache",
@@ -82,21 +82,21 @@ const en = {
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
   "list.workedHere": "{agents} worked here", "list.unknownAgent": "Unknown source",
   "list.selectGroup": "Select everything in {name}", "list.selectItem": "Select {name}",
-  "list.included": "Removed with its worktree", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
+  "list.included": "Removed with its worktree", "list.estimate": "{content} of content, about {free} reclaimable", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
   "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 
-  "sheet.title": "Clean {n} items and free {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
+  "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies and build output. You will need to install or build again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.", "sheet.trash": "Move to Trash", "sheet.trashWhy": "Logs and sessions. You can undo this from History.",
   "sheet.worktree": "Remove worktrees", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
   "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
   "sheet.more": "{n} more",
 
-  "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "{size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
-  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Freed in total", "his.runs": "{n} clean-ups",
+  "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
+  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups",
   "his.noDetail": "No item records for this run", "his.broken": "History could not be read", "his.brokenSub": "Cleaning still works, but past runs cannot be shown or undone for now.",
 
   "set.look": "Appearance", "set.theme": "Theme", "set.lang": "Language", "opt.system": "System", "opt.light": "Light", "opt.dark": "Dark",
@@ -117,7 +117,7 @@ const en = {
 // English needs a second form for one thing.
 const one = {
   "sum.why": "1 item that can be rebuilt and has not changed for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned",
-  "list.items": "1 item", "stack.files": "1 file", "stack.old": "1 idle for over 30 days", "prot.sub": "1 item. Open to see why.", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
+  "list.items": "1 item", "stack.files": "1 file", "stack.old": "1 idle for over 30 days", "prot.sub": "1 item. Open to see why.", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "his.items": "1 item", "his.runs": "1 clean-up", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 

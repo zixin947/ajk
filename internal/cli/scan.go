@@ -110,6 +110,9 @@ func runScan(args []string, out, errs io.Writer) int {
 			age = formatAge(time.Since(item.LastActivity))
 		}
 		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %s\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
+		if item.Size.Freeable != nil {
+			fmt.Fprintln(out, "  实际约能腾出", formatSize(item.Size.Estimate()))
+		}
 		if item.Notice != "" {
 			fmt.Fprintln(out, item.Notice)
 		}

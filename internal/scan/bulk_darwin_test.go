@@ -3,6 +3,7 @@ package scan
 import (
 	"encoding/binary"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -41,6 +42,8 @@ func TestBulkMatchesPlain(t *testing.T) {
 	}
 	plain := measureWith(os.ReadDir)
 	fast := measureWith(fastRead)
+	// The plain walk has no private allocation information.
+	fast.Items[0].Size.Freeable = nil
 	if !reflect.DeepEqual(plain, fast) {
 		t.Fatal(plain, fast)
 	}
@@ -108,6 +111,65 @@ func TestBulkBadRecords(t *testing.T) {
 	for i := range 98 {
 		if _, e := decodeEntry(b[:i]); e == nil {
 			t.Fatal(i)
+		}
+	}
+}
+
+func TestBulkPrivateSize(t *testing.T) {
+	for _, n := range []int{1024, 32768, 2 << 20} {
+		root := testenv.Home(t)
+		src := filepath.Join(root, "src")
+		dst := filepath.Join(root, "dst")
+		write(t, src, strings.Repeat("x", n))
+		estimate := func(name string) int64 {
+			entries, e := bulkRead(root)
+			if e != nil {
+				t.Fatal(e)
+			}
+			for _, v := range entries {
+				if v.Name() == name {
+					m := v.(*metadata)
+					if m.private < 0 {
+						return m.Size()
+					}
+					return m.private
+				}
+			}
+			t.Fatal(name)
+			return -1
+		}
+		if v := estimate("src"); v != int64(n) {
+			t.Fatalf("plain %d got %d", n, v)
+		}
+		if e := unix.Clonefile(src, dst, 0); e != nil {
+			if e == unix.ENOTSUP {
+				t.Skip(e)
+			}
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v != 0 {
+			t.Fatalf("clone %d got %d", n, v)
+		}
+		if n < 32768 {
+			continue
+		}
+		f, e := os.OpenFile(dst, os.O_WRONLY, 0)
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, e = f.WriteAt([]byte("changed"), 0)
+		f.Close()
+		if e != nil {
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v <= 0 || v >= int64(n) {
+			t.Fatalf("partial %d got %d", n, v)
+		}
+		if e := os.Remove(src); e != nil {
+			t.Fatal(e)
+		}
+		if v := estimate("dst"); v != int64(n) {
+			t.Fatalf("alone %d got %d", n, v)
 		}
 	}
 }

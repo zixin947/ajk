@@ -23,8 +23,8 @@ export function panelView() {
       h("header", { class: busy() ? "busy" : "" }, mark(20), h("strong", {}, "AJK"), h("span", { class: "gap" }), h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), disabled: busy(), onclick: scan }, icon("rescan", 17))),
       !result && h("section", { class: "blank" }, h("p", { class: "headline" }, t(s?.status === "running" ? "scan.title" : "scan.first")), h("p", { class: "sub" }, t("scan.note")), s?.status !== "running" && button(t("act.scan"), scan)),
       result && h("p", { class: "label" }, result.stale || busy() ? t("scan.refresh") : t("sum.ready")),
-      result && h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)),
-      kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k})` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.chosen / sum.all) * 100 + "%"; return p; })),
+      result && h("p", { class: "figure" }, h("strong", {}, items.some((i) => i.size.freeable != null) ? "≈" + n : n), h("span", {}, unit)),
+      kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k})` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
       groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, g.name)), h("span", { class: "num" }, size(g.bytes))))),
       h("footer", {}, h("span", { class: "sub" }, s?.finishedAt ? t("sum.scanned", { ago: ago(s.finishedAt) }) : ""), h("span", { class: "gap" }), button(t("panel.quit"), () => ask("quit"), { kind: "quiet" }), button(t("panel.open"), () => ask("open"), { kind: "ink" })),
     ]);

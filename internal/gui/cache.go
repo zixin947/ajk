@@ -61,7 +61,7 @@ func (a *api) protect(c appdir.Config) {
 			r.Items[n].Protected = "等待复核"
 		}
 		if r.Items[n].DefaultSelected {
-			r.ReclaimableBytes += v.Size.Bytes
+			r.ReclaimableBytes += v.Size.Estimate()
 		}
 	}
 }

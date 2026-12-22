@@ -1,3 +1,4 @@
+import { estimate } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, reason } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -44,9 +45,9 @@ export function confirmClean(scanId, ids) {
     }
     title.textContent = t("sheet.title", { n: plan.planned, size: size(plan.plannedBytes) });
     const worktrees = plan.items.filter((i) => i.kind === "worktree");
-    const treeBytes = worktrees.reduce((sum, i) => sum + i.size.bytes, 0);
+    const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
         const caches = plan.items.filter((i) => i.kind === "tool-cache");
-    const cacheBytes = caches.reduce((sum, i) => sum + i.size.bytes, 0);
+    const cacheBytes = caches.reduce((sum, i) => sum + estimate(i), 0);
     const others = plan.items.filter((i) => i.kind !== "worktree" && i.kind !== "tool-cache");
     const direct = Math.max(0, plan.permanentBytes - treeBytes - cacheBytes);
     const trash = others.filter((i) => i.deleteMode === "trash");
@@ -74,9 +75,9 @@ export function confirmClean(scanId, ids) {
 }
 
 function preview(items) {
-  const sorted = [...items].sort((a, b) => b.size.bytes - a.size.bytes);
+  const sorted = [...items].sort((a, b) => estimate(b) - estimate(a));
   const list = h("ul", { class: "paths" });
-  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "num" }, size(i.size.bytes)));
+  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "num" }, size(estimate(i))));
   add(list, sorted.slice(0, 4).map(row));
   if (sorted.length > 4) {
     const more = h("button", { type: "button", class: "more", onclick: () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); } }, t("sheet.more", { n: sorted.length - 4 }));

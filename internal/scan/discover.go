@@ -328,12 +328,12 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 		measureLive(&s.result, func(i, _ int) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
-			s.sizes[i] = items[i].Size.Bytes
+			s.sizes[i] = items[i].Size.Estimate()
 			s.publish(Progress{Done: len(s.sizes), Total: len(items)}, false)
 		})
 		// Hard links have now been assigned in stable order.
 		for i, v := range items {
-			s.sizes[i] = v.Size.Bytes
+			s.sizes[i] = v.Size.Estimate()
 		}
 		s.publish(Progress{Done: len(items), Total: len(items)}, true)
 	}

@@ -61,7 +61,7 @@ func (p *Plan) Total() {
 		}
 		if c.Included == "" {
 			p.Planned++
-			p.PlannedBytes += c.Size.Bytes
+			p.PlannedBytes += c.Size.Estimate()
 		}
 	}
 	p.Skipped = len(p.Protected) + len(p.Items) - p.Planned

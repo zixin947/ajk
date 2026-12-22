@@ -189,7 +189,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			items = append(items, c)
 			if c.DeleteMode == scan.Trash {
-				trash += c.Size.Bytes
+				trash += c.Size.Estimate()
 			}
 		}
 		reply(w, 200, object{"planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
@@ -312,7 +312,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 		if reason != "" {
 			r.Items[n].DefaultSelected = false
 		} else if i.DefaultSelected {
-			r.ReclaimableBytes += i.Size.Bytes
+			r.ReclaimableBytes += i.Size.Estimate()
 		}
 	}
 	a.mu.Lock()
@@ -387,11 +387,24 @@ func (a *api) forget(p *clean.Plan) {
 		if gone[i.ID] || inside {
 			continue
 		}
-		next.Items = append(next.Items, i)
-		if i.DefaultSelected {
-			next.ReclaimableBytes += i.Size.Bytes
+		if i.Kind == scan.Worktree {
+			for _, child := range a.result.Items {
+				if !gone[child.ID] || (child.Kind != scan.Build && child.Kind != scan.Dependency) {
+					continue
+				}
+				if rel, e := filepath.Rel(i.Path, child.Path); e == nil && filepath.IsLocal(rel) && rel != "." {
+					left := max(0, i.Size.Estimate()-child.Size.Estimate())
+					i.Size.Bytes = max(0, i.Size.Bytes-child.Size.Bytes)
+					i.Size.Freeable = nil
+					if left != i.Size.Bytes {
+						i.Size.Freeable = &left
+					}
+				}
+			}
 		}
+		next.Items = append(next.Items, i)
 	}
+	next.Recount()
 	a.result = &next
 }
 
@@ -414,7 +427,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 				next.Items[n].DefaultSelected = false
 			}
 			if next.Items[n].DefaultSelected {
-				next.ReclaimableBytes += i.Size.Bytes
+				next.ReclaimableBytes += i.Size.Estimate()
 			}
 		}
 		a.result = &next
