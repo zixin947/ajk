@@ -49,7 +49,7 @@ func includeSelf(paths, own map[string]bool) {
 	}
 }
 func (i *Inspector) ProjectBusy(item scan.Item) bool {
-	if item.Kind != scan.Build && item.Kind != scan.Dependency {
+	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
 	root := item.ActivityRoot
@@ -118,6 +118,9 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if !item.OutputValid() {
+		return "产物依据已变化"
+	}
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
 	}
@@ -145,7 +148,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 			reasons = append(reasons, "正被占用")
 		}
 		for _, child := range i.Items {
-			if (child.Kind == scan.Build || child.Kind == scan.Dependency) && below(item.Path, child.Path) {
+			if (child.Kind.BuildLike() || child.Kind == scan.Dependency) && below(item.Path, child.Path) {
 				if reason := i.Inspect(ctx, child); reason != "" && !strings.Contains(strings.Join(reasons, "；"), reason) {
 					reasons = append(reasons, "内部产物："+reason)
 				}
@@ -175,7 +178,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	partialAllowed := item.Kind == scan.ToolCache || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
+	partialAllowed := item.Kind == scan.ToolCache || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind.BuildLike() || item.Kind == scan.Dependency)
 	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}
@@ -226,7 +229,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
-		if reason := check.Entry(d.Name(), item.Kind == scan.Build); reason != "" {
+		if reason := item.EntryReason(d.Name()); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {

@@ -69,7 +69,7 @@ func measureLive(result *Result, done func(int, int)) {
 	var finished atomic.Int64
 	nestedRoots := map[string]int{}
 	for i, item := range items {
-		if item.Kind != Build && item.Kind != Dependency {
+		if !item.Kind.BuildLike() && item.Kind != Dependency {
 			continue
 		}
 		for _, parent := range items {
@@ -154,7 +154,7 @@ func (result *Result) Recount() {
 	for _, item := range items {
 		nested := false
 		for _, parent := range items {
-			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind == Build || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
+			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind.BuildLike() || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
 			}
@@ -322,7 +322,7 @@ func (t *tally) merge(part *tally) {
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		if reason := check.Entry(d.Name(), item.Kind == Build); reason != "" && (t.reason == "" || path < t.where) {
+		if reason := item.EntryReason(d.Name()); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
 		}
 	}

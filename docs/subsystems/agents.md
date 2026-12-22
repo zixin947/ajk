@@ -31,9 +31,8 @@
 
 验证可运行 `go test . ./internal/cli ./plugins/t3`、`ajk roots list` 和 `ajk scan --no-agent-roots`。
 
-## 临时目录的依据
+## 草稿与缓存
 
-- macOS 会自行清理系统临时目录，因此不再扫描 Claude Code 在该处的临时文件。
-- 本机 T3 的 `~/.t3/scratch` 下按日期和会话标题命名。只列一级目录，闲置超过 30 天。绑定它的 T3 会话可能无法继续。
-- 仅显示通过保护检查的草稿，只允许手动移入回收站。嵌套仓库、密钥、占用或占用检查不完整都会拦截。Windows 暂不开放临时目录清理。
+不列出系统临时目录和 T3 草稿本身。启用 T3 时，真实的 `~/.t3/scratch` 作为项目搜索根，内部依赖和产物按普通项目判断。
+
 - 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。只对含真实 `_cacache` 的已知缓存位置调用 npm，并显式传入 `--cache`。父目录直接含缓存时优先用父目录。

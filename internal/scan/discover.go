@@ -29,17 +29,16 @@ type rule struct {
 var node = rule{[]string{"package.json"}, Build, true, false}
 var python = rule{[]string{"pyproject.toml", "setup.py"}, Build, true, false}
 var rules = map[string]rule{
-	"node_modules":  {node.markers, Dependency, true, false},
-	".next":         node,
-	".turbo":        node,
-	"dist":          node,
-	"build":         {[]string{"package.json", "build.gradle"}, Build, true, false},
-	"target":        {[]string{"Cargo.toml", "pom.xml"}, Build, true, false},
-	".venv":         {[]string{"pyvenv.cfg"}, Dependency, true, true},
-	"__pycache__":   python,
-	".pytest_cache": python,
-	".gradle":       {[]string{"build.gradle"}, Build, true, false},
-	".dart_tool":    {[]string{"pubspec.yaml"}, Build, true, false},
+	"node_modules": {node.markers, Dependency, true, false},
+	".next":        node,
+	".turbo":       node,
+	"dist":         node,
+	"build":        {[]string{"package.json", "build.gradle"}, Build, true, false},
+	"target":       {[]string{"Cargo.toml", "pom.xml"}, Build, true, false},
+	".venv":        {[]string{"pyvenv.cfg"}, Dependency, true, true},
+	"__pycache__":  python,
+	".gradle":      {[]string{"build.gradle"}, Build, true, false},
+	".dart_tool":   {[]string{"pubspec.yaml"}, Build, true, false},
 }
 
 type scanner struct {
@@ -240,6 +239,12 @@ func (s *scanner) visit(dir string, depth int) {
 		} else if known {
 			known = s.matches(path, r)
 		}
+		if !known {
+			if k, ok := output(path); ok {
+				r = rule{kind: k, rebuildable: true}
+				known = true
+			}
+		}
 		if known {
 			root, err := project(dir)
 			if err != nil {
@@ -260,7 +265,7 @@ func (s *scanner) visit(dir string, depth int) {
 			s.add(item)
 			continue
 		}
-		if strings.HasPrefix(name, ".") {
+		if strings.HasPrefix(name, ".") && name != ".angular" {
 			for _, p := range s.plugins {
 				if p.RepoRelative != "" && filepath.Dir(filepath.FromSlash(p.RepoRelative)) == name {
 					wt := filepath.Join(dir, p.RepoRelative)
@@ -301,6 +306,9 @@ func (s *scanner) resolveRoot(root string) (string, error) {
 		return "", err
 	}
 	for p := real; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if _, ok := output(p); ok {
+			return "", nil
+		}
 		if r, ok := rules[filepath.Base(p)]; ok && s.matches(p, r) {
 			return "", nil
 		}

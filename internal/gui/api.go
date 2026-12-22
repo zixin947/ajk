@@ -438,7 +438,7 @@ func (a *api) forget(p *clean.Plan) {
 		}
 		if i.Kind == scan.Worktree {
 			for _, child := range a.result.Items {
-				if !gone[child.ID] || (child.Kind != scan.Build && child.Kind != scan.Dependency) {
+				if !gone[child.ID] || (!child.Kind.BuildLike() && child.Kind != scan.Dependency) {
 					continue
 				}
 				if rel, e := filepath.Rel(i.Path, child.Path); e == nil && filepath.IsLocal(rel) && rel != "." {

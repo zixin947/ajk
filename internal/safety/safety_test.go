@@ -223,3 +223,26 @@ func TestGitTimeout(t *testing.T) {
 		t.Fatal("cancelled git accepted")
 	}
 }
+
+func TestTrackedPlaywright(t *testing.T) {
+	p, _ := fixture(t)
+	root := p.Roots[0]
+	dir := filepath.Join(root, "playwright-report")
+	must(t, os.Mkdir(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(root, "playwright.config.ts"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(dir, "index.html"), []byte("report"), 0600))
+	for _, args := range [][]string{{"init", "-q"}, {"add", "--", "playwright-report/index.html"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if out, e := cmd.CombinedOutput(); e != nil {
+			t.Fatal(e, string(out))
+		}
+	}
+	for _, i := range scan.Run(p.Home, appdir.Config{}, []string{root}).Items {
+		if i.Kind == scan.TestOutput {
+			reject(t, p, i, "Git 跟踪")
+			return
+		}
+	}
+	t.Fatal("no report")
+}

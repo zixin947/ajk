@@ -103,11 +103,11 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	}
 	switch item.DeleteMode {
 	case scan.Permanent:
-		if !item.Rebuildable || (item.Kind != scan.Build && item.Kind != scan.Dependency) {
+		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency) {
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
-		if item.Kind != scan.Build && item.Kind != scan.Dependency {
+		if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 			return fail(errors.New("不允许移入回收站"))
 		}
 	default:
