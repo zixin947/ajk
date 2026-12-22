@@ -93,3 +93,5 @@ make cli
 ## 许可证
 
 [MIT](LICENSE)
+
+默认扫描也包含[会话和日志](docs/subsystems/records.md)，超过 30 天默认选中，清理时移入系统回收站。

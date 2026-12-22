@@ -126,7 +126,7 @@ func (p Policy) Validate(path string) error {
 	if err != nil {
 		return err
 	}
-	if !target.IsDir() || target.Mode()&os.ModeSymlink != 0 {
+	if (!target.IsDir() && !target.Mode().IsRegular()) || target.Mode()&os.ModeSymlink != 0 {
 		return errors.New("拒绝符号链接或非目录")
 	}
 	for ancestor := home; ; ancestor = filepath.Dir(ancestor) {

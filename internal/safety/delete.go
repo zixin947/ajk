@@ -114,6 +114,9 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	if err := verify(item); err != nil {
 		return fail(err)
 	}
+	if scan.IsRecord(item) && !scan.ValidRecord(p.Home, item) {
+		return fail(errors.New("会话或日志状态未知"))
+	}
 	if item.DeleteMode == scan.Trash {
 		dest, err := trash.Move(item.Path)
 		if err != nil {

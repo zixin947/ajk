@@ -2,7 +2,15 @@ package agent
 
 import "slices"
 
+const UUID = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
+
+type Record struct {
+	Dir     string
+	Pattern string
+	Cwd     func([]byte) (string, error)
+}
 type Plugin struct {
+	Records      []Record
 	ID           string
 	ProjectRoots Discover
 	HomeRelative string
