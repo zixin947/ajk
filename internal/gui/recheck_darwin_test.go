@@ -291,6 +291,9 @@ func TestRemainingSnapshot(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, b)
 	}
+	if b["run"].(object)["freeBefore"].(float64) != b["disk"].(object)["free"].(float64) {
+		t.Fatal("freeBefore")
+	}
 	limit := time.Now().Add(8 * time.Second)
 	for a.cleaning.Load() && time.Now().Before(limit) {
 		time.Sleep(10 * time.Millisecond)
