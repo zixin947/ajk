@@ -130,6 +130,18 @@ func TestAutoCycle(t *testing.T) {
 						c.Preferences.AutoClean.Enabled = true
 						must(p.SaveConfig(c))
 					}
+					if scenario == "disabled" || scenario == "cancel" {
+						c.Protect.Paths = []string{filepath.Join(h, "other")}
+						must(p.SaveConfig(c))
+						if tickAt(now.Add(23*time.Hour+time.Minute)) != nil {
+							t.Fatal("early rescan")
+						}
+						state, e := load(p)
+						must(e)
+						if state.Preview != nil || state.NextRunAt == "" {
+							t.Fatal(state)
+						}
+					}
 					next := filepath.Join(root, ".next")
 					must(os.Mkdir(next, 0700))
 					age(next)

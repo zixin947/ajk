@@ -81,6 +81,10 @@ func key(p appdir.Paths, create bool) ([]byte, error) {
 func load(p appdir.Paths) (schedule, error) {
 	var s schedule
 	b, e := os.ReadFile(p.AutoFile())
+	invalidated := os.IsNotExist(e)
+	if invalidated {
+		b, e = os.ReadFile(p.AutoFile() + ".schedule")
+	}
 	if os.IsNotExist(e) {
 		return s, nil
 	}
@@ -89,6 +93,11 @@ func load(p appdir.Paths) (schedule, error) {
 		mac := hmac.New(sha256.New, k)
 		mac.Write(b[32:])
 		if hmac.Equal(b[:32], mac.Sum(nil)) && json.Unmarshal(b[32:], &s) == nil {
+			if invalidated {
+				s.Preview = nil
+				s.Identity = nil
+				s.Scope = ""
+			}
 			return s, nil
 		}
 	}
@@ -124,7 +133,8 @@ func save(p appdir.Paths, s schedule) error {
 func Status(p appdir.Paths, c appdir.Config) map[string]any {
 	s, e := load(p)
 	if s.Scope != digest(c.Scope()) {
-		s = schedule{}
+		s.Preview = nil
+		s.Identity = nil
 	}
 	if e != nil {
 		s.Skipped = e.Error()
@@ -226,8 +236,8 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 		return
 	}
 	if s.Scope != "" && s.Scope != scope {
-		skip("设置变化")
-		return
+		s.Preview = nil
+		s.Identity = nil
 	}
 	s.Scope = scope
 	s.Seen = now
