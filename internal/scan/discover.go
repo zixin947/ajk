@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -38,6 +39,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	home     string
 	projects map[string][]string
 	result   Result
 	agents   map[string]string
@@ -130,6 +132,9 @@ func (s *scanner) visit(dir string, depth int) {
 		return
 	}
 	s.visited[dir] = true
+	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
+		s.worktree(dir)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		s.warn(err)
@@ -220,6 +225,7 @@ func Run(home string, config appdir.Config, roots []string) Result {
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
 	s := newScanner()
+	s.home = home
 	for _, r := range s.roots(home, config, roots, discover) {
 		s.visit(r.Path, 0)
 	}
@@ -236,5 +242,13 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 		}
 	}
 	measure(&s.result)
+	for i := range items {
+		item := &items[i]
+		if item.Kind == Worktree {
+			if reason := CheckWorktree(context.Background(), home, item); reason != "" {
+				item.Protected = strings.Trim(item.Protected+"；"+reason, "；")
+			}
+		}
+	}
 	return s.result
 }

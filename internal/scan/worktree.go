@@ -1,0 +1,240 @@
+package scan
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/safety/check"
+)
+
+func git(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0"}, args...)...)
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	cmd.Env = append(cmd.Env, "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_NO_REPLACE_OBJECTS=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.WaitDelay = time.Second
+	b, err := cmd.Output()
+	if err != nil {
+		if e, ok := err.(*exec.ExitError); ok {
+			return "", fmt.Errorf("%w: %s", err, e.Stderr)
+		}
+		return "", err
+	}
+	return strings.TrimSuffix(string(b), "\n"), nil
+}
+
+// Require the reverse pointer as well as the checkout's gitdir pointer.
+func registered(home, path string) string {
+	for _, p := range agent.All() {
+		if p.HomeRelative != "" {
+			root, e := filepath.EvalSymlinks(filepath.Join(home, p.HomeRelative))
+			if e == nil && root != path && contains(root, path) {
+				return p.ID
+			}
+		}
+		if p.RepoRelative != "" && strings.Contains(filepath.ToSlash(path), "/"+p.RepoRelative+"/") {
+			return p.ID
+		}
+	}
+	return ""
+}
+
+func identity(ctx context.Context, path string) (string, string) {
+	dot := filepath.Join(path, ".git")
+	fi, e := os.Lstat(dot)
+	if e != nil || !fi.Mode().IsRegular() {
+		return "", ""
+	}
+	main, e := project(path)
+	if e != nil || main == "" || main == path {
+		return "", ""
+	}
+	meta, e := git(ctx, path, "rev-parse", "--absolute-git-dir")
+	if e != nil {
+		return "", ""
+	}
+	meta = filepath.Clean(meta)
+	if filepath.Dir(meta) != filepath.Join(main, ".git", "worktrees") {
+		return "", ""
+	}
+	for _, dir := range []string{filepath.Join(main, ".git"), filepath.Dir(meta), meta} {
+		if info, e := os.Lstat(dir); e != nil || !info.IsDir() {
+			return "", ""
+		}
+	}
+	back, e := os.ReadFile(filepath.Join(meta, "gitdir"))
+	if e != nil {
+		return "", ""
+	}
+	b := strings.TrimSuffix(string(back), "\n")
+	if !filepath.IsAbs(b) {
+		b = filepath.Join(meta, b)
+	}
+	info, e := os.Stat(b)
+	if e != nil || !os.SameFile(info, fi) {
+		return "", ""
+	}
+	common, e := git(ctx, path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if e != nil || filepath.Clean(common) != filepath.Join(main, ".git") {
+		return "", ""
+	}
+	return main, meta
+}
+
+func (s *scanner) worktree(path string) {
+	owner := registered(s.home, path)
+	if owner == "" {
+		return
+	}
+	main, _ := identity(context.Background(), path)
+	if main == "" {
+		return
+	}
+	s.result.Items = append(s.result.Items, Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
+}
+
+func ignoredArtifact(root, name string) bool {
+	rel := filepath.FromSlash(strings.TrimSuffix(name, "/"))
+	if !filepath.IsLocal(rel) {
+		return false
+	}
+	path := filepath.Join(root, rel)
+	for path != root {
+		info, e := os.Lstat(path)
+		if e != nil || info.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+		if r, ok := rules[filepath.Base(path)]; ok && info.IsDir() && (&scanner{}).matches(path, r) {
+			return true
+		}
+		path = filepath.Dir(path)
+	}
+	return false
+}
+
+func reachable(ctx context.Context, main, head string) bool {
+	if head == "" {
+		return false
+	}
+	refs, e := git(ctx, main, "for-each-ref", "--contains="+head, "--format=%(refname)", "refs/remotes/")
+	if e != nil {
+		return false
+	}
+	if refs != "" {
+		return true
+	}
+	// Only accept a known default branch. Never infer it from the current checkout.
+	ref, e := git(ctx, main, "symbolic-ref", "refs/remotes/origin/HEAD")
+	if e == nil {
+		if !strings.HasPrefix(ref, "refs/remotes/origin/") {
+			return false
+		}
+		ref = "refs/heads/" + strings.TrimPrefix(ref, "refs/remotes/origin/")
+	} else {
+		ref = "refs/heads/main"
+		if _, e = git(ctx, main, "show-ref", "--verify", "--quiet", ref); e != nil {
+			var exit *exec.ExitError
+			if !errors.As(e, &exit) || exit.ExitCode() != 1 {
+				return false
+			}
+			ref = "refs/heads/master"
+		}
+	}
+	_, e = git(ctx, main, "merge-base", "--is-ancestor", head, ref)
+	return e == nil
+}
+
+func CheckWorktree(ctx context.Context, home string, item *Item) string {
+	path := item.Path
+	main, meta := identity(ctx, path)
+	if main == "" || main != item.Project.Root || item.Agent == "" || registered(home, path) != item.Agent {
+		return "工作树身份未知"
+	}
+	var reasons []string
+	add := func(reason string) { reasons = append(reasons, reason) }
+	head, e := git(ctx, path, "rev-parse", "--verify", "HEAD^{commit}")
+	branch, be := git(ctx, path, "rev-parse", "--abbrev-ref", "HEAD")
+	if e != nil || be != nil || head == "" {
+		add("HEAD 未知")
+	}
+	if item.Head != "" && (head != item.Head || branch != item.Branch) {
+		add("扫描后 HEAD 或分支变化")
+	}
+	item.Head = head
+	item.Branch = branch
+	if !reachable(ctx, main, head) {
+		add("未推送或合并状态未知")
+	}
+	for _, name := range []string{"locked", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD"} {
+		if _, err := os.Lstat(filepath.Join(meta, name)); err == nil {
+			if name == "locked" {
+				add("工作树已锁定")
+			} else {
+				add("Git 操作进行中 " + name)
+			}
+		} else if !os.IsNotExist(err) {
+			add(name + " 状态未知")
+		}
+	}
+	files, e := git(ctx, path, "ls-files", "--stage", "-z")
+	if e != nil {
+		add("子模块状态未知")
+	} else {
+		for _, entry := range strings.Split(files, "\x00") {
+			if strings.HasPrefix(entry, "160000 ") {
+				add("包含子模块")
+				break
+			}
+		}
+	}
+	status, e := git(ctx, path, "status", "--porcelain=v2", "-z", "--ignored=matching", "--untracked-files=all", "--ignore-submodules=none", "--no-renames")
+	if e != nil {
+		add("Git 状态未知")
+	} else {
+		dirty := false
+		for _, line := range strings.Split(status, "\x00") {
+			if line == "" {
+				continue
+			}
+			if name, ok := strings.CutPrefix(line, "! "); ok {
+				if !ignoredArtifact(path, name) {
+					add("忽略的非产物 " + strconv.Quote(name))
+				}
+			} else {
+				dirty = true
+			}
+		}
+		if dirty {
+			add("存在未提交或未跟踪改动")
+		}
+	}
+	return strings.Join(reasons, "；")
+}
+
+func RemoveWorktree(ctx context.Context, home string, item Item) error {
+	if item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
+		return fmt.Errorf("工作树身份未知")
+	}
+	if reason := CheckWorktree(ctx, home, &item); reason != "" {
+		return fmt.Errorf("%s", reason)
+	}
+	if fp, err := check.Capture(item.Path); err != nil || fp != item.Fingerprint {
+		return fmt.Errorf("扫描后有改动")
+	}
+	_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
+	return err
+}

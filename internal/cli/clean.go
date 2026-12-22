@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 type choice struct {
 	scan.Item
+	Included string         `json:"included,omitempty"`
 	Selected bool           `json:"selected"`
 	Result   *safety.Result `json:"result,omitempty"`
 }
@@ -47,8 +49,21 @@ func (p *plan) warn(w string) {
 func (p *plan) total() {
 	p.Planned = 0
 	p.PlannedBytes = 0
-	for _, c := range p.Items {
-		if c.Selected {
+	for i := range p.Items {
+		c := &p.Items[i]
+		c.Included = ""
+		if !c.Selected {
+			continue
+		}
+		for _, w := range p.Items {
+			if w.Selected && w.Kind == scan.Worktree && w.Path != c.Path {
+				if rel, err := filepath.Rel(w.Path, c.Path); err == nil && filepath.IsLocal(rel) {
+					c.Included = "随 worktree 一起删除"
+					break
+				}
+			}
+		}
+		if c.Included == "" {
 			p.Planned++
 			p.PlannedBytes += c.Size.Bytes
 		}
@@ -104,6 +119,11 @@ func (p *plan) confirm(in io.Reader, out io.Writer, interactive bool) bool {
 		}
 	}
 	p.total()
+	for _, c := range p.Items {
+		if c.Included != "" {
+			fmt.Fprintf(out, "%q %s\n", c.Path, c.Included)
+		}
+	}
 	fmt.Fprintf(out, "计划清理 %d 项，共 %s，保护 %d 项\n", p.Planned, formatSize(p.PlannedBytes), len(p.Protected))
 	if !interactive || p.Planned == 0 {
 		return true
@@ -206,10 +226,10 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 			p.Protected = append(p.Protected, item)
 			continue
 		}
-		if *safe && !item.DefaultSelected {
+		if *safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {
 			continue
 		}
-		p.Items = append(p.Items, choice{Item: item, Selected: explicit || item.DefaultSelected})
+		p.Items = append(p.Items, choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
 	}
 	if len(ids) > 0 {
 		return finish(fmt.Errorf("指定 ID 不在本次扫描结果中"))
@@ -218,6 +238,9 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		for _, w := range p.Warnings {
 			fmt.Fprintln(log, "警告", w)
 		}
+	}
+	if slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
+		fmt.Fprintln(log, "工作树远端状态仅依据本地远端跟踪分支，未联网更新")
 	}
 	if !p.confirm(in, log, interactive) {
 		fmt.Fprintln(log, "已取消")
@@ -244,7 +267,7 @@ func (p *plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	defer j.Close()
 	for i := range p.Items {
 		c := &p.Items[i]
-		if !c.Selected {
+		if !c.Selected || c.Included != "" {
 			continue
 		}
 		cfg, err := paths.ReadConfig()
@@ -263,7 +286,13 @@ func (p *plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			status = "失败 " + r.Error
 		}
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
-		if err := j.Write(history.Event{Type: "item", ID: c.ID, Path: c.Path, Result: &r}); err != nil {
+		event := history.Event{Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.Kind == scan.Worktree {
+			event.Main = c.Project.Root
+			event.Head = c.Head
+			event.Branch = c.Branch
+		}
+		if err := j.Write(event); err != nil {
 			return err
 		}
 	}

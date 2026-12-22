@@ -28,6 +28,25 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if item.Kind == scan.Worktree {
+		if err := p.Validate(item.Path); err != nil {
+			return fail(err)
+		}
+		if err := verify(item); err != nil {
+			return fail(err)
+		}
+		if err := inspectTree(ctx, item); err != nil {
+			return fail(err)
+		}
+		if reason := NewInspector(ctx, p).Inspect(ctx, item); reason != "" {
+			return fail(errors.New(reason))
+		}
+		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
+			return fail(err)
+		}
+		result.Bytes = item.Size.Bytes
+		return result
+	}
 	switch item.DeleteMode {
 	case scan.Permanent:
 		if !item.Rebuildable || (item.Kind != scan.Build && item.Kind != scan.Dependency) {

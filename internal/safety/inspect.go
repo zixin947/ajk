@@ -94,6 +94,29 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if item.Kind == scan.Worktree {
+		reasons := []string{}
+		if item.Protected != "" {
+			reasons = append(reasons, item.Protected)
+		}
+		if err := i.Policy.Validate(item.Path); err != nil {
+			reasons = append(reasons, err.Error())
+		}
+		if err := verify(item); err != nil {
+			reasons = append(reasons, err.Error())
+		}
+		// Windows has no process snapshot. A Git removal cannot rely on a staging rename.
+		if i.paths == nil || i.unknown || i.Warning != "" || ctx.Err() != nil {
+			reasons = append(reasons, "占用状态未知")
+		}
+		if i.paths[item.Path] {
+			reasons = append(reasons, "正被占用")
+		}
+		if item.Size.Status != "complete" {
+			reasons = append(reasons, "统计不完整")
+		}
+		return strings.Join(reasons, "；")
+	}
 	if item.Protected != "" {
 		return item.Protected
 	}
@@ -141,6 +164,9 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
+			return nil
 		}
 		if reason := check.Entry(d.Name(), item.Kind == scan.Build); reason != "" {
 			return errors.New(reason)

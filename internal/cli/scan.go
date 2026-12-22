@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 )
 
@@ -52,6 +54,18 @@ func runScan(args []string, out, errs io.Writer) int {
 		return 1
 	}
 	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
+	var inspector *safety.Inspector
+	for i, item := range result.Items {
+		if item.Kind == scan.Worktree {
+			if inspector == nil {
+				inspector = safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
+			}
+			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
+		}
+	}
+	if inspector != nil && !*machine {
+		fmt.Fprintln(out, "工作树远端状态仅依据本地远端跟踪分支，未联网更新")
+	}
 	if *machine {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
