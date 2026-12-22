@@ -118,7 +118,10 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
-	if ctx.Err() != nil || !item.OutputValidContext(ctx) {
+	if ctx.Err() != nil {
+		return "占用状态未知"
+	}
+	if !item.OutputValidContext(ctx) {
 		return "产物依据已变化"
 	}
 	if item.StrictOccupancy && i.ProjectBusy(item) {
