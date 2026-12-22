@@ -153,6 +153,7 @@ export function cleanView() {
       const quiet = pristine && now.count === 0, aged = pristine && now.byKind.get("session")?.chosen > 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
       [number.textContent, unit.textContent] = sizeParts(now.chosen);
+      if (items.some((i) => i.size.freeable != null)) number.textContent = "≈" + number.textContent;
       why.textContent = quiet ? t("sum.recentOnlyWhy") : t(aged ? "sum.whyAged" : pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       if (result.stale || store.state.scan.status === "running") {
         const p = store.state.scan;
@@ -174,12 +175,12 @@ export function cleanView() {
       : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, item.size.bytes !== model.estimate(item) && h("span", { class: "why" }, t("list.estimate", { content: size(item.size.bytes), free: size(model.estimate(item)) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
       h("span", { class: "age" }, ago(item.lastActivity)),
-      h("span", { class: "num" }, size(item.size.bytes), item.size.status !== "complete" && h("small", {}, t("list.partial"))));
+      h("span", { class: "num" }, size(model.estimate(item)), item.size.status !== "complete" && h("small", {}, t("list.partial"))));
     return { el, item, update: () => {
       const inside = covered();
       box.checked = chosen.has(item.id) || inside;
@@ -195,7 +196,7 @@ export function cleanView() {
     const agent = agentName(pile[0].agent), old = pile.filter((i) => i.defaultSelected).length;
     const name = ui.by === "kind" ? model.groupBy([pile[0]], "project")[0].name || t("group.none") : t("stack.name", { agent });
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick(pile.map((i) => i.id), box.checked) });
-    const bytes = pile.reduce((sum, i) => sum + i.size.bytes, 0), newest = pile.map((i) => i.lastActivity).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    const bytes = pile.reduce((sum, i) => sum + model.estimate(i), 0), newest = pile.map((i) => i.lastActivity).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
     const el = h("div", { class: "item", onclick: (e) => { if (e.target !== box && !box.disabled) box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": "var(--k-session)" }, title: t("kind.session") }),
       h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path" }, t("stack.files", { n: pile.length }), old > 0 && ` · ${t("stack.old", { n: old })}`)),
@@ -303,10 +304,10 @@ export function cleanView() {
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     if (caches.length) parts.push(cacheCard(caches));
     if (!open.length && !held.length && !reports.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
-    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => b.size.bytes - a.size.bytes).map((i) =>
-      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(i.size.bytes))))));
+    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) =>
+      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(model.estimate(i)))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
-      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), i.agent && h("em", {}, agentName(i.agent))), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(i.size.bytes))))));
+      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), i.agent && h("em", {}, agentName(i.agent))), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(model.estimate(i)))))));
     // Typing in the search box must not lose the caret when the list is redrawn.
     const typing = document.activeElement === search;
     list.replaceChildren(...parts);

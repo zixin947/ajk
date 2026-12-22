@@ -13,7 +13,18 @@ import (
 )
 
 type key struct{ device, inode uint64 }
-type links map[key]int64
+type footprint struct{ content, delta int64 }
+type links map[key]footprint
+
+func (s *Size) add(f footprint) {
+	estimate := s.Estimate() + f.content + f.delta
+	s.Bytes += f.content
+	if estimate != s.Bytes {
+		s.Freeable = &estimate
+	} else {
+		s.Freeable = nil
+	}
+}
 
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
@@ -25,7 +36,7 @@ type tally struct {
 	incomplete, observed bool
 	reason, where        string
 	left                 int
-	bytes                int64
+	bytes                footprint
 	newest               time.Time
 }
 
@@ -105,7 +116,7 @@ func measureLive(result *Result, done func(int, int)) {
 		for k, n := range shared[i] {
 			if !seen[k] {
 				seen[k] = true
-				item.Size.Bytes += n
+				item.Size.add(n)
 			}
 		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
@@ -123,7 +134,7 @@ func measureLive(result *Result, done func(int, int)) {
 			result.TotalBytes += item.Size.Bytes
 		}
 		if item.DefaultSelected {
-			result.ReclaimableBytes += item.Size.Bytes
+			result.ReclaimableBytes += item.Size.Estimate()
 		}
 	}
 }
@@ -263,7 +274,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 }
 
 func (t *tally) merge(part *tally) {
-	t.item.Size.Bytes += part.bytes
+	t.item.Size.add(part.bytes)
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
 	}
@@ -310,10 +321,15 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			t.incomplete = true
 			return false
 		}
+		f := footprint{content: info.Size()}
+		if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
+			f.delta = m.privateSize() - f.content
+		}
 		if k == (key{}) {
-			t.bytes += info.Size()
+			t.bytes.content += f.content
+			t.bytes.delta += f.delta
 		} else {
-			t.shared[k] = info.Size()
+			t.shared[k] = f
 		}
 	}
 	t.observed = true

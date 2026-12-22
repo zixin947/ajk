@@ -33,9 +33,18 @@ type Project struct {
 	Root   string   `json:"root"`
 	Name   string   `json:"name"`
 }
+
+func (s Size) Estimate() int64 {
+	if s.Freeable != nil {
+		return *s.Freeable
+	}
+	return s.Bytes
+}
+
 type Size struct {
-	Bytes  int64  `json:"bytes"`
-	Status string `json:"status"`
+	Freeable *int64 `json:"freeable,omitempty"`
+	Bytes    int64  `json:"bytes"`
+	Status   string `json:"status"`
 }
 type Item struct {
 	Tool            string            `json:"tool,omitempty"`

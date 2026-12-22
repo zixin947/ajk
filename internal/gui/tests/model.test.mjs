@@ -70,3 +70,8 @@ test("both languages say the same things", () => {
   assert.match(toolNote("pnpm-v10"), /没有项目在用/);
   assert.equal(toolNote("npm"), "");
 });
+
+test("private size includes zero and falls back to content size", () => {
+  const rows = [0, 7, undefined].map((freeable, id) => ({ id, kind: "build", size: { bytes: 12, freeable } }));
+  assert.equal(model.totals(rows, new Set([0, 1, 2]), model.index(rows)).chosen, 19);
+});

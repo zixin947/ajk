@@ -27,11 +27,13 @@ var unsupported = errors.New("unsupported directory attributes")
 var buffers = sync.Pool{New: func() any { return new([64 << 10]byte) }}
 
 type metadata struct {
-	name string
-	mode fs.FileMode
-	stat syscall.Stat_t
+	private int64
+	name    string
+	mode    fs.FileMode
+	stat    syscall.Stat_t
 }
 
+func (m *metadata) privateSize() int64         { return m.private }
 func (m *metadata) Name() string               { return m.name }
 func (m *metadata) Type() fs.FileMode          { return m.mode.Type() }
 func (m *metadata) Mode() fs.FileMode          { return m.mode }
@@ -62,7 +64,7 @@ func decodeEntry(b []byte) (*metadata, error) {
 	m.stat.Ino = le.Uint64(b[64:])
 	switch le.Uint32(b[40:]) {
 	case 1:
-		if off < 84 || le.Uint32(b[16:])&fileMask != fileMask {
+		if off < 92 || le.Uint32(b[16:])&fileMask != fileMask {
 			return nil, unsupported
 		}
 		n := le.Uint32(b[72:])
@@ -70,6 +72,10 @@ func decodeEntry(b []byte) (*metadata, error) {
 			return nil, unsupported
 		}
 		m.stat.Nlink = uint16(n)
+		m.private = -1
+		if le.Uint32(b[20:])&8 != 0 {
+			m.private = int64(le.Uint64(b[84:]))
+		}
 		m.stat.Size = int64(le.Uint64(b[76:]))
 		if m.stat.Size < 0 {
 			return nil, unsupported
@@ -111,10 +117,10 @@ func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
 	}
 	buf := buffers.Get().(*[64 << 10]byte)
 	defer buffers.Put(buf)
-	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 0}
+	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 8} // ATTR_CMNEXT_PRIVATESIZE
 	var result []os.DirEntry
 	for {
-		n, _, errno := syscall.Syscall6(unix.SYS_GETATTRLISTBULK, uintptr(fd), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 8, 0)
+		n, _, errno := syscall.Syscall6(unix.SYS_GETATTRLISTBULK, uintptr(fd), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 8|32, 0)
 		runtime.KeepAlive(buf)
 		if errno != 0 {
 			return nil, errno

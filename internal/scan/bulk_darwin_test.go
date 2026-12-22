@@ -41,6 +41,8 @@ func TestBulkMatchesPlain(t *testing.T) {
 	}
 	plain := measureWith(os.ReadDir)
 	fast := measureWith(fastRead)
+	// The plain walk has no private allocation information.
+	fast.Items[0].Size.Freeable = nil
 	if !reflect.DeepEqual(plain, fast) {
 		t.Fatal(plain, fast)
 	}
@@ -108,6 +110,34 @@ func TestBulkBadRecords(t *testing.T) {
 	for i := range 98 {
 		if _, e := decodeEntry(b[:i]); e == nil {
 			t.Fatal(i)
+		}
+	}
+}
+
+func TestBulkPrivateSize(t *testing.T) {
+	b := make([]byte, 96)
+	put := func(offset int, n uint32) { binary.LittleEndian.PutUint32(b[offset:], n) }
+	put(4, commonMask)
+	put(16, fileMask)
+	put(28, 64)
+	put(32, 2)
+	put(40, 1)
+	put(72, 1)
+	put(76, 100)
+	b[92] = 'x'
+	for _, v := range []struct{ valid, allocated, want uint32 }{{0, 0, 100}, {8, 0, 0}, {8, 4096, 4096}} {
+		put(20, v.valid)
+		put(84, v.allocated)
+		m, e := decodeEntry(b)
+		if e != nil {
+			t.Fatal(e)
+		}
+		part := tally{item: &Item{Kind: Build}}
+		part.entry("x", m, 1)
+		var s Size
+		s.add(part.bytes)
+		if s.Bytes != 100 || s.Estimate() != int64(v.want) {
+			t.Fatal(s, v)
 		}
 	}
 }

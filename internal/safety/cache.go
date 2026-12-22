@@ -5,7 +5,7 @@ import (
 	"errors"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
-	"io/fs"
+
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,25 +55,9 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	if _, err := run(clean[tool], 30*time.Minute); err != nil {
 		return 0, err
 	}
-	var left int64
-	err = filepath.WalkDir(i.Path, func(path string, d fs.DirEntry, e error) error {
-		if os.IsNotExist(e) && path == i.Path {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		if d.Type().IsRegular() {
-			f, e := d.Info()
-			if e != nil {
-				return e
-			}
-			left += f.Size()
-		}
-		return nil
-	})
+	left, err := scan.CacheRemaining(i.Path)
 	if err != nil {
 		return 0, err
 	}
-	return max(0, i.Size.Bytes-left), nil
+	return max(0, i.Size.Estimate()-left), nil
 }

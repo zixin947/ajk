@@ -189,7 +189,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			items = append(items, c)
 			if c.DeleteMode == scan.Trash {
-				trash += c.Size.Bytes
+				trash += c.Size.Estimate()
 			}
 		}
 		reply(w, 200, object{"planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
@@ -312,7 +312,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 		if reason != "" {
 			r.Items[n].DefaultSelected = false
 		} else if i.DefaultSelected {
-			r.ReclaimableBytes += i.Size.Bytes
+			r.ReclaimableBytes += i.Size.Estimate()
 		}
 	}
 	a.mu.Lock()
@@ -389,7 +389,7 @@ func (a *api) forget(p *clean.Plan) {
 		}
 		next.Items = append(next.Items, i)
 		if i.DefaultSelected {
-			next.ReclaimableBytes += i.Size.Bytes
+			next.ReclaimableBytes += i.Size.Estimate()
 		}
 	}
 	a.result = &next
@@ -414,7 +414,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 				next.Items[n].DefaultSelected = false
 			}
 			if next.Items[n].DefaultSelected {
-				next.ReclaimableBytes += i.Size.Bytes
+				next.ReclaimableBytes += i.Size.Estimate()
 			}
 		}
 		a.result = &next

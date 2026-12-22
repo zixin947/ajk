@@ -2,6 +2,7 @@ package scan
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
 	"os"
@@ -37,4 +38,17 @@ func (s *scanner) tools() {
 		}
 		s.result.Items = append(s.result.Items, i)
 	}
+}
+
+// CacheRemaining uses the same accounting before and after the owner command.
+func CacheRemaining(path string) (int64, error) {
+	if _, e := os.Lstat(path); os.IsNotExist(e) {
+		return 0, nil
+	}
+	r := Result{Items: []Item{{Kind: ToolCache, Path: path}}}
+	measure(&r, func(int) {})
+	if r.Items[0].Size.Status != "complete" {
+		return 0, errors.New("清理后缓存大小未知")
+	}
+	return r.Items[0].Size.Estimate(), nil
 }
