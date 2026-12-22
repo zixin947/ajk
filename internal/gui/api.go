@@ -341,6 +341,10 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	r.ReclaimableBytes = 0
 	reasons := ins.InspectAll(ctx, r.Items)
 	for n, i := range r.Items {
+		if ins.ProjectBusy(i) {
+			i.DefaultSelected = false
+			r.Items[n].DefaultSelected = false
+		}
 		reason := reasons[n]
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
 			reason = "AJK 配置或历史"

@@ -38,6 +38,26 @@ func NewInspector(ctx context.Context, p Policy) *Inspector {
 }
 
 func (i *Inspector) Incomplete() bool { return i.unknown || i.Warning != "" }
+
+// Keep self-open files protected without treating AJK itself as project activity.
+func includeSelf(paths, own map[string]bool) {
+	for path := range own {
+		if !paths[path] {
+			paths[path] = true
+			paths["\x00"+path] = true
+		}
+	}
+}
+func (i *Inspector) ProjectBusy(item scan.Item) bool {
+	if item.Kind != scan.Build && item.Kind != scan.Dependency {
+		return false
+	}
+	root := item.ActivityRoot
+	if root == "" {
+		root = item.Project.Root
+	}
+	return i.paths[root] && !i.paths["\x00"+root]
+}
 func mark(paths map[string]bool, path string) {
 	if !filepath.IsAbs(path) {
 		return
@@ -98,6 +118,9 @@ func (a *anyOutput) Write(b []byte) (int, error) {
 // Inspect uses the content checks recorded by the scan's size walk.
 // Delete always repeats those checks against the current filesystem.
 func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if item.StrictOccupancy && i.ProjectBusy(item) {
+		return "项目正在使用"
+	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}

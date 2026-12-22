@@ -90,6 +90,9 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	}
 	reasons := inspector.InspectAll(ctx, wanted)
 	for n, item := range wanted {
+		if inspector.ProjectBusy(item) {
+			item.DefaultSelected = false
+		}
 		item.Protected = reasons[n]
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
