@@ -2,25 +2,52 @@ import { active, estimate } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, listing, reason } from "./i18n.js";
 import { size, tilde } from "./format.js";
-import { send, explain } from "./store.js";
+import { store, send, load, hold, explain } from "./store.js";
+import { api } from "./api.js";
 import { grow } from "./motion.js";
 
 // The one place a clean-up starts. It always shows the result of a fresh
-// check, and only that exact plan can be confirmed.
-export function confirmClean(scanId, ids, branches = []) {
-  let gone = false;
-  const { title, body, foot, close, dialog } = sheet(() => { gone = true; });
+// check, and only that exact plan can be confirmed. The list may be from an
+// earlier day: pick says what is ticked in it now.
+export function confirmClean(pick) {
+  let gone = false, waiting = false;
+  const asked = new AbortController(), release = hold();
+  const { title, body, foot, close, dialog } = sheet(async () => {
+    gone = true;
+    asked.abort();
+    // A check takes a moment to stop, and no scan can start before it has.
+    while (waiting && (await api("progress").catch(() => null))?.check) await new Promise((next) => setTimeout(next, 250));
+    release();
+  });
 
-  const check = async (note) => {
+  const check = async (note, again) => {
+    const { scanId, ids, branches } = pick();
+    const fill = h("i"), count = h("span", { class: "num" }), bar = h("div", { class: "measure", vars: { visibility: "hidden" } }, h("div", { class: "progress" }, fill), count);
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
-    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub"))));
+    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub")), bar));
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel);
     cancel.focus();
+    waiting = true;
     try {
-      const plan = await send("plan", { scanId, ids, ...(branches.length && { branches: branches.map((b) => b.id) }) }, { quiet: true });
+      const answer = send("plan", { scanId, ids, ...(branches.length && { branches }) }, { quiet: true, signal: asked.signal });
+      watch(answer, ({ done, total }) => {
+        if (gone || !total) return;
+        bar.style.visibility = "";
+        fill.style.width = (done / total) * 100 + "%";
+        count.textContent = t("run.progress", { done, total });
+      });
+      const plan = await answer;
+      waiting = false;
+      // What has changed starts over: ticked only if the user ticks it again.
+      for (const item of plan.changed || []) store.overrides.delete(item.id);
+      if (!gone) load();
       if (!gone) { grow(dialog, () => show(plan), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
     } catch (error) {
+      if (gone) return;
+      waiting = false;
+      // The list was replaced between the last look and the click.
+      if (error.code === "scan_expired" && !again) { await load(); if (!gone && pick().scanId) return check(note, true); }
       if (gone) return;
       title.textContent = t("err.http");
       body.replaceChildren(h("p", { class: "note bad" }, icon("warn"), h("span", {}, explain(error))));
@@ -29,10 +56,11 @@ export function confirmClean(scanId, ids, branches = []) {
   };
 
   const show = (plan) => {
-    const dropped = plan.protected || [], twigs = plan.branches || [], items = plan.items || [];
+    const dropped = [...(plan.changed || []), ...(plan.protected || [])], twigs = plan.branches || [], items = plan.items || [];
     if (!items.length && !twigs.length) {
       title.textContent = t("sheet.empty");
-      body.replaceChildren(droppedList(dropped));
+      body.replaceChildren();
+      add(body, [dropped.length > 0 && droppedList(dropped)]);
       foot.replaceChildren(button(t("act.close"), close));
       return;
     }
@@ -74,6 +102,19 @@ export function confirmClean(scanId, ids, branches = []) {
   check();
 }
 
+// How far the check is, asked for until it answers. A quick one never says.
+async function watch(answer, tell) {
+  let on = true;
+  const stop = () => { on = false; };
+  answer.then(stop, stop);
+  while (on) {
+    await new Promise((next) => setTimeout(next, 250));
+    if (!on) return;
+    const now = await api("progress").catch(() => null);
+    if (on && now?.check) tell(now.check);
+  }
+}
+
 function sheet(onclose) {
   const body = h("div", { class: "sheet-body" }), foot = h("div", { class: "sheet-foot" }), title = h("h2", { id: "sheet-title" });
   const dialog = h("dialog", { class: "sheet", "aria-labelledby": "sheet-title" }, title, body, foot);
@@ -95,10 +136,10 @@ export function showList(name, items) {
   done.focus();
 }
 
-function preview(items) {
+function preview(items, side = (i) => h("span", { class: "num" }, size(estimate(i)))) {
   const sorted = [...items].sort((a, b) => estimate(b) - estimate(a));
   const list = h("ul", { class: "paths" });
-  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "num" }, size(estimate(i))));
+  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : tilde(i.path)), side(i));
   add(list, sorted.slice(0, 4).map(row));
   if (sorted.length > 4) {
     const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));
@@ -110,5 +151,6 @@ function preview(items) {
 function droppedList(items) {
   return h("section", { class: "way kept" },
     h("div", { class: "way-head" }, h("h3", {}, t("sheet.dropped", { n: items.length }))),
-    h("ul", { class: "paths" }, items.map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" "))))));
+    items.some((i) => i.reason && i.reason !== "已经不在了") && h("p", {}, t("sheet.changed")),
+    preview(items, (i) => h("span", { class: "why" }, reason(i.reason || i.protected).join(" "))));
 }

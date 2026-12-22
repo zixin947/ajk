@@ -5,9 +5,10 @@ const zh = {
   "sum.ready": "可以放心清理", "sum.picked": "已选中",
   "sum.why": "{n} 项能重新生成，所在的项目也有 7 天没动过", "sum.whyPicked": "已选 {n} 项",
   "sum.found": "共找到 {size}", "sum.scanned": "{ago}扫描",
+  "disk.left": "磁盘剩余 {size}", "disk.change": "磁盘剩余从 {a} 到 {b}", "disk.note": "共 {total}。访达显示的会多一些，因为它把系统随时能腾出的部分也算进去了。",
   "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到 Agent 留下的垃圾。",
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。",
-  "scan.refresh": "正在更新上次结果，完成后可清理", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
+  "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
   "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
   "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
@@ -31,13 +32,13 @@ const zh = {
   "records.title": "Agent 的会话和日志", "records.sub": "共 {size}。以后可能还要用，AJK 只显示占用，不清理", "records.files": "{n} 个文件",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
 
-  "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…", "bar.wait": "更新完就能清理",
+  "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
   "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖、构建产物和测试产物。以后用到要重新安装、构建或测试，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。",
   "sheet.worktree": "移除工作区", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
-  "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
+  "sheet.changed": "有变化的已取消勾选，还想清理的话，可以在列表里重新勾上。", "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
   "sheet.active": "这些项目最近还在改", "sheet.activeWhy": "{names}。清理后，接着开发前要重新安装或构建。", "sheet.noRestore": "{n} 项没有依赖清单，删了可能装不回一样的。", "sheet.notice": "{n} 项：{why}。",
   "sheet.branches": "删除分支", "sheet.branchesWhy": "改动已经在默认分支里。只删本机的分支，可以在历史里撤销。", "sheet.branchTitle": "删除 {n} 个分支？", "sheet.branchGo": "删除 {n} 个分支",
   "sheet.more": "另外 {n} 项",
@@ -71,9 +72,10 @@ const en = {
   "sum.ready": "Safe to clean", "sum.picked": "Selected",
   "sum.why": "{n} items that can be rebuilt, in projects untouched for 7 days", "sum.whyPicked": "{n} items selected",
   "sum.found": "{size} found", "sum.scanned": "Scanned {ago}",
+  "disk.left": "{size} free on disk", "disk.change": "Free space went from {a} to {b}", "disk.note": "Of {total}. Finder shows a little more, because it also counts what the system can clear when needed.",
   "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No agent leftovers were found in the folders AJK scans.",
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.",
-  "scan.refresh": "Updating previous results. Cleanup will be available shortly.", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
+  "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
   "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
   "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
@@ -97,13 +99,13 @@ const en = {
   "records.title": "Agent sessions and logs", "records.sub": "{size} in total. You may need them later, so AJK only shows the size and never cleans them", "records.files": "{n} files",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
 
-  "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…", "bar.wait": "Ready once the update is done",
+  "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 
   "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies, build output and test output. You will need to install, build or test again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.",
   "sheet.worktree": "Remove worktrees", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
-  "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
+  "sheet.changed": "What has changed is no longer ticked. Tick it again in the list if you still want it gone.", "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
   "sheet.active": "You are still working on these", "sheet.activeWhy": "{names}. You will need to install or build again before you continue.", "sheet.noRestore": "{n} items have no list of dependencies. You may not get the same versions back.", "sheet.notice": "{n} items: {why}.",
   "sheet.branches": "Delete branches", "sheet.branchesWhy": "Their changes are already in the default branch. Only the local branch goes, and you can undo this from History.", "sheet.branchTitle": "Delete {n} branches?", "sheet.branchGo": "Delete {n} branches",
   "sheet.more": "{n} more",
@@ -144,7 +146,7 @@ const reasons = [
   [/^白名单/, "On your Never clean list"], [/^等待复核/, "Waiting for the next check"], [/^嵌套 Git 仓库/, "Contains another Git repository"], [/^存在未提交或未跟踪改动/, "Has uncommitted changes"],
   [/^未推送或合并状态未知/, "Has commits that may not be pushed"], [/^工作树已锁定/, "Worktree is locked"], [/^存在被 Git 隐藏的本地文件/, "Has local changes hidden from Git"],
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
-  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find/i, "It is already gone"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
+  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
@@ -161,7 +163,7 @@ export function t(key, vars = {}) {
 }
 export function reason(text) {
   const parts = text.split("；").filter(Boolean);
-  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份"));
+  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份"));
   return parts.map((p) => {
     const known = reasons.find(([pattern]) => pattern.test(p));
     const name = p.match(/"(.*)"/);

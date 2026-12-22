@@ -20,10 +20,10 @@ ul { list-style: none; }
 .mark .eye { fill: none; stroke: var(--bg); stroke-width: 2; stroke-linecap: round; }
 .card .mark .eye, .sheet .mark .eye { stroke: var(--card); }
 .mark .ear { transform-box: fill-box; }
-.mark .left { transform-origin: 70% 100%; }
-.mark .right { transform-origin: 30% 100%; }
-.busy .mark .left { animation: ear-left 1.7s ease-in-out infinite; }
-.busy .mark .right { animation: ear-right 1.7s ease-in-out infinite; }
+.mark .ear.left { transform-origin: 70% 100%; }
+.mark .ear.right { transform-origin: 30% 100%; }
+.busy .mark .ear.left { animation: ear-left 1.7s ease-in-out infinite; }
+.busy .mark .ear.right { animation: ear-right 1.7s ease-in-out infinite; }
 .busy .mark .eye { animation: look 3.4s ease-in-out infinite; }
 @keyframes ear-left { 0%, 55%, 100% { transform: none; } 62% { transform: rotate(-14deg); } 70% { transform: rotate(3deg); } 78% { transform: rotate(-8deg); } }
 @keyframes ear-right { 0%, 20%, 100% { transform: none; } 27% { transform: rotate(14deg); } 35% { transform: rotate(-3deg); } 43% { transform: rotate(8deg); } }
@@ -83,7 +83,7 @@ ul { list-style: none; }
 .field:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 input[type="search"]::-webkit-search-decoration { display: none; }
 /* Summary: the answer, then what it is made of */
-.summary { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 24px; padding: 8px 2px 2px; }
+.summary { display: grid; grid-template-columns: 1fr auto auto; align-items: end; gap: 0 18px; padding: 8px 2px 2px; }
 .lead { min-width: 0; }
 .label { color: var(--ink-2); font-size: 13.500px; font-weight: 500; }
 .label.good { color: var(--ok); }
@@ -95,6 +95,8 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .sub span:empty { display: none; }
 .sub { color: var(--ink-3); display: flex; gap: 10px; min-width: 0; min-height: 19px; }
 .facts { display: flex; flex-direction: column; align-items: flex-end; color: var(--ink-3); font-size: 12.500px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+.facts .short { color: var(--warn); }
+.facts + .face { align-self: end; margin-bottom: 1px; }
 .actions { align-self: center; }
 .space { grid-column: 1 / -1; margin-top: 16px; }
 .bar { display: flex; gap: 2px; height: 16px; }
@@ -112,6 +114,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .key[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: var(--thumb-edge); }
 .summary.first { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 72px 0 40px; }
 .summary.first .btn { margin-top: 12px; }
+.summary:is(.working, .finished) { grid-template-columns: 1fr auto; }
 .summary.working { padding: 26px 2px 14px; }
 .summary.working .face { align-self: center; }
 .progress { grid-column: 1 / -1; height: 6px; margin-top: 16px; border-radius: 3px; background: var(--track); overflow: hidden; }
@@ -195,7 +198,6 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .dock { position: sticky; bottom: 0; flex: none; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
 .dock-in { display: flex; align-items: center; gap: 8px; max-width: 960px; margin: 0 auto; padding: 10px 24px; }
 .dock-label { color: var(--ink-2); }
-.dock-wait { color: var(--ink-3); font-size: 12.500px; margin-right: 6px; }
 .dock .num { font-size: 15px; font-weight: 600; }
 .dock .btn.ink { height: 32px; padding: 0 18px; margin-left: 6px; }
 .locked .lists { opacity: .5; pointer-events: none; }
@@ -211,7 +213,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .sheet-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 22px 18px; }
 .sheet-foot .btn { height: 32px; padding: 0 16px; }
 .foot-error { flex: 1; color: var(--danger); }
-.checking { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 0 20px; color: var(--ink-3); }
+.checking { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 0 0; color: var(--ink-3); }
+.measure { width: 220px; display: grid; gap: 8px; justify-items: center; font-size: 12px; }
+.measure .progress { width: 100%; height: 4px; margin: 0; }
 .way { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .way-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .way h3 { font-size: 13.500px; font-weight: 600; }
@@ -272,9 +276,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
   .lists .item.still:not(:has(> .box)) { padding-left: 32px; }
   .item > .dot { margin-inline: 2px; }
   .item .age { display: none; }
-  .facts { align-items: flex-start; grid-column: 1 / -1; flex-direction: row; gap: 12px; }
+  .facts { align-items: flex-start; grid-column: 1 / -1; grid-row: 2; flex-flow: row wrap; gap: 0 12px; }
+  .facts + .face { grid-area: 1 / 3; }
   .dock-in { padding-inline: 16px; }
-  .dock-wait { display: none; }
   .pending { flex-wrap: wrap; }
   .pending .what { flex-basis: calc(100% - 40px); }
   .setting:has(.seg) { flex-wrap: wrap; }

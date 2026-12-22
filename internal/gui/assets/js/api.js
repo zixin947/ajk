@@ -12,7 +12,7 @@ export class ApiError extends Error {
 export const inApp = boot.shell === "app";
 export const shell = (action) => api("../shell/" + action, {});
 
-export async function api(path, body) {
+export async function api(path, body, signal) {
   const post = body !== undefined;
   let response;
   try {
@@ -20,6 +20,7 @@ export async function api(path, body) {
       method: post ? "POST" : "GET",
       headers: post ? { "Content-Type": "application/json", "X-AJK-Token": boot.token || "" } : {},
       body: post ? JSON.stringify(body) : undefined,
+      signal,
     });
   } catch {
     throw new ApiError("", "offline", 0);
