@@ -76,3 +76,5 @@ func LocalCLI(home string) string {
 	}
 	return filepath.Join(home, ".local", "bin", name)
 }
+
+func (p Paths) LastScan() string { return filepath.Join(p.Cache, "last-scan.json") }

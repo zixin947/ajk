@@ -48,6 +48,7 @@ func newHandler(o Options) (http.Handler, *api) {
 		o.Shell = "web"
 	}
 	a := &api{opts: o, token: rand.Text(), scan: object{"status": "idle", "found": 0, "current": "", "error": "", "startedAt": "", "finishedAt": ""}}
+	a.restore()
 	root, _ := fs.Sub(assets, "assets")
 	static := http.FileServerFS(root)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

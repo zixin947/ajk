@@ -160,8 +160,8 @@ test("a hand-made choice survives a new scan", async () => {
   await page.getByRole("checkbox", { name: "选择 ledger-engine 的全部项" }).uncheck();
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await page.getByRole("button", { name: "重新扫描" }).click();
-  await page.getByText("正在扫描").waitFor();
-  await page.locator(".dock-in").waitFor();
+  await page.getByText(/正在更新上次结果/).waitFor();
+  await page.getByText(/正在更新上次结果/).waitFor({ state: "hidden" });
   assert.match(await dock(page).textContent(), /5\.7 GB/);
   await done();
 });
@@ -224,4 +224,19 @@ test("a lost connection is said, and the page recovers by itself", async () => {
   await page.unroute("**/api/**");
   await page.getByText("连不上 AJK").waitFor({ state: "hidden", timeout: 8000 });
   await done();
+});
+
+test("cached choices remain visible until fresh results arrive", async () => {
+  const { page, done } = await visit({ stale: true, scanMs: 1800 });
+  try {
+    const button = dock(page).getByRole("button", { name: "清理…" });
+    await page.getByText(/正在更新上次结果/).waitFor({ timeout: 3000 });
+    assert.equal(await button.isDisabled(), true);
+    const box = page.locator("input.box:visible").first();
+    await box.click();
+    const checked = await box.isChecked();
+    await page.waitForFunction(() => !document.querySelector(".dock-in .ink")?.disabled && !document.body.innerText.includes("正在更新上次结果"), null, { timeout: 6000 });
+    assert.equal(await box.isChecked(), checked);
+    assert.equal(await button.isEnabled(), true);
+  } finally { await done(); }
 });
