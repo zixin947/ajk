@@ -132,7 +132,7 @@ func (p *plan) confirm(in io.Reader, out io.Writer, interactive bool) bool {
 	if slices.ContainsFunc(p.Items, func(c choice) bool { return c.Selected && c.Kind == scan.Worktree }) {
 		fmt.Fprintln(out, "删除后，绑定该 worktree 的 Agent 会话可能无法继续。")
 	}
-	fmt.Fprintln(out, "将永久删除所选目录，输入 yes 确认")
+	fmt.Fprintln(out, "将清理所选项（产物永久删除，日志和会话进回收站），输入 yes 确认")
 	return input.Scan() && input.Text() == "yes"
 }
 

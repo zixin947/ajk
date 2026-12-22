@@ -18,7 +18,7 @@ func Capture(path string) (Fingerprint, error) {
 	if err != nil {
 		return Fingerprint{}, err
 	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+	if (!info.IsDir() && !info.Mode().IsRegular()) || info.Mode()&os.ModeSymlink != 0 {
 		return Fingerprint{}, errors.New("不是普通目录")
 	}
 	dev, ino, err := identity(path, info)

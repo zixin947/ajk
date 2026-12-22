@@ -229,6 +229,9 @@ func RunWithDiscovery(home string, config appdir.Config, roots []string, discove
 	for _, r := range s.roots(home, config, roots, discover) {
 		s.visit(r.Path, 0)
 	}
+	if len(roots) == 0 {
+		s.records()
+	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Project.Root != items[j].Project.Root {

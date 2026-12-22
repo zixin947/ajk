@@ -42,6 +42,9 @@ func measure(result *Result) {
 			}
 		}
 		item.DefaultSelected = item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
+		if IsRecord(*item) {
+			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
+		}
 		nested := false
 		for _, parent := range items {
 			if parent.Kind == Worktree && parent.Path != item.Path && contains(parent.Path, item.Path) {
@@ -77,7 +80,7 @@ func weigh(item *Item, deadline time.Time) links {
 			incomplete = true
 			return nil
 		}
-		if path == item.Path && !d.IsDir() {
+		if path == item.Path && !d.IsDir() && !IsRecord(*item) {
 			incomplete = true
 			return fs.SkipAll
 		}
