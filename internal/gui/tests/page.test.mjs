@@ -353,6 +353,26 @@ test("dependencies say how to get them back, or that you may not", async () => {
   } finally { await done(); }
 });
 
+// Windows lists build output that no Git rule covers. It is not a dependency.
+test("an item with its own reason shows that one, in the list and before cleaning", async () => {
+  const items = richer(), bin = items.find((i) => i.path.endsWith("/forecast/__pycache__"));
+  const notice = "不在 Git 仓库里，删前请确认能重新编译，也没有别的项目引用它";
+  Object.assign(bin, { path: bin.path.replace("__pycache__", "bin"), restore: "none", defaultSelected: false, notice });
+  const { page, done } = await visit({ items, platform: "windows" });
+  try {
+    await page.locator(".group-head", { hasText: "forecast" }).click();
+    const row = (name) => page.locator(".item", { has: page.getByRole("checkbox", { name: `选择 ${name}`, exact: true }) });
+    await row("bin").getByText(notice, { exact: true }).waitFor();
+    assert.equal(await row("bin").getByText("没有依赖清单").count(), 0);
+    assert.equal(await row(".venv").getByText("没有依赖清单，删了可能装不回一样的").count(), 1);
+    await dock(page).getByRole("button", { name: "全不选" }).click();
+    await page.getByRole("checkbox", { name: "选择 bin", exact: true }).check();
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).getByText(`1 项：${notice}。`, { exact: true }).waitFor();
+    assert.equal(await sheet(page).getByText("没有依赖清单").count(), 0);
+  } finally { await done(); }
+});
+
 test("only merged branches can be picked, never by default, and they go through the same check", async () => {
   const { page, server, done } = await visit({ items: richer(), twigs: branches() });
   try {

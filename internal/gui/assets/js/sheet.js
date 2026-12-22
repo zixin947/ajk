@@ -46,10 +46,13 @@ export function confirmClean(scanId, ids, branches = []) {
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
       h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, size(bytes))),
       h("p", {}, why), preview(items));
-    const busy = [...new Map(items.filter((i) => active(i)).map((i) => [i.project.root, i.project.name])).values()], bare = items.filter((i) => i.restore === "none").length;
+    const busy = [...new Map(items.filter((i) => active(i)).map((i) => [i.project.root, i.project.name])).values()], bare = items.filter((i) => i.restore === "none" && !i.notice).length;
+    // Items that are not dependencies bring their own reason.
+    const own = new Map();
+    for (const i of items) if (i.restore === "none" && i.notice) own.set(i.notice, (own.get(i.notice) || 0) + 1);
     body.replaceChildren();
     add(body, [
-      (busy.length > 0 || bare > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare }))),
+      (busy.length > 0 || bare > 0 || own.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...own].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
       way(t("sheet.worktree"), t("sheet.worktreeWhy"), treeBytes, worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), direct, others, ""),
       way(t("sheet.cache"), t("sheet.cacheWhy"), cacheBytes, caches, ""),
