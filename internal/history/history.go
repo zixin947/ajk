@@ -16,6 +16,9 @@ import (
 )
 
 type Event struct {
+	Main   string         `json:"main,omitempty"`
+	Branch string         `json:"branch,omitempty"`
+	Head   string         `json:"head,omitempty"`
 	Type   string         `json:"type"`
 	RunID  string         `json:"runId"`
 	Time   time.Time      `json:"time"`

@@ -65,6 +65,12 @@ ajk history --json
 
 `--safe` 仅选择默认项，也可用重复的 `--id ID` 指定扫描 JSON 中的项。每次都会重新扫描并检查保护规则。**非交互运行 `ajk clean --safe --yes` 会立即永久删除默认项**。详见[清理与历史](docs/subsystems/clean.md)。
 
+## Agent 工作树
+
+用 `ajk scan --json` 查看工作树 ID，`ajk clean --dry-run --id ID` 预演，`ajk clean --id ID` 核对并确认。工作树默认不选，`--safe` 不会删除工作树。内部构建产物仍可单独清理。
+
+远端状态只依据本机的远端跟踪分支，不联网更新。工作树仅通过 Git 移除，保留分支。Windows 删除时再检测占用。详见[工作树保护与重建](docs/subsystems/worktrees.md)。
+
 ## 功能规划
 
 查看[功能路线图](docs/roadmap.md)，了解各阶段的功能、清理规则和不处理的内容。

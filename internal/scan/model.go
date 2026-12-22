@@ -38,6 +38,8 @@ type Size struct {
 	Status string `json:"status"`
 }
 type Item struct {
+	Head            string            `json:"head,omitempty"`
+	Branch          string            `json:"branch,omitempty"`
 	Fingerprint     check.Fingerprint `json:"-"`
 	ID              string            `json:"id"`
 	Path            string            `json:"path"`

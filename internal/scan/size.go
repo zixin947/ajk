@@ -42,7 +42,16 @@ func measure(result *Result) {
 			}
 		}
 		item.DefaultSelected = item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
-		result.TotalBytes += item.Size.Bytes
+		nested := false
+		for _, parent := range items {
+			if parent.Kind == Worktree && parent.Path != item.Path && contains(parent.Path, item.Path) {
+				nested = true
+				break
+			}
+		}
+		if !nested {
+			result.TotalBytes += item.Size.Bytes
+		}
 		if item.DefaultSelected {
 			result.ReclaimableBytes += item.Size.Bytes
 		}
@@ -72,7 +81,7 @@ func weigh(item *Item, deadline time.Time) links {
 			incomplete = true
 			return fs.SkipAll
 		}
-		if item.Protected == "" {
+		if item.Protected == "" && !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
 			item.Protected = check.Entry(d.Name(), item.Kind == Build)
 		}
 		if d.Type()&fs.ModeSymlink != 0 {
