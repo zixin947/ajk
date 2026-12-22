@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-type Paths struct{ Config, Cache string }
+type Paths struct{ Config, Cache, State string }
 
 // Resolve computes paths without creating directories.
 func Resolve() (Paths, error) {
@@ -39,7 +39,7 @@ func resolve(dir string) (Paths, error) {
 		if dataBlocked {
 			return Paths{}, errors.New("portable data path is not a directory")
 		}
-		return Paths{filepath.Join(data, "config"), filepath.Join(data, "cache")}, nil
+		return Paths{filepath.Join(data, "config"), filepath.Join(data, "cache"), filepath.Join(data, "state")}, nil
 	}
 	config, err := xdg("XDG_CONFIG_HOME", ".config")
 	if err != nil {
@@ -49,7 +49,11 @@ func resolve(dir string) (Paths, error) {
 	if err != nil {
 		return Paths{}, err
 	}
-	return Paths{config, cache}, nil
+	state, err := xdg("XDG_STATE_HOME", filepath.Join(".local", "state"))
+	if err != nil {
+		return Paths{}, err
+	}
+	return Paths{config, cache, state}, nil
 }
 
 func xdg(key, fallback string) (string, error) {

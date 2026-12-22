@@ -23,7 +23,7 @@ AI 编码 Agent 跑久了会在磁盘上留下大量文件，比如：
 
 ## 状态
 
-已支持只读扫描和本地状态页，尚未实现清理。默认勾选仅用于估算，尚未检查 Git 跟踪、敏感文件或进程占用。
+已支持只读扫描、本地状态页和命令行清理。当前清理会永久删除所选产物，无法撤销。
 
 ## 只读扫描
 
@@ -49,6 +49,21 @@ ajk roots remove ~/workspace/example
 手动目录写入 `~/.config/ajk/config.json` 的 `roots` 数组。设置 `XDG_CONFIG_HOME` 时使用其下的 `ajk/config.json`，便携模式使用 `data/config/config.json`。配置无法读取或解析时退出。T3 项目发现需要支持 JSON 的 sqlite3 命令，缺少时提示警告并继续扫描其他来源。
 
 结果按项目分组，`[x]` 表示默认选择。JSON 含本机绝对路径，分享前请脱敏。详见[扫描规则](docs/subsystems/scan.md)和[归因依据](docs/subsystems/agents.md)。
+
+## 清理与保护
+
+先运行 `ajk clean --dry-run` 查看计划和保护原因。运行 `ajk clean` 后输入编号切换选择，`a` 恢复默认，`n` 全不选，回车核对总量，输入 `yes` 才执行。
+
+```sh
+ajk clean --root ~/Projects --dry-run --json
+ajk protect add ~/Projects/example
+ajk protect list
+ajk protect remove ~/Projects/example
+ajk history --limit 10
+ajk history --json
+```
+
+`--safe` 仅选择默认项，也可用重复的 `--id ID` 指定扫描 JSON 中的项。每次都会重新扫描并检查保护规则。**非交互运行 `ajk clean --safe --yes` 会立即永久删除默认项**。详见[清理与历史](docs/subsystems/clean.md)。
 
 ## 功能规划
 

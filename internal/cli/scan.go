@@ -86,6 +86,9 @@ func runScan(args []string, out, errs io.Writer) int {
 			age = formatAge(time.Since(item.LastActivity))
 		}
 		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %s\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
+		if item.Protected != "" {
+			fmt.Fprintln(out, "  保护", item.Protected)
+		}
 	}
 	fmt.Fprintf(out, "%d 项，已统计 %s，默认选择预计可回收 %s\n", len(result.Items), formatSize(result.TotalBytes), formatSize(result.ReclaimableBytes))
 	return 0

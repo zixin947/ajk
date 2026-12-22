@@ -149,6 +149,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 		path := filepath.Join(home, p.HomeRelative)
 		if real, err := filepath.EvalSymlinks(path); err == nil {
 			s.agents[real] = p.ID
+			if info, err := os.Stat(real); err == nil && info.IsDir() {
+				s.result.Roots = append(s.result.Roots, real)
+			}
 		}
 		if len(explicit) == 0 {
 			add(path, "默认", false)
@@ -207,6 +210,7 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			s.warn(fmt.Errorf("not a directory: %s", path))
 			continue
 		}
+		s.result.Roots = append(s.result.Roots, path)
 		covered := false
 		for i, r := range roots {
 			if os.SameFile(info, infos[i]) || contains(r.Path, path) {

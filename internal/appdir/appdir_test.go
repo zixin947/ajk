@@ -11,22 +11,23 @@ import (
 func TestPaths(t *testing.T) {
 	home := testenv.Home(t)
 	dir := t.TempDir()
-	check := func(base, config, cache string) {
+	check := func(base, config, cache, state string) {
 		t.Helper()
 		got, err := resolve(dir)
-		want := Paths{filepath.Join(base, config), filepath.Join(base, cache)}
+		want := Paths{filepath.Join(base, config), filepath.Join(base, cache), filepath.Join(base, state)}
 		if err != nil || got != want {
 			t.Fatalf("got %+v, %v; want %+v", got, err, want)
 		}
 	}
-	check(home, "config/ajk", "cache/ajk")
+	check(home, "config/ajk", "cache/ajk", "state/ajk")
 	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("XDG_CACHE_HOME", "relative")
-	check(home, ".config/ajk", ".cache/ajk")
+	check(home, ".config/ajk", ".cache/ajk", ".local/state/ajk")
 	if err := os.Mkdir(filepath.Join(dir, "data"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	check(dir, "data/config", "data/cache")
+	check(dir, "data/config", "data/cache", "data/state")
 }
 
 func TestPortableMarker(t *testing.T) {
@@ -36,7 +37,7 @@ func TestPortableMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := resolve(dir)
-	if err != nil || got != (Paths{filepath.Join(dir, "data", "config"), filepath.Join(dir, "data", "cache")}) {
+	if err != nil || got != (Paths{filepath.Join(dir, "data", "config"), filepath.Join(dir, "data", "cache"), filepath.Join(dir, "data", "state")}) {
 		t.Fatal(got, err)
 	}
 }

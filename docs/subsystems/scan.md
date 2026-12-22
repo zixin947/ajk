@@ -28,6 +28,6 @@
 
 最多 4 个工作线程。每项遍历限深 128 层，每次访问条目检查 30 秒期限，不能中断已阻塞的系统调用。按设备和文件编号去重，跨项硬链接归到排序靠前的项。统计逻辑字节数，不保证等于实际释放空间。
 
-JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。只有统计完整、可重建、未受保护且至少 7 天没有活动的项才默认选中。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
+JSON 版本为 `schema: 1`，ID 来自绝对路径的 SHA-256。发现阶段的错误记入 warnings。统计结果为 complete、partial 或 unknown。统计完整、可重建、未受保护的项在至少 7 天没有活动后默认选中。[删除暂存目录](clean.md)免等待期。totalBytes 汇总已测字节，reclaimableBytes 仅汇总默认选中项。当前不做删除前的安全校验，不能据此直接删除。
 
 验证命令为 `go test ./internal/scan ./internal/cli`、`make cli` 和 `./ajk scan --json`。
