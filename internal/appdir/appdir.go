@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 type Paths struct{ Config, Cache, State string }
@@ -66,4 +67,12 @@ func xdg(key, fallback string) (string, error) {
 		base = filepath.Join(home, fallback)
 	}
 	return filepath.Join(base, "ajk"), nil
+}
+
+func LocalCLI(home string) string {
+	name := "ajk"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(home, ".local", "bin", name)
 }
