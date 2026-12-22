@@ -82,7 +82,12 @@ func names(lines []string) string {
 
 // The table must report what reading everything again reports.
 func TestTableMatchesTheSharedReader(t *testing.T) {
-	home := sandbox(t)
+	// The temporary folder may be given by its short name, as on GitHub. Only
+	// the table resolves it.
+	home, err := filepath.EvalSymlinks(sandbox(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	withAgents(t)
 	repo, loose := filepath.Join(home, "repo"), filepath.Join(home, "loose")
 	for _, dir := range []string{repo, filepath.Join(repo, "inner")} {
