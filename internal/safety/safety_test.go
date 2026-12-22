@@ -223,3 +223,23 @@ func TestGitTimeout(t *testing.T) {
 		t.Fatal("cancelled git accepted")
 	}
 }
+
+func TestBusyScratch(t *testing.T) {
+	h := testenv.Home(t)
+	p, e := filepath.EvalSymlinks(h)
+	must(t, e)
+	d := filepath.Join(p, ".t3/scratch/demo")
+	must(t, os.MkdirAll(d, 0700))
+	fp, e := check.Capture(d)
+	must(t, e)
+	item := scan.Item{Kind: scan.AgentTemp, Agent: "t3", Path: d, DeleteMode: scan.Trash, LastActivity: time.Now().Add(-800 * time.Hour), Fingerprint: fp, Size: scan.Size{Status: "complete"}}
+	ins := Inspector{Policy: Policy{Home: h}, paths: map[string]bool{d: true}}
+	if ins.Inspect(t.Context(), item) == "" {
+		t.Fatal("busy")
+	}
+	ins.paths = nil
+	ins.Warning = "partial"
+	if ins.Inspect(t.Context(), item) == "" {
+		t.Fatal("partial")
+	}
+}

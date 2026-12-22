@@ -50,7 +50,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		return fail(errors.New("仅报告项不可删除"))
 	}
 	if item.Kind == scan.Worktree {
-		if err := p.Validate(item.Path); err != nil {
+		if err := p.validateItem(item); err != nil {
 			return fail(err)
 		}
 		if err := verify(item); err != nil {
@@ -107,13 +107,13 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
-		if item.Kind != scan.AgentLog && item.Kind != scan.AgentSession && item.Kind != scan.Build && item.Kind != scan.Dependency {
+		if item.Kind != scan.AgentTemp && item.Kind != scan.AgentLog && item.Kind != scan.AgentSession && item.Kind != scan.Build && item.Kind != scan.Dependency {
 			return fail(errors.New("不允许移入回收站"))
 		}
 	default:
 		return fail(errors.New("不支持的清理方式"))
 	}
-	if err := p.Validate(item.Path); err != nil {
+	if err := p.validateItem(item); err != nil {
 		return fail(err)
 	}
 	if err := verify(item); err != nil {
@@ -137,6 +137,9 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		return fail(errors.New("会话或日志状态未知"))
 	}
 	if item.DeleteMode == scan.Trash {
+		if item.Kind == scan.AgentTemp && !scan.ValidTemp(p.Home, item) {
+			return fail(errors.New("临时目录已变化"))
+		}
 		dest, err := trash.Move(item.Path)
 		if err != nil {
 			return fail(err)

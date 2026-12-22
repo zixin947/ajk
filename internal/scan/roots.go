@@ -153,6 +153,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			return
 		}
 		abs = Spelled(abs)
+		if h, e := filepath.EvalSymlinks(home); e == nil && (contains(filepath.Join(h, ".t3/scratch"), abs) || contains(filepath.Join(h, ".t3/caches/npm"), abs)) {
+			return
+		}
 		if session {
 			root, err := project(abs)
 			if err != nil {
