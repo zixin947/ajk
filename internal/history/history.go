@@ -93,7 +93,17 @@ func (j *Journal) Write(e Event) error {
 	return j.f.Sync()
 }
 
-func Read(path string) ([]Summary, error) {
+func Read(path string) ([]Summary, error) { return read(path, nil) }
+func Detail(path, id string) ([]Event, error) {
+	events := []Event{}
+	_, err := read(path, func(e Event) {
+		if e.RunID == id && e.Type == "item" {
+			events = append(events, e)
+		}
+	})
+	return events, err
+}
+func read(path string, visit func(Event)) ([]Summary, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
 		return []Summary{}, nil
@@ -120,6 +130,9 @@ func Read(path string) ([]Summary, error) {
 		invalid := fmt.Errorf("历史记录第 %d 行损坏", n)
 		if json.Unmarshal(line, &e) != nil || e.RunID == "" || e.Time.IsZero() {
 			return nil, invalid
+		}
+		if visit != nil {
+			visit(e)
 		}
 		i, found := index[e.RunID]
 		if e.Type == "run-start" {

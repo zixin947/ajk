@@ -104,6 +104,7 @@ func addSource(values []string, value string) []string {
 }
 
 func (s *scanner) roots(home string, c appdir.Config, explicit []string, discover bool) []Root {
+	s.plugins = slices.DeleteFunc(s.plugins, func(p agent.Plugin) bool { v, ok := c.Preferences.Agents[p.ID]; return ok && !v })
 	candidates := map[string][]string{}
 	add := func(path, source string, session bool) {
 		if session && (!filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "\r\n\x00")) {

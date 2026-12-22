@@ -59,7 +59,7 @@ func run(version string, args []string, out, errs io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(out, "http://%s\n", listener.Addr())
-		server := http.Server{Handler: gui.Handler(version), ReadHeaderTimeout: 5 * time.Second}
+		server := http.Server{Handler: gui.Handler(gui.Options{Version: version}), ReadHeaderTimeout: 5 * time.Second}
 		if err := server.Serve(listener); err != nil {
 			fmt.Fprintln(errs, err)
 			return 1

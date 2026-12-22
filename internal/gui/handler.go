@@ -1,12 +1,19 @@
 package gui
 
 import (
+	"crypto/rand"
 	"embed"
 	"encoding/json"
+	"fmt"
+	"github.com/zixin947/ajk/internal/appdir"
 	"io/fs"
+	"mime"
 	"net/http"
 	"regexp"
+	"runtime"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 //go:embed assets
@@ -26,24 +33,70 @@ func allowed(host string) bool {
 	return err == nil
 }
 
-func Handler(version string) http.Handler {
-	root, err := fs.Sub(assets, "assets")
-	if err != nil {
-		panic(err)
+type Options struct {
+	Version, Shell               string
+	AllowedOrigins, AllowedHosts []string
+}
+
+func Handler(o Options) http.Handler {
+	if o.Shell == "" {
+		o.Shell = "web"
 	}
-	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(root))
-	// Future POST endpoints must also verify a random CSRF token.
-	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"version": version})
-	})
+	a := &api{opts: o, token: rand.Text(), scan: object{"status": "idle", "found": 0, "current": "", "error": "", "startedAt": "", "finishedAt": ""}}
+	root, _ := fs.Sub(assets, "assets")
+	static := http.FileServerFS(root)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowed(r.Host) {
-			http.Error(w, "Forbidden", http.StatusForbidden)
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		if !allowed(r.Host) && !slices.Contains(o.AllowedHosts, r.Host) {
+			problem(w, 403, "host", "主机不允许")
 			return
 		}
-		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		if r.URL.Path == "/boot.js" && r.Method == "GET" {
+			paths, e := appdir.Resolve()
+			if e != nil {
+				problem(w, 500, "config", "配置不可读")
+				return
+			}
+			cfg, e := paths.ReadConfig()
+			if e != nil {
+				problem(w, 500, "config", "配置不可读")
+				return
+			}
+			b, _ := json.Marshal(object{"token": a.token, "lang": cfg.Preferences.Language, "theme": cfg.Preferences.Theme, "platform": runtime.GOOS, "version": o.Version, "shell": o.Shell})
+			w.Header().Set("Content-Type", "application/javascript")
+			fmt.Fprintf(w, "window.AJK = %s;", b)
+			return
+		}
+		if r.Method == "POST" {
+			origin := r.Header.Get("Origin")
+			scheme := "http://"
+			if r.TLS != nil {
+				scheme = "https://"
+			}
+			if origin == "" || origin == "null" || origin != scheme+r.Host && !slices.Contains(o.AllowedOrigins, origin) || r.Header.Get("X-AJK-Token") != a.token {
+				problem(w, 403, "csrf", "来源或令牌无效")
+				return
+			}
+			typ, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if e != nil || typ != "application/json" {
+				problem(w, 415, "media", "只接受 JSON")
+				return
+			}
+		} else if r.Method != "GET" {
+			problem(w, 405, "method", "方法不允许")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			a.serve(w, r)
+			return
+		}
+		if r.Method != "GET" {
+			problem(w, 404, "missing", "接口不存在")
+			return
+		}
+		static.ServeHTTP(w, r)
 	})
 }
