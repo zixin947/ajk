@@ -2,9 +2,11 @@ package gui
 
 import (
 	"encoding/json"
+	"github.com/zixin947/ajk/internal/agent"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -165,6 +167,92 @@ func TestReplyIsWrittenOutsideTheLock(t *testing.T) {
 		a.serve(w, httptest.NewRequest("GET", path, nil))
 		if !w.free || w.Code != 200 {
 			t.Fatal(path, w.free, w.Code)
+		}
+	}
+}
+
+func TestForgetChild(t *testing.T) {
+	h := testenv.Home(t)
+	a := scanned(h)
+	old := a.result
+	n := int64(80)
+	child := int64(55)
+	old.Items[2].Size = scan.Size{Bytes: 100, Freeable: &n}
+	old.Items[3].Size = scan.Size{Bytes: 60, Freeable: &child}
+	old.TotalBytes = 130
+	a.forget(&clean.Plan{Items: []clean.Choice{{Item: old.Items[3], Result: &safety.Result{}}}})
+	got := a.result.Items[2].Size
+	if got.Bytes != 40 || got.Estimate() != 25 || old.Items[2].Size.Estimate() != 80 || a.result.TotalBytes != 70 || a.result.ReclaimableBytes != 30 {
+		t.Fatal(got, a.result.TotalBytes)
+	}
+	a.result = old
+	a.forget(&clean.Plan{Items: []clean.Choice{{Item: old.Items[2], Result: &safety.Result{}}, {Item: old.Items[3], Included: "随 worktree 一起删除"}}})
+	if a.result.TotalBytes != 30 || len(a.result.Items) != 3 {
+		t.Fatal(a.result)
+	}
+}
+
+func init() { agent.Register(agent.Plugin{ID: "testtree", HomeRelative: ".testtree"}) }
+
+func TestForgetMatchesRescan(t *testing.T) {
+	h := testenv.Home(t)
+	root := filepath.Join(h, ".testtree")
+	tree := filepath.Join(root, "topic")
+	git := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-C", h, "-c", "user.name=Tester", "-c", "user.email=test@example.org"}, args...)...)
+		cmd.Env = []string{}
+		for _, v := range os.Environ() {
+			if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
+				cmd.Env = append(cmd.Env, v)
+			}
+		}
+		cmd.Env = append(cmd.Env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
+		if b, e := cmd.CombinedOutput(); e != nil {
+			t.Fatalf("%v %s", e, b)
+		}
+	}
+	git("init", "-b", "main")
+	if e := os.WriteFile(filepath.Join(h, "package.json"), []byte("{}"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	git("add", "package.json")
+	git("commit", "-m", "base")
+	git("worktree", "add", "-b", "topic", tree)
+	dist := filepath.Join(tree, "dist")
+	if e := os.Mkdir(dist, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(dist, "a"), []byte("abc"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	paths, e := appdir.Resolve()
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg, e := paths.ReadConfig()
+	if e != nil {
+		t.Fatal(e)
+	}
+	run := func() scan.Result { return scan.Run(h, cfg, []string{root}) }
+	old := run()
+	if len(old.Items) != 2 || old.Items[0].Kind != scan.Worktree {
+		t.Fatal(old)
+	}
+	a := &api{result: &old, scannedAt: now()}
+	if e := os.RemoveAll(dist); e != nil {
+		t.Fatal(e)
+	}
+	a.forget(&clean.Plan{Items: []clean.Choice{{Item: old.Items[1], Result: &safety.Result{}}}})
+	a.save(paths, cfg)
+	b := &api{}
+	b.restore()
+	fresh := run()
+	if len(fresh.Items) != 1 {
+		t.Fatal(fresh)
+	}
+	for _, r := range []*scan.Result{a.result, b.result} {
+		if r == nil || len(r.Items) != 1 || r.TotalBytes != fresh.TotalBytes || r.Items[0].Size.Estimate() != fresh.Items[0].Size.Estimate() || r.ReclaimableBytes != fresh.ReclaimableBytes {
+			t.Fatal(r, fresh)
 		}
 	}
 }

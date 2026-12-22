@@ -143,6 +143,15 @@ func measureLive(result *Result, done func(int, int)) {
 		if IsRecord(*item) {
 			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
 		}
+	}
+	result.Recount()
+}
+
+// Recount rebuilds totals after measurement or removal of nested items.
+func (result *Result) Recount() {
+	result.TotalBytes, result.ReclaimableBytes = 0, 0
+	items := result.Items
+	for _, item := range items {
 		nested := false
 		for _, parent := range items {
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind == Build || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {

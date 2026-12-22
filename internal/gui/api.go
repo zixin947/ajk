@@ -387,11 +387,24 @@ func (a *api) forget(p *clean.Plan) {
 		if gone[i.ID] || inside {
 			continue
 		}
-		next.Items = append(next.Items, i)
-		if i.DefaultSelected {
-			next.ReclaimableBytes += i.Size.Estimate()
+		if i.Kind == scan.Worktree {
+			for _, child := range a.result.Items {
+				if !gone[child.ID] || (child.Kind != scan.Build && child.Kind != scan.Dependency) {
+					continue
+				}
+				if rel, e := filepath.Rel(i.Path, child.Path); e == nil && filepath.IsLocal(rel) && rel != "." {
+					left := max(0, i.Size.Estimate()-child.Size.Estimate())
+					i.Size.Bytes = max(0, i.Size.Bytes-child.Size.Bytes)
+					i.Size.Freeable = nil
+					if left != i.Size.Bytes {
+						i.Size.Freeable = &left
+					}
+				}
+			}
 		}
+		next.Items = append(next.Items, i)
 	}
+	next.Recount()
 	a.result = &next
 }
 
