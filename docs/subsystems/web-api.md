@@ -15,3 +15,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 - 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、worktree、session、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。无项目会话的 root 和 name 为空，工具缓存的 root 为 cache。只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
 - 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error。seq 从 1 开始，对应当时的 done。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
+
+硬链接的内容按全局顺序去重，可释放量按当前项是否包含全部链接判断。工作区与子项分别估算，汇总时避免重复。macOS 对可能共享且小于 32 KiB 的文件按零估算，更大的文件按私有大小估算，查询失败按内容大小回退。
+
+清理成功后，保留的工作区扣除已移除产物的内容大小和估算值，最低为零。服务重新计算 totalBytes 和 reclaimableBytes，并将新结果保存到快照。随工作区一起移除的子项不再单独扣减。并发写入和跨项硬链接归属变化要到重新扫描后才会反映。
