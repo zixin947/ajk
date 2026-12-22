@@ -4,11 +4,13 @@ import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp } from "../api.js";
 import { store, scan, send, busy } from "../store.js";
 import * as model from "../model.js";
+import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { scanBoard, pour, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
 const known = (kind) => model.KINDS.includes(kind);
+const by = (agent) => agent && h("em", { class: "by" }, logo(agent, 11), agentName(agent));
 
 export function cleanView() {
   const top = h("section", { class: "summary" });
@@ -185,7 +187,7 @@ export function cleanView() {
       : tilde(item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent)), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, item.restoreCommand && h("span", { class: "restore" }, ` · ${t("list.restore", { cmd: item.restoreCommand })}`)), note, item.restore === "none" && h("span", { class: "why" }, t("list.noRestore")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, by(item.agent), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, item.restoreCommand && h("span", { class: "restore" }, ` · ${t("list.restore", { cmd: item.restoreCommand })}`)), note, item.restore === "none" && h("span", { class: "why" }, t("list.noRestore")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -237,13 +239,14 @@ export function cleanView() {
       // An agent that left a worktree here worked here too, session or not.
       const agents = [...new Set(group.items.flatMap((i) => [...(i.project.agents || []), i.agent]).filter(Boolean))].sort();
       const worked = ui.by === "project" && group.key && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
+      const lead = group.sub ? common() : ui.by === "kind" ? h("span", { class: "team", "aria-hidden": "true" }, h("span", { class: "dot big", vars: { "--k": `var(--k-${group.key}, var(--ink-3))` } })) : team(ui.by === "agent" ? [group.key] : agents);
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(open), onclick: () => {
         const now = head.getAttribute("aria-expanded") !== "true";
         if (now) { build(); ui.open.add(ui.by + group.key); } else ui.open.delete(ui.by + group.key);
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-      } }, h("span", { class: "what" }, h("span", { class: "name" }, title, ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
+      } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title, ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
         meter, picked, amount, icon("chevron", 16));
       const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
@@ -280,14 +283,14 @@ export function cleanView() {
     const lines = order.map((b) => {
       const can = free.includes(b);
       const tick = can ? h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name: b.name }), onchange: () => pick([b.id], tick.checked) }) : h("span", { class: "box none", "aria-hidden": "true" });
-      const row = h("div", { class: "item" + (can ? "" : " still"), onclick: (e) => { if (can && e.target !== tick && !tick.disabled && !getSelection().toString()) tick.click(); } }, tick,
+      const row = h("div", { class: "item" + (can ? "" : " still"), onclick: (e) => { if (can && e.target !== tick && !tick.disabled && !getSelection().toString()) tick.click(); } }, tick, team([b.agent]),
         h("div", { class: "what" }, h("span", { class: "name" }, b.name, can && h("em", {}, t("list.merged", { into: b.mergedInto }))), h("span", { class: "path", title: b.repo }, tilde(b.repo)),
           !can && h("span", { class: "path" }, b.merged === "yes" ? reason(b.protected).join(" · ") : t(b.merged === "no" ? "branch.unmerged" : "branch.unknown"))),
         h("span", { class: "age" }, ago(b.updatedAt)));
       if (can) places.set(b.id, { row });
       return { b, can, tick, row };
     });
-    const card = quietCard("branches", null, t("branch.title"), t(free.length ? "branch.sub" : "branch.subNone", { n: found.length, m: free.length }), () => lines.map((l) => l.row), free.length ? box : null);
+    const card = quietCard("branches", "branch", t("branch.title"), t(free.length ? "branch.sub" : "branch.subNone", { n: found.length, m: free.length }), () => lines.map((l) => l.row), free.length ? box : null);
     rows.push({ update: () => {
       const locked = store.state.run?.status === "running", on = free.filter((b) => store.overrides.get(b.id)).length;
       for (const { b, can, tick, row } of lines) {
@@ -321,10 +324,10 @@ export function cleanView() {
       head.setAttribute("aria-expanded", String(now));
       wrap.classList.toggle("open", now);
       inner.inert = !now;
-    } }, name && icon(name, 18), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
+    } }, h("span", { class: "team none", "aria-hidden": "true" }, icon(name, 18)), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
     inner.inert = !open;
     if (open) build();
-    add(wrap, [h("div", { class: "group-row" }, box, head), h("div", { class: "fold" }, inner)]);
+    add(wrap, [h("div", { class: "group-row" }, box || h("span", { class: "box none", "aria-hidden": "true" }), head), h("div", { class: "fold" }, inner)]);
     return h("section", { class: "card" }, wrap);
   }
 
@@ -358,9 +361,9 @@ export function cleanView() {
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) =>
       h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(model.estimate(i)))))));
     if (records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
-      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
+      h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
-      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), i.agent && h("em", {}, agentName(i.agent))), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(model.estimate(i)))))));
+      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), by(i.agent)), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(model.estimate(i)))))));
     // Typing in the search box must not lose the caret when the list is redrawn.
     const typing = document.activeElement === search;
     list.replaceChildren(...parts);

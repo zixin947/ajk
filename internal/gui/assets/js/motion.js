@@ -5,6 +5,7 @@ import { h, add, mark } from "./dom.js";
 import { t, agentName, listing } from "./i18n.js";
 import { size, sizeParts, tilde } from "./format.js";
 import { KINDS } from "./model.js";
+import { common, team } from "./logos.js";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const colour = (kind) => (KINDS.includes(kind) ? `var(--k-${kind})` : "var(--ink-3)");
@@ -52,10 +53,10 @@ export function scanBoard() {
 
   function make(p) {
     const name = p.root === "cache" ? t("cache.title") : p.rest ? t("scan.rest") : p.name || t("group.none");
-    const row = { bytes: 0, path: h("span", { class: "path" }), meter: h("span", { class: "meter" }), size: h("span", { class: "num" }), bars: new Map() };
+    const row = { bytes: 0, lead: h("span"), path: h("span", { class: "path" }), meter: h("span", { class: "meter" }), size: h("span", { class: "num" }), bars: new Map() };
     for (const kind of KINDS) { const bar = h("i", { vars: { "--k": colour(kind), "--g": 0 } }); row.bars.set(kind, bar); row.meter.append(bar); }
     row.el = h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box ghost", "aria-hidden": "true" }),
-      h("div", { class: "group-head" }, h("span", { class: "what" }, h("span", { class: "name" }, name), row.path), row.meter, h("span", { class: "picked" }), row.size, h("span", { class: "chevron-gap" }))));
+      h("div", { class: "group-head" }, row.lead, h("span", { class: "what" }, h("span", { class: "name" }, name), row.path), row.meter, h("span", { class: "picked" }), row.size, h("span", { class: "chevron-gap" }))));
     return row;
   }
 
@@ -88,6 +89,8 @@ export function scanBoard() {
           if (!calm()) row.el.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(fresh++, 12) * 35, easing: "ease-out", fill: "backwards" });
         }
         const row = rows.get(key);
+        const who = p.root === "cache" ? "cache" : (p.agents || []).join();
+        if (who !== row.who) { row.who = who; const next = who === "cache" ? common() : team(p.agents || []); row.lead.replaceWith(next); row.lead = next; }
         row.path.textContent = [t("list.items", { n: p.items }), p.root === "cache" ? t("cache.sub") : p.root && p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
         if (p.bytes - row.bytes > gain) { gain = p.bytes - row.bytes; active = row; }
         row.bytes = p.bytes;

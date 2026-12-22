@@ -126,4 +126,4 @@ make app       # macOS 桌面应用，得到 bin/AJK.app
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](LICENSE)。Agent 图标的来源和许可见[第三方素材](docs/third-party.md)。

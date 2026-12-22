@@ -401,3 +401,17 @@ test("history says what ran by itself and how to get dependencies back", async (
     await run.getByText(/分支 codex\/cart-rounding · ~\/code\/storefront/).waitFor();
   } finally { await done(); }
 });
+
+test("every row starts with the mark of who worked there, and still says it in words", async () => {
+  const { page, done } = await visit({ items: richer(), twigs: branches() });
+  try {
+    const marks = (name) => page.locator(".group-head", { hasText: name }).first().locator(".team .logo").evaluateAll((all) => all.map((e) => e.classList[1]));
+    assert.deepEqual(await marks("ledger-engine"), ["codex"]);
+    assert.deepEqual(await marks("storefront"), ["claudecode", "codex"]);
+    assert.deepEqual(await marks("notes-app"), ["t3"]);
+    assert.deepEqual(await marks("forecast"), [], "nobody known: a plain folder");
+    assert.match(await page.locator(".group-head", { hasText: "storefront" }).innerText(), /Claude Code、Codex 在这里工作过/);
+    const starts = await page.locator(".group-head > .what").evaluateAll((all) => [...new Set(all.map((e) => Math.round(e.getBoundingClientRect().left)))]);
+    assert.equal(starts.length, 1, `titles share one edge: ${starts}`);
+  } finally { await done(); }
+});

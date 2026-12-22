@@ -2,6 +2,7 @@ import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
 import { t, agentName, listing, skipped } from "../i18n.js";
 import { clock, size, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
+import { logo } from "../logos.js";
 import { store, send } from "../store.js";
 
 const GB = 1e9;
@@ -58,7 +59,7 @@ export function settingsView() {
       section(t("set.protect"), t("set.protectSub"),
         guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone")), adder("add-protect", "protect")),
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
-        agents.map((a) => row(agentName(a.id), "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
+        agents.map((a) => row([logo(a.id, 15), agentName(a.id)], "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
       remind && section(t("set.remind"), t("set.remindSub"),
         row(t("set.remind"), "", toggle(remind.enabled, (enabled, input) => save({ reminder: { ...remind, enabled } }, input, remind.enabled), t("set.remind"))),
         remind.enabled && row(t("set.interval"), "", segmented([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => save({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
