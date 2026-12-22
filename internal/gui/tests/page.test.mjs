@@ -29,6 +29,17 @@ test("opening the app scans once, and scanning deletes nothing", async () => {
   await done();
 });
 
+test("a slow answer to the first scan does not start, or complain about, a second one", async () => {
+  const { page, server, done } = await visit({ scanned: false, scanMs: 5000, lagMs: 900 });
+  await page.evaluate(() => { location.hash = "settings"; });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { location.hash = "clean"; });
+  await page.waitForTimeout(1500);
+  assert.deepEqual(server.calls.map((c) => c.name), ["scan"]);
+  assert.equal(await page.locator(".toast").count(), 0);
+  await done();
+});
+
 test("cleaning needs a fresh check, then a confirmation of that exact plan", async () => {
   const { page, server, done } = await visit();
   await dock(page).getByRole("button", { name: "清理…" }).click();
@@ -116,6 +127,15 @@ test("a scan that waits for the system says so, in the app only", async () => {
     assert.equal(await page.getByText("macOS 可能正在询问").count(), count, shell);
     await done();
   }
+});
+
+test("a scan that stops moving says why, even after it has begun", async () => {
+  const { page, server, done } = await visit({ scanned: false, scanMs: 60000, silent: true, shell: "app" });
+  server.state.scan.current = "/Users/sam/Downloads";
+  await page.getByText("~/Downloads").waitFor();
+  assert.equal(await page.getByText("macOS 可能正在询问").count(), 0);
+  await page.getByText("macOS 可能正在询问").waitFor({ timeout: 7000 });
+  await done();
 });
 
 test("protected items show why and have nothing to tick", async () => {

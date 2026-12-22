@@ -50,7 +50,7 @@ export function fixture(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false } = {}) {
+export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0 } = {}) {
   const token = "test-token";
   let plan = null;
   const calls = [];
@@ -145,7 +145,9 @@ export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs =
         if (!routes[name]) throw refuse(404, "missing", "没有这个接口");
         const body = JSON.parse(raw);
         calls.push({ name, body });
-        return send(200, await routes[name](body));
+        const reply = await routes[name](body);
+        if (lagMs) await new Promise((done) => setTimeout(done, lagMs));
+        return send(200, reply);
       }
       const file = normalize(url.pathname === "/" ? "/index.html" : url.pathname);
       return send(200, await readFile(join(assets, file)), types[extname(file)] || "application/octet-stream");

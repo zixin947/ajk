@@ -77,4 +77,10 @@ export async function send(path, body, { quiet } = {}) {
   }
 }
 
-export const scan = () => send("scan", {}).catch(() => {});
+// The answer can take a moment. Asking again meanwhile would only be refused.
+let asked = false;
+export async function scan() {
+  if (asked || busy()) return;
+  asked = true;
+  try { await send("scan", {}); } catch { /* send has said why */ } finally { asked = false; }
+}
