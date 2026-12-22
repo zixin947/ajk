@@ -1,6 +1,7 @@
 package appdir
 
 import (
+	"os"
 	"path/filepath"
 	"runtime"
 )
@@ -26,6 +27,13 @@ func ToolCaches(home string) map[string]string {
 	}
 	for _, v := range []string{"v3", "v10", "v11"} {
 		result["pnpm-"+v] = filepath.Join(pnpm, v)
+	}
+	baseNPM := filepath.Join(home, ".t3/caches/npm")
+	for k, d := range map[string]string{"npm-t3": baseNPM, "npm-t3-codex": filepath.Join(baseNPM, "%40openai%2Fcodex")} {
+		if f, e := os.Lstat(filepath.Join(d, "_cacache")); e == nil && f.IsDir() {
+			result[k] = d
+			break
+		}
 	}
 	return result
 }

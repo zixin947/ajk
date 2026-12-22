@@ -39,7 +39,11 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	run := func(args string, timeout time.Duration) (string, error) {
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		cmd := exec.CommandContext(c, bin, strings.Fields(args)...)
+		argv := strings.Fields(args)
+		if strings.HasPrefix(i.Tool, "npm-t3") {
+			argv = append(argv, "--cache", i.Path)
+		}
+		cmd := exec.CommandContext(c, bin, argv...)
 		cmd.Dir = home
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
 		b, e := cmd.Output()

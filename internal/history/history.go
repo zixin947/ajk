@@ -157,7 +157,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			}
 			runs[i].Count(*e.Result)
 			if e.Result.Error == "" && e.Result.TrashPath != "" {
-				if info, err := os.Lstat(e.Result.TrashPath); err == nil && info.Mode().IsRegular() {
+				if info, err := os.Lstat(e.Result.TrashPath); err == nil && (info.Mode().IsRegular() || info.IsDir()) {
 					runs[i].Undoable = true
 				}
 			}

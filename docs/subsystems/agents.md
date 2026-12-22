@@ -30,3 +30,10 @@
 `ajk roots list` 和默认扫描共用根目录解析。发现的路径必须是已存在的本地绝对目录，解析软链后排除家目录及上级、系统目录和同步盘。相同目录合并来源，嵌套路径只保留外层，同时保留内层的项目活动记录。显式 `--root` 覆盖默认范围。关闭发现后不读上述记录，项目的 agents 为空数组。
 
 验证可运行 `go test . ./internal/cli ./plugins/t3`、`ajk roots list` 和 `ajk scan --no-agent-roots`。
+
+## 临时目录的依据
+
+- 本机 Claude Code 的 `/private/tmp/claude-<uid>/<项目>/<UUID>` 中，部分 UUID 能与 `~/.claude/projects/<项目>/<UUID>.jsonl` 一一对应。Linux 使用同一规则的 `/tmp` 位置。逐层校验目录和当前 UID，记录缺失或任一方未闲置七天时不可选。
+- 本机 T3 的 `~/.t3/scratch` 下按日期和会话标题命名。只列一级目录，至少闲置 30 天。绑定它的 T3 会话可能无法继续。
+- 两者都只允许手动移入回收站。嵌套仓库、密钥、占用或占用检查不完整都会拦截。Windows 暂不开放临时目录清理。
+- 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。只对含真实 `_cacache` 的已知缓存位置调用 npm，并显式传入 `--cache`。父目录直接含缓存时优先用父目录。
