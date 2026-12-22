@@ -73,6 +73,7 @@ type Item struct {
 	DeleteMode      DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
+	ReadableRoot     bool     `json:"-"`
 	Branches         []Branch `json:"branches"`
 	Roots            []string `json:"-"`
 	Schema           int      `json:"schema"`

@@ -38,3 +38,34 @@ func TestRestoreState(t *testing.T) {
 		}
 	}
 }
+
+func TestIncompleteProjectDoesNotExcludeSibling(t *testing.T) {
+	h := sandbox(t)
+	old := time.Now().Add(-720 * time.Hour)
+	for _, n := range []string{"bad", "good"} {
+		root := filepath.Join(h, n)
+		mkdir(t, filepath.Join(root, "dist"))
+		write(t, filepath.Join(root, "package.json"), "{}")
+		for _, file := range []string{"dist", "package.json"} {
+			if err := os.Chtimes(filepath.Join(root, file), old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Exceed the traversal limit to simulate an unreadable subtree even as root.
+	deep := filepath.Join(h, "bad")
+	for range 18 {
+		deep = filepath.Join(deep, "dir")
+	}
+	mkdir(t, deep)
+	r := scanRoot(h)
+	if len(r.Items) != 2 || len(r.Warnings) == 0 || !r.ReadableRoot {
+		t.Fatal(r)
+	}
+	for _, item := range r.Items {
+		good := filepath.Base(filepath.Dir(item.Path)) == "good"
+		if item.DefaultSelected != good || (item.ProjectActivity != "") != good {
+			t.Fatal(item)
+		}
+	}
+}

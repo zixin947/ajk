@@ -61,6 +61,8 @@ func TestAutoCycle(t *testing.T) {
 							// Exercise every scheduler transition even on hosts with restricted /proc.
 							// This adapter records decisions only and cannot delete anything.
 							cycle(t.Context(), at, notify, func(plan *clean.Plan, _ context.Context, _ appdir.Paths, _ string, r scan.Result, _ map[string]bool, _ bool) error {
+								plan.Warnings = []string{"文件归因已达读取上限"}
+								plan.Items = append(plan.Items, clean.Choice{Item: scan.Item{Kind: scan.Build, DefaultSelected: true, Rebuildable: true, DeleteMode: scan.Permanent, Size: scan.Size{Status: "complete"}, LastActivity: old}})
 								for _, i := range r.Items {
 									plan.Items = append(plan.Items, clean.Choice{Item: i})
 								}

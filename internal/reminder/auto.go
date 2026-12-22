@@ -250,19 +250,13 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 	if ctx.Err() != nil {
 		return
 	}
-	if len(r.Warnings) > 0 {
-		skip("扫描不完整")
+	if !r.ReadableRoot {
+		skip("扫描范围不可读")
 		return
-	}
-	for _, i := range r.Items {
-		if i.Size.Status != "complete" || (i.Kind == scan.Build || i.Kind == scan.Dependency) && i.ProjectActivity == "" {
-			skip("项目活动或大小未知")
-			return
-		}
 	}
 	var plan clean.Plan
 	plan.Summary = history.Summary{RunID: rand.Text()}
-	if prepare(&plan, ctx, p, home, r, nil, true) != nil || len(plan.Warnings) > 0 {
+	if prepare(&plan, ctx, p, home, r, nil, true) != nil || plan.OccupancyIncomplete {
 		skip("复核不完整")
 		return
 	}

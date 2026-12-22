@@ -37,6 +37,7 @@ func NewInspector(ctx context.Context, p Policy) *Inspector {
 	return i
 }
 
+func (i *Inspector) Incomplete() bool { return i.unknown || i.Warning != "" }
 func mark(paths map[string]bool, path string) {
 	if !filepath.IsAbs(path) {
 		return

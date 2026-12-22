@@ -210,6 +210,11 @@ func (s *scanner) visit(dir string, depth int) {
 		s.mu.Unlock()
 	}
 	entries, err := sourceEntries(dir)
+	if depth == 0 && err == nil {
+		s.mu.Lock()
+		s.result.ReadableRoot = true
+		s.mu.Unlock()
+	}
 	a.bad = err != nil
 	if err != nil {
 		s.warn(err)

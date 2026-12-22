@@ -24,6 +24,7 @@ type Choice struct {
 }
 
 type Plan struct {
+	OccupancyIncomplete bool `json:"-"`
 	history.Summary
 	Branches     []scan.Branch `json:"branches"`
 	Schema       int           `json:"schema"`
@@ -75,6 +76,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	inspector := safety.NewInspector(ctx, policy)
 	inspector.Items = result.Items
 	p.warn(inspector.Warning)
+	p.OccupancyIncomplete = inspector.Incomplete()
 	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
 		p.warn("工作树删除时再检测占用")
 	}
