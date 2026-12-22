@@ -2,6 +2,10 @@
   "name": "ajk-ui-tests",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test" },
-  "devDependencies": { "playwright": "1.55.0" }
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
 }
