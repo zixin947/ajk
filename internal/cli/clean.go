@@ -25,6 +25,9 @@ type plan = clean.Plan
 
 func cleanDetails(item scan.Item) string {
 	agent := item.Agent
+	if item.Tool != "" {
+		agent = item.Tool + " " + item.Notice
+	}
 	if agent == "" {
 		agent = "未知"
 	}

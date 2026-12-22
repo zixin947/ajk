@@ -110,6 +110,9 @@ func runScan(args []string, out, errs io.Writer) int {
 			age = formatAge(time.Since(item.LastActivity))
 		}
 		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %s\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
+		if item.Notice != "" {
+			fmt.Fprintln(out, item.Notice)
+		}
 		if item.CreatedAt != nil {
 			fmt.Fprintf(out, "  会话 %q 写入时间 %s\n", item.Session, item.CreatedAt.Format(time.RFC3339))
 		}

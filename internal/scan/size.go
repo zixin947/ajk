@@ -41,7 +41,7 @@ func measure(result *Result) {
 				item.Size.Bytes += n
 			}
 		}
-		item.DefaultSelected = item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
+		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
 		}

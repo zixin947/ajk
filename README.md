@@ -105,3 +105,5 @@ make cli
 [桌面提醒逻辑](docs/subsystems/reminder.md)只生成扫描结果，不自动清理，需桌面宿主接入。
 
 默认扫描显示[Agent 写入证据](docs/subsystems/agent-files.md)，仅报告，不允许选择清理。
+
+[开发工具缓存](docs/subsystems/tool-caches.md)默认不勾选。使用 `ajk clean --dry-run` 预览，清理 Go 模块缓存会影响离线构建。
