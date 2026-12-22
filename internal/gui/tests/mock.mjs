@@ -20,7 +20,8 @@ export function fixture(now = Date.now()) {
       id: `id-${items.length + 1}`, path, kind, agent: extra.agent || "", rebuildable,
       project: { root, name: project, agents: extra.agents || [] },
       size: { bytes, status: extra.status || "complete" }, lastActivity: new Date(now - days * day).toISOString(),
-      protected: extra.protected || "", defaultSelected: rebuildable && days > 7 && !extra.protected,
+      protected: extra.protected || "", defaultSelected: (rebuildable && days > 7 && !extra.protected) || Boolean(extra.aged),
+      ...(extra.tool ? { tool: extra.tool } : {}),
       deleteMode: { worktree: "git-worktree-remove", "agent-session": "trash", "agent-log": "trash", "agent-file": "report-only", "tool-cache": "owner-command" }[kind] || "permanent",
       ...(extra.branch ? { branch: extra.branch, head: "9f2c1e7" } : {}),
     });
@@ -38,14 +39,18 @@ export function fixture(now = Date.now()) {
   put("storefront", "", "dependency", 1.39e9, 12, { path: `${tree}/node_modules`, agent: "codex" });
   put("ledger-engine", "", "worktree", 74e6, 5, { path: `${home}/.t3/worktrees/ledger/7be0`, agent: "t3", protected: "存在未提交或未跟踪改动；未推送或合并状态未知", branch: "spike/fx" });
   put("storefront", "", "agent-session", 212e6, 48, { path: `${home}/.claude/projects/storefront/2f1c.jsonl`, agent: "claudecode" });
+  for (const [n, days] of [[1, 41], [2, 6], [3, 3]]) put("storefront", "", "agent-session", n * 1e6, days, { path: `${home}/.codex/sessions/2026/12/rollout-${n}.jsonl`, agent: "codex", aged: days > 30 });
+  put("", "", "agent-session", 4e6, 2, { root: home, path: `${home}/.claude/projects/home/77.jsonl`, agent: "claudecode" });
+  put("开发工具缓存", "", "tool-cache", 9.4e9, 1, { root: home, path: `${home}/Library/Caches/go-build`, tool: "go" });
+  put("开发工具缓存", "", "tool-cache", 1.4e9, 1, { root: home, path: `${home}/go/pkg/mod`, tool: "go-mod" });
   put("site", "dist", "build", 9e6, 90, { protected: "密钥或环境文件" });
   put("notes-app", "scratch_test.py", "agent-file", 4100, 3, { agent: "codex" });
   return items;
 }
 
-const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, current: "", error: "" });
+const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50 } = {}) {
+export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false } = {}) {
   const token = "test-token";
   let plan = null;
   const calls = [];
@@ -75,9 +80,9 @@ export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs =
   const routes = {
     scan() {
       if (running()) throw refuse(409, "busy", "正在扫描或清理");
-      state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: "/Users/sam/code" };
+      state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: silent ? "" : "/Users/sam/code" };
       let n = 0;
-      const step = setInterval(() => { state.scan.found = Math.min(items.length, ++n * 2); state.scan.current = items[n % items.length].project.root; state.rev++; }, scanMs / 8);
+      const step = silent ? 0 : setInterval(() => { const half = ++n > 4; state.scan.found = half ? items.length : n * 2; state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, (n - 4) * 4) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.rev++; }, scanMs / 8);
       setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
       return bump();
     },

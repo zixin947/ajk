@@ -41,6 +41,14 @@ test("worktrees and sessions are off until picked, and a hand-made choice wins o
   assert.equal(model.selection(items, new Map([[find("target").id, false]])).has(find("target").id), false);
 });
 
+test("sessions are piled by agent, and everything else keeps its own line", () => {
+  const mine = items.filter((i) => i.project.name === "storefront" && !i.protected);
+  const rows = model.stacks(mine, "project");
+  assert.equal(rows.flat().length, mine.length);
+  assert.deepEqual(rows.filter((r) => model.kindOf(r[0]) === "session").map((r) => r.length).sort(), [1, 3]);
+  assert.ok(rows.every((r) => r.length === 1 || model.kindOf(r[0]) === "session"));
+});
+
 test("search looks at project, path, agent and branch, all words together", () => {
   assert.equal(model.matches(tree, "storefront rounding"), true);
   assert.equal(model.matches(tree, "storefront ledger"), false);

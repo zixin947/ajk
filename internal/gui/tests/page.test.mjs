@@ -32,12 +32,12 @@ test("opening the app scans once, and scanning deletes nothing", async () => {
 test("cleaning needs a fresh check, then a confirmation of that exact plan", async () => {
   const { page, server, done } = await visit();
   await dock(page).getByRole("button", { name: "清理…" }).click();
-  await sheet(page).getByText("清理 7 项，腾出 12.0 GB？").waitFor();
+  await sheet(page).getByText("清理 8 项，腾出 12.0 GB？").waitFor();
   assert.deepEqual(server.calls.map((c) => c.name), ["plan"]);
-  assert.equal(server.calls[0].body.ids.length, 7);
+  assert.equal(server.calls[0].body.ids.length, 8);
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消", "Return must not start a deletion");
   await sheet(page).getByRole("button", { name: "清理 12.0 GB" }).click();
-  await page.getByText("清理了 7 项").waitFor();
+  await page.getByText("清理了 8 项").waitFor();
   assert.deepEqual(server.calls.map((c) => c.name), ["plan", "clean"]);
   await done();
 });
@@ -73,11 +73,49 @@ test("a worktree takes its contents with it and is explained before removal", as
   await tree.getByRole("checkbox").check();
   const inside = page.locator(".item", { hasText: "随工作区一起删除" });
   assert.equal(await inside.getByRole("checkbox").isDisabled(), true);
-  assert.match(await dock(page).textContent(), /已选 7 项12\.2 GB/);
+  assert.match(await dock(page).textContent(), /已选 8 项12\.2 GB/);
   await dock(page).getByRole("button", { name: "清理…" }).click();
   await sheet(page).getByText("Agent 会话可能无法继续").waitFor();
-  assert.equal(server.calls[0].body.ids.length, 7, "the contents are not sent on their own");
+  assert.equal(server.calls[0].body.ids.length, 8, "the contents are not sent on their own");
   await done();
+});
+
+test("sessions share one line, and ticking it takes them all", async () => {
+  const { page, server, done } = await visit();
+  await page.locator(".group-head", { hasText: "storefront" }).click();
+  const line = page.locator(".item", { hasText: "Codex 的会话和日志" });
+  assert.match(await line.textContent(), /3 个文件 · 1 个超过 30 天没用/);
+  assert.equal(await line.getByRole("checkbox").evaluate((e) => e.indeterminate), true);
+  await line.getByRole("checkbox").click();
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByText("可以在历史里撤销").waitFor();
+  assert.equal(server.calls[0].body.ids.length, 10);
+  assert.equal(await page.locator(".group", { hasText: "不属于某个项目" }).count(), 1);
+  await done();
+});
+
+test("shared tool caches stand apart, are never picked for you, and say what they cost", async () => {
+  const { page, server, done } = await visit();
+  const card = page.locator(".card", { hasText: "开发工具缓存" });
+  assert.equal(await card.getByRole("checkbox").first().isChecked(), false);
+  assert.equal(await page.locator(".card").first().getByText("开发工具缓存").count(), 0);
+  await card.locator(".group-head").click();
+  await card.getByText("清掉后，离线时可能无法构建").waitFor();
+  await card.getByRole("checkbox", { name: "选择 Go 构建缓存" }).check();
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByText("由 npm、Go 等工具自己的命令清理").waitFor();
+  assert.equal(server.calls[0].body.ids.length, 9);
+  await done();
+});
+
+test("a scan that waits for the system says so, in the app only", async () => {
+  for (const [shell, count] of [["app", 1], ["web", 0]]) {
+    const { page, server, done } = await visit({ scanned: false, scanMs: 60000, silent: true, shell });
+    server.state.scan.startedAt = new Date(Date.now() - 5000).toISOString();
+    await page.waitForTimeout(900);
+    assert.equal(await page.getByText("macOS 可能正在询问").count(), count, shell);
+    await done();
+  }
 });
 
 test("protected items show why and have nothing to tick", async () => {

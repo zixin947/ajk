@@ -54,12 +54,30 @@ export function totals(items, selected, idx) {
   return { byKind, chosen, count, all };
 }
 
+// A session run from the home folder, or whose folder is unknown, belongs to no
+// project.
+const rootless = (item) => !item.project.root || (kindOf(item) === "session" && /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|[A-Za-z]:\\Users\\[^\\]+)$/.test(item.project.root));
+
+// Sessions and logs are many small files with names nobody reads. One line
+// stands for all that share an agent, or a project when sorted by kind.
+export function stacks(items, by) {
+  const rows = [], piles = new Map();
+  for (const item of items) {
+    if (kindOf(item) !== "session") { rows.push([item]); continue; }
+    const key = by === "kind" ? (rootless(item) ? "" : item.project.root) : item.agent;
+    if (!piles.has(key)) { piles.set(key, []); rows.push(piles.get(key)); }
+    piles.get(key).push(item);
+  }
+  return rows;
+}
+
 export function groupBy(items, by) {
   const groups = new Map();
   for (const item of items) {
     let key, name, path = "";
     if (by === "agent") { key = item.agent || ""; name = key; }
     else if (by === "kind") { key = kindOf(item); name = key; }
+    else if (rootless(item)) { key = ""; name = ""; }
     else { key = item.project.root; name = item.project.name; path = item.project.root; }
     if (!groups.has(key)) groups.set(key, { key, name, path, items: [] });
     groups.get(key).items.push(item);

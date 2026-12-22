@@ -5,6 +5,10 @@ import { cleanView } from "./views/clean.js";
 import { historyView } from "./views/history.js";
 import { settingsView } from "./views/settings.js";
 import { panelView } from "./panel.js";
+import { inApp } from "./api.js";
+
+// Moves the window by its top bar. Only the desktop shell serves it.
+if (inApp) import("/wails/runtime.js").catch(() => {});
 
 setLang(window.AJK?.lang);
 const app = document.getElementById("app");
@@ -21,6 +25,14 @@ function open(name, focus) {
   app.append(view.el);
   view.shown();
   if (focus) view.el.focus?.();
+  wake();
+}
+
+// Scanning only reads, so the clean-up page never waits to be asked: on first
+// open, and after a change to where or for whom AJK looks.
+function wake() {
+  const s = store.state;
+  if (!panel && current === "clean" && s && !s.result && s.scan?.status === "idle") scan();
 }
 
 function build() {
@@ -57,6 +69,7 @@ subscribe((change) => {
   if (document.documentElement.lang !== language) { build(); return; }
   chrome();
   (panel ? views.panel : views[current]).update(change);
+  if (change.full) wake();
 });
 
 document.addEventListener("keydown", (e) => {
@@ -72,7 +85,4 @@ addEventListener("hashchange", () => { const name = location.hash.slice(1); if (
 
 const wanted = location.hash.slice(1);
 if (makers[wanted]) current = wanted;
-load().then(() => {
-  // Opening the app shows an answer, not an empty page: scanning only reads.
-  if (store.state && !store.state.result && store.state.scan?.status === "idle") scan();
-});
+load();

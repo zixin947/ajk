@@ -1,6 +1,7 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
-import { t, agentName, listing, reason } from "../i18n.js";
+import { t, agentName, listing, reason, toolName } from "../i18n.js";
 import { size, sizeParts, ago, tilde } from "../format.js";
+import { inApp } from "../api.js";
 import { store, scan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { confirmClean } from "../sheet.js";
@@ -94,14 +95,21 @@ export function cleanView() {
       return;
     }
     if (s?.status === "running") {
-      const count = h("span"), now = h("span", { class: "path" });
+      const count = h("span", { class: "num" }), now = h("span", { class: "path" }), fill = h("i"), progress = h("div", { class: "progress endless" }, fill);
       top.classList.add("working");
       top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.note")), h("p", { class: "headline" }, t("scan.title")), h("p", { class: "sub" }, count, now)),
-        h("div", { class: "face busy" }, mark(56)), h("div", { class: "progress endless" }, h("i")));
+        h("div", { class: "face busy" }, mark(56)), progress);
       live = () => {
         const p = store.state.scan;
-        count.textContent = p.found ? t("scan.found", { n: p.found }) : "";
-        now.textContent = p.current ? tilde(p.current) : "";
+        // First it looks, for as long as that takes. Then it measures a known number.
+        progress.classList.toggle("endless", !p.total);
+        fill.style.width = p.total ? (p.done / p.total) * 100 + "%" : "";
+        count.textContent = p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : "";
+        // Finding where to look takes a moment. Longer than that, the system is
+        // waiting for an answer, and its question may be behind another window.
+        const asking = inApp && store.state.platform === "darwin" && !p.found && !p.total && !p.current && Date.now() - Date.parse(p.startedAt) > 3000;
+        now.classList.toggle("wrap", asking);
+        now.textContent = asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "";
       };
       live();
       return;
@@ -140,10 +148,10 @@ export function cleanView() {
     live = () => {
       const now = model.totals(items, chosen, idx);
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
-      const quiet = pristine && now.count === 0;
+      const quiet = pristine && now.count === 0, aged = pristine && now.byKind.get("session")?.chosen > 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
       [number.textContent, unit.textContent] = sizeParts(now.chosen);
-      why.textContent = quiet ? t("sum.recentOnlyWhy") : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      why.textContent = quiet ? t("sum.recentOnlyWhy") : t(aged ? "sum.whyAged" : pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       bar.update();
     };
     live();
@@ -151,7 +159,7 @@ export function cleanView() {
 
   function itemRow(item) {
     const covered = () => model.included(item, chosen, idx);
-    const name = item.kind === "worktree" ? item.path.split(/[\\/]/).slice(-2).join("/") : item.path.split(/[\\/]/).pop();
+    const name = item.kind === "tool-cache" ? toolName(item.tool) : item.kind === "worktree" ? item.path.split(/[\\/]/).slice(-2).join("/") : item.path.split(/[\\/]/).pop();
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick([item.id], box.checked) });
     const note = h("span", { class: "cover" });
     const kind = model.kindOf(item);
@@ -160,7 +168,7 @@ export function cleanView() {
       : tilde(model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     const el = h("div", { class: "item", onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, item.agent && h("em", {}, agentName(item.agent))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where), note, ["go-mod", "bun"].includes(item.tool) && h("span", { class: "why" }, t("tool.note." + item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -175,11 +183,39 @@ export function cleanView() {
     } };
   }
 
+  // One line for a pile of sessions and logs.
+  function stackRow(pile) {
+    if (pile.length === 1 && model.kindOf(pile[0]) !== "session") return itemRow(pile[0]);
+    const agent = agentName(pile[0].agent), old = pile.filter((i) => i.defaultSelected).length;
+    const name = ui.by === "kind" ? model.groupBy([pile[0]], "project")[0].name || t("group.none") : t("stack.name", { agent });
+    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick(pile.map((i) => i.id), box.checked) });
+    const bytes = pile.reduce((sum, i) => sum + i.size.bytes, 0), newest = pile.map((i) => i.lastActivity).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    const el = h("div", { class: "item", onclick: (e) => { if (e.target !== box && !box.disabled) box.click(); } },
+      box, h("i", { class: "dot", vars: { "--k": "var(--k-session)" }, title: t("kind.session") }),
+      h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path" }, t("stack.files", { n: pile.length }), old > 0 && ` · ${t("stack.old", { n: old })}`)),
+      h("span", { class: "age" }, ago(newest)), h("span", { class: "num" }, size(bytes)));
+    return { el, update: () => {
+      const on = pile.filter((i) => chosen.has(i.id)).length;
+      box.checked = on === pile.length;
+      box.indeterminate = on > 0 && on < pile.length;
+      box.disabled = busy();
+      el.classList.toggle("off", !on);
+    } };
+  }
+
+  // Caches every project shares. They are not an agent's leftovers, so they
+  // have their own card, below, and are never picked for the user.
+  function cacheCard(caches) {
+    const group = { key: "cache", name: t("cache.title"), items: caches, sub: t("cache.sub") };
+    model.sortGroups([group], ui.sort, idx);
+    return groupCard([group]);
+  }
+
   function groupCard(groups) {
     const max = Math.max(...groups.map((g) => g.bytes), 1);
     const card = h("section", { class: "card" });
     for (const group of groups) {
-      const title = ui.by === "agent" ? agentName(group.key) : ui.by === "kind" ? t("kind." + group.key) : group.name;
+      const title = group.sub ? group.name : ui.by === "agent" ? agentName(group.key) : ui.by === "kind" ? t("kind." + group.key) : group.name || t("group.none");
       const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectGroup", { name: title }) });
       const free = group.items.filter(model.selectable);
       box.addEventListener("change", () => pick(free.map((i) => i.id), box.checked));
@@ -187,7 +223,7 @@ export function cleanView() {
       const inner = h("div", { class: "items" });
       const shell = h("div", { class: "fold" }, inner);
       let built = null;
-      const build = () => { if (!built) { built = group.items.map(itemRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
+      const build = () => { if (!built) { built = model.stacks(group.items, ui.by).map(stackRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
       const meter = h("span", { class: "meter", vars: { "--w": Math.max(2, (group.bytes / max) * 100) + "%" }, "aria-hidden": "true" });
       const shares = new Map();
       for (const i of group.items) shares.set(model.kindOf(i), (shares.get(model.kindOf(i)) || 0) + idx.own.get(i.id));
@@ -203,7 +239,7 @@ export function cleanView() {
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path", title: group.path }, [t("list.items", { n: group.items.length }), worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "))),
+      } }, h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path", title: group.path }, [t("list.items", { n: group.items.length }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "))),
         meter, picked, h("span", { class: "num" }, size(group.bytes)), icon("chevron", 16));
       const wrap = h("div", { class: "group" + (open ? " open" : "") }, h("div", { class: "group-row" }, box, head), shell);
       inner.inert = !open;
@@ -257,8 +293,10 @@ export function cleanView() {
     const reports = shown.filter(model.reportOnly);
     const parts = [];
     if (items.some((i) => !model.reportOnly(i))) parts.push(tools);
-    if (open.length) parts.push(groupCard(model.sortGroups(model.groupBy(open, ui.by), ui.sort, idx)));
-    else if (!held.length && !reports.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    const caches = open.filter((i) => i.kind === "tool-cache"), junk = open.filter((i) => i.kind !== "tool-cache");
+    if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
+    if (caches.length) parts.push(cacheCard(caches));
+    if (!open.length && !held.length && !reports.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => b.size.bytes - a.size.bytes).map((i) =>
       h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(i.size.bytes))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>

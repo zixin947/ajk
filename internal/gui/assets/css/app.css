@@ -11,6 +11,7 @@ ul { list-style: none; }
 .gap { flex: 1; }
 .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .path { color: var(--ink-3); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.path.wrap { white-space: normal; color: var(--warn); font-size: 13px; }
 .why { color: var(--warn); font-size: 12px; }
 
 /* The mark. Its ears move only while AJK is working. */
@@ -147,7 +148,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .name { font-size: 13.500px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name em { margin-left: 8px; padding: 1px 6px; border-radius: 5px; background: var(--control); color: var(--ink-3); font-style: normal; font-weight: 400; font-size: 11.500px; }
 .group-head .num { min-width: 66px; text-align: right; font-weight: 500; }
-.picked { min-width: 42px; text-align: right; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.picked { min-width: 58px; text-align: right; color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .meter { flex: none; width: 132px; height: 6px; display: flex; }
 .meter::after { content: ""; flex: none; width: calc(100% - var(--w)); }
 .meter i { flex: var(--g) 1 0; min-width: 2px; background: var(--k); }
@@ -240,6 +241,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .panel .setting { min-height: 36px; padding: 5px 12px; }
 .panel .setting .name { font-weight: 450; font-size: 13px; }
 .panel .setting .num { color: var(--ink-2); }
+.panel .blank { margin: auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.panel .blank .headline { font-size: 19px; }
+.panel .blank .btn { margin-top: 8px; }
 .panel footer { margin-top: auto; padding-top: 10px; font-size: 12px; }
 
 @media (max-width: 760px) {

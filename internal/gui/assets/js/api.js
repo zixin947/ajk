@@ -8,6 +8,10 @@ export class ApiError extends Error {
   }
 }
 
+// The desktop shell's own actions: its window, its quit, its folder picker.
+export const inApp = boot.shell === "app";
+export const shell = (action) => api("../shell/" + action, {});
+
 export async function api(path, body) {
   const post = body !== undefined;
   let response;

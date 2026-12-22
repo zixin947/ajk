@@ -1,0 +1,299 @@
+//go:build desktop
+
+package gui
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/reminder"
+)
+
+// Desktop says whether this build has the window and the menu bar icon.
+const Desktop = true
+
+//go:embed icons/tray.png
+var trayIcon []byte
+
+//go:embed icons/app-256.png
+var appIcon []byte
+
+// host owns the native side. Wails only opens windows here: the page and Go
+// talk over the same HTTP handler a browser uses.
+type host struct {
+	app    *application.App
+	main   *application.WebviewWindow
+	panel  *application.WebviewWindow
+	tray   *application.SystemTray
+	api    *api
+	notify *notifications.NotificationService
+}
+
+// The webview's own origins. The handler below is never on the network, so
+// these are the only pages that can reach it; anything else is refused.
+var shellOrigins = []string{"wails://wails", "wails://localhost", "http://wails.localhost", "https://wails.localhost"}
+
+func (h *host) handler(core http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if origin := r.Header.Get("Origin"); origin != "" && !slices.Contains(shellOrigins, strings.ToLower(origin)) {
+			problem(w, 403, "origin", "来源无效")
+			return
+		}
+		r = r.Clone(r.Context())
+		r.Host = "localhost"
+		r.Header.Set("Origin", "http://localhost")
+		if action, ok := strings.CutPrefix(r.URL.Path, "/shell/"); ok {
+			if r.Method != "POST" || r.Header.Get("X-AJK-Token") != h.api.token {
+				problem(w, 403, "csrf", "来源或令牌无效")
+				return
+			}
+			h.shell(w, action)
+			return
+		}
+		core.ServeHTTP(w, r)
+	})
+}
+
+func (h *host) shell(w http.ResponseWriter, action string) {
+	switch action {
+	case "open":
+		h.panel.Hide()
+		h.show()
+	case "quit":
+		go h.app.Quit()
+	case "folder":
+		path, err := h.app.Dialog.OpenFile().CanChooseDirectories(true).CanChooseFiles(false).AttachToWindow(h.main).PromptForSingleSelection()
+		if err != nil {
+			path = ""
+		}
+		reply(w, 200, object{"path": path})
+		return
+	default:
+		problem(w, 404, "missing", "接口不存在")
+		return
+	}
+	reply(w, 200, object{})
+}
+
+func (h *host) show() { h.main.Show().Focus() }
+
+// cleaning reports a run in progress. Quitting then could leave a folder half
+// deleted, so the app stays until the run is over.
+// It is asked on the main thread, so it must never wait for a lock.
+func (h *host) cleaning() bool { return h.api.cleaning.Load() }
+
+var spoken = sync.OnceValue(systemLanguage)
+
+func (h *host) chinese() bool {
+	choice := ""
+	if paths, err := appdir.Resolve(); err == nil {
+		if cfg, err := paths.ReadConfig(); err == nil {
+			choice = cfg.Preferences.Language
+		}
+	}
+	if choice != "zh" && choice != "en" {
+		choice = spoken()
+	}
+	return strings.HasPrefix(choice, "zh")
+}
+
+func (h *host) words(zh, en string) string {
+	if h.chinese() {
+		return zh
+	}
+	return en
+}
+
+func gigabytes(n int64) string {
+	if n < 1e9 {
+		return fmt.Sprintf("%d MB", n/1e6)
+	}
+	return fmt.Sprintf("%.1f GB", float64(n)/1e9)
+}
+
+func RunApp(version string) error {
+	h := &host{notify: notifications.New()}
+	core, state := newHandler(Options{Version: version, Shell: "app"})
+	h.api = state
+	h.app = application.New(application.Options{
+		Name:        "AJK",
+		Description: "Agent Junk Killer",
+		Icon:        appIcon,
+		Assets:      application.AssetOptions{Handler: h.handler(core), DisableLogging: true},
+		Mac:         application.MacOptions{ActivationPolicy: application.ActivationPolicyRegular},
+		Linux:       application.LinuxOptions{ProgramName: "ajk"},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               "io.github.zixin947.ajk",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { h.show() },
+		},
+		ShouldQuit: func() bool {
+			if h.cleaning() {
+				go h.show()
+				return false
+			}
+			return true
+		},
+	})
+	if bundled() {
+		h.app.RegisterService(application.NewService(h.notify))
+	}
+	h.windows()
+	menu := h.menus()
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go h.watch(ctx, menu)
+		go reminder.Run(ctx, h.remind)
+	})
+	h.app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { h.show() })
+	return h.app.Run()
+}
+
+func (h *host) windows() {
+	h.main = h.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "main", Title: "AJK", URL: "/",
+		Width: 1080, Height: 740, MinWidth: 640, MinHeight: 480,
+		BackgroundType: application.BackgroundTypeTransparent,
+		Mac:            application.MacWindow{TitleBar: application.MacTitleBarHiddenInsetUnified, Backdrop: application.MacBackdropTranslucent},
+	})
+	// Closing only hides the window. AJK stays in the menu bar.
+	h.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		h.main.Hide()
+	})
+	h.panel = h.app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: "panel", Title: "AJK", URL: "/?mode=panel",
+		Width: 340, Height: 404, Hidden: true, Frameless: true, AlwaysOnTop: true, DisableResize: true,
+		HideOnEscape: true, HideOnFocusLost: true,
+		BackgroundType: application.BackgroundTypeTranslucent,
+		Mac: application.MacWindow{
+			Backdrop: application.MacBackdropTranslucent, CornerRadius: 12,
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorFullScreenAuxiliary,
+			WindowClass:        application.MacWindowClassPanel,
+			PanelPreferences:   application.MacPanelPreferences{NonActivating: true},
+		},
+		Windows: application.WindowsWindow{HiddenOnTaskbar: true},
+	})
+	h.panel.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		e.Cancel()
+		h.panel.Hide()
+	})
+}
+
+type trayMenu struct{ size, open, scan, quit *application.MenuItem }
+
+func (h *host) menus() trayMenu {
+	if runtime.GOOS == "darwin" {
+		menu := h.app.NewMenu()
+		menu.AddRole(application.AppMenu)
+		menu.AddRole(application.EditMenu)
+		menu.AddRole(application.WindowMenu)
+		h.app.Menu.Set(menu)
+	}
+	h.tray = h.app.SystemTray.New()
+	if runtime.GOOS == "darwin" {
+		h.tray.SetTemplateIcon(trayIcon)
+	} else {
+		h.tray.SetIcon(appIcon)
+	}
+	menu := h.app.NewMenu()
+	m := trayMenu{size: menu.Add("AJK").SetEnabled(false)}
+	menu.AddSeparator()
+	m.open = menu.Add(h.words("打开 AJK", "Open AJK")).OnClick(func(*application.Context) { h.show() })
+	m.scan = menu.Add(h.words("立即扫描", "Scan now")).OnClick(func(*application.Context) { h.rescan() })
+	menu.AddSeparator()
+	m.quit = menu.Add(h.words("退出 AJK", "Quit AJK")).OnClick(func(*application.Context) { h.app.Quit() })
+	h.tray.SetMenu(menu)
+	h.tray.AttachWindow(h.panel).WindowOffset(6)
+	return m
+}
+
+func (h *host) rescan() {
+	paths, err := appdir.Resolve()
+	if err != nil {
+		return
+	}
+	cfg, err := paths.ReadConfig()
+	if err != nil {
+		return
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	h.api.mu.Lock()
+	defer h.api.mu.Unlock()
+	h.api.begin(paths, cfg, home)
+}
+
+// watch keeps the menu bar's words in step with the last scan.
+func (h *host) watch(ctx context.Context, m trayMenu) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	last := ""
+	for {
+		h.api.mu.Lock()
+		scanning, known, bytes := h.api.scan["status"] == "running", h.api.result != nil, int64(0)
+		if known {
+			bytes = h.api.result.ReclaimableBytes
+		}
+		h.api.mu.Unlock()
+		text := h.words("还没有扫描", "Not scanned yet")
+		if scanning {
+			text = h.words("正在扫描…", "Scanning…")
+		} else if known {
+			text = fmt.Sprintf(h.words("可以清理 %s", "%s to clean"), gigabytes(bytes))
+		}
+		if text != last {
+			last = text
+			m.size.SetLabel(text)
+			m.open.SetLabel(h.words("打开 AJK", "Open AJK"))
+			m.scan.SetLabel(h.words("立即扫描", "Scan now"))
+			m.quit.SetLabel(h.words("退出 AJK", "Quit AJK"))
+			h.tray.SetTooltip("AJK · " + text)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// remind only ever tells. Nothing is deleted without the page's confirmation.
+func (h *host) remind(u reminder.Update) {
+	if u.Err != nil {
+		log.Println("reminder:", u.Err)
+		return
+	}
+	if !u.Notify || !bundled() {
+		return
+	}
+	if ok, err := h.notify.RequestNotificationAuthorization(); err != nil || !ok {
+		return
+	}
+	h.notify.OnNotificationResponse(func(notifications.NotificationResult) { h.show() })
+	err := h.notify.SendNotification(notifications.NotificationOptions{
+		ID:    "ajk-reminder",
+		Title: fmt.Sprintf(h.words("可以腾出 %s", "%s can be freed"), gigabytes(u.Bytes)),
+		Body:  h.words("Agent 留下的依赖和构建产物，7 天没有动过。点开看看。", "Dependencies and build output your agents left, idle for 7 days."),
+	})
+	if err != nil {
+		log.Println("notification:", err)
+	}
+}

@@ -45,8 +45,10 @@ export function confirmClean(scanId, ids) {
     title.textContent = t("sheet.title", { n: plan.planned, size: size(plan.plannedBytes) });
     const worktrees = plan.items.filter((i) => i.kind === "worktree");
     const treeBytes = worktrees.reduce((sum, i) => sum + i.size.bytes, 0);
-    const direct = Math.max(0, plan.permanentBytes - treeBytes);
-    const others = plan.items.filter((i) => i.kind !== "worktree");
+        const caches = plan.items.filter((i) => i.kind === "tool-cache");
+    const cacheBytes = caches.reduce((sum, i) => sum + i.size.bytes, 0);
+    const others = plan.items.filter((i) => i.kind !== "worktree" && i.kind !== "tool-cache");
+    const direct = Math.max(0, plan.permanentBytes - treeBytes - cacheBytes);
     const trash = others.filter((i) => i.deleteMode === "trash");
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
       h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, size(bytes))),
@@ -55,6 +57,7 @@ export function confirmClean(scanId, ids) {
     add(body, [
       way(t("sheet.worktree"), t("sheet.worktreeWhy"), treeBytes, worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), direct, others.filter((i) => i.deleteMode !== "trash"), ""),
+      way(t("sheet.cache"), t("sheet.cacheWhy"), cacheBytes, caches, ""),
       way(t("sheet.trash"), t("sheet.trashWhy"), plan.trashBytes, trash, ""),
       dropped.length > 0 && droppedList(dropped),
     ]);

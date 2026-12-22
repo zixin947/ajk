@@ -1,6 +1,7 @@
 import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
 import { t, agentName, listing } from "../i18n.js";
 import { tilde } from "../format.js";
+import { inApp, shell } from "../api.js";
 import { store, send } from "../store.js";
 
 const GB = 1e9;
@@ -21,7 +22,10 @@ export function settingsView() {
       const value = input.value.trim();
       if (!value) return;
       try { await send(path, { action: "add", path: value }); toast(t("saved")); } catch { input.focus(); }
-    } }, icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
+    } }, inApp ? h("button", { type: "button", class: "btn plain", onclick: async () => {
+      const { path: picked } = await shell("folder").catch(() => ({}));
+      if (picked) { input.value = picked; form.requestSubmit(); }
+    } }, icon("folder", 15), h("span", {}, t("set.pick"))) : icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
     return form;
   }
   const remove = (path, value) => h("button", { type: "button", class: "tool", title: t("act.remove"), "aria-label": `${t("act.remove")} ${value}`, onclick: () => send(path, { action: "remove", path: value }).catch(() => {}) }, icon("close", 15));

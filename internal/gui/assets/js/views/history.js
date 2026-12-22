@@ -23,10 +23,15 @@ export function historyView() {
 
   function draw() {
     const runs = store.state.history || [];
-    const key = JSON.stringify([runs, busy(), document.documentElement.lang]);
+    const broken = store.state.historyError;
+    const key = JSON.stringify([runs, broken, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     column.replaceChildren();
+    if (broken) {
+      column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.broken")), h("p", { class: "sub" }, t("his.brokenSub")), h("p", { class: "why" }, broken)));
+      return;
+    }
     if (!runs.length) {
       column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.empty")), h("p", { class: "sub" }, t("his.emptySub"))));
       return;
