@@ -65,6 +65,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
 		}
 	}
+	result.HideProtectedTemps()
 	if inspector != nil {
 		if inspector.Warning != "" {
 			result.Warnings = append(result.Warnings, inspector.Warning)

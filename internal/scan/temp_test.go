@@ -22,6 +22,10 @@ func TestScratch(t *testing.T) {
 	}
 	measure(&s.result, func(int) {})
 	i := s.result.Items[0]
+	s.result.HideProtectedTemps()
+	if len(s.result.Items) != 0 {
+		t.Fatal("protected scratch visible")
+	}
 	if i.Protected == "" || i.DefaultSelected || ValidTemp(h, i) {
 		t.Fatal(i)
 	}

@@ -354,6 +354,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	r.HideProtectedTemps()
 	a.stale = false
 	a.scannedAt = now()
 	a.scopeKey = scope(cfg)

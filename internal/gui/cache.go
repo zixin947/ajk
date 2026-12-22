@@ -51,6 +51,7 @@ func (a *api) restore() {
 	a.protect(c)
 }
 func (a *api) protect(c appdir.Config) {
+	defer a.result.HideProtectedTemps()
 	r := a.result
 	r.ReclaimableBytes = 0
 	for n, v := range r.Items {

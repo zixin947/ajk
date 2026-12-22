@@ -413,5 +413,6 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 	for _, group := range groups {
 		s.result.Branches = append(s.result.Branches, group...)
 	}
+	s.result.HideProtectedTemps()
 	return s.result
 }
