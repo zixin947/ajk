@@ -184,6 +184,10 @@ func (s *scanner) visit(dir string, depth int) {
 		return
 	}
 	s.tell(Progress{Current: dir})
+	if err := localDirectory(dir); err != nil {
+		s.warn(err)
+		return
+	}
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		s.worktree(dir)
 	}
