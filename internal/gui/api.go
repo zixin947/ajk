@@ -231,9 +231,15 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 409, "plan_expired", "请重新确认计划")
 			return
 		}
+		release, err := clean.Lock(paths)
+		if err != nil {
+			problem(w, 409, "busy", "正在扫描或清理，请等它完成")
+			return
+		}
 		p := a.plan
 		a.plan = nil
 		if p.Planned == 0 {
+			release()
 			problem(w, 400, "empty", "没有可清理项")
 			return
 		}
@@ -241,7 +247,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		a.run = object{"status": "running", "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
 		_ = os.Remove(paths.LastScan())
 		a.cleaning.Store(true)
-		go a.execute(paths, policy, p)
+		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
 		events, err := history.Detail(paths.HistoryFile(), q.RunID)
 		if err != nil || len(events) == 0 {
@@ -376,7 +382,7 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 }
 func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	defer a.cleaning.Store(false)
-	err := p.Execute(context.Background(), paths, policy, io.Discard, func(c clean.Choice) {
+	err := p.ExecuteLocked(context.Background(), paths, policy, func(c clean.Choice) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.run["done"] = p.Success + p.Failed

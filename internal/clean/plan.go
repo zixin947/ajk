@@ -124,6 +124,11 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	return p.execute(ctx, paths, policy, out, progress, "")
 }
 
+// ExecuteLocked requires the caller to hold Lock for the entire run.
+func (p *Plan) ExecuteLocked(ctx context.Context, paths appdir.Paths, policy safety.Policy, progress func(Choice)) error {
+	return p.execute(ctx, paths, policy, io.Discard, progress, "")
+}
+
 // ExecuteAutoLocked shares execution with manual plans. Caller holds Lock throughout the rescan.
 func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy safety.Policy, scope string) error {
 	if scope == "" {
