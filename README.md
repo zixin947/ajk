@@ -1,7 +1,7 @@
 <div align="center">
   <img src="internal/gui/icons/app-256.png" width="112" alt="AJK 图标：长着尖耳朵的垃圾桶">
   <h1>AJK · Agent Junk Killer</h1>
-  <p>清理依赖、构建产物、测试产物和工具缓存。会话、日志只读，草稿不清理。</p>
+  <p>清掉 AI 编程留下的依赖、构建产物、测试产物和工具缓存，不动会话记录。</p>
   <p><a href="https://github.com/zixin947/ajk/releases/latest">下载</a> · <a href="#安装">安装</a> · <a href="#安全">安全</a> · <a href="#文档">文档</a></p>
 </div>
 
@@ -10,7 +10,7 @@
   <img src="docs/images/main-light.png" alt="AJK 主界面：显示能放心清理的空间，并按项目列出">
 </picture>
 
-AJK 按项目显示占用。Agent 工作区和已确认合并的旧分支需要手动选择。草稿中的项目仍按普通项目识别产物。
+AJK 按项目列出占用，默认只勾选放着没动、又能重新生成的东西。最近还在开发的项目会标出来，不替你勾选。
 
 ## 能找到什么
 
@@ -89,7 +89,7 @@ ajk roots add PATH       # 增加扫描范围
 
 ## 安全
 
-<img src="docs/images/confirm.png" width="560" alt="确认清理：查看待清理项与工作区">
+<img src="docs/images/confirm.png" width="560" alt="确认清理：先提醒最近还在改的项目，再列出要删除的内容">
 
 - **先检查，再确认。** 清理前重新检查每一项。扫描后有改动、正被程序使用，或者检查不出结果的，都会跳过。
 - **这些不会删：** Git 跟踪的文件、嵌套的仓库、含密钥或 `.env` 的构建目录、系统目录、同步盘，以及你设为永不清理的项目。
