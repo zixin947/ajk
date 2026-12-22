@@ -47,7 +47,7 @@ func measure(result *Result) {
 		}
 		nested := false
 		for _, parent := range items {
-			if parent.Kind == Worktree && parent.Path != item.Path && contains(parent.Path, item.Path) {
+			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind == Build || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
 			}
@@ -80,7 +80,7 @@ func weigh(item *Item, deadline time.Time) links {
 			incomplete = true
 			return nil
 		}
-		if path == item.Path && !d.IsDir() && !IsRecord(*item) {
+		if path == item.Path && !d.IsDir() && !IsRecord(*item) && item.Kind != AgentFile {
 			incomplete = true
 			return fs.SkipAll
 		}

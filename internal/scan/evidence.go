@@ -1,0 +1,137 @@
+package scan
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type evidence struct {
+	Timestamp time.Time
+	Message   struct{ Content json.RawMessage }
+	Payload   struct{ Type, Name, Input string }
+}
+
+func (e evidence) writes(owner string) []string {
+	var out []string
+	if owner == "claudecode" {
+		var blocks []struct {
+			Type, Name string
+			Input      struct {
+				FilePath string `json:"file_path"`
+			}
+		}
+		if json.Unmarshal(e.Message.Content, &blocks) == nil {
+			for _, b := range blocks {
+				if b.Type == "tool_use" && b.Name == "Write" {
+					out = append(out, b.Input.FilePath)
+				}
+			}
+		}
+	}
+	if owner == "codex" && e.Payload.Type == "custom_tool_call" && e.Payload.Name == "apply_patch" {
+		for _, line := range strings.Split(e.Payload.Input, "\n") {
+			if name, ok := strings.CutPrefix(line, "*** Add File: "); ok {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+func (s *scanner) evidence() {
+	seen := map[string]Item{}
+	budget := int64(128 << 20)
+	for _, record := range s.result.Items {
+		if record.Kind != AgentSession || record.Project.Root == "" {
+			continue
+		}
+		cwd, e := filepath.EvalSymlinks(record.Project.Root)
+		if e != nil {
+			continue
+		}
+		allowed := false
+		for _, root := range s.result.Roots {
+			if contains(root, cwd) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			continue
+		}
+		if budget <= 0 {
+			s.warn(fmt.Errorf("文件归因已达读取上限"))
+			break
+		}
+		f, e := os.Open(record.Path)
+		if e != nil {
+			continue
+		}
+		reader, close, e := RecordReader(f)
+		if e != nil {
+			f.Close()
+			continue
+		}
+		limit := min(budget, int64(4<<20))
+		lr := &io.LimitedReader{R: reader, N: limit}
+		lines := bufio.NewScanner(lr)
+		lines.Buffer(nil, 1<<20)
+		for lines.Scan() {
+			raw := lines.Bytes()
+			if !bytes.Contains(raw, []byte("Write")) && !bytes.Contains(raw, []byte("apply_patch")) {
+				continue
+			}
+			var event evidence
+			if json.Unmarshal(raw, &event) != nil || event.Timestamp.IsZero() {
+				continue
+			}
+			for _, name := range event.writes(record.Agent) {
+				if name == "" {
+					continue
+				}
+				if !filepath.IsAbs(name) {
+					name = filepath.Join(cwd, name)
+				}
+				path, e := filepath.EvalSymlinks(name)
+				if e != nil || !contains(cwd, path) {
+					continue
+				}
+				info, e := os.Lstat(path)
+				if e != nil || !info.Mode().IsRegular() {
+					continue
+				}
+				if prev, ok := seen[path]; ok && !event.Timestamp.Before(*prev.CreatedAt) {
+					continue
+				}
+				rel, e := filepath.Rel(cwd, path)
+				if e != nil {
+					continue
+				}
+				output, e := git(context.Background(), cwd, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", filepath.ToSlash(rel))
+				if e != nil || output != filepath.ToSlash(rel)+"\x00" {
+					continue
+				}
+				seen[path] = Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Agent: record.Agent, Project: record.Project, Kind: AgentFile, DeleteMode: ReportOnly, Protected: "Agent 写入证据，仅报告", Session: filepath.Base(record.Path), CreatedAt: &event.Timestamp}
+			}
+		}
+		budget -= limit - lr.N
+		close()
+		f.Close()
+	}
+	for path, item := range seen {
+		for n, parent := range s.result.Items {
+			if (parent.Kind == Build || parent.Kind == Dependency) && contains(parent.Path, path) {
+				s.result.Items[n].Protected = "包含仅报告文件"
+			}
+		}
+		s.result.Items = append(s.result.Items, item)
+	}
+}

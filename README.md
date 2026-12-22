@@ -103,3 +103,5 @@ make cli
 参见 [Claude Code 和 Codex 插件安装与使用](docs/subsystems/plugins.md)。
 
 [桌面提醒逻辑](docs/subsystems/reminder.md)只生成扫描结果，不自动清理，需桌面宿主接入。
+
+默认扫描显示[Agent 写入证据](docs/subsystems/agent-files.md)，仅报告，不允许选择清理。
