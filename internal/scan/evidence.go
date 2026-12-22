@@ -49,7 +49,11 @@ func (e evidence) writes(owner string) []string {
 func (s *scanner) evidence() {
 	seen := map[string]Item{}
 	budget := int64(128 << 20)
-	for _, record := range s.result.Items {
+	records := s.result.Items
+	if platformWrites != nil {
+		seen, records = platformWrites(s), nil
+	}
+	for _, record := range records {
 		if record.Kind != AgentSession || record.Project.Root == "" {
 			continue
 		}

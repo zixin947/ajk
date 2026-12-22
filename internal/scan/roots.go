@@ -70,6 +70,9 @@ func Spelled(path string) string {
 var errProtected = errors.New("protected scan root")
 
 func ValidateRoot(home, path string) (string, error) {
+	if platformRoot != nil {
+		return platformRoot(home, path)
+	}
 	realHome, err := filepath.EvalSymlinks(home)
 	if err != nil {
 		return "", err
@@ -126,6 +129,9 @@ func addSource(values []string, value string) []string {
 }
 
 func (s *scanner) roots(home string, c appdir.Config, explicit []string, discover bool) []Root {
+	if platformRoots != nil {
+		return platformRoots(s, home, c, explicit, discover)
+	}
 	s.plugins = slices.DeleteFunc(s.plugins, func(p agent.Plugin) bool { v, ok := c.Preferences.Agents[p.ID]; return ok && !v })
 	candidates := map[string][]string{}
 	add := func(path, source string, session bool) {
