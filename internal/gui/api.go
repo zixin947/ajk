@@ -27,6 +27,9 @@ import (
 
 type object = map[string]any
 type api struct {
+	stale          bool
+	scannedAt      string
+	scopeKey       string
 	mu             sync.Mutex
 	opts           Options
 	token          string
@@ -138,7 +141,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	case "/api/scan":
 		a.begin(paths, cfg, home)
 	case "/api/plan":
-		if a.result == nil || q.ScanID != a.scanID || len(q.IDs) == 0 {
+		if a.stale || a.result == nil || q.ScanID != a.scanID || len(q.IDs) == 0 {
 			problem(w, 409, "scan_expired", "请重新扫描并选择项目")
 			return
 		}
@@ -189,6 +192,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		policy := safety.Policy{Home: home, Roots: a.result.Roots}
 		a.run = object{"status": "running", "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		_ = os.Remove(paths.LastScan())
 		a.cleaning.Store(true)
 		go a.execute(paths, policy, p)
 	case "/api/history/detail":
@@ -242,6 +246,9 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.settled(path, q, cfg)
+		if a.result == nil {
+			_ = os.Remove(paths.LastScan())
+		}
 	default:
 		problem(w, 404, "missing", "接口不存在")
 		return
@@ -255,7 +262,7 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	if a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
-	a.result = nil
+	a.stale = a.result != nil
 	a.plan = nil
 	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
 	a.rev++
@@ -293,8 +300,15 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.stale = false
+	a.scannedAt = now()
+	a.scopeKey = scope(cfg)
 	a.result = &r
 	a.found = found
+	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
+		a.protect(fresh)
+		a.save(paths, fresh)
+	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
 	a.scan["finishedAt"] = now()
@@ -323,6 +337,9 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["error"] = "清理中途停止: " + err.Error()
 	}
 	a.forget(p)
+	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
+		a.save(paths, cfg)
+	}
 	a.rev++
 }
 
@@ -400,7 +417,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	runs = runs[:min(len(runs), 50)]
 	var result object
 	if r := a.result; r != nil {
-		result = object{"scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
+		result = object{"stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
 	}
 	roots := []object{}
 	agents := []object{}

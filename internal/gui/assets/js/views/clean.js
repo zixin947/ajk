@@ -94,7 +94,7 @@ export function cleanView() {
       live();
       return;
     }
-    if (s?.status === "running") {
+    if (!result && s?.status === "running") {
       const count = h("span", { class: "num" }), now = h("span", { class: "path" }), fill = h("i"), progress = h("div", { class: "progress endless" }, fill);
       top.classList.add("working");
       top.replaceChildren(h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.note")), h("p", { class: "headline" }, t("scan.title")), h("p", { class: "sub" }, count, now)),
@@ -145,7 +145,7 @@ export function cleanView() {
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
-    const facts = h("p", { class: "facts" }, h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(s?.finishedAt) })));
+    const facts = h("p", { class: "facts" }, h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
@@ -154,6 +154,10 @@ export function cleanView() {
       label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
       [number.textContent, unit.textContent] = sizeParts(now.chosen);
       why.textContent = quiet ? t("sum.recentOnlyWhy") : t(aged ? "sum.whyAged" : pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      if (result.stale || store.state.scan.status === "running") {
+        const p = store.state.scan;
+        why.textContent = t("scan.refresh") + (p.total ? " · " + p.done + " / " + p.total : "");
+      }
       bar.update();
     };
     live();
@@ -179,7 +183,7 @@ export function cleanView() {
     return { el, item, update: () => {
       const inside = covered();
       box.checked = chosen.has(item.id) || inside;
-      box.disabled = inside || busy();
+      box.disabled = inside || store.state.run?.status === "running";
       note.textContent = inside ? t("list.included") : "";
       el.classList.toggle("off", !box.checked);
     } };
@@ -200,7 +204,7 @@ export function cleanView() {
       const on = pile.filter((i) => chosen.has(i.id)).length;
       box.checked = on === pile.length;
       box.indeterminate = on > 0 && on < pile.length;
-      box.disabled = busy();
+      box.disabled = store.state.run?.status === "running";
       el.classList.toggle("off", !on);
     } };
   }
@@ -250,7 +254,7 @@ export function cleanView() {
         const on = free.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
         box.checked = on > 0 && on === free.length;
         box.indeterminate = on > 0 && on < free.length;
-        box.disabled = busy() || !free.length;
+        box.disabled = store.state.run?.status === "running" || !free.length;
         picked.textContent = on ? `${on}/${free.length}` : "";
         if (built) for (const r of built) r.update();
       } });
@@ -287,7 +291,7 @@ export function cleanView() {
 
   function lists() {
     rows = [];
-    const hide = !store.state.result || !items.length || store.state.scan?.status === "running";
+    const hide = !store.state.result || !items.length;
     if (hide) { list.replaceChildren(); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
@@ -318,23 +322,25 @@ export function cleanView() {
   function refresh() {
     for (const row of rows) row.update();
     live?.();
-    const ready = Boolean(store.state.result) && items.some(model.selectable) && !busy();
+    const ready = Boolean(store.state.result) && items.some(model.selectable) && store.state.run?.status !== "running";
     dock.hidden = !ready;
     if (!ready) return;
     const now = model.totals(items, chosen, idx);
     label.textContent = now.count ? t("bar.picked", { n: now.count }) : t("bar.none");
     amount.textContent = now.count ? size(now.chosen) : "";
-    go.disabled = now.count === 0;
+    go.disabled = now.count === 0 || busy() || !!store.state.result.stale;
     none.disabled = now.count === 0;
     reset.disabled = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }
 
   function draw() {
     read();
+    const at = el.scrollTop;
     summary();
     lists();
     el.classList.toggle("locked", store.state.run?.status === "running");
     refresh();
+    el.scrollTop = at;
     seen = store.state;
   }
 

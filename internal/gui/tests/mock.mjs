@@ -50,13 +50,13 @@ export function fixture(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0 } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0 } = {}) {
   const token = "test-token";
   let plan = null;
   const calls = [];
   const state = {
-    schema: 1, rev: 1, version: "0.1.0", platform, scan: scanned ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
-    result: scanned ? result() : null, run: null,
+    schema: 1, rev: 1, version: "0.1.0", platform, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
+    result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
       { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
       { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false },

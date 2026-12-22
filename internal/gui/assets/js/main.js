@@ -32,7 +32,7 @@ function open(name, focus) {
 // open, and after a change to where or for whom AJK looks.
 function wake() {
   const s = store.state;
-  if (!panel && current === "clean" && s && !s.result && s.scan?.status === "idle") scan();
+  if (s && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
 }
 
 function build() {
@@ -66,7 +66,7 @@ subscribe((change) => {
     return;
   }
   if (banner) banner.hidden = true;
-  if (document.documentElement.lang !== language) { build(); return; }
+  if (document.documentElement.lang !== language) { build(); wake(); return; }
   chrome();
   (panel ? views.panel : views[current]).update(change);
   if (change.full) wake();
