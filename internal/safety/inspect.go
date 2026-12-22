@@ -133,8 +133,8 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Kind == scan.AgentTemp && !scan.ValidTemp(i.Policy.Home, item) {
 		return "临时目录状态未知"
 	}
-	if scan.IsRecord(item) && !scan.ValidRecord(i.Policy.Home, item) {
-		return "非登记文件或最近仍有写入"
+	if scan.IsRecord(item) {
+		return "会话和日志只显示占用"
 	}
 	if item.Kind == scan.Worktree {
 		reasons := []string{}
@@ -215,11 +215,7 @@ func verify(item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if scan.IsRecord(item) {
-		if !info.Mode().IsRegular() || info.Size() != item.Size.Bytes {
-			return errors.New("文件已变化")
-		}
-	} else if !info.IsDir() {
+	if !info.IsDir() {
 		return errors.New("不是目录")
 	}
 	if fp != item.Fingerprint {

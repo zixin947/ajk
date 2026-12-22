@@ -83,6 +83,12 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	explicit := len(ids) > 0
 	wanted := []scan.Item{}
 	for _, item := range result.Items {
+		if scan.IsRecord(item) {
+			if ids[item.ID] {
+				return fmt.Errorf("会话和日志只显示占用")
+			}
+			continue
+		}
 		if !explicit || ids[item.ID] {
 			wanted = append(wanted, item)
 			delete(ids, item.ID)

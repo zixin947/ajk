@@ -55,6 +55,10 @@ func (a *api) protect(c appdir.Config) {
 	r := a.result
 	r.ReclaimableBytes = 0
 	for n, v := range r.Items {
+		if scan.IsRecord(v) {
+			r.Items[n].DefaultSelected = false
+			r.Items[n].DeleteMode = scan.ReportOnly
+		}
 		if scan.Protected(c.Protect, v) {
 			r.Items[n].Protected = "白名单"
 			r.Items[n].DefaultSelected = false

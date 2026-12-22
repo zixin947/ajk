@@ -39,7 +39,7 @@ func liveProjects(home string, items []Item, done map[int]int64) []LiveProject {
 		}
 	}
 	for i, v := range items {
-		if v.Kind == AgentFile || v.DeleteMode == ReportOnly {
+		if v.Kind == AgentFile {
 			continue
 		}
 		p, k := v.Project, v.Kind

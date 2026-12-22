@@ -28,11 +28,15 @@ func TestLogs(t *testing.T) {
 		}
 	}
 	r := scan.RunWithDiscovery(home, appdir.Config{}, nil, false)
-	if len(r.Items) != 1 || !r.Items[0].DefaultSelected || r.Items[0].DeleteMode != scan.Trash {
+	if len(r.Items) != 1 || r.Items[0].DefaultSelected || r.Items[0].DeleteMode != scan.ReportOnly {
 		t.Fatal(r)
 	}
 	i := r.Items[0]
 	p := safety.Policy{Home: home, Roots: r.Roots}
+	i.DeleteMode = scan.Trash
+	if p.Delete(t.Context(), i).Error == "" {
+		t.Fatal("legacy record deleted")
+	}
 	if e := os.WriteFile(i.Path, []byte("changed"), 0600); e != nil {
 		t.Fatal(e)
 	}

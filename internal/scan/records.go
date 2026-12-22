@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/zixin947/ajk/internal/agent"
@@ -19,34 +18,6 @@ import (
 var deniedRecord = regexp.MustCompile(`(?i)(auth|credential|config|setting|secret|token|passwd|password|keychain|login|cookie|\.env)`)
 
 func IsRecord(i Item) bool { return i.Kind == AgentLog || i.Kind == AgentSession }
-func ValidRecord(home string, i Item) bool {
-	if !IsRecord(i) || i.DeleteMode != Trash || deniedRecord.MatchString(filepath.Base(i.Path)) {
-		return false
-	}
-	info, e := os.Lstat(i.Path)
-	if e != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < 10*time.Minute {
-		return false
-	}
-	real, e := filepath.EvalSymlinks(i.Path)
-	if e != nil || real != i.Path {
-		return false
-	}
-	home, e = filepath.EvalSymlinks(home)
-	if e != nil {
-		return false
-	}
-	for _, p := range agent.All() {
-		if p.ID == i.Agent {
-			for _, r := range p.Records {
-				rel, e := filepath.Rel(filepath.Join(home, r.Dir), real)
-				if e == nil && filepath.IsLocal(rel) && regexp.MustCompile(r.Pattern).MatchString(filepath.ToSlash(rel)) && (r.Cwd != nil) == (i.Kind == AgentSession) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
 func RecordReader(f *os.File) (io.Reader, func(), error) {
 	if !strings.HasSuffix(f.Name(), ".zst") {
 		return f, func() {}, nil
@@ -97,7 +68,7 @@ func (s *scanner) records() {
 				s.warn(fmt.Errorf("%s 日志目录不可用", p.ID))
 				continue
 			}
-			s.result.Roots = append(s.result.Roots, root)
+
 			pattern := regexp.MustCompile(r.Pattern)
 			err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 				if err != nil {
@@ -119,10 +90,7 @@ func (s *scanner) records() {
 				if cwd != "" {
 					name = filepath.Base(cwd)
 				}
-				item := Item{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Path: path, Kind: kind, Agent: p.ID, DeleteMode: Trash, Project: Project{Root: cwd, Name: name}}
-				if !ValidRecord(home, item) {
-					item.Protected = "最近仍有写入或状态未知"
-				}
+				item := Item{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Path: path, Kind: kind, Agent: p.ID, DeleteMode: ReportOnly, Project: Project{Root: cwd, Name: name}}
 				s.result.Items = append(s.result.Items, item)
 				return nil
 			})

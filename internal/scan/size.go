@@ -141,7 +141,7 @@ func measureLive(result *Result, done func(int, int)) {
 		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
-			item.DefaultSelected = item.Protected == "" && item.Size.Status == "complete" && time.Since(item.LastActivity) > 30*24*time.Hour
+			item.DefaultSelected = false
 		}
 	}
 	result.Recount()

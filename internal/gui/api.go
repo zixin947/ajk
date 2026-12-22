@@ -184,7 +184,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(q.IDs) > 0 && p.Prepare(r.Context(), paths, home, result, ids, false) != nil {
-			problem(w, 400, "id", "选择项不存在")
+			problem(w, 400, "id", "选择项不存在或仅供查看")
 			return
 		}
 		wanted := map[string]bool{}
