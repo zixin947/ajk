@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 type key struct{ device, inode uint64 }
@@ -49,8 +51,15 @@ func measure(result *Result) {
 
 func weigh(item *Item, deadline time.Time) links {
 	shared := links{}
+	fp, err := check.Capture(item.Path)
+	if err != nil {
+		item.Protected = "目录指纹未知"
+		item.Size.Status = "unknown"
+		return shared
+	}
+	item.Fingerprint = fp
 	incomplete, observed := false, false
-	err := filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if time.Now().After(deadline) {
 			incomplete = true
 			return fs.SkipAll
@@ -63,10 +72,13 @@ func weigh(item *Item, deadline time.Time) links {
 			incomplete = true
 			return fs.SkipAll
 		}
+		if item.Protected == "" {
+			item.Protected = check.Entry(d.Name(), item.Kind == Build)
+		}
 		if d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
-		if d.IsDir() && (synced(d.Name()) || strings.Count(path[len(item.Path):], string(filepath.Separator)) > 128) {
+		if d.IsDir() && (check.Synced(d.Name()) || strings.Count(path[len(item.Path):], string(filepath.Separator)) > 128) {
 			incomplete = true
 			return fs.SkipDir
 		}
@@ -101,7 +113,9 @@ func weigh(item *Item, deadline time.Time) links {
 		if !observed {
 			item.Size.Status = "unknown"
 		}
-		item.Protected = "incomplete measurement"
+		if item.Protected == "" {
+			item.Protected = "incomplete measurement"
+		}
 	}
 	return shared
 }

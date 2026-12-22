@@ -1,0 +1,159 @@
+package safety
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
+)
+
+// Inspector shares one process snapshot across all scan candidates.
+type Inspector struct {
+	Policy  Policy
+	paths   map[string]bool
+	unknown bool
+	Warning string
+}
+
+func NewInspector(ctx context.Context, p Policy) *Inspector {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	paths, denied, err := openPaths(ctx)
+	i := &Inspector{Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
+	if denied > 0 {
+		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
+	}
+	return i
+}
+
+func mark(paths map[string]bool, path string) {
+	if !filepath.IsAbs(path) {
+		return
+	}
+	for p := filepath.Clean(path); filepath.Dir(p) != p; p = filepath.Dir(p) {
+		paths[p] = true
+	}
+}
+
+func gitStatus(ctx context.Context, path string) string {
+	const unknown = "Git 状态未知"
+	for repo := filepath.Dir(path); ; repo = filepath.Dir(repo) {
+		_, err := os.Lstat(filepath.Join(repo, ".git"))
+		if os.IsNotExist(err) {
+			if filepath.Dir(repo) == repo {
+				return ""
+			}
+			continue
+		}
+		if err != nil {
+			return unknown
+		}
+		rel, err := filepath.Rel(repo, path)
+		if err != nil {
+			return unknown
+		}
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "git", "-C", repo, "-c", "core.fsmonitor=false", "ls-files", "-z", "--", filepath.ToSlash(rel))
+		for _, v := range os.Environ() {
+			if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
+				cmd.Env = append(cmd.Env, v)
+			}
+		}
+		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_OPTIONAL_LOCKS=0")
+		var found anyOutput
+		cmd.Stdout = &found
+		cmd.WaitDelay = time.Second
+		if cmd.Run() != nil {
+			return unknown
+		}
+		if found {
+			return "Git 跟踪文件"
+		}
+		return ""
+	}
+}
+
+type anyOutput bool
+
+func (a *anyOutput) Write(b []byte) (int, error) {
+	if len(b) > 0 {
+		*a = true
+	}
+	return len(b), nil
+}
+
+// Inspect uses the content checks recorded by the scan's size walk.
+// Delete always repeats those checks against the current filesystem.
+func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
+	if item.Protected != "" {
+		return item.Protected
+	}
+	if item.Size.Status != "complete" {
+		return "大小未知或不完整"
+	}
+	if err := i.Policy.Validate(item.Path); err != nil {
+		return err.Error()
+	}
+	if err := verify(item); err != nil {
+		return err.Error()
+	}
+	if reason := gitStatus(ctx, item.Path); reason != "" {
+		return reason
+	}
+	partialAllowed := item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind == scan.Build || item.Kind == scan.Dependency)
+	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
+		return "占用状态未知"
+	}
+	path, err := filepath.EvalSymlinks(item.Path)
+	if err != nil {
+		return "路径未知"
+	}
+	if i.paths[path] || i.paths[item.Path] {
+		return "正被占用"
+	}
+	return ""
+}
+
+func verify(item scan.Item) error {
+	fp, err := check.Capture(item.Path)
+	if err != nil {
+		return err
+	}
+	if fp != item.Fingerprint {
+		return errors.New("扫描后有改动")
+	}
+	return nil
+}
+
+func inspectTree(ctx context.Context, item scan.Item) error {
+	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if reason := check.Entry(d.Name(), item.Kind == scan.Build); reason != "" {
+			return errors.New(reason)
+		}
+		if d.IsDir() {
+			fp, err := check.Capture(path)
+			if err != nil {
+				return err
+			}
+			if fp.Device != item.Fingerprint.Device {
+				return errors.New("拒绝跨设备目录")
+			}
+		}
+		return nil
+	})
+}

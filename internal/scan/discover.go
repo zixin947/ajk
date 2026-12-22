@@ -11,6 +11,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 type rule struct {
@@ -34,15 +35,6 @@ var rules = map[string]rule{
 	".pytest_cache": python,
 	".gradle":       {[]string{"build.gradle"}, Build, true, false},
 	".dart_tool":    {[]string{"pubspec.yaml"}, Build, true, false},
-}
-
-func synced(name string) bool {
-	switch strings.ToLower(name) {
-	case "icloud", "icloud drive", "mobile documents", "cloudstorage", "onedrive", "dropbox", "google drive", "googledrive":
-		return true
-	}
-	n := strings.ToLower(name)
-	return strings.HasPrefix(n, "onedrive - ") || strings.HasPrefix(n, "dropbox (") || strings.HasPrefix(n, "googledrive-")
 }
 
 type scanner struct {
@@ -145,7 +137,7 @@ func (s *scanner) visit(dir string, depth int) {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if !e.IsDir() || synced(name) || name == "vendor" || name == "Pods" {
+		if !e.IsDir() || check.Synced(name) || name == "vendor" || name == "Pods" {
 			continue
 		}
 		path := filepath.Join(dir, name)
@@ -190,7 +182,7 @@ func (s *scanner) visit(dir string, depth int) {
 func excluded(root string) bool {
 	for p := root; filepath.Dir(p) != p; p = filepath.Dir(p) {
 		name := filepath.Base(p)
-		if name == "vendor" || name == "Pods" || synced(name) {
+		if name == "vendor" || name == "Pods" || check.Synced(name) {
 			return true
 		}
 	}
