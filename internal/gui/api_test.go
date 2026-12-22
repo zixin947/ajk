@@ -67,7 +67,7 @@ func TestAPI(t *testing.T) {
 		call("/api/protect", object{"action": action, "path": root}, 200)
 	}
 	call("/api/reveal", object{"id": root}, 404)
-	call("/api/undo", object{}, 501)
+	call("/api/undo", object{}, 400)
 	call("/api/clean", object{}, 409)
 	wait := func(key string) {
 		t.Helper()

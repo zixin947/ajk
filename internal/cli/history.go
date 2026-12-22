@@ -50,3 +50,28 @@ func runHistory(args []string, out, errs io.Writer) int {
 	}
 	return 0
 }
+
+func runUndo(args []string, out, errs io.Writer) int {
+	f := flag.NewFlagSet("undo", flag.ContinueOnError)
+	f.SetOutput(errs)
+	id := f.String("run", "", "运行 ID，默认最近一次")
+	if e := f.Parse(args); e == flag.ErrHelp {
+		return 0
+	} else if e != nil || f.NArg() != 0 {
+		return 2
+	}
+	paths, e := appdir.Resolve()
+	if e != nil {
+		fmt.Fprintln(errs, e)
+		return 1
+	}
+	lines, e := history.Undo(paths.HistoryFile(), *id)
+	for _, line := range lines {
+		fmt.Fprintln(out, line)
+	}
+	if e != nil {
+		fmt.Fprintln(errs, e)
+		return 1
+	}
+	return 0
+}

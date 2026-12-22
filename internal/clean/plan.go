@@ -134,6 +134,9 @@ func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
 		event := history.Event{Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.DeleteMode == scan.Trash {
+			event.Fingerprint = &c.Fingerprint
+		}
 		if c.Kind == scan.Worktree {
 			event.Main = c.Project.Root
 			event.Head = c.Head

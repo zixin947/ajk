@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -172,8 +173,17 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, object{"items": events})
 		return
 	case "/api/undo":
-		problem(w, 501, "undo", "暂不支持撤销")
-		return
+		if q.RunID == "" {
+			problem(w, 400, "id", "请指定运行记录")
+			return
+		}
+		lines, err := history.Undo(paths.HistoryFile(), q.RunID)
+		a.result = nil
+		a.plan = nil
+		if err != nil {
+			problem(w, 409, "undo", strings.Join(lines, "；")+err.Error())
+			return
+		}
 	case "/api/reveal":
 		if a.result != nil {
 			for _, i := range a.result.Items {

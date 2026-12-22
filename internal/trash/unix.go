@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"syscall"
 	"time"
@@ -157,4 +158,39 @@ func writeInfo(path, original string) error {
 		return closeErr
 	}
 	return os.Link(f.Name(), path)
+}
+
+func Restore(src, dst string) error {
+	if !filepath.IsAbs(dst) || filepath.Clean(dst) != dst {
+		return errors.New("原路径异常")
+	}
+	parent := filepath.Dir(dst)
+	real, e := filepath.EvalSymlinks(parent)
+	if e != nil || real != parent {
+		return errors.New("原目录不存在或已改变")
+	}
+	base, _, e := destination(parent)
+	if e != nil {
+		return e
+	}
+	files := base
+	if runtime.GOOS == "linux" {
+		files = filepath.Join(base, "files")
+	}
+	name := filepath.Base(src)
+	if filepath.Dir(src) != files || !regexp.MustCompile(`^[A-Z2-7]{26}[-.]`).MatchString(name) {
+		return errors.New("回收站来源异常")
+	}
+	if info, e := os.Lstat(src); e != nil || !info.Mode().IsRegular() {
+		return errors.New("回收站文件不可用")
+	}
+	if e := exclusive(src, dst); e != nil {
+		return fmt.Errorf("无法还原，不覆盖已有文件: %w", e)
+	}
+	if runtime.GOOS == "linux" {
+		if err := os.Remove(filepath.Join(base, "info", name+".trashinfo")); err != nil {
+			return fmt.Errorf("文件已恢复，但回收站元数据未清除: %w", err)
+		}
+	}
+	return nil
 }
