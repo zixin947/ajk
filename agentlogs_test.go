@@ -44,3 +44,18 @@ func TestLogs(t *testing.T) {
 		t.Fatal("deleted active session")
 	}
 }
+
+func TestScratchArtifactsOnly(t *testing.T) {
+	h := testenv.Home(t)
+	d := filepath.Join(h, ".t3/scratch/draft")
+	if e := os.MkdirAll(filepath.Join(d, "node_modules"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(d, "package.json"), []byte("{}"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r := scan.RunWithDiscovery(h, appdir.Config{}, nil, false)
+	if len(r.Items) != 1 || r.Items[0].Kind != scan.Dependency {
+		t.Fatal(r)
+	}
+}

@@ -63,12 +63,12 @@ func runScan(args []string, out, errs io.Writer) int {
 			result.Items[i].DefaultSelected = false
 			result.ReclaimableBytes -= item.Size.Estimate()
 		}
-		if item.Kind == scan.Worktree || item.Kind == scan.AgentTemp {
+		if item.Kind == scan.Worktree {
 			hasTree = hasTree || item.Kind == scan.Worktree
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
 		}
 	}
-	result.HideProtectedTemps()
+
 	if inspector.Warning != "" {
 		result.Warnings = append(result.Warnings, inspector.Warning)
 	}

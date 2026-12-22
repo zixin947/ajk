@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+
 	"strings"
 	"time"
 
@@ -124,15 +124,6 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}
-	if item.Kind == scan.AgentTemp && item.Protected != "" {
-		return item.Protected
-	}
-	if item.Kind == scan.AgentTemp && runtime.GOOS == "windows" {
-		return "占用状态未知"
-	}
-	if item.Kind == scan.AgentTemp && !scan.ValidTemp(i.Policy.Home, item) {
-		return "临时目录状态未知"
-	}
 	if scan.IsRecord(item) {
 		return "会话和日志只显示占用"
 	}
@@ -229,19 +220,13 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if err != nil {
 			return err
 		}
-		if item.Kind == scan.AgentTemp {
-			info, e := d.Info()
-			if e != nil || time.Since(info.ModTime()) <= scan.TempIdle(item.Agent) {
-				return errors.New("临时目录有近期活动")
-			}
-		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
-		if reason := check.Entry(d.Name(), item.Kind == scan.Build || item.Kind == scan.AgentTemp); reason != "" {
+		if reason := check.Entry(d.Name(), item.Kind == scan.Build); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {
@@ -258,11 +243,5 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
-	if i.Kind == scan.AgentTemp {
-		if !scan.ValidTemp(p.Home, i) {
-			return errors.New("临时目录状态未知")
-		}
-		p.Roots = []string{filepath.Dir(i.Path)}
-	}
 	return p.Validate(i.Path)
 }

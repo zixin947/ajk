@@ -107,7 +107,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
-		if item.Kind != scan.AgentTemp && item.Kind != scan.Build && item.Kind != scan.Dependency {
+		if item.Kind != scan.Build && item.Kind != scan.Dependency {
 			return fail(errors.New("不允许移入回收站"))
 		}
 	default:
@@ -134,9 +134,6 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 		return fail(err)
 	}
 	if item.DeleteMode == scan.Trash {
-		if item.Kind == scan.AgentTemp && !scan.ValidTemp(p.Home, item) {
-			return fail(errors.New("临时目录已变化"))
-		}
 		dest, err := trash.Move(item.Path)
 		if err != nil {
 			return fail(err)

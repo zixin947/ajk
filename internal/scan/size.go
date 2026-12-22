@@ -322,7 +322,7 @@ func (t *tally) merge(part *tally) {
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		if reason := check.Entry(d.Name(), item.Kind == Build || item.Kind == AgentTemp); reason != "" && (t.reason == "" || path < t.where) {
+		if reason := check.Entry(d.Name(), item.Kind == Build); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
 		}
 	}

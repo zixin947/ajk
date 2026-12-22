@@ -105,9 +105,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		}
 		if item.Protected != "" {
 			item.DefaultSelected = false
-			if item.Kind != scan.AgentTemp {
-				p.Protected = append(p.Protected, item)
-			}
+			p.Protected = append(p.Protected, item)
 			continue
 		}
 		if safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {

@@ -335,7 +335,7 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
 		s.records()
-		s.temps()
+
 		s.evidence()
 		s.tools()
 	}
@@ -387,11 +387,6 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 		}
 		s.publish(Progress{Done: len(items), Total: len(items)}, true)
 	}
-	for j, i := range items {
-		if i.Kind == AgentTemp && i.Protected == "" && !ValidTemp(home, i) {
-			items[j].Protected = "临时目录或会话仍活跃或状态未知"
-		}
-	}
 	s.activity()
 	gitDone.Wait()
 	for i := range items {
@@ -413,6 +408,6 @@ func run(home string, config appdir.Config, roots []string, discover bool, watch
 	for _, group := range groups {
 		s.result.Branches = append(s.result.Branches, group...)
 	}
-	s.result.HideProtectedTemps()
+
 	return s.result
 }
