@@ -121,6 +121,9 @@ func (s *scanner) oldBranches(ctx context.Context, r string, c appdir.Config) []
 	}
 	var result []Branch
 	for _, line := range strings.Split(out, "\n") {
+		if ctx.Err() != nil {
+			break
+		}
 		f := strings.Split(line, "\t")
 		if len(f) != 5 || f[3] != "" || f[4] != "" || !strings.HasPrefix(f[0], "refs/heads/") {
 			continue

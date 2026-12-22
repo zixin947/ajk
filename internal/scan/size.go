@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -43,6 +44,7 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	ctx                  context.Context
 	mu                   sync.Mutex
 	item                 *Item
 	shared               links
@@ -55,6 +57,7 @@ type tally struct {
 }
 
 var readFolder = os.ReadDir
+var cancellableRead func(context.Context, string) ([]os.DirEntry, error)
 
 // measureLimit is how long one item may take before its size counts as partial.
 var measureLimit = 30 * time.Second
@@ -63,6 +66,9 @@ func measure(result *Result, done func(int)) {
 	measureLive(result, func(_, n int) { done(n) })
 }
 func measureLive(result *Result, done func(int, int)) {
+	measureContext(context.Background(), result, done)
+}
+func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	items := result.Items
 	shared := make([]links, len(items))
 	pool := crew.New()
@@ -88,7 +94,7 @@ func measureLive(result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{item: &items[i], shared: links{}, left: 1}
+		t := &tally{ctx: ctx, item: &items[i], shared: links{}, left: 1}
 		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int
@@ -112,7 +118,10 @@ func measureLive(result *Result, done func(int, int)) {
 			}
 		})
 	}
-	pool.Run(crew.Size())
+	pool.RunContext(ctx, crew.Size())
+	if ctx.Err() != nil {
+		return
+	}
 	// An unreadable or timed-out parent must not suppress independent children.
 	for _, i := range nestedRoots {
 		if !started[i].Load() {
@@ -120,7 +129,10 @@ func measureLive(result *Result, done func(int, int)) {
 		}
 	}
 	if len(nestedRoots) > 0 {
-		pool.Run(crew.Size())
+		pool.RunContext(ctx, crew.Size())
+		if ctx.Err() != nil {
+			return
+		}
 	}
 	// Assign hard links in stable item order, independent of worker scheduling.
 	seen := map[key]bool{}
@@ -242,7 +254,14 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	}
 	var next []func()
 	if any {
-		entries, err := readFolder(dir)
+		var entries []os.DirEntry
+		var err error
+		ctx := walks[0].t.ctx
+		if ctx.Done() != nil && cancellableRead != nil {
+			entries, err = cancellableRead(ctx, dir)
+		} else {
+			entries, err = readFolder(dir)
+		}
 		if err != nil {
 			for j := range parts {
 				parts[j].incomplete = true
@@ -250,6 +269,9 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 		}
 		for n, d := range entries {
 			if n%512 == 511 {
+				if walks[0].t.ctx.Err() != nil {
+					return
+				}
 				any = false
 				for j, w := range walks {
 					if time.Now().After(w.t.deadline) {

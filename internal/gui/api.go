@@ -33,21 +33,24 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
-	projects       []scan.LiveProject
-	stale          bool
-	scannedAt      string
-	scopeKey       string
-	mu             sync.Mutex
-	opts           Options
-	token          string
-	rev            int
-	scan, run      object
-	result         *scan.Result
-	found          []scan.Root
-	scanID, planID string
-	plan           *clean.Plan
-	expires        time.Time
-	cleaning       cleaningFlag
+	check, scanning *operation
+	planSerial      uint64
+	projects        []scan.LiveProject
+	stale           bool
+	scannedAt       string
+	scopeKey        string
+	mu              sync.Mutex
+	opts            Options
+	token           string
+	rev             int
+	scan, run       object
+	result          *scan.Result
+	found           []scan.Root
+	scanID, planID  string
+	plan            *clean.Plan
+	expires         time.Time
+	planScope       string
+	cleaning        cleaningFlag
 }
 type request struct {
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
@@ -129,7 +132,11 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			run["recent"] = recent
 		}
-		reply(w, 200, object{"rev": a.rev, "scan": sc, "run": run})
+		progress := object{"rev": a.rev, "scan": sc, "run": run}
+		if a.check != nil {
+			progress["check"] = a.check.progress
+		}
+		reply(w, 200, progress)
 		return
 	}
 	paths, e := appdir.Resolve()
@@ -154,6 +161,38 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	// Reading a past run, pinning a folder or changing how the page looks does
 	// not touch what a scan or a clean-up is working on.
 	quiet := path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
+	if a.check != nil && path != "/api/plan" && !quiet {
+		problem(w, 409, "busy", "正在核对")
+		return
+	}
+	if path == "/api/plan" {
+		a.planSerial++
+	}
+	serial := a.planSerial
+	if runtime.GOOS == "darwin" && a.scan["status"] == "running" && a.scanning != nil && (path == "/api/clean" || path == "/api/plan") {
+		job := a.scanning
+		job.cancel()
+		a.mu.Unlock()
+		select {
+		case <-job.done:
+		case <-time.After(time.Second):
+		case <-r.Context().Done():
+		}
+		a.mu.Lock()
+		if path == "/api/plan" && serial != a.planSerial {
+			problem(w, 409, "superseded", "核对已取消")
+			return
+		}
+		if a.scanning != nil || r.Context().Err() != nil || path == "/api/clean" && a.check != nil {
+			problem(w, 409, "busy", "正在停止扫描")
+			return
+		}
+		cfg, e = paths.ReadConfig()
+		if e != nil {
+			problem(w, 500, "config", "配置不可读")
+			return
+		}
+	}
 	if !quiet && (a.scan["status"] == "running" || a.run["status"] == "running") {
 		problem(w, 409, "busy", "正在扫描或清理，请等它完成")
 		return
@@ -167,45 +206,13 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	case "/api/scan":
 		a.begin(paths, cfg, home)
 	case "/api/plan":
-		if a.stale || a.result == nil || q.ScanID != a.scanID || len(q.IDs)+len(q.Branches) == 0 {
-			problem(w, 409, "scan_expired", "请重新扫描并选择项目")
+		reviewed := a.checkPlan(w, r, q, paths, cfg, home)
+		if reviewed == nil {
 			return
 		}
-		ids := map[string]bool{}
-		for _, id := range q.IDs {
-			ids[id] = true
-		}
-		p := &clean.Plan{Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}}
-		result := *a.result
-		result.Items = slices.Clone(result.Items)
-		for i, item := range result.Items {
-			if scan.Protected(cfg.Protect, item) {
-				result.Items[i].Protected = "白名单"
-			}
-		}
-		if len(q.IDs) > 0 && p.Prepare(r.Context(), paths, home, result, ids, false) != nil {
-			problem(w, 400, "id", "选择项不存在或仅供查看")
-			return
-		}
-		wanted := map[string]bool{}
-		for _, id := range q.Branches {
-			wanted[id] = true
-		}
-		p.Branches = []scan.Branch{}
-		for _, b := range result.Branches {
-			if !wanted[b.ID] || b.Protected != "" || scan.Protected(cfg.Protect, scan.Item{Path: b.Repo}) {
-				continue
-			}
-			delete(wanted, b.ID)
-			p.Branches = append(p.Branches, b)
-			p.Items = append(p.Items, clean.Choice{Selected: true, Item: scan.Item{Kind: "branch", DeleteMode: scan.BranchDelete, Path: b.Repo, Project: scan.Project{Root: b.Repo}, Branch: b.Name, Head: b.Head, ID: b.ID}})
-		}
-		if len(wanted) > 0 {
-			problem(w, 400, "branch", "分支不存在或受保护")
-			return
-		}
-		p.Total()
+		p := reviewed.plan
 		a.plan = p
+		a.planScope = cfg.Scope()
 		a.planID = rand.Text()
 		a.expires = time.Now().Add(5 * time.Minute)
 		included := []clean.Choice{}
@@ -224,10 +231,10 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				trash += c.Size.Estimate()
 			}
 		}
-		reply(w, 200, object{"branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
+		reply(w, 200, object{"changed": reviewed.changed, "branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
 		return
 	case "/api/clean":
-		if a.plan == nil || q.PlanID != a.planID || time.Now().After(a.expires) {
+		if a.planScope != "" && a.planScope != cfg.Scope() || a.plan == nil || q.PlanID != a.planID || time.Now().After(a.expires) {
 			problem(w, 409, "plan_expired", "请重新确认计划")
 			return
 		}
@@ -244,8 +251,14 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		policy := safety.Policy{Home: home, Roots: a.result.Roots}
+		if err := os.Remove(paths.LastScan()); err != nil && !os.IsNotExist(err) {
+			release()
+
+			a.plan = p
+			problem(w, 500, "snapshot", "无法作废上次扫描，已停止清理")
+			return
+		}
 		a.run = object{"status": "running", "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
-		_ = os.Remove(paths.LastScan())
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
@@ -312,7 +325,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 
 // begin starts a scan unless something is already running. Call it locked.
 func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
-	if a.scan["status"] == "running" || a.run["status"] == "running" {
+	if a.scanning != nil || a.check != nil || a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
 	release, e := clean.Lock(paths)
@@ -321,24 +334,48 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 		return
 	}
 	a.stale = a.result != nil
-	a.plan = nil
+	if runtime.GOOS != "darwin" {
+		a.plan = nil
+	}
 	a.projects = nil
 	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
 	a.rev++
-	go func() { defer release(); a.start(paths, cfg, home) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	job := &operation{cancel: cancel, done: make(chan struct{})}
+	a.scanning = job
+	go func() {
+		defer cancel()
+		defer func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if ctx.Err() != nil {
+				a.scan = object{"status": "idle", "error": "", "current": "", "done": 0, "total": 0, "found": 0}
+				a.rev++
+			}
+			release()
+			a.scanning = nil
+			close(job.done)
+		}()
+		a.start(ctx, paths, cfg, home)
+	}()
 }
 
-func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
+func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, home string) {
 	step := func(p scan.Progress) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
 		a.projects = p.Projects
 		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
 		a.rev++
 	}
-	r := scan.RunWatched(home, cfg, step)
-	found, _ := scan.ListRoots(home, cfg)
-	ctx := context.Background()
+	r := scan.RunContext(ctx, home, cfg, step, nil)
+	if ctx.Err() != nil {
+		return
+	}
+	found := r.Found
 	ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: r.Roots})
 	ins.Items = r.Items
 	if ins.Warning != "" {
@@ -365,6 +402,10 @@ func (a *api) start(paths appdir.Paths, cfg appdir.Config, home string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
+	if ctx.Err() != nil {
+		return
+	}
+	a.plan = nil
 	a.stale = false
 	a.scannedAt = now()
 	a.scopeKey = scope(cfg)

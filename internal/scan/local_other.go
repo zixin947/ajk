@@ -2,8 +2,11 @@
 
 package scan
 
-import "os"
+import (
+	"context"
+	"os"
+)
 
-var sourceEntries = os.ReadDir
+func sourceContext(_ context.Context, path string) ([]os.DirEntry, error) { return os.ReadDir(path) }
 
 func localDirectory(string) error { return nil }

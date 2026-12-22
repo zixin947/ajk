@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"io/fs"
@@ -107,18 +108,21 @@ func bulkRead(path string) ([]os.DirEntry, error) {
 	return readChecked(path, nil)
 }
 func readChecked(path string, beforeCheck func()) ([]os.DirEntry, error) {
-	return readMetadata(path, beforeCheck, true)
+	return readMetadata(context.Background(), path, beforeCheck, true)
 }
 
 // Discovery needs source mtimes, but never needs allocation details.
-func sourceEntries(path string) ([]os.DirEntry, error) {
-	entries, e := readMetadata(path, nil, false)
+func sourceContext(ctx context.Context, path string) ([]os.DirEntry, error) {
+	entries, e := readMetadata(ctx, path, nil, false)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if e != nil {
 		return os.ReadDir(path)
 	}
 	return entries, nil
 }
-func readMetadata(path string, beforeCheck func(), estimate bool) ([]os.DirEntry, error) {
+func readMetadata(ctx context.Context, path string, beforeCheck func(), estimate bool) ([]os.DirEntry, error) {
 	fd, e := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if e != nil {
 		return nil, e
@@ -133,6 +137,9 @@ func readMetadata(path string, beforeCheck func(), estimate bool) ([]os.DirEntry
 	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 0x200} // ATTR_CMNEXT_EXT_FLAGS
 	var result []os.DirEntry
 	for {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		n, _, errno := syscall.Syscall6(unix.SYS_GETATTRLISTBULK, uintptr(fd), uintptr(unsafe.Pointer(&attrs)), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 8|32, 0)
 		runtime.KeepAlive(buf)
 		if errno != 0 {
@@ -170,7 +177,19 @@ func readMetadata(path string, beforeCheck func(), estimate bool) ([]os.DirEntry
 	return result, nil
 }
 
-func init() { readFolder = fastRead }
+func init() {
+	readFolder = fastRead
+	cancellableRead = func(ctx context.Context, path string) ([]os.DirEntry, error) {
+		if e := localDirectory(path); e != nil {
+			return nil, e
+		}
+		entries, e := readMetadata(ctx, path, nil, true)
+		if e != nil && ctx.Err() == nil {
+			return os.ReadDir(path)
+		}
+		return entries, e
+	}
+}
 
 // SF_DATALESS marks a placeholder. Listing a placeholder directory can
 // materialize its children, so check before opening it, including on fallback.

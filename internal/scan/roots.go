@@ -108,7 +108,7 @@ func ValidateRoot(home, path string) (string, error) {
 }
 
 func newScanner() *scanner {
-	return &scanner{result: Result{Schema: 1, Items: []Item{}, Warnings: []string{}}, agents: map[string]string{}, plugins: agent.All(), visited: map[string]bool{}, projects: map[string][]string{}}
+	return &scanner{ctx: context.Background(), result: Result{Schema: 1, Items: []Item{}, Warnings: []string{}}, agents: map[string]string{}, plugins: agent.All(), visited: map[string]bool{}, projects: map[string][]string{}}
 }
 
 func ListRoots(home string, c appdir.Config) ([]Root, []string) {
@@ -206,16 +206,23 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 		}
 		if discover {
 			for _, p := range s.plugins {
+				if s.ctx.Err() != nil {
+					return nil
+				}
 				if p.ProjectRoots == nil {
 					continue
 				}
-				ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
 				paths, err := p.ProjectRoots(ctx, home)
 				if err != nil {
 					s.warn(fmt.Errorf("%s: %w", p.ID, err))
 				}
 				seen := map[string]bool{}
 				for _, path := range paths {
+					if s.ctx.Err() != nil {
+						cancel()
+						return nil
+					}
 					if ctx.Err() != nil {
 						s.warn(fmt.Errorf("%s: discovery timed out", p.ID))
 						break
@@ -237,6 +244,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 	var roots []Root
 	var infos []os.FileInfo
 	for _, path := range paths {
+		if s.ctx.Err() != nil {
+			return nil
+		}
 		info, err := os.Lstat(path)
 		if err != nil {
 			s.warn(err)
