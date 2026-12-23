@@ -493,3 +493,11 @@ func TestSessionContainer(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectRangeReason(t *testing.T) {
+	old := scan.Item{Project: scan.Project{Root: "demo"}}
+	changed := scan.Item{Project: scan.Project{Root: "web"}, ProjectActivity: "new"}
+	if got := reason(old, changed); got != "项目范围在上次扫描后有变化" {
+		t.Fatal(got)
+	}
+}
