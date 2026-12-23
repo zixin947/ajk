@@ -302,6 +302,9 @@ func (h *host) remind(u reminder.Update) {
 		h.auto(u.Auto)
 	case u.Err != nil:
 		log.Println("reminder:", u.Err)
+	case u.Notify && u.LowDisk:
+		h.tell("ajk-reminder", fmt.Sprintf(h.words("磁盘只剩 %s", "Only %s left on disk"), gigabytes(int64(u.Free))),
+			fmt.Sprintf(h.words("可以腾出 %s，都能重新生成。点开看看。", "%s can be freed, all of it can be made again."), gigabytes(u.Bytes)))
 	case u.Notify:
 		h.tell("ajk-reminder", fmt.Sprintf(h.words("可以腾出 %s", "%s can be freed"), gigabytes(u.Bytes)),
 			h.words("都能重新生成，所在项目 7 天没有动过。点开看看。", "All of it can be made again, in projects idle for 7 days."))

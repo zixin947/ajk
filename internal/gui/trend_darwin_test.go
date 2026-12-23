@@ -22,7 +22,7 @@ func TestRestoreCleaned(t *testing.T) {
 	a := api{result: &r, scannedAt: time.Now().Add(-time.Hour).Format(time.RFC3339)}
 	j, e := history.Start(p.HistoryFile(), "a")
 	mustV(t, e)
-	mustV(t, j.Write(history.Event{Type: "item", Kind: scan.ToolCache, ID: "cache", Path: h, ContentBytes: 1e9, Result: &safety.Result{Bytes: 1e9}}))
+	mustV(t, j.Write(history.Event{Type: "item", Kind: scan.ToolCache, ID: "cache", Path: h, Result: &safety.Result{Bytes: 1e9}}))
 	mustV(t, j.Close())
 	r.Items[0].Size.Bytes = 9e9
 	a.save(p, cfg)

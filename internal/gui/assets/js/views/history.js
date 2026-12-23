@@ -2,6 +2,7 @@ import { h, add, icon, mark, button, toast } from "../dom.js";
 import { t, reason } from "../i18n.js";
 import { size, sizeParts, clock, tilde } from "../format.js";
 import { store, send, busy } from "../store.js";
+import { growth } from "../trend.js";
 
 export function historyView() {
   const column = h("div", { class: "column" });
@@ -23,11 +24,18 @@ export function historyView() {
 
   function draw() {
     const runs = store.state.history || [];
-    const broken = store.state.historyError;
-    const key = JSON.stringify([runs, broken, busy(), document.documentElement.lang]);
+    const { historyError: broken, trend } = store.state;
+    const key = JSON.stringify([runs, broken, trend, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     column.replaceChildren();
+    // With something to compare, what grew comes first and the runs follow it.
+    if (trend) column.append(...growth(trend));
+    const block = (sub, ...rest) => h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("his.title")), sub && h("p", {}, sub)), rest);
+    if (trend && (broken || !runs.length)) {
+      column.append(block("", h("div", { class: "card empty" }, h("p", {}, t(broken ? "his.broken" : "his.empty")), h("p", { class: "sub" }, t(broken ? "his.brokenSub" : "his.emptySub")), broken && h("p", { class: "why" }, broken))));
+      return;
+    }
     if (broken) {
       column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.broken")), h("p", { class: "sub" }, t("his.brokenSub")), h("p", { class: "why" }, broken)));
       return;
@@ -36,7 +44,7 @@ export function historyView() {
       column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.empty")), h("p", { class: "sub" }, t("his.emptySub"))));
       return;
     }
-    const [n, unit] = sizeParts(runs.reduce((sum, r) => sum + r.bytes, 0));
+    const freed = runs.reduce((sum, r) => sum + r.bytes, 0), [n, unit] = sizeParts(freed);
     const card = h("section", { class: "card" });
     for (const run of runs) {
       const inner = h("div", { class: "items" });
@@ -61,7 +69,8 @@ export function historyView() {
       card.append(wrap);
       if (open.has(run.runId)) toggle(true);
     }
-    add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
+    if (trend) column.append(block(t("his.sum", { size: size(freed), n: runs.length }), card));
+    else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
   }
   return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
 }
