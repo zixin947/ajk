@@ -8,6 +8,7 @@ on:
       - 'scripts/package-macos.sh'
       - 'packaging/macos/**'
       - 'scripts/install.sh'
+      - 'scripts/test-install.sh'
       - 'internal/update/**'
   push:
     tags: ['v*']
@@ -27,8 +28,9 @@ jobs:
         env:
           VERSION: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-preview' }}
         run: |
-          scripts/package.sh "$VERSION" dist
-          scripts/test-install.sh dist
+          scripts/package.sh "$VERSION" dist darwin
+          scripts/package.sh "$VERSION" "$RUNNER_TEMP/install-fixture" linux
+          scripts/test-install.sh "$RUNNER_TEMP/install-fixture"
       - uses: actions/upload-artifact@v4
         with:
           name: cli
@@ -80,8 +82,8 @@ jobs:
           notes=(--generate-notes)
           if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then notes=(--notes-file "$PWD/docs/releases/$GITHUB_REF_NAME.md"); fi
           cd dist
-          sha256sum -c SHA256SUMS
+          sha256sum ajk-darwin-amd64.tar.gz ajk-darwin-arm64.tar.gz | diff - SHA256SUMS
           sha256sum AJK-macos.zip >> SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
           cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "AJK $GITHUB_REF_NAME" --verify-tag "${notes[@]}" ./*
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "AJK $GITHUB_REF_NAME" --verify-tag "${notes[@]}" ajk-darwin-arm64.tar.gz ajk-darwin-amd64.tar.gz AJK-macos.zip SHA256SUMS SHA256SUMS.sigstore.json

@@ -67,6 +67,10 @@ func Run() error {
 	if !managed(exe, home) {
 		return errors.New("非安装脚本管理的程序，请使用原包管理器或安装渠道更新")
 	}
+	return update(exe, download)
+}
+
+func update(exe string, download func(string, int64) ([]byte, error)) error {
 	name := "ajk-" + runtime.GOOS + "-" + runtime.GOARCH + ".tar.gz"
 	sums, e := download("SHA256SUMS", 64<<10)
 	if e != nil {
@@ -82,8 +86,11 @@ func Run() error {
 			digest = fields[0]
 		}
 	}
+	if digest == "" {
+		return errors.New("最新版本没有这个平台的安装包")
+	}
 	if len(digest) != 64 {
-		return errors.New("缺少目标平台校验值")
+		return errors.New("平台校验值格式错误")
 	}
 	data, e := download(name, 128<<20)
 	if e != nil {
