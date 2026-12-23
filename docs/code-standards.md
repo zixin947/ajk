@@ -9,4 +9,4 @@
 
 - 提交作者和提交者必须是真人。GitHub 按提交作者统计贡献者，AI 身份也会计入。禁止 AI 工具以作者、提交者、`Co-authored-by` 或 `Generated with` 等形式署名。
 - 创建或更新 PR、推送到 main 时，工作流会自动运行 `scripts/check-attribution.sh`。本地可运行 `scripts/check-attribution.sh origin/main..HEAD` 自查。
-- 在 GitHub 上不使用 AI 审查或评论。
+- 在 GitHub 上只用 CodeRabbit 做 AI 审查，配置见 `.coderabbit.yaml`。它只提意见，不批准 PR，也不提交代码。不使用其他 AI 审查或评论。
