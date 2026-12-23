@@ -23,6 +23,24 @@ func (p Plugin) Found(home string) bool {
 func Private(home, path string) bool {
 	return PrivateOwner(home, path) != ""
 }
+
+// Holds reports whether path is an agent's own folder, or has one inside.
+// No Git registration turns such a folder into something to remove.
+func Holds(home, path string) bool {
+	rel, e := filepath.Rel(home, path)
+	if e != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	rel = strings.ToLower(filepath.ToSlash(rel))
+	for _, p := range plugins {
+		for _, dir := range p.Private {
+			if dir = strings.ToLower(dir); rel == "." || strings.HasPrefix(dir+"/", rel+"/") {
+				return true
+			}
+		}
+	}
+	return false
+}
 func PrivateOwner(home, path string) string {
 	rel, e := filepath.Rel(home, path)
 	if e != nil || !filepath.IsLocal(rel) {

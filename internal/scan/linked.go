@@ -37,7 +37,7 @@ func absolute(base, p string) string {
 // Linked checks both plain files without running Git in an untrusted directory.
 func Linked(home, main, tree string) bool {
 	h, e := filepath.EvalSymlinks(home)
-	if runtime.GOOS != "darwin" || e != nil || !contains(h, tree) || unsafeRoot(h, tree) || !realDir(tree) || !sameVolume(h, tree) || !realDir(main) {
+	if runtime.GOOS != "darwin" || e != nil || !contains(h, tree) || agent.Holds(h, tree) || unsafeRoot(h, tree) || !realDir(tree) || !sameVolume(h, tree) || !realDir(main) {
 		return false
 	}
 	dot := filepath.Join(tree, ".git")

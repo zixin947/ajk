@@ -79,6 +79,11 @@ func TestPrivateTrees(t *testing.T) {
 		want[tree] = agent
 		want[dep] = agent
 	}
+	// An agent's own folder, or one that holds it, stays out even when Git calls it a worktree.
+	for _, dir := range []string{".dsh", ".sankuai"} {
+		git("worktree", "add", "--detach", filepath.Join(h, dir))
+		must(os.Mkdir(filepath.Join(h, dir, "node_modules"), 0700))
+	}
 	for _, dir := range []string{".cursor/extensions/x", ".cursor/worktrees/fake", ".cursor/worktrees/ordinary"} {
 		p := filepath.Join(h, dir)
 		must(os.MkdirAll(filepath.Join(p, "node_modules"), 0700))

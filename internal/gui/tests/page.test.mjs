@@ -718,11 +718,10 @@ test("the page's own scans may reuse sizes, one asked for by hand measures every
     await page.waitForTimeout(400);
     assert.deepEqual(server.calls, [{ name: "scan", body: {} }]);
     const asked = async (press) => {
+      // The page ignores this while it believes a scan is on, and it may hear late that one ended.
       const n = server.calls.length;
-      await press();
-      while (server.calls.length === n) await page.waitForTimeout(20);
-      await page.waitForFunction(() => !document.querySelector(".top.busy"));
-      await page.waitForTimeout(300);
+      while (server.calls.length === n) { await press(); await page.waitForTimeout(150); }
+      while (server.state.scan.status !== "done") await page.waitForTimeout(20);
       assert.deepEqual(server.calls.slice(n), [{ name: "scan", body: { full: true } }]);
     };
     await asked(() => page.getByRole("button", { name: "重新扫描" }).click());
