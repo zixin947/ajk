@@ -49,6 +49,8 @@ func reason(old, i scan.Item) string {
 		return "没有恢复依据了"
 	case i.LastActivity.After(old.LastActivity):
 		return "上次扫描后重新生成过"
+	case i.Project.Root != old.Project.Root:
+		return "项目范围在上次扫描后有变化"
 	case i.ProjectActivity != old.ProjectActivity || i.ProjectActivity == "":
 		return "项目在上次扫描后有改动"
 	default:

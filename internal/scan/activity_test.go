@@ -11,7 +11,8 @@ func TestActiveProject(t *testing.T) {
 	h := sandbox(t)
 	mkdir(t, filepath.Join(h, ".git"))
 	write(t, filepath.Join(h, "pnpm-lock.yaml"), "")
-	write(t, filepath.Join(h, "app/package.json"), "")
+	write(t, filepath.Join(h, "pnpm-workspace.yaml"), "packages: ['app']")
+	write(t, filepath.Join(h, "app/package.json"), "{}")
 	d := filepath.Join(h, "app/node_modules")
 	mkdir(t, d)
 	old := time.Now().Add(-200 * time.Hour)
@@ -67,5 +68,86 @@ func TestIncompleteProjectDoesNotExcludeSibling(t *testing.T) {
 		if item.DefaultSelected != good || (item.ProjectActivity != "") != good {
 			t.Fatal(item)
 		}
+	}
+}
+
+func TestWorkspaceRestore(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest, yaml string
+		locked               bool
+	}{
+		{"independent", "{}", "", false},
+		{"broken", "{", "", false},
+		{"array", `{"workspaces":["./packages/*"]}`, "", true},
+		{"object", `{"workspaces":{"packages":["**/ui"]}}`, "", true},
+		{"exclude", `{"workspaces":["packages/**","!./packages/ui"]}`, "", false},
+		{"other", `{"workspaces":["web/*"]}`, "", false},
+		{"pnpm", "{}", "packages:\n  - 'packages/*'\n", true},
+		{"pnpm exclude", "{}", "packages: ['**', '!packages/ui']", false},
+		{"pnpm invalid", "{}", "packages:\n  - 'packages/*'\n  - 'oops", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := sandbox(t)
+			d := filepath.Join(h, "packages/ui")
+			write(t, filepath.Join(d, "package.json"), "{}")
+			write(t, filepath.Join(h, "package.json"), tc.manifest)
+			lock := "package-lock.json"
+			if tc.yaml != "" {
+				lock = "pnpm-lock.yaml"
+				write(t, filepath.Join(h, "pnpm-workspace.yaml"), tc.yaml)
+			}
+			write(t, filepath.Join(h, lock), "{}")
+			state, cmd, dir := restore(filepath.Join(d, "node_modules"), h)
+			if tc.locked {
+				if state != "locked" || dir != h {
+					t.Fatal(state, cmd, dir)
+				}
+			} else if state != "listed" || dir != d || cmd != "npm install" {
+				t.Fatal(state, cmd, dir)
+			}
+		})
+	}
+}
+
+func TestWorkspaceBoundaries(t *testing.T) {
+	h := sandbox(t)
+	d := filepath.Join(h, "web")
+	write(t, filepath.Join(d, "package.json"), "{}")
+	write(t, filepath.Join(h, "package-lock.json"), "{}")
+	m := filepath.Join(h, "package.json")
+	check := func(root string) {
+		t.Helper()
+		if state, _, base := restore(filepath.Join(d, "node_modules"), root); state != "listed" || base != d {
+			t.Fatal(state, base)
+		}
+	}
+	write(t, m, `{"workspaces":["*"]}`)
+	check(d)
+	if err := os.Truncate(m, (1<<20)+1); err != nil {
+		t.Fatal(err)
+	}
+	check(h)
+	if err := os.Remove(m); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(h, "other")
+	write(t, other, `{"workspaces":["*"]}`)
+	if os.Symlink(other, m) == nil {
+		check(h)
+	}
+	write(t, filepath.Join(d, "package-lock.json"), "{}")
+	if state, _, base := restore(filepath.Join(d, "node_modules"), h); state != "locked" || base != d {
+		t.Fatal(state, base)
+	}
+}
+
+func TestRestoreThroughLink(t *testing.T) {
+	h := sandbox(t)
+	write(t, filepath.Join(h, "real", "web", "package-lock.json"), "{}")
+	if err := os.Symlink(filepath.Join(h, "real"), filepath.Join(h, "alias")); err != nil {
+		t.Skip(err)
+	}
+	if state, _, _ := restore(filepath.Join(h, "alias", "web", "node_modules"), h); state != "none" {
+		t.Fatal(state)
 	}
 }
