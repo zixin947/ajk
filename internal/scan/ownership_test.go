@@ -43,7 +43,7 @@ func TestPackagingResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(h, "package.json"), "")
+	write(t, filepath.Join(h, "package.json"), "{}")
 	i := Item{Kind: Build, Path: filepath.Join(h, "build")}
 	write(t, filepath.Join(i.Path, "sub/file.icns"), "")
 	if notice, block := i.Ownership(t.Context()); notice == "" || block != "" {

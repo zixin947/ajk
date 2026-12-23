@@ -193,7 +193,7 @@ func TestOwnDistExcluded(t *testing.T) {
 	if e := os.MkdirAll(filepath.Join(root, "dist"), 0700); e != nil {
 		t.Fatal(e)
 	}
-	if e := os.WriteFile(filepath.Join(root, "package.json"), nil, 0600); e != nil {
+	if e := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600); e != nil {
 		t.Fatal(e)
 	}
 	old := time.Now().Add(-90 * 24 * time.Hour)
