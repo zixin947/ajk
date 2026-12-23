@@ -1,0 +1,83 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit 只提意见：不批准 PR，不改 PR 描述，也不提交代码。
+language: zh-CN
+tone_instructions: 用简短直白的中文，先说会出什么问题，再说怎么改。没把握就写明是推测，不要客套。
+
+reviews:
+  profile: chill
+  high_level_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  enable_prompt_for_ai_agents: false
+  auto_approvals:
+    enabled: false
+  slop_detection:
+    enabled: false
+  # 下面几项会往分支里提交代码，全部关闭。
+  finishing_touches:
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+    simplify:
+      enabled: false
+    unit_tests:
+      enabled: false
+  path_filters:
+    - "!docs/images/**"
+    - "!internal/gui/icons/**"
+    - "!**/package-lock.json"
+    - "!go.sum"
+  path_instructions:
+    - path: "internal/{scan,clean,safety,trash}/**"
+      instructions: |
+        这里决定删除用户的哪些文件，删掉就找不回来，误删是最严重的问题。请重点检查：
+        - 默认勾选的目录是否能证明里面的内容都可以重新生成。目录里有陌生文件时，不能默认勾选。
+        - 读取、解析或权限判断失败时，是否当作未知并拒绝清理，而不是当作可以清理。
+        - 删除前是否重新检查。扫描后的改动、符号链接、嵌套仓库和正在使用的文件，是否都会拦下。
+        - 是否可能碰到 Agent 的会话、日志、配置和登录凭证。这些只能显示大小，不能清理。
+        - 新规则是否有反例测试，证明用户自己的文件会留下。
+    - path: "internal/gui/assets/**"
+      instructions: |
+        - 路径、项目名和分支名必须以文本写入页面，不能拼接 HTML。
+        - 新增的文字要同时有中文和英文。
+        - 系统开启“减少动态效果”时，信息照样更新，但不播放移动。
+    - path: "**/*.md"
+      instructions: |
+        核对文档的说法是否与代码一致，尤其是哪些会默认勾选、哪些不会删除。不要挑剔个人文风。
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    custom_checks:
+      - name: 删除规则有反例测试
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          只在 PR 改变了哪些内容会被列出、默认勾选或删除时检查，其余情况直接通过。
+          必须有测试证明：目录里放了用户自己的文件时，AJK 不会默认清理它。没有这样的测试就不通过。
+      - name: 图片只用示例数据
+        mode: warning
+        uses_linked_issues: false
+        instructions: |
+          PR 新增或修改的截图、动图和视频，不能出现真实的用户名、邮箱、项目名、聊天内容或密钥。
+          出现就不通过，并指出是哪张图。没有图片时直接通过。
+
+chat:
+  art: false
+  auto_reply: false
+
+knowledge_base:
+  code_guidelines:
+    filePatterns:
+      - docs/code-standards.md
+
+issue_enrichment:
+  planning:
+    enabled: false

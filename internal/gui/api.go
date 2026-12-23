@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/zixin947/ajk/internal/trend"
 	"io"
 	"maps"
 	"net/http"
@@ -33,6 +34,7 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	trend           *trend.Trend
 	space           *diskSpace
 	diskAt          time.Time
 	check, scanning *operation
@@ -55,6 +57,7 @@ type api struct {
 	cleaning        cleaningFlag
 }
 type request struct {
+	Full                                                     bool
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
 	IDs, Branches                                            []string
 	Agents                                                   []struct {
@@ -210,7 +213,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "/api/scan":
-		a.begin(paths, cfg, home)
+		a.beginScan(paths, cfg, home, !q.Full)
 	case "/api/plan":
 		reviewed := a.checkPlan(w, r, q, paths, cfg, home)
 		if reviewed == nil {
@@ -264,11 +267,15 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 500, "snapshot", "无法作废上次扫描，已停止清理")
 			return
 		}
+		var strain float64
 		var before uint64
 		if d := a.disk(home, true); d != nil {
 			before = d.Free
+			if before != 0 {
+				strain = d.Strain
+			}
 		}
-		a.run = object{"status": "running", "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		a.run = object{"status": "running", "strainBefore": strain, "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
@@ -335,6 +342,9 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 
 // begin starts a scan unless something is already running. Call it locked.
 func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
+	a.beginScan(paths, cfg, home, false)
+}
+func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reuse bool) {
 	if a.scanning != nil || a.check != nil || a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
@@ -353,6 +363,15 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &operation{cancel: cancel, done: make(chan struct{})}
 	a.scanning = job
+	var prior map[string]scan.Item
+	if reuse && a.result != nil && a.scopeKey == scope(cfg) {
+		prior = map[string]scan.Item{}
+		for _, i := range a.result.Items {
+			if i.Kind == scan.ToolCache {
+				prior[i.Path] = i
+			}
+		}
+	}
 	go func() {
 		defer cancel()
 		defer func() {
@@ -366,11 +385,11 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 			a.scanning = nil
 			close(job.done)
 		}()
-		a.start(ctx, paths, cfg, home)
+		a.start(ctx, paths, cfg, home, prior)
 	}()
 }
 
-func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, home string) {
+func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, home string, prior map[string]scan.Item) {
 	step := func(p scan.Progress) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -381,7 +400,16 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
 		a.rev++
 	}
-	r := scan.RunContext(ctx, home, cfg, step, nil)
+	if len(prior) > 0 {
+		if err := history.Visit(paths.HistoryFile(), func(e history.Event) {
+			if i, ok := prior[e.Path]; ok && !e.Time.Before(i.MeasuredAt) {
+				delete(prior, e.Path)
+			}
+		}); err != nil {
+			prior = nil
+		}
+	}
+	r := scan.RunDisplay(ctx, home, cfg, step, prior)
 	if ctx.Err() != nil {
 		return
 	}
@@ -423,7 +451,9 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.found = found
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
+		a.trend = trend.Record(paths, r, time.Now(), true)
 		a.save(paths, fresh)
+		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes)
 	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
@@ -453,8 +483,15 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["error"] = "清理中途停止: " + err.Error()
 	}
 	a.forget(p)
+	if a.result != nil {
+		a.trend = trend.Record(paths, *a.result, time.Now(), false)
+	}
 	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
 		a.save(paths, cfg)
+		if a.result != nil {
+			stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
+			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes)
+		}
 	}
 	a.rev++
 }
@@ -533,6 +570,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 		a.result = &next
 		return
 	}
+	a.trend = nil
 	a.result = nil
 	a.scan["status"] = "idle"
 }
@@ -553,7 +591,11 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	agents := []object{}
 	for _, p := range agent.All() {
 		enabled, ok := c.Preferences.Agents[p.ID]
-		agents = append(agents, object{"id": p.ID, "name": p.ID, "enabled": !ok || enabled})
+		found := p.Found(home)
+		if !found && (!ok || enabled) && runtime.GOOS == "darwin" {
+			continue
+		}
+		agents = append(agents, object{"found": found, "id": p.ID, "name": p.ID, "enabled": !ok || enabled})
 	}
 	for _, path := range append(appdir.ScanRoots(home), c.Roots...) {
 		manual := slices.Contains(c.Roots, path)
@@ -574,7 +616,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	reply(w, 200, object{"disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
+	reply(w, 200, object{"trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {

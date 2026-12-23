@@ -1,11 +1,13 @@
 package gui
 
-import "time"
+import (
+	"github.com/zixin947/ajk/internal/volume"
+	"time"
+)
 
-type diskSpace struct {
-	Free  uint64 `json:"free"`
-	Total uint64 `json:"total"`
-}
+type diskSpace = volume.Space
+
+var readDisk = volume.Read
 
 // Call under api.mu. Cache failed reads too.
 func (a *api) disk(home string, refresh bool) *diskSpace {

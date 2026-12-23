@@ -4,6 +4,7 @@ package reminder
 import (
 	"context"
 	"errors"
+	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 )
 
 type Update struct {
+	Free     uint64
+	LowDisk  bool
 	Auto     *Auto
 	Bytes    int64
 	Notify   bool
@@ -58,6 +61,9 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 		return fail(e)
 	}
 	result := scan.Run(home, cfg, nil)
+	if ctx.Err() == nil {
+		trend.Record(p, result, now, true)
+	}
 	var plan clean.Plan
 	if e := plan.Prepare(ctx, p, home, result, nil, true); e != nil {
 		return fail(e)
@@ -68,6 +74,7 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 // Run blocks until cancellation. Only the desktop host should start it.
 func Run(ctx context.Context, callback func(Update)) {
 	last := time.Now()
+	lastDisk := last
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
@@ -75,12 +82,34 @@ func Run(ctx context.Context, callback func(Update)) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			p, e := appdir.Resolve()
+			if e != nil {
+				continue
+			}
 			autoTick(ctx, now, callback)
 			if update, ok := tick(ctx, last, now); ok && ctx.Err() == nil {
 				if update.Err == nil {
 					last = now
+					n := notices(p)
+					if cfg, e := p.ReadConfig(); e == nil {
+						n.Checked = now
+						n.Bytes = update.Bytes
+						n.Scope = digest(cfg.Scope())
+					}
+					if update.Notify {
+						if n.today(now) {
+							update.Notify = false
+						} else {
+							n.Last = now
+						}
+					}
+					n.save(p)
 				}
 				callback(update)
+			}
+			if now.Sub(lastDisk) >= 30*time.Minute {
+				lastDisk = now
+				lowDisk(ctx, p, now, callback)
 			}
 		}
 	}

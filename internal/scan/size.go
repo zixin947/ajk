@@ -201,6 +201,13 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		return
 	}
 	item.Fingerprint = fp
+	if item.Kind == ToolCache {
+		if !item.MeasuredAt.IsZero() {
+			end()
+			return
+		}
+		item.MeasuredAt = time.Now()
+	}
 	t.deadline = time.Now().Add(measureLimit)
 	finish := func() {
 		item.Size.Status = "complete"

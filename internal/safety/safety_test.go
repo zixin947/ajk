@@ -246,3 +246,40 @@ func TestTrackedPlaywright(t *testing.T) {
 	}
 	t.Fatal("no report")
 }
+
+func TestBinAfterScan(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	must(t, e)
+	root := filepath.Join(h, "project")
+	dir := filepath.Join(root, "bin/Debug/net9.0")
+	put := func(name, data string) {
+		p := filepath.Join(root, name)
+		must(t, os.MkdirAll(filepath.Dir(p), 0700))
+		must(t, os.WriteFile(p, []byte(data), 0600))
+	}
+	put("App.csproj", "")
+	put(".gitignore", "bin/\nobj/\n")
+	put("bin/Debug/net9.0/App.deps.json", "{}")
+	put("obj/App.csproj.FileListAbsolute.txt", filepath.Join(dir, "App.deps.json"))
+	must(t, exec.Command("git", "init", root).Run())
+	r := scan.Run(h, appdir.Config{}, []string{root})
+	if len(r.Items) != 1 || r.Items[0].Protected != "" {
+		t.Fatal(r.Items)
+	}
+	put("bin/Debug/net9.0/orders.db", "keep")
+	reject(t, Policy{h, []string{root}}, r.Items[0], "orders.db")
+}
+
+func TestLostIgnoreBeforeDelete(t *testing.T) {
+	p, item := fixture(t)
+	root := filepath.Dir(item.Path)
+	must(t, exec.Command("git", "init", root).Run())
+	file := filepath.Join(root, ".gitignore")
+	must(t, os.WriteFile(file, []byte("dist/\n"), 0600))
+	if n, b := item.Ownership(t.Context()); n+b != "" {
+		t.Fatal(n, b)
+	}
+	item.DefaultSelected = true
+	must(t, os.WriteFile(file, nil, 0600))
+	reject(t, p, item, "没有被 Git 忽略，可能有你自己放的文件")
+}

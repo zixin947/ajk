@@ -19,7 +19,7 @@ var deniedRecord = regexp.MustCompile(`(?i)(auth|credential|config|setting|secre
 
 func IsRecord(i Item) bool { return i.Kind == AgentLog || i.Kind == AgentSession }
 func RecordReader(f *os.File) (io.Reader, func(), error) {
-	if !strings.HasSuffix(f.Name(), ".zst") {
+	if !strings.HasSuffix(f.Name(), ".zst") && !strings.HasSuffix(f.Name(), ".zstd") {
 		return f, func() {}, nil
 	}
 	d, e := zstd.NewReader(f, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(32<<20))
@@ -51,13 +51,18 @@ func recordProject(path string, r agent.Record) string {
 	}
 	return ""
 }
-func (s *scanner) records() {
+func (s *scanner) records(catalog bool) {
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		s.warn(e)
 		return
 	}
 	for _, p := range s.plugins {
+		if p.DiscoverRecords != catalog {
+			continue
+		}
+		left := 20000
+		headers := 2048
 		for _, r := range p.Records {
 			root := filepath.Join(home, r.Dir)
 			real, e := filepath.EvalSymlinks(root)
@@ -71,6 +76,18 @@ func (s *scanner) records() {
 
 			pattern := regexp.MustCompile(r.Pattern)
 			err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+				if catalog {
+					left--
+					if left < 0 {
+						if left == -1 {
+							s.warn(fmt.Errorf("%s 记录数量超过上限", p.ID))
+						}
+						return fs.SkipAll
+					}
+					if d != nil && d.IsDir() && path != root && !strings.Contains(r.Pattern, "/") {
+						return fs.SkipDir
+					}
+				}
 				if s.ctx.Err() != nil {
 					return fs.SkipAll
 				}
@@ -85,10 +102,16 @@ func (s *scanner) records() {
 					return nil
 				}
 				kind := AgentLog
-				if r.Cwd != nil {
+				if r.Cwd != nil || r.Session {
 					kind = AgentSession
 				}
-				cwd := recordProject(path, r)
+				cwd := ""
+				if !catalog || headers > 0 {
+					cwd = recordProject(path, r)
+					if r.Cwd != nil {
+						headers--
+					}
+				}
 				name := "未知"
 				if cwd != "" {
 					name = filepath.Base(cwd)

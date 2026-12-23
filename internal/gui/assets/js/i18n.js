@@ -44,7 +44,8 @@ const zh = {
   "sheet.more": "另外 {n} 项",
 
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
-  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理",
+  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理",
+  "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.chart": "占用变化",
   "his.noDetail": "这次没有逐项记录", "his.auto": "自动", "his.branch": "分支 {name}", "his.broken": "历史记录读不出来", "his.brokenSub": "清理功能不受影响，但暂时看不到以前的记录，也不能撤销。",
 
   "set.look": "外观", "set.theme": "主题", "set.lang": "语言", "opt.system": "跟随系统", "opt.light": "浅色", "opt.dark": "深色",
@@ -52,7 +53,7 @@ const zh = {
   "src.default": "默认", "src.user": "你添加的", "src.agent": "{agents} 用过",
   "set.protect": "永不清理", "set.protectSub": "这些项目和文件夹，无论如何都不会动。", "set.protectNone": "还没有添加。在清理列表里也可以直接把项目加进来。",
   "set.agents": "Agent", "set.agentsSub": "关掉后，不再查找它留下的东西。",
-  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒",
+  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
   "unit.hours": "每 {n} 小时", "unit.day": "每天", "unit.week": "每周", "unit.twoWeeks": "每两周", "unit.month": "每月", "unit.days": "{n} 天",
   "auto.title": "自动清理", "auto.sub": "只清能重新生成的依赖、构建产物和测试产物，不碰工作区、分支和工具缓存。先通知你，至少一天后才清理，只清通知过的。", "auto.web": "只在桌面应用开着时运行。",
   "auto.interval": "多久一次", "auto.idle": "项目多久没动才清理", "auto.next": "下次检查", "auto.last": "上次清理", "auto.skipped": "上次没有清理",
@@ -111,7 +112,8 @@ const en = {
   "sheet.more": "{n} more",
 
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
-  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups",
+  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups",
+  "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.chart": "Space taken over time",
   "his.noDetail": "No item records for this run", "his.auto": "automatic", "his.branch": "branch {name}", "his.broken": "History could not be read", "his.brokenSub": "Cleaning still works, but past runs cannot be shown or undone for now.",
 
   "set.look": "Appearance", "set.theme": "Theme", "set.lang": "Language", "opt.system": "System", "opt.light": "Light", "opt.dark": "Dark",
@@ -119,7 +121,7 @@ const en = {
   "src.default": "Default", "src.user": "Added by you", "src.agent": "Used by {agents}",
   "set.protect": "Never clean", "set.protectSub": "These projects and folders are never touched.", "set.protectNone": "Nothing here yet. You can also add a project from the clean-up list.",
   "set.agents": "Agents", "set.agentsSub": "Turn one off to stop looking for what it leaves behind.",
-  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.interval": "Scan", "set.threshold": "Remind me above",
+  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
   "unit.hours": "Every {n} hours", "unit.day": "Every day", "unit.week": "Every week", "unit.twoWeeks": "Every 2 weeks", "unit.month": "Every month", "unit.days": "{n} days",
   "auto.title": "Automatic clean-up", "auto.sub": "Only dependencies, build output and test output that can be made again. Never worktrees, branches or tool caches. You are told first, nothing is removed for at least a day, and only what you were told about goes.", "auto.web": "Runs only while the desktop app is open.",
   "auto.interval": "How often", "auto.idle": "Project untouched for", "auto.next": "Next check", "auto.last": "Last clean-up", "auto.skipped": "Last time nothing was cleaned",
@@ -137,7 +139,7 @@ const one = {
   "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
-  "his.items": "1 item", "his.runs": "1 clean-up", "time.days": "1 day ago", "time.months": "1 month ago",
+  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 
 // The backend explains protection in Chinese. Known reasons have an English form.
@@ -147,6 +149,8 @@ const reasons = [
   [/^未推送或合并状态未知/, "Has commits that may not be pushed"], [/^工作树已锁定/, "Worktree is locked"], [/^存在被 Git 隐藏的本地文件/, "Has local changes hidden from Git"],
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
   [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
+  [/^没有被 Git 忽略/, "Not ignored by Git, so it may hold files of your own"], [/^不在 Git 仓库里，可能/, "Not in a Git repository, so it may hold files of your own"], [/^含打包资源/, "Holds icons or signing files used for packaging"],
+  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
@@ -183,7 +187,11 @@ const skips = {
   "执行中断": ["清理中途停止，详情在历史里", "Stopped part way. See History"],
 };
 export const skipped = (text) => skips[text]?.[current === "zh" ? 0 : 1] || (current === "zh" ? text : "The check could not be completed");
-const agentNames = { claudecode: "Claude Code", codex: "Codex", cursor: "Cursor", t3: "T3 Code" };
+const agentNames = {
+  claudecode: "Claude Code", codex: "Codex", cursor: "Cursor", t3: "T3 Code", orca: "Orca", antigravity: "Antigravity", kiro: "Kiro", opencode: "OpenCode", droid: "Droid", devin: "Devin",
+  dsh: "DeepSeek Harness", hermes: "Hermes", pi: "Pi", openclaw: "OpenClaw", gemini: "Gemini CLI", copilot: "Copilot CLI", kimi: "Kimi Code", qoder: "Qoder", grok: "Grok Build", cline: "Cline",
+  omp: "oh-my-pi", zcode: "ZCode", workbuddy: "WorkBuddy", minimax: "MiniMax Code", stepcode: "Step Code", catpaw: "CatPaw",
+};
 export const agentName = (id) => agentNames[id] || id || t("list.unknownAgent");
 // A tool this page does not know yet is shown by its own name.
 export function toolName(id) {

@@ -89,7 +89,7 @@ func (s *scanner) evidence() {
 		if s.ctx.Err() != nil {
 			return
 		}
-		if record.Kind != AgentSession || record.Project.Root == "" {
+		if (record.Agent != "codex" && record.Agent != "claudecode") || record.Kind != AgentSession || record.Project.Root == "" {
 			continue
 		}
 		cwd, e := filepath.EvalSymlinks(record.Project.Root)

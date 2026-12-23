@@ -67,14 +67,33 @@ export function branches(now = Date.now()) {
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
 }
 
+// How short of room the disk is. The backend works this out, and the page only shows it.
+const strain = ({ free, total }) => Math.max(0, Math.min(1, (0.2 - free / total) / 0.15, (100e9 - free) / 90e9));
+
+// What was found on each of the last days, and who added to it.
+export function trend(now = Date.now()) {
+  const sizes = [18.2, 20.7, 21.4, 22.9, 22.6, 25.3, 27.8, 19.2, 20.1, 23.9];
+  const project = (root, name, agents, added, cleaned) => ({ root, name, agents, added, cleaned, net: added - cleaned });
+  return {
+    since: new Date(now - 7 * day).toISOString(), days: 7, added: 11.4e9, cleaned: 8.9e9, net: 2.5e9,
+    projects: [
+      project("/Users/sam/code/ledger-engine", "ledger-engine", ["codex", "orca"], 6.3e9, 5.1e9),
+      project("cache", "", [], 2.9e9, 0),
+      project("/Users/sam/code/storefront", "storefront", ["claudecode", "codex"], 1.5e9, 3.8e9),
+      project("/Users/sam/code/notes-app", "notes-app", ["kiro"], 640e6, 0),
+    ],
+    points: sizes.map((n, i) => ({ time: new Date(now - (sizes.length - 1 - i) * day).toISOString(), bytes: n * 1e9 })),
+  };
+}
+
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, autoClean } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean } = {}) {
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
   const state = {
-    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk }, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
+    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
       { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
@@ -84,8 +103,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       language: lang, theme,
       roots: [{ path: "/Users/sam/code", sources: ["默认"], removable: false }, { path: "/Users/sam/Documents/lab", sources: ["claudecode", "t3"], removable: false }, { path: "/Volumes/work", sources: ["用户添加"], removable: true }],
       protect: { paths: [], projects: ["/Users/sam/code/thesis"] },
-      agents: ["claudecode", "codex", "cursor", "t3"].map((id) => ({ id, enabled: true })),
-      reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9 },
+      agents: agents.map((id) => ({ id, enabled: true, found: true })),
+      reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9, lowDisk: true },
       ...(autoClean && { autoClean: { enabled: false, intervalDays: 7, idleDays: 14, lastRunAt: "", nextRunAt: "", skipped: "", preview: null, ...autoClean } }),
     },
   };
@@ -149,7 +168,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
       const todo = [...plan.items, ...plan.branches.map((b) => ({ ...b, kind: "branch", path: "", size: { bytes: 0 } }))];
       plan = null;
-      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0 };
+      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, strainBefore: state.disk?.strain || 0 };
       const next = () => {
         const item = todo[state.run.done];
         if (!item) {

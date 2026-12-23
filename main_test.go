@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -57,7 +58,13 @@ func TestPluginBoundary(t *testing.T) {
 
 func TestRegisteredRoots(t *testing.T) {
 	home := testenv.Home(t)
-	if len(agent.All()) != 4 {
+	wantItems := 3
+	count := 4
+	if runtime.GOOS == "darwin" {
+		wantItems = 4
+		count = 26
+	}
+	if len(agent.All()) != count {
 		t.Fatal(agent.All())
 	}
 	for _, p := range agent.All() {
@@ -81,7 +88,10 @@ func TestRegisteredRoots(t *testing.T) {
 	for _, item := range got.Items {
 		seen[item.Agent] = true
 	}
-	if len(got.Items) != 3 || !seen["codex"] || !seen["claudecode"] || !seen["t3"] {
+	if runtime.GOOS == "darwin" && !seen["orca"] {
+		t.Fatal(got)
+	}
+	if len(got.Items) != wantItems || !seen["codex"] || !seen["claudecode"] || !seen["t3"] {
 		t.Fatal(got)
 	}
 }

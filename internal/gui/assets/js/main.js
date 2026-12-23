@@ -35,6 +35,9 @@ function wake() {
   if (s && !store.checking && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
 }
 
+// Asked for by hand. The scan goes first, or opening the page would start its own.
+function again() { scan(true); open("clean"); }
+
 function build() {
   language = document.documentElement.lang;
   views = {};
@@ -46,7 +49,7 @@ function build() {
   }
   nav = segmented(["clean", "history", "settings"].map((key) => [key, t("nav." + key)]), current, (key) => open(key), t("nav.label"));
   nav.classList.add("nav");
-  rescan = h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), onclick: () => { open("clean"); scan(); } }, icon("rescan", 18));
+  rescan = h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), onclick: again }, icon("rescan", 18));
   banner = h("div", { class: "banner", role: "alert", hidden: true });
   app.replaceChildren(h("header", { class: "top" }, h("div", { class: "brand" }, mark(22), h("strong", {}, "AJK")), nav, h("div", { class: "top-end" }, rescan)), banner);
   open(current);
@@ -78,7 +81,7 @@ document.addEventListener("keydown", (e) => {
   const pages = ["clean", "history", "settings"];
   if (mod && pages[Number(e.key) - 1]) { e.preventDefault(); open(pages[Number(e.key) - 1]); }
   else if (mod && e.key === ",") { e.preventDefault(); open("settings"); }
-  else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy()) { open("clean"); scan(); } }
+  else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy()) again(); }
   else if ((mod && e.key === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) { e.preventDefault(); if (current !== "clean") open("clean"); views.clean.find(); }
 });
 addEventListener("hashchange", () => { const name = location.hash.slice(1); if (makers[name] && name !== current) open(name); });

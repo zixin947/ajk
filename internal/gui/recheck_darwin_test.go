@@ -291,6 +291,9 @@ func TestRemainingSnapshot(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, b)
 	}
+	if b["run"].(object)["strainBefore"] != b["disk"].(object)["strain"] {
+		t.Fatal("strainBefore")
+	}
 	if b["run"].(object)["freeBefore"].(float64) != b["disk"].(object)["free"].(float64) {
 		t.Fatal("freeBefore")
 	}
@@ -318,5 +321,64 @@ func TestForgedRoots(t *testing.T) {
 	code, b := post(t, a, "/api/plan", q)
 	if code != 200 || b["planned"] != float64(0) || len(b["changed"].([]any)) != 1 {
 		t.Fatal(code, b)
+	}
+}
+
+func TestManualBuildReview(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	mustV(t, e)
+	p, e := appdir.Resolve()
+	mustV(t, e)
+	root := filepath.Join(h, "code/demo")
+	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	c, e := p.ReadConfig()
+	mustV(t, e)
+	r := scan.Run(h, c, nil)
+	i := r.Items[0]
+	q := request{IDs: []string{i.ID}}
+	check := func() *reviewed {
+		got, code := review(t.Context(), p, c, h, r, q, true, time.Now(), func(int, int) {})
+		if code != "" {
+			t.Fatal(code)
+		}
+		return got
+	}
+	if len(check().plan.Items) != 1 {
+		t.Fatal("manual choice lost")
+	}
+	r.Items[0].DefaultSelected = true
+	got := check()
+	if len(got.changed) != 1 || got.changed[0].Reason != "不在 Git 仓库里，可能有你自己放的文件" {
+		t.Fatal(got.changed)
+	}
+}
+
+// A fresh scan is not walked again only to confirm. The check that comes
+// before any cleaning still sees that git no longer ignores the folder.
+func TestFreshBuildReview(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	mustV(t, e)
+	p, e := appdir.Resolve()
+	mustV(t, e)
+	root := filepath.Join(h, "code/demo")
+	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, exec.Command("git", "init", "-q", root).Run())
+	ignore := filepath.Join(root, ".gitignore")
+	mustV(t, os.WriteFile(ignore, []byte("dist\n"), 0600))
+	c, e := p.ReadConfig()
+	mustV(t, e)
+	r := scan.Run(h, c, nil)
+	r.Items[0].DefaultSelected = true
+	for _, want := range []string{"", "没有被 Git 忽略，可能有你自己放的文件"} {
+		got, code := review(t.Context(), p, c, h, r, request{IDs: []string{r.Items[0].ID}}, false, time.Now(), func(int, int) { t.Error("walked again") })
+		if code != "" || (len(got.plan.Items) == 1) != (want == "") {
+			t.Fatal(code, got)
+		}
+		if want != "" && (len(got.plan.Protected) != 1 || got.plan.Protected[0].Protected != want) {
+			t.Fatal(got.plan.Protected)
+		}
+		mustV(t, os.WriteFile(ignore, nil, 0600))
 	}
 }

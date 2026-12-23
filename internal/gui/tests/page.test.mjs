@@ -1,17 +1,20 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, mock, richer } from "./mock.mjs";
+import { branches, fixture, mock, richer, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
 const channel = process.env.AJK_CHANNEL || undefined;
 let browser;
+const servers = new Set();
 before(async () => { browser = await playwright[engine].launch({ channel }); });
-after(async () => { await browser.close(); });
+// A failed test may never reach done(). A server left open would keep the whole run from ending.
+after(async () => { for (const server of servers) server.close(); await browser.close(); });
 
 async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);
+  servers.add(server);
   const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -111,6 +114,18 @@ test("cleaning needs a fresh check, then a confirmation of that exact plan", asy
   await sheet(page).getByRole("button", { name: "清理 12.0 GB" }).click();
   await page.getByText("清理了 8 项").waitFor();
   assert.deepEqual(server.calls.map((c) => c.name), ["plan", "clean"]);
+  await done();
+});
+
+test("with nothing picked the bar shows no amount, not even while numbers move", async () => {
+  const { page, done } = await visit();
+  await dock(page).getByText(/^已选/).waitFor();
+  await still(page);
+  const words = await dock(page).evaluate((e) => {
+    [...e.querySelectorAll("button")].find((b) => b.textContent === "全不选").click();
+    return [...e.querySelectorAll(".dock-label, .num")].map((n) => n.textContent);
+  });
+  assert.deepEqual(words, ["没有选中任何项", ""]);
   await done();
 });
 
@@ -690,5 +705,129 @@ test("without knowing the disk the mark is at ease and claims nothing", async ()
     await sheet(page).locator(".danger").click();
     await page.getByText("清理了 8 项").waitFor();
     assert.equal(await page.getByText(/磁盘剩余/).count(), 0);
+  } finally { await done(); }
+});
+
+test("what grew is one line away from the clean-up page, and can be read point by point", async () => {
+  const { page, done } = await visit({ grown: trend() });
+  try {
+    await page.getByRole("button", { name: "7 天新增 11.4 GB" }).click();
+    assert.equal(await page.evaluate(() => location.hash), "#history");
+    await page.getByText("最近 7 天新增").waitFor();
+    await page.getByText("现在多占 2.5 GB").waitFor();
+    assert.deepEqual(await page.locator(".grew .name").allTextContents(), ["ledger-engine", "开发工具缓存", "storefront", "notes-app"]);
+    assert.deepEqual(await page.locator(".grew .num").allTextContents(), ["+6.3 GB", "+2.9 GB", "+1.5 GB", "+640 MB"]);
+    await page.getByText("累计腾出约 8.0 GB，2 次清理").waitFor();
+
+    // Two older days are drawn too, but only the seven in question are shaded.
+    const from = await page.locator(".wash").evaluate((e) => Number(e.getAttribute("d").match(/^M([\d.]+)/)[1]));
+    assert.ok(from > 15 && from < 30, String(from));
+
+    const plot = page.getByRole("slider", { name: "占用变化" }), tip = plot.locator(".tip"), told = () => plot.getAttribute("aria-valuetext");
+    assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "0");
+    assert.match(await told(), /23\.9 GB/);
+    const box = await plot.boundingBox();
+    // Anywhere near a day is enough, high above the line too.
+    await page.mouse.move(box.x + box.width * 0.66, box.y + 4);
+    assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "1");
+    assert.match(await tip.textContent(), /27\.8 GB/);
+    await page.mouse.move(box.x + box.width / 2, box.y + 300);
+    assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "0");
+    await plot.focus();
+    await page.keyboard.press("Home");
+    assert.match(await told(), /18\.2 GB/);
+    await page.keyboard.press("ArrowRight");
+    assert.match(await tip.textContent(), /20\.7 GB/);
+    for (const edge of ["Home", "End"]) {
+      await page.keyboard.press(edge);
+      const [t, view] = [await tip.boundingBox(), await page.locator(".chart").boundingBox()];
+      assert.ok(t.x >= view.x && t.x + t.width <= view.x + view.width, `${edge}: the reading stays inside`);
+    }
+  } finally { await done(); }
+});
+
+test("the page's own scans may reuse sizes, one asked for by hand measures everything", async () => {
+  const { page, server, done } = await visit({ stale: true, scanMs: 200 });
+  try {
+    while (server.state.result.stale) await page.waitForTimeout(20);
+    await page.waitForTimeout(400);
+    assert.deepEqual(server.calls, [{ name: "scan", body: {} }]);
+    const asked = async (press) => {
+      // The page ignores this while it believes a scan is on, and it may hear late that one ended.
+      const n = server.calls.length;
+      while (server.calls.length === n) { await press(); await page.waitForTimeout(150); }
+      while (server.state.scan.status !== "done") await page.waitForTimeout(20);
+      assert.deepEqual(server.calls.slice(n), [{ name: "scan", body: { full: true } }]);
+    };
+    await asked(() => page.getByRole("button", { name: "重新扫描" }).click());
+    await asked(() => page.keyboard.press("Meta+r"));
+  } finally { await done(); }
+  // Never scanned, and asked for from another page: opening the clean-up page
+  // must not get its own scan in first.
+  const other = await visit({ scanned: false, scanMs: 200 }, { path: "#settings" });
+  try {
+    await other.page.getByRole("button", { name: "重新扫描" }).click();
+    await other.page.locator(".dock-in").waitFor();
+    assert.deepEqual(other.server.calls, [{ name: "scan", body: { full: true } }]);
+  } finally { await other.done(); }
+});
+
+test("with nothing to compare, nothing is said about growth", async () => {
+  const { page, done } = await visit();
+  try {
+    assert.equal(await page.getByRole("button", { name: /天新增/ }).count(), 0);
+    await page.evaluate(() => { location.hash = "history"; });
+    await page.getByText("累计腾出约").waitFor();
+    assert.equal(await page.locator(".chart, .grew").count(), 0);
+  } finally { await done(); }
+});
+
+test("growth stands on its own: no runs yet, a single point, nothing added", async () => {
+  const quiet = { ...trend(), days: 1, added: 0, cleaned: 0, net: -3e9, projects: [] };
+  quiet.points = quiet.points.slice(-1);
+  const { page, server, done } = await visit({ grown: quiet, lang: "en" }, { path: "#history" });
+  try {
+    await page.getByText("Nothing added in 1 day").waitFor();
+    await page.getByText("3.0 GB less than before").waitFor();
+    assert.equal(await page.locator(".chart, .grew").count(), 0, "one point is not a line");
+    server.state.history = [];
+    server.state.trend = { ...trend(), cleaned: 0, net: 11.4e9 };
+    server.state.rev++;
+    await page.getByText("No clean-ups yet").waitFor();
+    await page.locator(".chart").waitFor();
+    assert.equal(await page.getByText("more than before").count(), 0, "the same number is not said twice");
+    server.state.historyError = "bad line 3";
+    server.state.rev++;
+    await page.getByText("bad line 3").waitFor();
+    assert.equal(await page.locator(".grew").count(), 4);
+  } finally { await done(); }
+});
+
+test("the reminder for a full disk is the app's own, and goes with reminders", async () => {
+  const name = { name: "磁盘快满时提醒" };
+  const web = await visit({}, { path: "#settings" });
+  try { assert.equal(await web.page.getByRole("switch", name).or(web.page.getByRole("checkbox", name)).count(), 0); } finally { await web.done(); }
+  const { page, server, done } = await visit({ shell: "app" }, { path: "#settings" });
+  try {
+    const low = page.getByRole("switch", name).or(page.getByRole("checkbox", name));
+    assert.equal(await low.isChecked(), true);
+    await low.click();
+    await low.and(page.locator(":not(:checked)")).waitFor();
+    assert.deepEqual(server.calls.at(-1), { name: "settings", body: { reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9, lowDisk: false } } });
+    await page.getByRole("switch", { name: "定期提醒" }).or(page.getByRole("checkbox", { name: "定期提醒" })).click();
+    await low.waitFor({ state: "detached" });
+  } finally { await done(); }
+});
+
+test("every agent has a name and a mark, and an unknown one gets its first letter", async () => {
+  const agents = ["claudecode", "codex", "cursor", "antigravity", "kiro", "opencode", "gemini", "copilot", "droid", "devin", "dsh", "hermes", "pi", "openclaw", "kimi", "qoder", "grok", "cline", "omp", "zcode", "workbuddy", "minimax", "stepcode", "catpaw", "orca", "t3", "newcomer"];
+  const { page, done } = await visit({ agents }, { path: "#settings" });
+  try {
+    const rows = page.locator(".setting:has(.logo)");
+    assert.equal(await rows.count(), agents.length);
+    const names = await rows.locator(".name").evaluateAll((all) => all.map((e) => e.lastChild.textContent));
+    assert.deepEqual(names.filter((n) => agents.includes(n)), ["newcomer"], "only the unknown one shows its id");
+    const letters = await page.locator(".logo.letter").evaluateAll((all) => all.map((e) => e.textContent));
+    assert.deepEqual(letters, ["H", "O", "C", "N"]);
   } finally { await done(); }
 });

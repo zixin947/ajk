@@ -81,10 +81,13 @@ export async function send(path, body, { quiet, signal } = {}) {
 
 // The answer can take a moment. Asking again meanwhile would only be refused.
 let asked = false;
-export async function scan() {
+// A scan the page starts by itself may reuse what was measured a while ago.
+// When someone asks for one, everything is measured again.
+export const rescan = () => scan(true);
+export async function scan(full = false) {
   if (asked || busy() || store.checking) return;
   asked = true;
-  try { await send("scan", {}); } catch { /* send has said why */ } finally { asked = false; }
+  try { await send("scan", full ? { full } : {}); } catch { /* send has said why */ } finally { asked = false; }
 }
 
 // While the sheet is open the scan behind it rests. Letting go makes the page

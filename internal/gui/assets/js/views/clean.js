@@ -2,7 +2,7 @@ import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp } from "../api.js";
-import { store, scan, send, busy } from "../store.js";
+import { store, rescan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
@@ -86,7 +86,7 @@ export function cleanView() {
   // The mark wears how much room the disk has left. A clean-up eases it, and
   // once that is over it says again how things really are.
   const wear = (node, strain) => { node.style.setProperty("--strain", strain.toFixed(3)); node.dataset.mood = model.mood(strain); return node; };
-  const before = (run) => model.strain(store.state.disk, run.freeBefore || undefined);
+  const before = (run) => model.strain(run.strainBefore ?? store.state.disk?.strain);
 
   const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
 
@@ -157,19 +157,19 @@ export function cleanView() {
       top.classList.add("first");
       const failed = s?.status === "error";
       top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t(failed ? "scan.failed" : "scan.first")),
-        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), scan, { kind: "ink" }));
+        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), rescan, { kind: "ink" }));
       return;
     }
     const cleanable = items.filter((i) => !model.reportOnly(i));
     if (!cleanable.length) {
       top.classList.add("first");
-      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), scan));
+      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), rescan));
       return;
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
-    const { disk } = store.state, tight = model.strain(disk);
-    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const { disk, trend } = store.state, tight = model.strain(disk?.strain);
+    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
@@ -400,7 +400,8 @@ export function cleanView() {
     if (!ready) return;
     const now = model.totals(items, chosen, idx), extra = twigs().length;
     label.textContent = [now.count && t("bar.picked", { n: now.count }), extra && t("branch.picked", { n: extra })].filter(Boolean).join(" · ") || t("bar.none");
-    countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220 });
+    // With nothing picked the amount goes at once: "nothing" next to a number would be wrong.
+    countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220, from: now.count ? undefined : 0 });
     go.disabled = now.count + extra === 0; // what is picked is checked again first, however old the list is
     none.disabled = now.count + extra === 0;
     reset.disabled = !extra && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));

@@ -30,6 +30,10 @@ export function clock(time) {
   return new Intl.DateTimeFormat(lang() === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(time));
 }
 
+export function day(time) {
+  return new Intl.DateTimeFormat(lang() === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" }).format(new Date(time));
+}
+
 // Show a home folder as ~, on every platform's spelling of it.
 export function tilde(path) {
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");

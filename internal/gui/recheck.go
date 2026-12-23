@@ -35,7 +35,9 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
-	case old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none":
+	case i.Kind != scan.Dependency && i.Notice != "":
+		return i.Notice
+	case i.Kind == scan.Dependency && (old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none"):
 		return "没有恢复依据了"
 	case i.LastActivity.After(old.LastActivity):
 		return "上次扫描后重新生成过"
@@ -61,6 +63,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	previous := map[string]scan.Item{}
 	repos := map[string]bool{}
 	known := map[string]scan.Branch{}
+	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool { return i.Kind == scan.ToolCache && ids[i.ID] })
 	for _, v := range old.Items {
 		if ids[v.ID] {
 			if scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
@@ -88,7 +91,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	if refresh {
 		var hints []string
 		for _, v := range previous {
-			hints = append(hints, v.Path)
+			hints = append(hints, v.Path, v.Project.Root)
 		}
 		for repo := range repos {
 			hints = append(hints, repo)

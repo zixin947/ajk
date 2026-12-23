@@ -42,6 +42,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	linkedDirs     map[string]string
 	routes, expand map[string]bool
 	ctx            context.Context
 	repos          []string
@@ -178,7 +179,7 @@ func (s *scanner) publish(p Progress, force bool) {
 // Folders are read side by side. Whatever they add to is behind the lock, and
 // the result is sorted at the end, so the order they finish in does not show.
 func (s *scanner) visitPath(dir string, depth int, expand bool) {
-	if s.ctx.Err() != nil {
+	if s.ctx.Err() != nil || agent.Private(s.home, dir) && !s.inLinked(dir) {
 		return
 	}
 	var a activity
@@ -344,12 +345,12 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(context.Background(), home, config, roots, discover, nil, nil)
+	return run(context.Background(), home, config, roots, discover, nil, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(context.Background(), home, config, nil, true, watch, nil)
+	return run(context.Background(), home, config, nil, true, watch, nil, nil)
 }
 
 // Selection contains identities only. Paths never become search roots.
@@ -362,15 +363,21 @@ type Selection struct {
 }
 
 func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
-	return run(ctx, home, config, nil, true, watch, sel)
+	return run(ctx, home, config, nil, true, watch, sel, nil)
 }
-func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection) Result {
+
+// RunDisplay permits reuse only for an automatic UI refresh.
+func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
+	return run(ctx, home, config, nil, true, watch, nil, prior)
+}
+func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s := newScanner()
 	s.ctx = ctx
 	s.times = map[string]activity{}
 	s.home = home
 	s.watch = watch
 	s.pool = crew.New()
+	s.linkedDirs = map[string]string{}
 	s.result.Found = s.roots(home, config, roots, discover)
 	if sel != nil {
 		// Hints may prune a walk but never authorize an access. Only enter
@@ -378,6 +385,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.routes = map[string]bool{}
 		s.expand = map[string]bool{}
 		for _, path := range sel.Paths {
+			if !filepath.IsAbs(path) {
+				continue
+			}
 			s.expand[filepath.Dir(path)] = true
 			for d := path; d != filepath.Dir(d); d = filepath.Dir(d) {
 				s.routes[d] = true
@@ -390,13 +400,16 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 	}
 	s.pool.RunContext(ctx, crew.Size())
+	if ctx.Err() == nil {
+		s.linked()
+	}
 	if ctx.Err() != nil {
 		return Result{}
 	}
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
-		s.records()
+		s.records(false)
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.
@@ -404,6 +417,17 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 		s.evidence()
 		s.tools()
+		for k := range s.result.Items {
+			i := &s.result.Items[k]
+			if i.Kind != ToolCache {
+				continue
+			}
+			old := prior[i.Path]
+			age := time.Since(old.MeasuredAt)
+			if old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
+				i.Size, i.LastActivity, i.MeasuredAt = old.Size, old.LastActivity, old.MeasuredAt
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return Result{}
