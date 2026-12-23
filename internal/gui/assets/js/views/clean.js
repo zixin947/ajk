@@ -400,7 +400,8 @@ export function cleanView() {
     if (!ready) return;
     const now = model.totals(items, chosen, idx), extra = twigs().length;
     label.textContent = [now.count && t("bar.picked", { n: now.count }), extra && t("branch.picked", { n: extra })].filter(Boolean).join(" · ") || t("bar.none");
-    countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220 });
+    // With nothing picked the amount goes at once: "nothing" next to a number would be wrong.
+    countTo(amount, now.count ? now.chosen : 0, (v) => { amount.textContent = v ? size(v) : ""; }, { ms: 220, from: now.count ? undefined : 0 });
     go.disabled = now.count + extra === 0; // what is picked is checked again first, however old the list is
     none.disabled = now.count + extra === 0;
     reset.disabled = !extra && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));

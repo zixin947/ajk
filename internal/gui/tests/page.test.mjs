@@ -114,6 +114,18 @@ test("cleaning needs a fresh check, then a confirmation of that exact plan", asy
   await done();
 });
 
+test("with nothing picked the bar shows no amount, not even while numbers move", async () => {
+  const { page, done } = await visit();
+  await dock(page).getByText(/^已选/).waitFor();
+  await still(page);
+  const words = await dock(page).evaluate((e) => {
+    [...e.querySelectorAll("button")].find((b) => b.textContent === "全不选").click();
+    return [...e.querySelectorAll(".dock-label, .num")].map((n) => n.textContent);
+  });
+  assert.deepEqual(words, ["没有选中任何项", ""]);
+  await done();
+});
+
 test("Escape and Cancel leave everything alone", async () => {
   const { page, server, done } = await visit();
   await dock(page).getByRole("button", { name: "清理…" }).click();
