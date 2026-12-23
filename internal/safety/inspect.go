@@ -138,7 +138,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		if item.Protected != "" {
 			reasons = append(reasons, item.Protected)
 		}
-		if err := i.Policy.Validate(item.Path); err != nil {
+		if err := i.Policy.validateItem(item); err != nil {
 			reasons = append(reasons, err.Error())
 		}
 		if err := verify(item); err != nil {
@@ -249,5 +249,20 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
+	if i.LinkedRoot != "" {
+		if !scan.Linked(p.Home, i.LinkedMain, i.LinkedRoot) {
+			return errors.New("工作树身份未知")
+		}
+		for _, root := range p.Roots {
+			if root == i.LinkedMain || below(root, i.LinkedMain) {
+				if i.Path == i.LinkedRoot && i.Kind == scan.Worktree {
+					p.Roots = append(p.Roots, filepath.Dir(i.LinkedRoot))
+				} else if below(i.LinkedRoot, i.Path) {
+					p.Roots = append(p.Roots, i.LinkedRoot)
+				}
+				break
+			}
+		}
+	}
 	return p.Validate(i.Path)
 }

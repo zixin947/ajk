@@ -47,31 +47,32 @@ type Size struct {
 	Status   string `json:"status"`
 }
 type Item struct {
-	ActivityRoot    string            `json:"-"`
-	StrictOccupancy bool              `json:"-"`
-	Merged          string            `json:"merged,omitempty"`
-	MergedInto      string            `json:"mergedInto,omitempty"`
-	ProjectActivity string            `json:"projectActivity"`
-	Restore         string            `json:"restore"`
-	RestoreCommand  string            `json:"restoreCommand"`
-	Tool            string            `json:"tool,omitempty"`
-	Notice          string            `json:"notice,omitempty"`
-	Session         string            `json:"session,omitempty"`
-	CreatedAt       *time.Time        `json:"createdAt,omitempty"`
-	Head            string            `json:"head,omitempty"`
-	Branch          string            `json:"branch,omitempty"`
-	Fingerprint     check.Fingerprint `json:"-"`
-	ID              string            `json:"id"`
-	Path            string            `json:"path"`
-	Kind            Kind              `json:"kind"`
-	Project         Project           `json:"project"`
-	Agent           string            `json:"agent"`
-	Size            Size              `json:"size"`
-	LastActivity    time.Time         `json:"lastActivity"`
-	Rebuildable     bool              `json:"rebuildable"`
-	DefaultSelected bool              `json:"defaultSelected"`
-	Protected       string            `json:"protected"`
-	DeleteMode      DeleteMode        `json:"deleteMode"`
+	LinkedRoot, LinkedMain string            `json:"-"`
+	ActivityRoot           string            `json:"-"`
+	StrictOccupancy        bool              `json:"-"`
+	Merged                 string            `json:"merged,omitempty"`
+	MergedInto             string            `json:"mergedInto,omitempty"`
+	ProjectActivity        string            `json:"projectActivity"`
+	Restore                string            `json:"restore"`
+	RestoreCommand         string            `json:"restoreCommand"`
+	Tool                   string            `json:"tool,omitempty"`
+	Notice                 string            `json:"notice,omitempty"`
+	Session                string            `json:"session,omitempty"`
+	CreatedAt              *time.Time        `json:"createdAt,omitempty"`
+	Head                   string            `json:"head,omitempty"`
+	Branch                 string            `json:"branch,omitempty"`
+	Fingerprint            check.Fingerprint `json:"-"`
+	ID                     string            `json:"id"`
+	Path                   string            `json:"path"`
+	Kind                   Kind              `json:"kind"`
+	Project                Project           `json:"project"`
+	Agent                  string            `json:"agent"`
+	Size                   Size              `json:"size"`
+	LastActivity           time.Time         `json:"lastActivity"`
+	Rebuildable            bool              `json:"rebuildable"`
+	DefaultSelected        bool              `json:"defaultSelected"`
+	Protected              string            `json:"protected"`
+	DeleteMode             DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
 	Found            []Root   `json:"-"`

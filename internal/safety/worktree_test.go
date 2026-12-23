@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"strings"
 	"testing"
@@ -118,7 +119,15 @@ func TestWorktree(t *testing.T) {
 				write(filepath.Join(dep, ".env"), "secret")
 			}
 			r := scan.RunWithDiscovery(home, appdir.Config{}, []string{filepath.Dir(wt), other, main}, false)
-			if len(r.Items) != 2 || r.Items[0].Path != wt || r.Items[0].Kind != scan.Worktree || r.TotalBytes != r.Items[0].Size.Bytes || r.Items[0].DefaultSelected || r.Items[0].Rebuildable {
+			wantCount, wantSize := 2, r.Items[0].Size.Bytes
+			if runtime.GOOS == "darwin" {
+				if len(r.Items) != 3 || r.Items[2].Path != other || r.Items[2].DefaultSelected || r.Items[2].Agent != "" {
+					t.Fatal(r)
+				}
+				wantSize += r.Items[2].Size.Bytes
+				wantCount++
+			}
+			if len(r.Items) != wantCount || r.Items[0].Path != wt || r.Items[0].Kind != scan.Worktree || r.TotalBytes != wantSize || r.Items[0].DefaultSelected || r.Items[0].Rebuildable {
 				t.Fatalf("%+v", r)
 			}
 			item := r.Items[0]
