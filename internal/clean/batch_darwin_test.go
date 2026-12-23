@@ -31,7 +31,7 @@ func TestBetweenItems(t *testing.T) {
 			for _, n := range []string{"a", "b"} {
 				d := filepath.Join(root, n)
 				must(os.MkdirAll(filepath.Join(d, "dist/sub"), 0700))
-				must(os.WriteFile(filepath.Join(d, "package.json"), nil, 0600))
+				must(os.WriteFile(filepath.Join(d, "package.json"), []byte("{}"), 0600))
 				must(os.WriteFile(filepath.Join(d, "dist/sub/item"), nil, 0600))
 				must(exec.Command("git", "init", d).Run())
 			}

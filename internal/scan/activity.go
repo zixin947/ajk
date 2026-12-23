@@ -2,7 +2,6 @@ package scan
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,10 +151,20 @@ func restore(path, root string) (string, string, string) {
 			return "none", "", ""
 		}
 	}
+	if !py && packageManifest(local) == nil {
+		return "none", "", ""
+	}
 	for d := local; contains(root, d); d = filepath.Dir(d) {
 		for _, l := range locks {
 			if f, e := os.Lstat(filepath.Join(d, l[0])); e == nil && f.Mode().IsRegular() {
-				if d == local || workspaceIncludes(d, local, l[0]) {
+				if d == local {
+					return "locked", l[1], d
+				}
+				included, known := workspaceIncludes(d, local, l[0])
+				if !known {
+					return "none", "", ""
+				}
+				if included {
 					return "locked", l[1], d
 				}
 			}
@@ -176,12 +185,6 @@ func restore(path, root string) (string, string, string) {
 		}
 		if py || state == "none" || d == root || d == filepath.Dir(d) {
 			break
-		}
-		if d == local {
-			var pkg map[string]json.RawMessage
-			if json.Unmarshal(workspaceFile(filepath.Join(local, "package.json")), &pkg) != nil || pkg == nil {
-				break
-			}
 		}
 	}
 	return state, cmd, base

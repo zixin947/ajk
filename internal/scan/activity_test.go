@@ -3,6 +3,7 @@ package scan
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,5 +167,41 @@ func TestImporterLimits(t *testing.T) {
 	}
 	if pnpmImporter(name, "app") || pnpmImporter(h, "app") {
 		t.Fatal("accepted oversized lock or directory")
+	}
+}
+
+func TestManifestEvidence(t *testing.T) {
+	for _, tc := range []struct{ local, parent, want string }{
+		{"", "", "none"}, {"{", "", "none"}, {"[]", "", "none"}, {"null", "", "none"}, {"\ufeff{}", "", "listed"},
+		{"{}", `{"Workspaces":["*"]}`, "listed"}, {"{}", `{"workspaces":{"Packages":["*"]}}`, "listed"},
+		{"{}", `{"workspaces":["*","!packages/{ui,shared}"]}`, "none"},
+	} {
+		h := sandbox(t)
+		d := h
+		if tc.parent != "" {
+			write(t, filepath.Join(h, "package.json"), tc.parent)
+			write(t, filepath.Join(h, "package-lock.json"), "{}")
+			d = filepath.Join(h, "web")
+		}
+		write(t, filepath.Join(d, "package.json"), tc.local)
+		check := func() {
+			if got, _, _ := restore(filepath.Join(d, "node_modules"), h); got != tc.want {
+				t.Errorf("%v: %s", tc, got)
+			}
+		}
+		check()
+		if tc.parent == "" && tc.want == "none" {
+			write(t, filepath.Join(d, "package-lock.json"), "{}")
+			check()
+		}
+	}
+}
+
+func TestLargeLocalManifestWithLock(t *testing.T) {
+	h := sandbox(t)
+	write(t, filepath.Join(h, "package-lock.json"), "{}")
+	write(t, filepath.Join(h, "package.json"), "{}"+strings.Repeat(" ", 1<<20))
+	if got, _, _ := restore(filepath.Join(h, "node_modules"), h); got != "none" {
+		t.Fatal(got)
 	}
 }

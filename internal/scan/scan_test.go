@@ -56,9 +56,9 @@ func TestRules(t *testing.T) {
 
 func TestPruneAndLinks(t *testing.T) {
 	root := sandbox(t)
-	write(t, filepath.Join(root, "package.json"), "")
+	write(t, filepath.Join(root, "package.json"), "{}")
 	for _, dir := range []string{"vendor", "Pods", "node_modules", "Dropbox", ".hidden"} {
-		write(t, filepath.Join(root, dir, "package.json"), "")
+		write(t, filepath.Join(root, dir, "package.json"), "{}")
 		mkdir(t, filepath.Join(root, dir, "dist"))
 	}
 	if err := os.Symlink(root, filepath.Join(root, "loop")); err != nil {
@@ -74,7 +74,7 @@ func TestPruneAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Run(root, appdir.Config{}, []string{root, filepath.Join(root, "node_modules")})
-	if len(got.Items) != 2 || got.TotalBytes != 5 || len(got.Warnings) != 0 {
+	if len(got.Items) != 2 || got.TotalBytes != 5+int64(len("{}")) || len(got.Warnings) != 0 {
 		t.Fatal(got)
 	}
 }
@@ -85,7 +85,7 @@ func TestWorktree(t *testing.T) {
 	mkdir(t, repo)
 	dir := filepath.Join(root, "worktree")
 	write(t, filepath.Join(dir, ".git"), "gitdir: ../main/.git/worktrees/w\n")
-	write(t, filepath.Join(dir, "sub", "package.json"), "")
+	write(t, filepath.Join(dir, "sub", "package.json"), "{}")
 	path := filepath.Join(dir, "sub", "dist")
 	mkdir(t, path)
 	old := time.Now().Add(-8 * 24 * time.Hour)
@@ -100,7 +100,7 @@ func TestWorktree(t *testing.T) {
 
 func TestPermission(t *testing.T) {
 	root := sandbox(t)
-	write(t, filepath.Join(root, "package.json"), "")
+	write(t, filepath.Join(root, "package.json"), "{}")
 	mkdir(t, filepath.Join(root, "node_modules"))
 	write(t, filepath.Join(root, "dist", "ok"), "x")
 	dir := filepath.Join(root, "dist", "blocked")
@@ -133,10 +133,10 @@ func TestRootAlias(t *testing.T) {
 	home := testenv.Home(t)
 	for _, name := range []string{"real", "Dropbox", "node_modules"} {
 		dir := filepath.Join(home, name, "app")
-		write(t, filepath.Join(dir, "package.json"), "")
+		write(t, filepath.Join(dir, "package.json"), "{}")
 		mkdir(t, filepath.Join(dir, "dist"))
 		if name == "node_modules" {
-			write(t, filepath.Join(home, "package.json"), "")
+			write(t, filepath.Join(home, "package.json"), "{}")
 		}
 		alias := filepath.Join(home, "alias-"+name)
 		if err := os.Symlink(dir, alias); err != nil {
@@ -156,7 +156,7 @@ func TestRootAlias(t *testing.T) {
 func TestBuildContainer(t *testing.T) {
 	home := testenv.Home(t)
 	dir := filepath.Join(home, "build", "app")
-	write(t, filepath.Join(dir, "package.json"), "")
+	write(t, filepath.Join(dir, "package.json"), "{}")
 	mkdir(t, filepath.Join(dir, "node_modules"))
 	for _, root := range []string{home, dir} {
 		got := scanRoot(root)

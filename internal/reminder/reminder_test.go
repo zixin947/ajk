@@ -28,7 +28,7 @@ func TestReminder(t *testing.T) {
 		}
 	}
 	must(os.MkdirAll(dist, 0700))
-	must(os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	must(os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	file := filepath.Join(dist, "file")
 	must(os.WriteFile(file, []byte("abc"), 0600))
 	now := time.Now()

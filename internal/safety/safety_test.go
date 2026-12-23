@@ -29,7 +29,7 @@ func fixture(t *testing.T) (Policy, scan.Item) {
 	root := filepath.Join(home, "repo")
 	path := filepath.Join(root, "dist")
 	must(t, os.MkdirAll(path, 0700))
-	must(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	must(t, os.WriteFile(filepath.Join(path, "file"), []byte("abc"), 0600))
 	got := scan.Run(home, appdir.Config{}, []string{root})
 	if len(got.Items) != 1 {
@@ -194,7 +194,7 @@ func TestDependencyCertificate(t *testing.T) {
 	root := filepath.Join(home, "project")
 	dir := filepath.Join(root, "node_modules")
 	must(t, os.MkdirAll(dir, 0700))
-	must(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	must(t, os.WriteFile(filepath.Join(dir, "test.pem"), nil, 0600))
 	got := scan.Run(home, appdir.Config{}, []string{root})
 	if len(got.Items) != 1 || got.Items[0].Protected != "" {

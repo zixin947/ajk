@@ -15,7 +15,7 @@ func TestQuotedRestore(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, f := range []string{"package.json", "package-lock.json"} {
-		if e := os.WriteFile(filepath.Join(d, f), nil, 0600); e != nil {
+		if e := os.WriteFile(filepath.Join(d, f), []byte("{}"), 0600); e != nil {
 			t.Fatal(e)
 		}
 	}
