@@ -94,10 +94,13 @@ func aggregate(r scan.Result, now time.Time) sample {
 				p.Agents = append(p.Agents, a)
 			}
 		}
-		p.Net += i.Size.Bytes
+		// The same measure the page and the clean-up use: what is shared with
+		// other places does not take room of its own.
+		size := i.Size.Estimate()
+		p.Net += size
 		s.Projects[root] = p
-		s.Kinds[i.Kind] += i.Size.Bytes
-		s.Bytes += i.Size.Bytes
+		s.Kinds[i.Kind] += size
+		s.Bytes += size
 	}
 	return s
 }
@@ -195,7 +198,7 @@ func compare(rows []sample, path string) *Trend {
 		if k == "" {
 			return
 		}
-		n := e.ContentBytes
+		n := e.Result.Bytes
 		p := projects[k]
 		p.Root = k
 		if k != "cache" && p.Name == "" {

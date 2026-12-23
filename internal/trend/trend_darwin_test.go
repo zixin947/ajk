@@ -16,7 +16,9 @@ func TestDaily(t *testing.T) {
 	h := testenv.Home(t)
 	p := appdir.Paths{State: h}
 	now := time.Now()
-	item := scan.Item{Path: h + "/tree", Kind: scan.Worktree, Size: scan.Size{Bytes: 100000000}, Project: scan.Project{Root: h}}
+	// Most of what is in the tree is shared with other places and takes no room of its own.
+	first, second := int64(100000000), int64(90000000)
+	item := scan.Item{Path: h + "/tree", Kind: scan.Worktree, Size: scan.Size{Bytes: 700000000, Freeable: &first}, Project: scan.Project{Root: h}}
 	child := item
 	child.Kind = scan.Dependency
 	child.Path += "/node_modules"
@@ -32,11 +34,11 @@ func TestDaily(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = j.Write(history.Event{Type: "item", ID: "test", Path: item.Path, ProjectRoot: h, ContentBytes: 80000000, Result: &safety.Result{}}); e != nil {
+	if e = j.Write(history.Event{Type: "item", ID: "test", Path: item.Path, ProjectRoot: h, Result: &safety.Result{Bytes: 80000000}}); e != nil {
 		t.Fatal(e)
 	}
 	j.Close()
-	r.Items[0].Size.Bytes = 90000000
+	r.Items[0].Size.Freeable = &second
 	got := Record(p, r, time.Now(), true)
 	if got == nil || got.Added != 70000000 || got.Net != -10000000 || len(got.Projects) != 1 || got.Projects[0].Added != got.Added || len(got.Points) != 2 {
 		t.Fatal(got)
