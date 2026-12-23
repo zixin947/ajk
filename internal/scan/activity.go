@@ -2,9 +2,10 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
-
+	"strings"
 	"time"
 )
 
@@ -138,10 +139,25 @@ func restore(path, root string) (string, string, string) {
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}
 	}
 	state, cmd, base := "none", "", ""
-	for d := filepath.Dir(path); contains(root, d); d = filepath.Dir(d) {
+	local := filepath.Dir(path)
+	rel, err := filepath.Rel(root, local)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "none", "", ""
+	}
+	// Check parents from the project down before looking up any manifests.
+	dir := root
+	for _, part := range strings.Split("."+string(filepath.Separator)+rel, string(filepath.Separator)) {
+		dir = filepath.Join(dir, part)
+		if f, err := os.Lstat(dir); err != nil || !f.IsDir() {
+			return "none", "", ""
+		}
+	}
+	for d := local; contains(root, d); d = filepath.Dir(d) {
 		for _, l := range locks {
 			if f, e := os.Lstat(filepath.Join(d, l[0])); e == nil && f.Mode().IsRegular() {
-				return "locked", l[1], d
+				if d == local || workspaceIncludes(d, local, l[0]) {
+					return "locked", l[1], d
+				}
 			}
 		}
 		if state == "none" {
@@ -158,8 +174,14 @@ func restore(path, root string) (string, string, string) {
 				}
 			}
 		}
-		if d == root || d == filepath.Dir(d) {
+		if py || state == "none" || d == root || d == filepath.Dir(d) {
 			break
+		}
+		if d == local {
+			var pkg map[string]json.RawMessage
+			if json.Unmarshal(workspaceFile(filepath.Join(local, "package.json")), &pkg) != nil || pkg == nil {
+				break
+			}
 		}
 	}
 	return state, cmd, base
