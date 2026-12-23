@@ -55,7 +55,7 @@ Windows 启动 git 较慢。从目录向上到盘符，按给定路径和解析�
 
 复用发现阶段读取的普通文件时间，排除识别出的产物与 Git 对象。合并 Git 的 index、HEAD、logs/HEAD 和已识别的项目会话时间。工作区按自身位置判断。未遍历的隐藏目录、vendor、Pods 和未识别的会话不计入活动。活动未知时不预选。
 
-优先使用依赖所在目录的锁文件。Python 只认虚拟环境同级的锁文件或清单。Node 子包有 package.json 时，最多向上查到项目根，只有上层工作区明确包含子包才使用它的锁文件。支持 package.json 的 workspaces 数组或 packages 对象，以及 pnpm-workspace.yaml 的简单 packages 列表，支持 `./`、`*`、`**` 和 `!` 排除。清单读取上限 1 MiB，无法确认时回到子包目录运行 npm install。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
+优先使用依赖所在目录的锁文件。Python 只认虚拟环境同级的锁文件或清单。Node 子包有 package.json 时，最多向上查到项目根，只有上层工作区明确包含子包才使用它的锁文件。pnpm 逐行读取不超过 64 MiB 的 pnpm-lock.yaml，在各文档的顶层 importers 中精确匹配子包相对路径（两格缩进），命中即停。npm、Yarn 和 Bun 读取 package.json 的 workspaces 数组或 packages 对象，支持 `./`、`*`、`**` 和 `!` 排除。package.json 读取上限 1 MiB，无法确认时回到子包目录运行 npm install。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
 
 ## 测试和新增构建产物
 
