@@ -37,6 +37,22 @@ func (s *scanner) groupLoose() {
 			}
 		}
 	}
+	// Count distinct child paths using session metadata, even for siblings
+	// omitted by a targeted review. Never use these paths to expand the walk.
+	children := map[string]string{}
+	multiple := map[string]bool{}
+	note := func(cwd string) {
+		for d := cwd; d != filepath.Dir(d); d = filepath.Dir(d) {
+			parent := filepath.Dir(d)
+			if first := children[parent]; first != "" && first != d {
+				multiple[parent] = true
+			}
+			children[parent] = d
+		}
+	}
+	for d := range s.projects {
+		note(d)
+	}
 	resolved := map[string]string{}
 	for k, v := range s.result.Items {
 		if v.Kind != AgentSession || v.Project.Root == "" {
@@ -52,11 +68,21 @@ func (s *scanner) groupLoose() {
 				}
 			}
 			resolved[raw] = cwd
+			if _, err := os.Stat(cwd); err == nil {
+				note(cwd)
+			}
 		}
 		s.result.Items[k].Project.Root = cwd
 		s.result.Items[k].Project.Name = filepath.Base(cwd)
 		if s.visited[cwd] {
 			s.projects[cwd] = addSource(s.projects[cwd], v.Agent)
+		}
+	}
+	s.sessionContainers = map[string]bool{}
+	for d := range multiple {
+		if !shared[d] && dirs[d] < 2 && !s.times[d].visible && len(s.projects[d]) > 0 {
+			shared[d] = true
+			s.sessionContainers[d] = true
 		}
 	}
 	agents := map[string][]string{}

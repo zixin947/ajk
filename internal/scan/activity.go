@@ -95,6 +95,14 @@ func (s *scanner) activity() {
 		a, ok := cache[root]
 		if !ok {
 			a = totals[root]
+			// Inherit only the container's own activity, never that of siblings.
+			for d := filepath.Dir(root); len(s.sessionContainers) > 0 && d != filepath.Dir(d); d = filepath.Dir(d) {
+				if s.sessionContainers[d] {
+					parent := s.times[d]
+					a.add(parent.latest)
+					a.bad = a.bad || parent.bad
+				}
+			}
 			a.bad = a.bad || !s.visited[root]
 			a.git(s.ctx, root)
 			if platformActivity != nil {
