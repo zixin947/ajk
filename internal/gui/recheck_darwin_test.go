@@ -350,3 +350,32 @@ func TestManualBuildReview(t *testing.T) {
 		t.Fatal(got.changed)
 	}
 }
+
+// A fresh scan is not walked again only to confirm. The check that comes
+// before any cleaning still sees that git no longer ignores the folder.
+func TestFreshBuildReview(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	mustV(t, e)
+	p, e := appdir.Resolve()
+	mustV(t, e)
+	root := filepath.Join(h, "code/demo")
+	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, exec.Command("git", "init", "-q", root).Run())
+	ignore := filepath.Join(root, ".gitignore")
+	mustV(t, os.WriteFile(ignore, []byte("dist\n"), 0600))
+	c, e := p.ReadConfig()
+	mustV(t, e)
+	r := scan.Run(h, c, nil)
+	r.Items[0].DefaultSelected = true
+	for _, want := range []string{"", "没有被 Git 忽略，可能有你自己放的文件"} {
+		got, code := review(t.Context(), p, c, h, r, request{IDs: []string{r.Items[0].ID}}, false, time.Now(), func(int, int) { t.Error("walked again") })
+		if code != "" || (len(got.plan.Items) == 1) != (want == "") {
+			t.Fatal(code, got)
+		}
+		if want != "" && (len(got.plan.Protected) != 1 || got.plan.Protected[0].Protected != want) {
+			t.Fatal(got.plan.Protected)
+		}
+		mustV(t, os.WriteFile(ignore, nil, 0600))
+	}
+}

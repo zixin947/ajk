@@ -145,7 +145,8 @@ func checkBinFiles(ctx context.Context, dir string) string {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if d.IsDir() {
+		// Finder leaves one in every folder it has shown.
+		if d.IsDir() || d.Type().IsRegular() && d.Name() == ".DS_Store" {
 			return nil
 		}
 		info, e := d.Info()

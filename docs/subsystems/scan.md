@@ -75,9 +75,8 @@ macOS 批量读取 `ATTR_CMNEXT_EXT_FLAGS`。未标记为可能共享的文件�
 
 coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置、保护和永久删除规则。
 
-
 ## 自行放入的文件
 
 仅凭 package.json 识别的 dist 和 build，在仓库外、未被 Git 忽略或无法确认忽略状态时，只能手动选择，不参加自动清理。build 顶层有 .icns、entitlements*.plist 或 .nsh 打包资源时禁止清理，匹配不区分大小写。Gradle 的 build 沿用原规则。
 
-.NET 的 bin 逐文件核对同级 obj 下的 *.FileListAbsolute.txt 和 PublishOutputs.*.txt，以解析符号链接后的绝对路径为准。也接受清单所列 .deps.json 引用的运行时 DLL 和程序集同名的 .pdb、.xml。每份清单和依赖图最多 8 MiB。缺少依据、文件不匹配、链接或特殊文件都会阻止清理。项目移动后可能需要重新编译。删除前再次核对，同一项目先处理 bin 再处理 obj。
+.NET 的 bin 逐文件核对同级 obj 下的 *.FileListAbsolute.txt 和 PublishOutputs.*.txt，以解析符号链接后的绝对路径为准。也接受清单所列 .deps.json 引用的运行时 DLL 和程序集同名的 .pdb、.xml。每份清单和依赖图最多 8 MiB。缺少依据、文件不匹配、链接或特殊文件都会阻止清理。访达留下的 .DS_Store 不算。项目移动后可能需要重新编译。删除前再次核对，同一项目先处理 bin 再处理 obj。

@@ -31,6 +31,8 @@ func TestBinEvidence(t *testing.T) {
 	test("publish")
 	write(t, filepath.Join(root, "obj/PublishOutputs.abc.txt"), filepath.Join(dir, "publish/App"))
 	test("")
+	write(t, filepath.Join(dir, "publish/.DS_Store"), "")
+	test("")
 	if e := os.Symlink(deps, filepath.Join(dir, "alias")); e == nil {
 		test("alias")
 	}

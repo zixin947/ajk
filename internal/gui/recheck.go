@@ -86,11 +86,6 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	if len(previous) != len(ids) || len(known) != len(branches) {
 		return nil, "id"
 	}
-	for _, v := range previous {
-		if v.Kind == scan.Build {
-			refresh = true
-		}
-	}
 	disk := next
 	if refresh {
 		var hints []string
