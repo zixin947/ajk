@@ -13,6 +13,7 @@ import (
 
 func init() {
 	platformItem, platformValid = windowsItem, windowsValid
+	platformOwnership = windowsOwnership
 	rules["venv"], rules["env"] = rules[".venv"], rules[".venv"]
 	for name, markers := range map[string][]string{
 		"build":   {"build.gradle.kts"},
@@ -77,6 +78,29 @@ func windowsValid(i Item) (valid, known bool) {
 	}
 	a, ok := windowsArtifact(i.Path)
 	return ok && (!a.manual || i.Restore == noBasis) && (a.protected == "" || i.Protected != ""), true
+}
+
+// windowsOwnership replaces the shared answer where that one does not know the
+// folder, or compares names by case and takes satellite libraries for strangers.
+func windowsOwnership(_ context.Context, i Item) (notice, block string, known bool) {
+	parent := filepath.Dir(i.Path)
+	switch strings.ToLower(filepath.Base(i.Path)) {
+	case "bin":
+		if noRepo(parent) {
+			notice = looseOutput
+		}
+		return notice, unlisted(i.Path), true
+	case "build":
+		if marker(parent, "package.json") || marker(parent, "build.gradle") {
+			return "", "", false
+		}
+		if marker(parent, "build.gradle.kts") {
+			return "", "", true
+		}
+		a, ok := windowsArtifact(i.Path)
+		return a.notice, a.protected, ok
+	}
+	return "", "", false
 }
 
 func named(name string) bool {
@@ -229,6 +253,30 @@ func (b built) add(path string) {
 	}
 }
 
+const looseOutput = "不在 Git 仓库里，删前请确认能重新编译，也没有别的项目引用它"
+
+// lists reads what the projects that may write to an output folder built.
+func lists(path string) built {
+	files := built{}
+	for _, obj := range intermediates(filepath.Dir(path)) {
+		files.read(obj, obj, 0)
+	}
+	return files
+}
+
+// unlisted says why an output folder may hold more than a build made.
+func unlisted(path string) string {
+	files := lists(path)
+	if len(files) == 0 {
+		return missingList
+	}
+	if other := files.stranger(path, path); other != "" {
+		// %q would double the backslashes the user gets to see.
+		return "含非编译生成的文件 \"" + other + "\""
+	}
+	return ""
+}
+
 // dotnetOutput completes the shared rule for bin and obj, which needs git and
 // the files of an SDK project. MSBuild leaves a list of what it wrote in obj.
 // Without git to say that a folder is disposable, every file has to be on it.
@@ -238,15 +286,11 @@ func dotnetOutput(path, name string) (artifact, bool) {
 		return artifact{}, false
 	}
 	shared := dotnetEvidence(path, name)
-	files := built{}
 	found := false
 	if name == "obj" {
-		found = files.read(path, path, 0)
+		found = built{}.read(path, path, 0)
 	} else {
-		for _, obj := range intermediates(parent) {
-			files.read(obj, obj, 0)
-		}
-		for file := range files {
+		for file := range lists(path) {
 			if contains(path, file) && regular(file) {
 				found = true
 				break
@@ -257,9 +301,8 @@ func dotnetOutput(path, name string) (artifact, bool) {
 		return artifact{}, false
 	}
 	a := artifact{}
-	usual := name == "bin" || name == "obj"
 	if noRepo(parent) {
-		a.manual, a.notice = true, "不在 Git 仓库里，删前请确认能重新编译，也没有别的项目引用它"
+		a.manual, a.notice = true, looseOutput
 	} else {
 		if shared {
 			// The shared rule has asked git already, and the answer was no.
@@ -268,16 +311,9 @@ func dotnetOutput(path, name string) (artifact, bool) {
 		if _, ignored := gitIgnores(path); !ignored {
 			return artifact{}, false
 		}
-		if usual {
-			return a, true
-		}
 	}
 	if name != "obj" {
-		if len(files) == 0 {
-			a.protected = "没有编译清单，无法核对文件"
-		} else if other := files.stranger(path, path); other != "" {
-			a.protected = "含非编译生成的文件 \"" + other + "\""
-		}
+		a.protected = unlisted(path)
 	}
 	return a, true
 }
@@ -386,6 +422,10 @@ func (b built) stranger(root, dir string) string {
 			if other := b.stranger(root, path); other != "" {
 				return other
 			}
+			continue
+		}
+		// Finder leaves one in every folder it has shown, as on a shared disk.
+		if e.Type().IsRegular() && e.Name() == ".DS_Store" {
 			continue
 		}
 		low := strings.ToLower(path)

@@ -124,7 +124,7 @@ func TestWindowsRules(t *testing.T) {
 // In a repository git has to ignore the folder, as for the shared rules.
 func TestWindowsRulesInRepository(t *testing.T) {
 	files := map[string]string{
-		"net/app.csproj": "", "net/obj/Debug/app.csproj.FileListAbsolute.txt": "@\\net\\bin\\Debug\\app.exe", "net/bin/Debug/app.exe": "", "net/bin/Debug/app.log": "",
+		"net/app.csproj": "", "net/obj/Debug/app.csproj.FileListAbsolute.txt": "@\\net\\bin\\Debug\\app.exe", "net/bin/Debug/app.exe": "", "net/bin/Debug/app.pdb": "",
 		"cpp/CMakeLists.txt": "", "cpp/build/CMakeCache.txt": "CMAKE_HOME_DIRECTORY:INTERNAL=@/cpp\n",
 	}
 	root := tree(t, files)
@@ -145,5 +145,12 @@ func TestWindowsRulesInRepository(t *testing.T) {
 	}
 	if len(manual) != 3 || manual["bin"] || manual["obj"] || !manual["build"] {
 		t.Fatal(manual)
+	}
+	// Ignored by git does not mean that a build made it.
+	write(t, filepath.Join(root, "net/bin/Debug/app.log"), "")
+	for _, i := range scanRoot(root).Items {
+		if own := filepath.Base(i.Path) == "bin"; own != strings.Contains(i.Protected, `"Debug\app.log"`) {
+			t.Errorf("%s: %q", i.Path, i.Protected)
+		}
 	}
 }

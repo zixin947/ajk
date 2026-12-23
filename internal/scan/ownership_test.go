@@ -14,6 +14,7 @@ func TestBinEvidence(t *testing.T) {
 	}
 	dir := filepath.Join(root, "bin")
 	i := Item{Kind: Build, Path: dir}
+	write(t, filepath.Join(root, "App.csproj"), "")
 	test := func(want string) {
 		t.Helper()
 		_, s := i.Ownership(t.Context())

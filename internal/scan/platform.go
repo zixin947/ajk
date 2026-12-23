@@ -1,6 +1,10 @@
 package scan
 
-import "github.com/zixin947/ajk/internal/appdir"
+import (
+	"context"
+
+	"github.com/zixin947/ajk/internal/appdir"
+)
 
 // A platform may set these in its own files. nil keeps the shared behaviour.
 var (
@@ -22,4 +26,6 @@ var (
 	platformItem func(s *scanner, dir, path string) bool
 	// platformValid repeats the check of platformItem. It does not know other items.
 	platformValid func(i Item) (valid, known bool)
+	// platformOwnership answers Ownership for the folders it knows.
+	platformOwnership func(ctx context.Context, i Item) (notice, block string, known bool)
 )
