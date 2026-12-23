@@ -5,17 +5,20 @@ import "slices"
 const UUID = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
 
 type Record struct {
+	Session bool
 	Dir     string
 	Pattern string
 	Cwd     func([]byte) (string, error)
 }
 type Plugin struct {
-	BranchPrefix string
-	Records      []Record
-	ID           string
-	ProjectRoots Discover
-	HomeRelative string
-	RepoRelative string
+	Private         []string
+	DiscoverRecords bool
+	BranchPrefix    string
+	Records         []Record
+	ID              string
+	ProjectRoots    Discover
+	HomeRelative    string
+	RepoRelative    string
 }
 
 // Registration happens during package initialization only.

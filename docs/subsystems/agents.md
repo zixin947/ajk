@@ -36,3 +36,37 @@
 不列出系统临时目录和 T3 草稿本身。启用 T3 时，真实的 `~/.t3/scratch` 作为项目搜索根，内部依赖和产物按普通项目判断。
 
 - 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。只对含真实 `_cacache` 的已知缓存位置调用 npm，并显式传入 `--cache`。父目录直接含缓存时优先用父目录。
+
+## macOS 项目来源
+
+下表的源码依据均为 magpie 的 internal/sessions 下同名 Go 文件，按存储格式独立实现。路径相对家目录。没有证据的工作区和分支前缀均留空，仅按 Git 登记发现。Orca 的 orca/workspaces 在本机核实。表中只计大小的记录不用于猜测项目，数据库文件大小可能包含索引和其他元数据。配置和会话不能作为清理项。
+
+| 来源 | 会话位置与目录依据 | 核实方式 |
+|---|---|---|
+| Cursor | .cursor/chats 下 meta.json 的 cwd，store.db 和 projects 下 agent-transcripts 只计大小 | cursor.go |
+| Orca | Library/Application Support/orca 下 codex-runtime-home/home/sessions 的 payload.cwd 及 logs | orca_homes.go、本机 |
+| Antigravity | .gemini 下 antigravity 和 antigravity-cli 的 conversation_summaries.db，workspace_uris；conversations 下的数据库只计大小 | agy.go、antigravity_app.go |
+| Kiro | .kiro/sessions 下 JSONL 和 logs，只计大小 | 本机 |
+| OpenCode | .local/share/opencode/opencode.db 的 session.directory | opencode.go、本机 |
+| Droid | .factory/sessions 的 cwd 和 logs | droid.go、本机 |
+| Devin | .local/share/devin/cli/sessions.db 的 sessions.working_directory，缺列时不推断 | calls_devin.go、devin.go、本机 |
+| DSH | .dsh/sessions 下 session.jsonl 及版本化、zstd 文件头的 cwd | dsh.go、本机 |
+| Hermes | .hermes/state.db 的 sessions.cwd 和 logs | 本机表结构 |
+| Pi | .pi/agent/sessions 的 cwd | pi.go |
+| OpenClaw | .openclaw/agents 下 sessions 的 cwd 和 .openclaw/logs | 本机 |
+| Gemini | .gemini/tmp 下 chats/session-*，只计大小 | traces_gemini.go |
+| Copilot | .copilot/session-state 的 events.jsonl，有明确 cwd 才采用 | [GitHub CLI 目录说明](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) |
+| Kimi | .kimi-code/sessions 下 state.json 的 workDir 和 agents 下 wire.jsonl | calls_kimi.go、kimi.go |
+| Qoder | .qoder/projects 下 JSONL 的 cwd | qoder.go、sessions.go |
+| Grok | .grok/sessions 下 summary.json 的 cwd 和 updates.jsonl | grok.go |
+| Cline | .cline/data/sessions 下 JSON 元数据的 cwd | cline.go |
+| OMP | .omp/agent/sessions 下 Pi 格式 JSONL 的 cwd | omp.go |
+| ZCode | .zcode/cli/db/db.sqlite 的 session.directory | zcode.go |
+| WorkBuddy | .workbuddy 和 .workbuddy-ai 下 projects 的 cwd | workbuddy.go |
+| MiniMax | .minimax/v2 下 sqlite/runtime-state.sqlite 的 local_runtime_sessions.workspace_dir 和 sessions 下 messages.jsonl | calls_minimax.go、minimax.go |
+| StepCode | .stepcode/agent/sessions 下 Pi 格式 JSONL 的 cwd | stepcode.go |
+| CatPaw | .sankuai/CatPawAI/sqliteDB/globalCache.sqlite 的 t_conversations.workspace_id | catpaw.go |
+
+新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 8 行、1 MiB。只读 SQLite 使用 immutable，最多 2048 行、1 MiB，可能未看到 WAL 内尚未合并的更新。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+
+私有目录内仅对通过 Git 双向登记、公共目录和卷校验的工作树及其内部产物开放扫描，按最长匹配的插件目录归属。未登记目录和单向指针仍排除。

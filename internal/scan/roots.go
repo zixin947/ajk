@@ -127,6 +127,9 @@ func addSource(values []string, value string) []string {
 
 func (s *scanner) roots(home string, c appdir.Config, explicit []string, discover bool) []Root {
 	s.plugins = slices.DeleteFunc(s.plugins, func(p agent.Plugin) bool { v, ok := c.Preferences.Agents[p.ID]; return ok && !v })
+	if len(explicit) == 0 {
+		s.records(true)
+	}
 	candidates := map[string][]string{}
 	add := func(path, source string, session bool) {
 		if session && (!filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, "//") || strings.ContainsAny(path, "\r\n\x00")) {
@@ -148,6 +151,16 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 				s.warn(err)
 			}
 			return
+		}
+		if agent.Private(home, abs) {
+			if source != "--root" {
+				return
+			}
+			main, e := project(abs)
+			if e != nil || !Linked(home, main, abs) {
+				return
+			}
+			s.linkedDirs[abs] = main
 		}
 		if abs == "" {
 			return
@@ -209,11 +222,22 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 				if s.ctx.Err() != nil {
 					return nil
 				}
-				if p.ProjectRoots == nil {
+				if p.ProjectRoots == nil && !p.DiscoverRecords {
 					continue
 				}
 				ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
-				paths, err := p.ProjectRoots(ctx, home)
+				var paths []string
+				var err error
+				if p.ProjectRoots != nil {
+					paths, err = p.ProjectRoots(ctx, home)
+				}
+				if p.DiscoverRecords {
+					for _, i := range s.result.Items {
+						if i.Agent == p.ID && i.Project.Root != "" {
+							paths = append(paths, i.Project.Root)
+						}
+					}
+				}
 				if err != nil {
 					s.warn(fmt.Errorf("%s: %w", p.ID, err))
 				}
@@ -226,6 +250,12 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 					if ctx.Err() != nil {
 						s.warn(fmt.Errorf("%s: discovery timed out", p.ID))
 						break
+					}
+					if p.DiscoverRecords {
+						clean := filepath.Clean(path)
+						if !contains(home, clean) || contains(filepath.Join(home, "Documents"), clean) || contains(filepath.Join(home, "Downloads"), clean) || contains(filepath.Join(home, "Desktop"), clean) || !realDir(clean) {
+							continue
+						}
 					}
 					if !seen[path] {
 						seen[path] = true

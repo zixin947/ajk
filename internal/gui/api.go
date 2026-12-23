@@ -553,7 +553,11 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	agents := []object{}
 	for _, p := range agent.All() {
 		enabled, ok := c.Preferences.Agents[p.ID]
-		agents = append(agents, object{"id": p.ID, "name": p.ID, "enabled": !ok || enabled})
+		found := p.Found(home)
+		if !found && (!ok || enabled) && runtime.GOOS == "darwin" {
+			continue
+		}
+		agents = append(agents, object{"found": found, "id": p.ID, "name": p.ID, "enabled": !ok || enabled})
 	}
 	for _, path := range append(appdir.ScanRoots(home), c.Roots...) {
 		manual := slices.Contains(c.Roots, path)

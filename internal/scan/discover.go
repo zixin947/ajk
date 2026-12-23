@@ -42,6 +42,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	linkedDirs     map[string]string
 	routes, expand map[string]bool
 	ctx            context.Context
 	repos          []string
@@ -175,7 +176,7 @@ func (s *scanner) publish(p Progress, force bool) {
 // Folders are read side by side. Whatever they add to is behind the lock, and
 // the result is sorted at the end, so the order they finish in does not show.
 func (s *scanner) visitPath(dir string, depth int, expand bool) {
-	if s.ctx.Err() != nil {
+	if s.ctx.Err() != nil || agent.Private(s.home, dir) && !s.inLinked(dir) {
 		return
 	}
 	var a activity
@@ -362,6 +363,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	s.home = home
 	s.watch = watch
 	s.pool = crew.New()
+	s.linkedDirs = map[string]string{}
 	s.result.Found = s.roots(home, config, roots, discover)
 	if sel != nil {
 		// Hints may prune a walk but never authorize an access. Only enter
@@ -393,7 +395,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
-		s.records()
+		s.records(false)
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.
