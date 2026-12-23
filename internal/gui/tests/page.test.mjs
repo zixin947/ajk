@@ -7,11 +7,14 @@ import { branches, fixture, mock, richer, trend } from "./mock.mjs";
 const engine = process.env.AJK_ENGINE || "chromium";
 const channel = process.env.AJK_CHANNEL || undefined;
 let browser;
+const servers = new Set();
 before(async () => { browser = await playwright[engine].launch({ channel }); });
-after(async () => { await browser.close(); });
+// A failed test may never reach done(). A server left open would keep the whole run from ending.
+after(async () => { for (const server of servers) server.close(); await browser.close(); });
 
 async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);
+  servers.add(server);
   const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
