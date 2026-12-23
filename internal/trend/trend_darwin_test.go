@@ -81,3 +81,62 @@ func TestMovingRoots(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestUnreadUsage(t *testing.T) {
+	for _, mode := range []string{"unknown", "partial", "missing"} {
+		t.Run(mode, func(t *testing.T) {
+			h := testenv.Home(t)
+			p := appdir.Paths{State: h}
+			at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.Local)
+			item := func(n string, size int64) scan.Item {
+				root := filepath.Join(h, n)
+				return scan.Item{Project: scan.Project{Root: root}, Path: filepath.Join(root, "dist"), Kind: scan.Build, Size: scan.Size{Status: "complete", Bytes: size}}
+			}
+			r := scan.Result{ReadableRoot: true, Roots: []string{h}, Items: []scan.Item{item("ok", 10), item("bad", 100)}}
+			Record(p, r, at, true)
+			r.Items[0].Size.Bytes = 20
+			r.Items[1].Size = scan.Size{Status: mode}
+			if mode == "missing" {
+				r.Items = r.Items[:1]
+				r.Unread = []string{filepath.Join(h, "bad", "sub")}
+			}
+			Record(p, r, at.Add(time.Hour), true)
+			if v := Record(p, r, at.Add(24*time.Hour), true); v == nil || v.Net != 10 {
+				t.Fatal(v)
+			}
+			r.Unread = nil
+			r.Items = []scan.Item{item("ok", 30), item("bad", 100)}
+			if v := Record(p, r, at.Add(48*time.Hour), true); v == nil || v.Net != 20 {
+				t.Fatal(v)
+			}
+			if v := Record(p, r, at.Add(8*24*time.Hour), false); v == nil || v.Net != 10 || v.Added != 10 {
+				t.Fatal(v)
+			}
+		})
+	}
+}
+
+func TestDeniedSubfolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses permissions")
+	}
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	if e != nil {
+		t.Fatal(e)
+	}
+	d := filepath.Join(h, "demo/sub")
+	if e = os.MkdirAll(filepath.Join(d, "node_modules"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(d, "package.json"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Chmod(d, 0); e != nil {
+		t.Fatal(e)
+	}
+	defer os.Chmod(d, 0700)
+	r := scan.Run(h, appdir.Config{}, []string{h})
+	if !aggregate(r, time.Now()).incomplete(filepath.Dir(d)) {
+		t.Fatal(r.Unread, r.Warnings)
+	}
+}

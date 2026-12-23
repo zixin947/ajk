@@ -12,6 +12,7 @@ import (
 )
 
 type snapshot struct {
+	Unread                    []string
 	Measurements              map[string]time.Time
 	Format                    int
 	Version, Scope, ScannedAt string
@@ -56,6 +57,7 @@ func (a *api) restore() {
 		}
 	}
 	a.result.Roots = s.Roots
+	a.result.Unread = s.Unread
 	a.found = s.Found
 	a.protect(c)
 	a.trend = trend.Record(paths, *a.result, time.Now(), false)
@@ -95,7 +97,7 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 			times[i.Path] = i.MeasuredAt
 		}
 	}
-	e = json.NewEncoder(f).Encode(snapshot{times, 2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
+	e = json.NewEncoder(f).Encode(snapshot{a.result.Unread, times, 2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
 	if e == nil {
 		e = f.Sync()
 	}
