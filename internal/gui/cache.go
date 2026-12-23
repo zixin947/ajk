@@ -12,6 +12,7 @@ import (
 )
 
 type snapshot struct {
+	Measurements              map[string]time.Time
 	Format                    int
 	Version, Scope, ScannedAt string
 	Result                    scan.Result
@@ -48,6 +49,12 @@ func (a *api) restore() {
 	a.scopeKey = s.Scope
 	a.scanID = "cached"
 	a.result = &s.Result
+	for k, i := range a.result.Items {
+		if i.Kind == scan.ToolCache {
+			i.MeasuredAt = s.Measurements[i.Path]
+			a.result.Items[k] = i
+		}
+	}
 	a.result.Roots = s.Roots
 	a.found = s.Found
 	a.protect(c)
@@ -82,7 +89,13 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 		return
 	}
 	defer os.Remove(f.Name())
-	e = json.NewEncoder(f).Encode(snapshot{2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
+	times := map[string]time.Time{}
+	for _, i := range a.result.Items {
+		if i.Kind == scan.ToolCache {
+			times[i.Path] = i.MeasuredAt
+		}
+	}
+	e = json.NewEncoder(f).Encode(snapshot{times, 2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
 	if e == nil {
 		e = f.Sync()
 	}

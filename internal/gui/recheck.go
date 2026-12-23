@@ -63,6 +63,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	previous := map[string]scan.Item{}
 	repos := map[string]bool{}
 	known := map[string]scan.Branch{}
+	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool { return i.Kind == scan.ToolCache && ids[i.ID] })
 	for _, v := range old.Items {
 		if ids[v.ID] {
 			if scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
