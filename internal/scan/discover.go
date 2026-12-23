@@ -544,6 +544,11 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.publish(Progress{Done: len(items), Total: len(items)}, true)
 	}
 	if ctx.Err() == nil {
+		for dir, a := range s.times {
+			if a.bad {
+				s.result.Unread = append(s.result.Unread, dir)
+			}
+		}
 		s.activity()
 	}
 	gitDone.Wait()

@@ -77,6 +77,7 @@ type Item struct {
 	DeleteMode             DeleteMode        `json:"deleteMode"`
 }
 type Result struct {
+	Unread           []string `json:"-"`
 	Found            []Root   `json:"-"`
 	ReadableRoot     bool     `json:"-"`
 	Branches         []Branch `json:"branches"`

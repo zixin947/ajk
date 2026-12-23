@@ -149,6 +149,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			abs, err = s.resolveRoot(abs)
 		}
 		if err != nil {
+			if !os.IsNotExist(err) && !errors.Is(err, errProtected) && filepath.IsAbs(path) {
+				s.result.Unread = append(s.result.Unread, filepath.Clean(path))
+			}
 			if session {
 				if !os.IsNotExist(err) && !errors.Is(err, errProtected) {
 					s.warn(errors.New("inaccessible session root"))

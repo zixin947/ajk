@@ -39,6 +39,7 @@ type Trend struct {
 	Points   []Point   `json:"points"`
 }
 type sample struct {
+	Unread []string `json:",omitempty"`
 	Point
 	Roots    []string
 	Rules    int
@@ -62,7 +63,7 @@ func aggregate(r scan.Result, now time.Time) sample {
 	roots := slices.Clone(r.Roots)
 	slices.Sort(roots)
 
-	s := sample{Rules: rules, Roots: slices.Compact(roots), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
+	s := sample{Unread: slices.Clone(r.Unread), Rules: rules, Roots: slices.Compact(roots), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
 	trees := map[string]bool{}
 	for _, i := range r.Items {
 		if i.Kind == scan.Worktree {
@@ -91,6 +92,10 @@ func aggregate(r scan.Result, now time.Time) sample {
 		if i.Kind == scan.ToolCache {
 			root = "cache"
 		}
+		if i.Size.Status == "unknown" || i.Size.Status == "partial" {
+			s.Unread = append(s.Unread, root)
+			continue
+		}
 		p := s.Projects[root]
 		p.Root = root
 		if root != "cache" {
@@ -110,6 +115,23 @@ func aggregate(r scan.Result, now time.Time) sample {
 		s.Bytes += size
 	}
 	return s
+}
+func (s sample) incomplete(root string) bool {
+	for _, d := range s.Unread {
+		if root == "cache" || d == "cache" {
+			if root == d {
+				return true
+			}
+			continue
+		}
+		if rel, e := filepath.Rel(root, d); e == nil && filepath.IsLocal(rel) {
+			return true
+		}
+		if rel, e := filepath.Rel(d, root); e == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
 }
 func day(t time.Time) string { return t.Local().Format("2006-01-02") }
 func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
@@ -134,6 +156,11 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 		if d := volume.Read(h); d != nil {
 			current.Free = d.Free
 		}
+	}
+	if len(current.Unread) > 0 && slices.ContainsFunc(samples, func(v sample) bool {
+		return day(v.Time) == day(now) && v.Scope == current.Scope && v.Rules == current.Rules && len(v.Unread) == 0
+	}) {
+		save = false
 	}
 	samples = slices.DeleteFunc(samples, func(v sample) bool {
 		return !v.Time.Before(now) || day(v.Time) == day(now) || v.Time.Before(now.AddDate(0, 0, -180))
@@ -181,14 +208,30 @@ func compare(rows []sample, path string) *Trend {
 		return nil
 	}
 	out := &Trend{Since: old.Time, Days: max(1, int((span+12*time.Hour)/(24*time.Hour))), Projects: []Project{}}
-	for _, v := range rows[max(0, len(rows)-30):] {
-		out.Points = append(out.Points, v.Point)
+	// Keep the plotted totals comparable even when a subtree disappears for one day.
+	window := rows[max(0, len(rows)-30):]
+	var gaps sample
+	for _, v := range window {
+		gaps.Unread = append(gaps.Unread, v.Unread...)
+	}
+	excluded := map[string]bool{}
+	for _, v := range window {
+		point := v.Point
+		for root, p := range v.Projects {
+			if _, ok := excluded[root]; !ok {
+				excluded[root] = gaps.incomplete(root)
+			}
+			if excluded[root] {
+				point.Bytes -= p.Net
+			}
+		}
+		out.Points = append(out.Points, point)
 	}
 
 	projects := cur.Projects
 	unknown := map[string]bool{}
 	for k, b := range old.Projects {
-		if sameScope != nil && k != "cache" && !sameScope(k, old.Roots, cur.Roots) {
+		if old.incomplete(k) || cur.incomplete(k) || sameScope != nil && k != "cache" && !sameScope(k, old.Roots, cur.Roots) {
 			unknown[k] = true
 			delete(projects, k)
 			continue
@@ -208,7 +251,7 @@ func compare(rows []sample, path string) *Trend {
 		if e.Kind == scan.ToolCache {
 			k = "cache"
 		}
-		if k == "" || unknown[k] {
+		if k == "" || unknown[k] || old.incomplete(k) || cur.incomplete(k) {
 			return
 		}
 		n := e.Result.Bytes
@@ -224,6 +267,9 @@ func compare(rows []sample, path string) *Trend {
 		return nil
 	}
 	for k, p := range projects {
+		if old.incomplete(k) || cur.incomplete(k) {
+			continue
+		}
 		if _, ok := old.Projects[k]; !ok && k != "cache" && !slices.ContainsFunc(old.Roots, func(root string) bool { rel, e := filepath.Rel(root, k); return e == nil && filepath.IsLocal(rel) }) && !createdAfter(k, old.Time) {
 			continue
 		}
