@@ -1,12 +1,8 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
-// How short of room the disk is: 0 is plenty, 1 is about to run out. A tenth of
-// a large disk is still a lot, so both the share and the amount have to be low.
-export function strain(disk, free = disk?.free) {
-  if (!disk?.total || !(free >= 0)) return 0;
-  const share = (0.2 - free / disk.total) / 0.15, amount = (100e9 - free) / 90e9;
-  return Math.max(0, Math.min(1, share, amount));
-}
+// How short of room the disk is, as the backend sees it: 0 is plenty, 1 is
+// about to run out. Its reminder goes by the same number.
+export const strain = (value) => Math.max(0, Math.min(1, value || 0));
 export const mood = (strain) => (strain > 0.9 ? "full" : strain > 0.15 ? "tight" : "fine");
 
 // Pure functions over a scan result: grouping, sums and what a choice includes.
@@ -114,6 +110,14 @@ export const active = (item, now = Date.now()) => ["dependency", "build"].includ
 // can be picked, and never by default.
 export const branchFree = (branch) => branch.merged === "yes" && !branch.protected;
 export const pickedBranches = (branches, overrides) => branches.filter((b) => branchFree(b) && overrides.get(b.id));
+
+// Round amounts for the side of a chart: zero and one to four above it.
+export function ticks(high) {
+  if (!(high > 0)) return [0];
+  const unit = 10 ** Math.floor(Math.log10(high));
+  const step = [0.2, 0.5, 1, 2, 5].map((n) => n * unit).find((n) => high / n < 4);
+  return Array.from({ length: Math.floor(high / step + 1e-9) + 1 }, (_, i) => i * step);
+}
 
 export function matches(item, query) {
   if (!query) return true;

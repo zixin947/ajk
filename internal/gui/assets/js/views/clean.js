@@ -86,7 +86,7 @@ export function cleanView() {
   // The mark wears how much room the disk has left. A clean-up eases it, and
   // once that is over it says again how things really are.
   const wear = (node, strain) => { node.style.setProperty("--strain", strain.toFixed(3)); node.dataset.mood = model.mood(strain); return node; };
-  const before = (run) => model.strain(store.state.disk, run.freeBefore || undefined);
+  const before = (run) => model.strain(run.strainBefore ?? store.state.disk?.strain);
 
   const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
 
@@ -168,8 +168,8 @@ export function cleanView() {
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
-    const { disk } = store.state, tight = model.strain(disk);
-    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const { disk, trend } = store.state, tight = model.strain(disk?.strain);
+    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
