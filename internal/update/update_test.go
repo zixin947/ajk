@@ -62,3 +62,23 @@ func TestAtomicReplace(t *testing.T) {
 		t.Fatal("not updated")
 	}
 }
+
+func TestMissingPlatform(t *testing.T) {
+	exe := filepath.Join(testenv.Home(t), "ajk")
+	if err := os.WriteFile(exe, []byte("old"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	err := update(exe, func(name string, _ int64) ([]byte, error) {
+		if name != "SHA256SUMS" {
+			t.Fatalf("unexpected download %s", name)
+		}
+		return []byte("abc  AJK-macos.zip\n"), nil
+	})
+	if err == nil || err.Error() != "最新版本没有这个平台的安装包" {
+		t.Fatal(err)
+	}
+	data, e := os.ReadFile(exe)
+	if e != nil || string(data) != "old" {
+		t.Fatal(e)
+	}
+}
