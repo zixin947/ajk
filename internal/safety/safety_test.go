@@ -263,7 +263,8 @@ func TestBinAfterScan(t *testing.T) {
 	put("obj/App.csproj.FileListAbsolute.txt", filepath.Join(dir, "App.deps.json"))
 	must(t, exec.Command("git", "init", root).Run())
 	r := scan.Run(h, appdir.Config{}, []string{root})
-	if len(r.Items) != 1 || r.Items[0].Protected != "" {
+	// Windows lists obj as well. The items are sorted by path.
+	if len(r.Items) == 0 || filepath.Base(r.Items[0].Path) != "bin" || r.Items[0].Protected != "" {
 		t.Fatal(r.Items)
 	}
 	put("bin/Debug/net9.0/orders.db", "keep")

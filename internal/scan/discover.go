@@ -59,6 +59,9 @@ type scanner struct {
 	agents         map[string]string
 	plugins        []agent.Plugin
 	visited        map[string]bool
+	// outsides holds when the project behind a folder was last worked on.
+	// Only platformRoots fills it.
+	outsides map[string]time.Time
 }
 
 func (s *scanner) warn(err error) {
@@ -267,6 +270,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 			}
 			if root == "" {
 				root = dir
+				if platformProject != nil {
+					root = platformProject(s, dir)
+				}
 			}
 			item := Item{
 				ID:   fmt.Sprintf("%x", sha256.Sum256([]byte(path))),
@@ -278,6 +284,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 				item.Protected = "unknown project"
 			}
 			s.add(item)
+			continue
+		}
+		if platformItem != nil && platformItem(s, dir, path) {
 			continue
 		}
 		if strings.HasPrefix(name, ".") && name != ".angular" {

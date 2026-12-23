@@ -1,0 +1,31 @@
+package scan
+
+import (
+	"context"
+
+	"github.com/zixin947/ajk/internal/appdir"
+)
+
+// A platform may set these in its own files. nil keeps the shared behaviour.
+var (
+	// platformWrites finds the files agents wrote, by path.
+	platformWrites func(*scanner) map[string]Item
+	// outsideRepo says that git is sure to find no repository from dir.
+	outsideRepo func(dir string) bool
+	// platformRoots decides where to look, instead of scanner.roots.
+	platformRoots func(s *scanner, home string, c appdir.Config, explicit []string, discover bool) []Root
+	// platformRoot decides whether a folder may be scanned, as ValidateRoot.
+	platformRoot func(home, path string) (string, error)
+	// platformReal follows links that filepath.EvalSymlinks does not.
+	platformReal func(path string) (string, error)
+	// platformProject names the project of a folder outside of any repository.
+	platformProject func(s *scanner, dir string) string
+	// platformActivity adds what else shows that a project is in use.
+	platformActivity func(s *scanner, root string, a *activity)
+	// platformItem adds a folder the shared rules do not recognise.
+	platformItem func(s *scanner, dir, path string) bool
+	// platformValid repeats the check of platformItem. It does not know other items.
+	platformValid func(i Item) (valid, known bool)
+	// platformOwnership answers Ownership for the folders it knows.
+	platformOwnership func(ctx context.Context, i Item) (notice, block string, known bool)
+)

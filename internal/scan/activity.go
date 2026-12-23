@@ -96,6 +96,9 @@ func (s *scanner) activity() {
 			a = totals[root]
 			a.bad = a.bad || !s.visited[root]
 			a.git(s.ctx, root)
+			if platformActivity != nil {
+				platformActivity(s, root, &a)
+			}
 			cache[root] = a
 		}
 		if !a.bad && !a.latest.IsZero() {
@@ -120,7 +123,7 @@ func (s *scanner) activity() {
 func restore(path, root string) (string, string) {
 	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
 	manifests := map[string]string{"package.json": "npm install"}
-	py := filepath.Base(path) == ".venv"
+	py := rules[filepath.Base(path)].inside
 	if py {
 		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}

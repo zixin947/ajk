@@ -16,6 +16,11 @@ func (i Item) Ownership(ctx context.Context) (notice, block string) {
 	if i.Kind != Build {
 		return
 	}
+	if platformOwnership != nil {
+		if notice, block, known := platformOwnership(ctx, i); known {
+			return notice, block
+		}
+	}
 	parent, name := filepath.Dir(i.Path), filepath.Base(i.Path)
 	switch name {
 	case "bin":

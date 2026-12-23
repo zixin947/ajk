@@ -158,6 +158,9 @@ func outputContext(ctx context.Context, path string) (Kind, bool) {
 		return kind, false
 	}
 	if generic {
+		if outsideRepo != nil && outsideRepo(parent) {
+			return kind, false
+		}
 		_, e := git(ctx, parent, "check-ignore", "-q", "--", name+"/")
 		return kind, e == nil
 	}
@@ -177,6 +180,11 @@ func containsText(dir, name, needle string) bool {
 }
 func (i Item) OutputValid() bool { return i.OutputValidContext(context.Background()) }
 func (i Item) OutputValidContext(ctx context.Context) bool {
+	if platformValid != nil {
+		if valid, known := platformValid(i); known {
+			return valid
+		}
+	}
 	if !i.Kind.BuildLike() {
 		return true
 	}
