@@ -7,11 +7,14 @@ import { branches, fixture, mock, richer, trend } from "./mock.mjs";
 const engine = process.env.AJK_ENGINE || "chromium";
 const channel = process.env.AJK_CHANNEL || undefined;
 let browser;
+const servers = new Set();
 before(async () => { browser = await playwright[engine].launch({ channel }); });
-after(async () => { await browser.close(); });
+// A failed test may never reach done(). A server left open would keep the whole run from ending.
+after(async () => { for (const server of servers) server.close(); await browser.close(); });
 
 async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);
+  servers.add(server);
   const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -111,6 +114,18 @@ test("cleaning needs a fresh check, then a confirmation of that exact plan", asy
   await sheet(page).getByRole("button", { name: "清理 12.0 GB" }).click();
   await page.getByText("清理了 8 项").waitFor();
   assert.deepEqual(server.calls.map((c) => c.name), ["plan", "clean"]);
+  await done();
+});
+
+test("with nothing picked the bar shows no amount, not even while numbers move", async () => {
+  const { page, done } = await visit();
+  await dock(page).getByText(/^已选/).waitFor();
+  await still(page);
+  const words = await dock(page).evaluate((e) => {
+    [...e.querySelectorAll("button")].find((b) => b.textContent === "全不选").click();
+    return [...e.querySelectorAll(".dock-label, .num")].map((n) => n.textContent);
+  });
+  assert.deepEqual(words, ["没有选中任何项", ""]);
   await done();
 });
 
