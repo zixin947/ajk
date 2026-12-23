@@ -149,7 +149,7 @@ func TestCheckedTree(t *testing.T) {
 			d := filepath.Join(h, "code/demo")
 			mustV(t, os.MkdirAll(d, 0700))
 			repoGit(t, d, "init", "-b", "main")
-			mustV(t, os.WriteFile(filepath.Join(d, "package.json"), nil, 0600))
+			mustV(t, os.WriteFile(filepath.Join(d, "package.json"), []byte("{}"), 0600))
 			repoGit(t, d, "add", ".")
 			repoGit(t, d, "commit", "-m", "base")
 			repoGit(t, d, "branch", "fixture/old")
@@ -311,7 +311,7 @@ func TestForgedRoots(t *testing.T) {
 	h := filepath.Dir(filepath.Dir(d))
 	outside := filepath.Join(h, "Documents/not-scanned")
 	mustV(t, os.MkdirAll(filepath.Join(outside, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(outside, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(outside, "package.json"), []byte("{}"), 0600))
 	v := &a.result.Items[0]
 	v.Path = filepath.Join(outside, "dist")
 	v.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(v.Path)))
@@ -331,7 +331,7 @@ func TestManualBuildReview(t *testing.T) {
 	mustV(t, e)
 	root := filepath.Join(h, "code/demo")
 	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	c, e := p.ReadConfig()
 	mustV(t, e)
 	r := scan.Run(h, c, nil)
@@ -363,7 +363,7 @@ func TestFreshBuildReview(t *testing.T) {
 	mustV(t, e)
 	root := filepath.Join(h, "code/demo")
 	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	mustV(t, exec.Command("git", "init", "-q", root).Run())
 	ignore := filepath.Join(root, ".gitignore")
 	mustV(t, os.WriteFile(ignore, []byte("dist\n"), 0600))
@@ -394,7 +394,7 @@ func TestLooseReview(t *testing.T) {
 				mustV(t, os.WriteFile(path, []byte(body), 0600))
 			}
 			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/file", "api/main.py"} {
-				put(filepath.Join(d, n), "")
+				put(filepath.Join(d, n), "{}")
 			}
 			old := time.Now().Add(-720 * time.Hour)
 			mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {

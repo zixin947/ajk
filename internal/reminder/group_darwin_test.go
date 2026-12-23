@@ -23,7 +23,7 @@ func TestLooseAuto(t *testing.T) {
 			if e := os.Mkdir(p, 0700); e != nil {
 				t.Fatal(e)
 			}
-		} else if e := os.WriteFile(p, nil, 0600); e != nil {
+		} else if e := os.WriteFile(p, []byte("{}"), 0600); e != nil {
 			t.Fatal(e)
 		}
 		if n != "api/main.py" {

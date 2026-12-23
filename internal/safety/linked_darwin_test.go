@@ -22,7 +22,7 @@ func TestLinkedOutside(t *testing.T) {
 	}
 	must(t, os.Mkdir(repo, 0700))
 	git("init", "-b", "main")
-	must(t, os.WriteFile(filepath.Join(repo, "package.json"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(repo, "package.json"), []byte("{}"), 0600))
 	git("add", ".")
 	git("commit", "-m", "base")
 	git("worktree", "add", "--detach", tree)

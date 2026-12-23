@@ -2,6 +2,7 @@ package scan
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -71,42 +72,56 @@ func pnpmImporter(name, rel string) bool {
 	return false
 }
 
-func workspaceIncludes(root, child, lock string) bool {
+func packageManifest(dir string) map[string]json.RawMessage {
+	var pkg map[string]json.RawMessage
+	data := workspaceFile(filepath.Join(dir, "package.json"))
+	if json.Unmarshal(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), &pkg) != nil {
+		return nil
+	}
+	return pkg
+}
+
+// An unsupported pattern may hide membership, so it cannot justify a local install.
+func workspaceIncludes(root, child, lock string) (included, known bool) {
 	rel, err := filepath.Rel(root, child)
 	if err != nil || !filepath.IsLocal(rel) {
-		return false
+		return false, false
+	}
+	if lock == "pnpm-lock.yaml" {
+		return pnpmImporter(filepath.Join(root, lock), filepath.ToSlash(rel)), true
+	}
+	raw, ok := packageManifest(root)["workspaces"]
+	if !ok {
+		return false, true
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) == nil && obj != nil {
+		raw, ok = obj["packages"]
+		if !ok {
+			return false, true
+		}
 	}
 	var patterns []string
-	if lock == "pnpm-lock.yaml" {
-		return pnpmImporter(filepath.Join(root, lock), filepath.ToSlash(rel))
-	}
-	var manifest struct{ Workspaces json.RawMessage }
-	if json.Unmarshal(workspaceFile(filepath.Join(root, "package.json")), &manifest) != nil {
-		return false
-	}
-	if json.Unmarshal(manifest.Workspaces, &patterns) != nil {
-		var obj struct{ Packages []string }
-		if json.Unmarshal(manifest.Workspaces, &obj) != nil {
-			return false
-		}
-		patterns = obj.Packages
+	if json.Unmarshal(raw, &patterns) != nil || patterns == nil {
+		return false, false
 	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	included := false
+	excluded := false
 	for _, pattern := range patterns {
 		exclude := strings.HasPrefix(pattern, "!")
 		glob := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(pattern, "!"), "./"), "/")
 		if glob == "" || path.IsAbs(glob) || path.Clean(glob) != glob || strings.HasPrefix(glob, "../") || strings.ContainsAny(glob, "![]{}?\\()") || strings.Contains(glob, "//") {
-			return false
+			return false, false
 		}
 		if workspaceMatch(glob, parts) {
 			if exclude {
-				return false
+				excluded = true
+				continue
 			}
 			included = true
 		}
 	}
-	return included
+	return included && !excluded, true
 }
 
 // A double star consumes zero or more complete path components.
