@@ -35,7 +35,9 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
-	case old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none":
+	case i.Kind != scan.Dependency && i.Notice != "":
+		return i.Notice
+	case i.Kind == scan.Dependency && (old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none"):
 		return "没有恢复依据了"
 	case i.LastActivity.After(old.LastActivity):
 		return "上次扫描后重新生成过"
@@ -83,6 +85,11 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	}
 	if len(previous) != len(ids) || len(known) != len(branches) {
 		return nil, "id"
+	}
+	for _, v := range previous {
+		if v.Kind == scan.Build {
+			refresh = true
+		}
 	}
 	disk := next
 	if refresh {

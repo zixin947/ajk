@@ -101,6 +101,13 @@ func (s *scanner) activity() {
 		if !a.bad && !a.latest.IsZero() {
 			i.ProjectActivity = a.latest.UTC().Format(time.RFC3339Nano)
 		}
+		if notice, block := i.Ownership(s.ctx); block != "" {
+			i.Protected = block
+			i.DefaultSelected = false
+		} else if notice != "" {
+			i.Restore = "none"
+			i.Notice = notice
+		}
 		if i.Kind == Dependency {
 			i.Restore, i.RestoreCommand = restore(i.Path, root)
 		}

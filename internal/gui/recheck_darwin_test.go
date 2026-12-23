@@ -320,3 +320,33 @@ func TestForgedRoots(t *testing.T) {
 		t.Fatal(code, b)
 	}
 }
+
+func TestManualBuildReview(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	mustV(t, e)
+	p, e := appdir.Resolve()
+	mustV(t, e)
+	root := filepath.Join(h, "code/demo")
+	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	c, e := p.ReadConfig()
+	mustV(t, e)
+	r := scan.Run(h, c, nil)
+	i := r.Items[0]
+	q := request{IDs: []string{i.ID}}
+	check := func() *reviewed {
+		got, code := review(t.Context(), p, c, h, r, q, true, time.Now(), func(int, int) {})
+		if code != "" {
+			t.Fatal(code)
+		}
+		return got
+	}
+	if len(check().plan.Items) != 1 {
+		t.Fatal("manual choice lost")
+	}
+	r.Items[0].DefaultSelected = true
+	got := check()
+	if len(got.changed) != 1 || got.changed[0].Reason != "不在 Git 仓库里，可能有你自己放的文件" {
+		t.Fatal(got.changed)
+	}
+}
