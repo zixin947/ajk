@@ -114,7 +114,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .key[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: var(--thumb-edge); }
 .summary.first { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 72px 0 40px; }
 .summary.first .btn { margin-top: 12px; }
-.summary:is(.working, .finished) { grid-template-columns: 1fr auto; }
+.summary:is(.scanning, .working, .finished) { grid-template-columns: 1fr auto; }
 .summary.working { padding: 26px 2px 14px; }
 .summary.working .face { align-self: center; }
 .progress { grid-column: 1 / -1; height: 6px; margin-top: 16px; border-radius: 3px; background: var(--track); overflow: hidden; }

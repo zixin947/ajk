@@ -55,7 +55,9 @@ test("the first scan fills the page with projects before their sizes are known",
   const top = await page.locator(".board .group .name").first().textContent();
   assert.equal(top, "ledger-engine", "the largest one known so far is first");
   const before = await page.locator(".board").first().evaluate((e) => e.getBoundingClientRect().top);
+  const side = () => page.locator(".summary .face").evaluate((e) => e.offsetLeft + e.offsetWidth), was = await side();
   await page.locator(".dock-in").waitFor();
+  assert.equal(await side(), was, "the mark stays where it is");
   const after = await page.locator(".lists .card").first().evaluate((e) => e.getBoundingClientRect().top);
   assert.ok(Math.abs(before - after) < 2, `the list moved from ${before} to ${after}`);
   assert.match(await dock(page).textContent(), /已选 8 项12\.0 GB/);
