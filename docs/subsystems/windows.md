@@ -13,6 +13,7 @@ macOS 通常只有一个盘，默认在主目录下找 code、dev、Projects 等
 `~/.codex/worktrees` 等 Agent 工作区和 T3 草稿目录仍按[路径归因](agents.md)加入。`--root` 扫描指定目录，加上在该目录内启动的会话写过文件的项目外目录，在项目里可以写 `--root .`。`--no-agent-roots` 不读会话，与 `--root` 同用时只扫描指定目录。`ajk clean`、网页和自动清理使用相同的范围。设置页仍会列出主目录下存在的常用目录，即使这次没有扫描它们。
 
 - 会话除共用的发现方式外，还读取 Codex 的 `.jsonl.zst` 和 `archived_sessions`，每个会话最多查看前 64 行、1 MiB。每个 Agent 限时 3 秒，未读完时给出提示。
+- 除 Claude Code 和 Codex 外，还认其他 24 个 Agent 的会话，与 macOS 相同，位置和出处见[Windows 项目来源](agents.md#windows-项目来源)。同一项目用过多个 Agent 时全部列出。
 - 会话中的目录已删除、盘符不存在或没有插入介质时直接跳过。网络路径和映射的网络盘不从会话加入，避免离线时长时间等待，需要时手动添加。
 - 每个盘的根目录、Windows、Program Files、Program Files (x86)、ProgramData、Users、回收站和 System Volume Information 都会拒绝，主目录的私密目录同样拒绝。`D:\dev`、`D:\tmp`、`D:\bin` 是普通目录。
 
@@ -102,5 +103,6 @@ pip 报告的路径与磁盘上的大小写可能不同，例如 `pip\cache` 和
 go test ./internal/scan -run 'TestWindows|Junction|TestFolders|TestWorkFolder|TestScanFollows|TestPacked|TestLoose'
 go test ./internal/safety -run 'TestBuildOutput|TestWindows'
 go test ./internal/gui ./internal/reminder ./internal/trend ./internal/volume -run TestWindows
-go test . -run TestLateAndPackedSessions
+go test . -run 'TestLateAndPackedSessions|TestWindowsAgents'
+go test ./internal/sqlite
 ```

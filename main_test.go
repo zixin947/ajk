@@ -60,7 +60,7 @@ func TestRegisteredRoots(t *testing.T) {
 	home := testenv.Home(t)
 	wantItems := 3
 	count := 4
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS != "linux" {
 		wantItems = 4
 		count = 26
 	}

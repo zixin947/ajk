@@ -16,8 +16,12 @@ import (
 
 func init() { platformActivity = (*scanner).workActivity }
 
-// ran is a session and the folder it was started in.
-type ran struct{ path, agent, cwd string }
+// ran is a session and the folder it was started in. One without a file of its
+// own comes with the time it was last used.
+type ran struct {
+	path, agent, cwd string
+	used             time.Time
+}
 
 // job is what all sessions of one project say together.
 type job struct {
@@ -62,13 +66,15 @@ func (s *scanner) outside(home string, sessions []ran, only []string, add func(p
 			}
 		}
 	}
-	var records []Item
-	var cwds []string
+	var records []ran
+	var files []Item
 	for _, r := range sessions {
 		p := real[r.cwd]
 		if only == nil || p != "" && slices.ContainsFunc(only, func(root string) bool { return contains(root, p) }) {
-			records = append(records, Item{Path: r.path, Agent: r.agent})
-			cwds = append(cwds, r.cwd)
+			records = append(records, r)
+			if namesFiles(r.agent) {
+				files = append(files, Item{Path: r.path, Agent: r.agent})
+			}
 		}
 	}
 	if len(records) == 0 {
@@ -80,7 +86,7 @@ func (s *scanner) outside(home string, sessions []ran, only []string, add func(p
 		return 0
 	}
 	table := loadTable(paths)
-	read, waiting := table.update(s.ctx, records)
+	read, waiting := table.update(s.ctx, files)
 	if waiting > 0 {
 		s.warn(fmt.Errorf("还有 %d 个会话没有读完，可能漏掉项目外的目录，再次扫描会继续", waiting))
 	}
@@ -97,17 +103,24 @@ func (s *scanner) outside(home string, sessions []ran, only []string, add func(p
 			s.outsides[dir] = latest
 		}
 	}
-	for n, r := range records {
-		key := real[cwds[n]]
+	for _, r := range records {
+		key := real[r.cwd]
 		if key == "" {
-			key = cwds[n]
+			key = r.cwd
 		}
 		j := jobs[key]
 		if j == nil {
-			j = &job{project: real[cwds[n]], folders: map[string]time.Time{}, agents: map[string][]string{}}
+			j = &job{project: real[r.cwd], folders: map[string]time.Time{}, agents: map[string][]string{}}
 			jobs[key] = j
 		}
-		t := table.Records[r.Path]
+		t := table.Records[r.path]
+		if !namesFiles(r.agent) {
+			// It still shows when the project was last worked on.
+			t = recordTable{Modified: r.used}
+			if r.path != "" {
+				t.Modified = lastWritten(r.path)
+			}
+		}
 		if !t.Started.IsZero() && (j.first.IsZero() || t.Started.Before(j.first)) {
 			j.first = t.Started
 		}
@@ -118,7 +131,7 @@ func (s *scanner) outside(home string, sessions []ran, only []string, add func(p
 			if t.last().After(j.folders[folder]) {
 				j.folders[folder] = t.last()
 			}
-			j.agents[folder] = addSource(j.agents[folder], r.Agent)
+			j.agents[folder] = addSource(j.agents[folder], r.agent)
 		}
 	}
 	found := 0

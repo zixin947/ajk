@@ -596,7 +596,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	for _, p := range agent.All() {
 		enabled, ok := c.Preferences.Agents[p.ID]
 		found := p.Found(home)
-		if !found && (!ok || enabled) && runtime.GOOS == "darwin" {
+		if !found && (!ok || enabled) && runtime.GOOS != "linux" {
 			continue
 		}
 		agents = append(agents, object{"found": found, "id": p.ID, "name": p.ID, "enabled": !ok || enabled})
