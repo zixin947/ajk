@@ -10,8 +10,8 @@ import (
 func TestActiveProject(t *testing.T) {
 	h := sandbox(t)
 	mkdir(t, filepath.Join(h, ".git"))
-	write(t, filepath.Join(h, "pnpm-lock.yaml"), "")
-	write(t, filepath.Join(h, "pnpm-workspace.yaml"), "packages: ['app']")
+	write(t, filepath.Join(h, "pnpm-lock.yaml"), "importers:\n  app: {}")
+
 	write(t, filepath.Join(h, "app/package.json"), "{}")
 	d := filepath.Join(h, "app/node_modules")
 	mkdir(t, d)
@@ -82,9 +82,11 @@ func TestWorkspaceRestore(t *testing.T) {
 		{"object", `{"workspaces":{"packages":["**/ui"]}}`, "", true},
 		{"exclude", `{"workspaces":["packages/**","!./packages/ui"]}`, "", false},
 		{"other", `{"workspaces":["web/*"]}`, "", false},
-		{"pnpm", "{}", "packages:\n  - 'packages/*'\n", true},
-		{"pnpm exclude", "{}", "packages: ['**', '!packages/ui']", false},
-		{"pnpm invalid", "{}", "packages:\n  - 'packages/*'\n  - 'oops", false},
+		{"pnpm", "{}", "importers:\n  packages/ui:\n", true},
+		{"two docs", "{}", "importers:\n  .: {}\n---\nimporters:\n  'packages/ui': {}", true},
+		{"quoted", "{}", "importers:\n  \"packages/ui\": {}", true},
+		{"prefix", "{}", "importers:\n  packages/uikit: {}", false},
+		{"outside", "{}", "importers:\n    packages/ui:\npackages:\n  packages/ui:", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := sandbox(t)
@@ -94,9 +96,8 @@ func TestWorkspaceRestore(t *testing.T) {
 			lock := "package-lock.json"
 			if tc.yaml != "" {
 				lock = "pnpm-lock.yaml"
-				write(t, filepath.Join(h, "pnpm-workspace.yaml"), tc.yaml)
 			}
-			write(t, filepath.Join(h, lock), "{}")
+			write(t, filepath.Join(h, lock), tc.yaml)
 			state, cmd, dir := restore(filepath.Join(d, "node_modules"), h)
 			if tc.locked {
 				if state != "locked" || dir != h {
@@ -149,5 +150,21 @@ func TestRestoreThroughLink(t *testing.T) {
 	}
 	if state, _, _ := restore(filepath.Join(h, "alias", "web", "node_modules"), h); state != "none" {
 		t.Fatal(state)
+	}
+}
+
+func TestImporterLimits(t *testing.T) {
+	h := sandbox(t)
+	name := filepath.Join(h, "lock")
+	write(t, name, "importers:\n  app: {}\n")
+	link := filepath.Join(h, "alias")
+	if os.Symlink(name, link) == nil && pnpmImporter(link, "app") {
+		t.Fatal("followed symlink")
+	}
+	if err := os.Truncate(name, (64<<20)+1); err != nil {
+		t.Fatal(err)
+	}
+	if pnpmImporter(name, "app") || pnpmImporter(h, "app") {
+		t.Fatal("accepted oversized lock or directory")
 	}
 }

@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"bufio"
 	"encoding/json"
 	"io"
 	"os"
@@ -27,51 +28,47 @@ func workspaceFile(name string) []byte {
 	return b
 }
 
-// Only accept a simple packages list. Unsupported YAML must never prove
-// membership by silently dropping an exclusion.
-func pnpmPatterns(b []byte) []string {
-	var patterns []string
-	found, inline := false, false
-	for _, raw := range strings.Split(string(b), "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "#") {
+// Each YAML document can have its own top-level importers mapping.
+func pnpmImporter(name, rel string) bool {
+	const limit = 64 << 20
+	st, err := os.Lstat(name)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
+		return false
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(st, info) || info.Size() > limit {
+		return false
+	}
+	lines := bufio.NewScanner(io.LimitReader(f, limit+1))
+	lines.Buffer(nil, limit+1)
+	inside := false
+	for lines.Scan() {
+		line := strings.TrimRight(lines.Text(), " \t")
+		if line == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
 			continue
 		}
-		var entries []string
-		if !found {
-			if !strings.HasPrefix(raw, "packages:") {
-				return nil
-			}
-			found = true
-			rest := strings.TrimSpace(strings.TrimPrefix(line, "packages:"))
-			if rest == "" {
-				continue
-			}
-			if !strings.HasPrefix(rest, "[") || !strings.HasSuffix(rest, "]") {
-				return nil
-			}
-			inline = true
-			entries = strings.Split(rest[1:len(rest)-1], ",")
-		} else {
-			if inline || !strings.HasPrefix(line, "- ") {
-				return nil
-			}
-			entries = []string{line[2:]}
+		if line[0] != ' ' {
+			inside = line == "importers:"
+			continue
 		}
-		for _, entry := range entries {
-			v := strings.TrimSpace(entry)
-			if len(v) >= 2 && (v[0] == '\'' || v[0] == '"') && v[0] == v[len(v)-1] {
-				v = v[1 : len(v)-1]
-			} else if strings.HasPrefix(v, "!") || strings.HasPrefix(v, "*") {
-				return nil
-			}
-			if v == "" || strings.ContainsAny(v, "\"'#:[]{}\\") {
-				return nil
-			}
-			patterns = append(patterns, v)
+		if !inside || !strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "   ") {
+			continue
+		}
+		key := strings.TrimSpace(strings.TrimSuffix(line[2:], "{}"))
+		if !strings.HasSuffix(key, ":") {
+			continue
+		}
+		key = strings.TrimSuffix(key, ":")
+		if key == rel || key == "'"+rel+"'" || key == `"`+rel+`"` {
+			return true
 		}
 	}
-	return patterns
+	return false
 }
 
 func workspaceIncludes(root, child, lock string) bool {
@@ -81,19 +78,18 @@ func workspaceIncludes(root, child, lock string) bool {
 	}
 	var patterns []string
 	if lock == "pnpm-lock.yaml" {
-		patterns = pnpmPatterns(workspaceFile(filepath.Join(root, "pnpm-workspace.yaml")))
-	} else {
-		var manifest struct{ Workspaces json.RawMessage }
-		if json.Unmarshal(workspaceFile(filepath.Join(root, "package.json")), &manifest) != nil {
+		return pnpmImporter(filepath.Join(root, lock), filepath.ToSlash(rel))
+	}
+	var manifest struct{ Workspaces json.RawMessage }
+	if json.Unmarshal(workspaceFile(filepath.Join(root, "package.json")), &manifest) != nil {
+		return false
+	}
+	if json.Unmarshal(manifest.Workspaces, &patterns) != nil {
+		var obj struct{ Packages []string }
+		if json.Unmarshal(manifest.Workspaces, &obj) != nil {
 			return false
 		}
-		if json.Unmarshal(manifest.Workspaces, &patterns) != nil {
-			var obj struct{ Packages []string }
-			if json.Unmarshal(manifest.Workspaces, &obj) != nil {
-				return false
-			}
-			patterns = obj.Packages
-		}
+		patterns = obj.Packages
 	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	included := false
