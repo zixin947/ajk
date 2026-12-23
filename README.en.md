@@ -1,0 +1,191 @@
+<div align="center">
+  <img src="internal/gui/icons/app-256.png" width="112" alt="The AJK icon: a bin with pointed ears">
+  <h1>AJK · Agent Junk Killer</h1>
+  <p><b>Claude Code and Codex write the code and leave. AJK cleans up the gigabytes they left behind.</b></p>
+  <p>
+    <a href="https://github.com/zixin947/ajk/releases/latest"><img src="https://img.shields.io/github/v/release/zixin947/ajk?label=release&color=0d9488" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/macOS-12%2B-1a211e" alt="macOS 12 or later">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a211e" alt="MIT license"></a>
+  </p>
+  <p><a href="README.md">简体中文</a> · English</p>
+  <p><a href="#install">Install</a> · <a href="#how-it-works">How it works</a> · <a href="#what-it-finds">What it finds</a> · <a href="#safety">Safety</a> · <a href="#questions">Questions</a></p>
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-clean-dark.en.webp">
+  <img src="docs/images/demo-clean.en.webp" alt="Press Clean up, check the list, confirm, and the pieces fly into the fox while free space goes from 31 GB to 45.6 GB">
+</picture>
+
+<p align="center"><sub>The projects and sizes in these recordings are made up.</sub></p>
+
+Working with coding agents means new projects and worktrees every day, each with its own `node_modules`, `target` or `.venv`. They end up all over the disk, and hardly anyone goes back to clean them.
+
+AJK finds them, lists them by project, and ticks only what has **been left alone and can be made again**. You look, you confirm, and the space is back.
+
+- **It knows who left it.** AJK reads the local records of Claude Code, Codex and T3 Code to show who worked in which project.
+- **It stays out of your way.** Projects changed in the last 7 days are not ticked. Before cleaning, you are told what will need installing again, and with which command.
+- **It leaves your sessions alone.** Conversations, logs, settings and sign-ins are never cleaned. AJK only shows how big sessions and logs are.
+- **When in doubt, it keeps the file.** Anything tracked by Git, holding keys, in use, or that looks like your own stays.
+- **Everything happens on your Mac.** No account and no uploads. Only `ajk update` goes online.
+
+## Install
+
+AJK runs on macOS 12 or later, on Intel and Apple silicon. A Windows version is in the works.
+
+### Desktop app
+
+1. Download `AJK-macos.zip` from the [latest release](https://github.com/zixin947/ajk/releases/latest), unzip it, and drag `AJK.app` into Applications.
+2. macOS blocks the first launch, because the app is not notarized by Apple. Open System Settings › Privacy & Security, scroll down, and click Open Anyway.
+3. During the first scan, macOS asks whether AJK may read folders such as Documents. Folders you refuse are skipped.
+
+### Command line
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.sh | bash
+```
+
+This installs to `~/.local/bin/ajk` and checks the SHA256 of the download. Update later with `ajk update`. If the shell cannot find `ajk`, add `~/.local/bin` to your `PATH`. Most command-line messages are in Chinese for now. The app is available in English.
+
+### Let your agent do it
+
+In Claude Code, run:
+
+```
+/plugin marketplace add zixin947/ajk
+/plugin install ajk@ajk-tools
+```
+
+Then ask it to use ajk to see what can be cleaned. It scans, shows you the list, and cleans only after you agree. For Codex, see the [plugin notes](docs/subsystems/plugins.md) (in Chinese).
+
+## How it works
+
+### 1. Open it and it scans
+
+Projects appear as they are found, and their sizes grow as they are measured. The next time you open AJK, the last result is there right away.
+
+<img src="docs/images/demo-scan.en.webp" alt="First scan: projects appear one by one and their sizes add up">
+
+### 2. Look before you decide
+
+Group by project, agent or kind. Sort by size or by how long things have been idle. Open a project to see how big each item is, how old it is, how to get it back, and why something is not ticked.
+
+<img src="docs/images/demo-browse.en.webp" alt="Changing the grouping and the order, then opening a project to see how to restore it and why an item is not ticked">
+
+### 3. Confirm and clean
+
+AJK checks every item again before you confirm. What has changed since the scan is unticked, and projects you are still working on are called out.
+
+The fox shows how full your disk is. The less room is left, the more it frowns.
+
+### Or let it run on its own
+
+Automatic cleaning is off by default. Once on, it checks every 7 days and only considers things idle for more than 14 days. It sends you a notice with the list first, waits at least 24 hours, and can be called off at any time before that.
+
+### Command line
+
+```sh
+ajk scan                 # scan, read-only
+ajk clean --dry-run      # show what would be cleaned
+ajk clean                # pick items, then type yes
+ajk history              # what was cleaned
+ajk undo                 # bring back a removed branch
+ajk protect add PATH     # never clean this project or folder
+ajk roots add PATH       # scan another folder
+ajk web                  # the same interface in your browser
+```
+
+`scan`, `clean` and `history` accept `--json`. `ajk clean --safe --yes` cleans everything ticked by default without asking, so be careful with it in scripts.
+
+## What it finds
+
+| Kind | Examples | Ticked by default | How it is cleaned |
+| --- | --- | --- | --- |
+| Dependencies | `node_modules`, `.venv` | Idle for more than 7 days, with a manifest or lockfile | Deleted, install again |
+| Build output | `target`, `dist`, `.next`, `__pycache__` | Idle for more than 7 days. In JS projects, `dist` and `build` must also be ignored by Git | Deleted, build again |
+| Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
+| Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
+| Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go | Never | With each tool's own command |
+| Sessions and logs | Claude Code, Codex, T3 Code | Cannot be ticked | Size only |
+| Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
+
+Idle means that neither the project nor the item has changed. The full rules are in the [scan notes](docs/subsystems/scan.md) (in Chinese).
+
+Dependencies and build output left by other agents are found as well, only without a name on them. Support for more agents is in the works.
+
+## Safety
+
+Dependencies, build output and test output are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
+
+- **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
+- **Never deleted:** files tracked by Git, nested repositories, build folders holding keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.
+- **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores.
+- **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
+
+AJK cannot recognise every file of your own inside a build folder. Look over the list before you clean, and do not keep anything important in folders such as `dist` or `build`.
+
+## Questions
+
+<details>
+<summary><b>Can I keep working after a clean-up?</b></summary>
+
+Yes, after installing or building again.
+
+- **Dependencies** come back from the lockfile. With only a manifest, you may get different versions. The command is in the list and in History. Run it in the project's root folder.
+- **Build output and tool caches** have to be built or downloaded again. Keep them if you are about to work offline.
+- **Test reports** can be made again, but may differ. Save the ones you need.
+- If a program is running in a project or has its files open, nothing in that project is ticked.
+
+</details>
+
+<details>
+<summary><b>Why does the freed space differ from the size shown?</b></summary>
+
+On macOS, several files can share the same data on disk, as pnpm dependencies often do. AJK estimates what will really be freed. Open a project to see both numbers.
+
+</details>
+
+<details>
+<summary><b>A project is missing from the list</b></summary>
+
+AJK looks in common folders such as `~/code` and `~/Projects`, and wherever agents have worked. Add other places with `ajk roots add` or in Settings.
+
+</details>
+
+<details>
+<summary><b>How do I keep it away from a project?</b></summary>
+
+Click the shield next to an item, or run `ajk protect add PATH`.
+
+</details>
+
+<details>
+<summary><b>Why does macOS block the app?</b></summary>
+
+Notarization needs a paid Apple developer account, which this project does not have. Every release comes with a SHA256 list and a Sigstore signature that you can [verify yourself](docs/subsystems/release.md), or you can build AJK from source.
+
+</details>
+
+<details>
+<summary><b>What about Windows and Linux?</b></summary>
+
+Windows is in the works. There are no Linux packages for now, but you can build from source and use `ajk web`.
+
+</details>
+
+## Development
+
+You need Go 1.26 or later.
+
+```sh
+make test      # Go tests
+make test-ui   # interface tests, needs Node.js
+make cli       # the command line, as ./ajk
+make app       # the macOS app, as bin/AJK.app
+```
+
+The [documentation](docs/subsystems) is in Chinese. If AJK deleted, missed or misjudged something, please [open an issue](https://github.com/zixin947/ajk/issues). Wrong deletions come first.
+
+## License
+
+[MIT](LICENSE). See [third-party material](docs/third-party.md) for the agent icons.

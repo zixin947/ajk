@@ -1,54 +1,52 @@
 <div align="center">
   <img src="internal/gui/icons/app-256.png" width="112" alt="AJK 图标：长着尖耳朵的垃圾桶">
   <h1>AJK · Agent Junk Killer</h1>
-  <p>清掉 AI 编程留下的依赖、构建产物、测试产物和工具缓存，不动会话记录。</p>
-  <p><a href="https://github.com/zixin947/ajk/releases/latest">下载</a> · <a href="#安装">安装</a> · <a href="#安全">安全</a> · <a href="#文档">文档</a></p>
+  <p><b>Claude Code、Codex 写完代码就走了，留下的几十 GB 归 AJK 收拾。</b></p>
+  <p>
+    <a href="https://github.com/zixin947/ajk/releases/latest"><img src="https://img.shields.io/github/v/release/zixin947/ajk?label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=0d9488" alt="最新版本"></a>
+    <img src="https://img.shields.io/badge/macOS-12%2B-1a211e" alt="macOS 12 及以上">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1a211e" alt="MIT 许可证"></a>
+  </p>
+  <p>简体中文 · <a href="README.en.md">English</a></p>
+  <p><a href="#安装">安装</a> · <a href="#怎么用">怎么用</a> · <a href="#能找到什么">能找到什么</a> · <a href="#安全">安全</a> · <a href="#常见问题">常见问题</a></p>
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-dark.png">
-  <img src="docs/images/main-light.png" alt="AJK 主界面：显示能放心清理的空间，并按项目列出">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-clean-dark.webp">
+  <img src="docs/images/demo-clean.webp" alt="点清理，核对清单，确认后碎片一块块飞进小狐狸，磁盘剩余从 31 GB 变成 45.6 GB">
 </picture>
 
-AJK 按项目列出占用，默认只勾选放着没动、又能重新生成的东西。最近还在开发的项目会标出来，不替你勾选。
+<p align="center"><sub>动图里的项目和大小都是示例数据。</sub></p>
 
-## 能找到什么
+用 Agent 写代码，一天能开好几个项目和工作区，每个都有自己的 `node_modules`、`target` 和 `.venv`。它们散在各处，很少有人回头清理。
 
-| 类型 | 例子 | 默认勾选 | 清理方式 |
-| --- | --- | --- | --- |
-| 依赖 | `node_modules`、`.venv` | 项目与依赖均闲置超过 7 天且有恢复依据 | 直接删除，按清单重装 |
-| 构建产物 | `target`、`dist`、`.next`、`__pycache__` | 项目与产物均闲置超过 7 天，JS 项目的 `dist`、`build` 还要被 Git 忽略 | 直接删除，重新构建 |
-| 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
-| 日志和会话 | Claude Code、Codex 的会话，T3 Code 的日志 | 不勾选 | 只显示占用 |
-| 测试产物 | 验证过的覆盖率报告、测试报告和工具缓存 | 项目与产物均闲置超过 7 天 | 直接删除，重新测试 |
-| 本地旧分支 | 已合并且闲置的 Agent 分支 | 不勾选 | 仅删除本地引用 |
-| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go | 不勾选 | 用各工具自己的命令清理 |
-| Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 只列出，不能删除 | 不清理 |
+AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又能重新生成**的。你看一眼，确认，空间就回来了。
+
+- **知道是谁留下的。** 对照 Claude Code、Codex 和 T3 Code 的本机记录，标出谁在哪个项目里工作过。
+- **不打断你干活。** 7 天内有改动的项目不勾选，清理前还会告诉你哪些要重新安装，用什么命令。
+- **不碰会话。** 聊天记录、日志、配置和登录凭证只看大小，从不清理。
+- **宁可漏掉，不删错。** 被 Git 跟踪的、含密钥的、正在使用的、看着像你自己放的，都会留下。
+- **全在本机。** 没有账号，不上传数据。只有运行 `ajk update` 时才联网。
 
 ## 安装
 
-v0.3.0 只提供 macOS 安装包。
+目前只支持 macOS 12 及以上，Intel 和 Apple 芯片通用。Windows 版正在开发。
 
-### macOS 桌面应用
+### 桌面应用
 
-从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。支持 macOS 12 及以上，Intel 和 Apple 芯片通用。
+1. 从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。
+2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。
+3. 首次扫描时，macOS 会询问能否访问“文稿”等文件夹。不允许的会被跳过。
 
-应用还没有经过苹果公证，第一次打开会被拦下。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。首次扫描时，macOS 会询问能否访问“文稿”等文件夹，不允许的文件夹会被跳过。
-
-### 命令行（macOS）
+### 命令行
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.sh | bash
 ```
 
-安装到 `~/.local/bin/ajk`，下载后会核对 SHA256。以后用 `ajk update` 更新。如果提示找不到 `ajk`，把 `~/.local/bin` 加进 `PATH`。
+安装到 `~/.local/bin/ajk`，下载后会核对 SHA256，以后用 `ajk update` 更新。如果提示找不到 `ajk`，把 `~/.local/bin` 加进 `PATH`。
 
-### 其他平台
-
-- Windows 正在开发，暂不提供安装包。
-- Linux 本版不提供安装包。
-
-### 给 Agent 用
+### 让 Agent 自己来
 
 在 Claude Code 里运行：
 
@@ -57,63 +55,133 @@ curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.s
 /plugin install ajk@ajk-tools
 ```
 
-Codex 的用法见[插件说明](docs/subsystems/plugins.md)。Agent 会先扫描和预览，把清单给你看，确认后才清理。
+然后跟它说“用 ajk 看看哪些能清”。它会先扫描和预览，把清单给你看，你同意了才清理。Codex 的用法见[插件说明](docs/subsystems/plugins.md)。
 
-## 使用
+## 怎么用
 
-打开桌面应用会先显示上次结果，同时重新扫描。在 macOS 上可以直接选择上次的项目，点清理时暂停全盘扫描并重新核对。首次打开需要等扫描完成。没有桌面版的系统，运行 `ajk web`，在浏览器里用同样的界面。
+### 1. 打开就扫描
 
-也可以只用命令行：
+找到一个项目就显示一个，大小边算边长。以后再打开，会先显示上次的结果，不用等。
+
+<img src="docs/images/demo-scan.webp" alt="第一次扫描：项目逐个出现，大小逐渐算出来">
+
+### 2. 看清楚再决定
+
+按项目、Agent 或类型分组，按大小或闲置时间排序。展开项目，能看到每一项多大、多久没动、怎么恢复，没勾选的也会写明原因。
+
+<img src="docs/images/demo-browse.webp" alt="切换分组和排序，展开项目查看恢复命令和没有勾选的原因">
+
+### 3. 确认，清理
+
+点“清理”会重新检查每一项。扫描后有变化的会取消勾选，最近还在改的项目会单独提醒。
+
+<img src="docs/images/confirm.png" width="560" alt="确认清理：先提醒最近还在改的项目，再列出要删除的内容">
+
+那只小狐狸的表情就是磁盘剩余空间：越满，眉头皱得越紧。
+
+### 也可以交给它定期做
+
+自动清理默认关闭。开启后每 7 天检查一次，只考虑 14 天没动过的产物。它会先发通知列出清单，至少等 24 小时才动手，期间随时可以取消。
+
+<img src="docs/images/auto-clean.png" width="560" alt="自动清理的设置和预告">
+
+### 命令行
 
 ```sh
 ajk scan                 # 扫描，只读取
 ajk clean --dry-run      # 预览会清理什么
 ajk clean                # 勾选，输入 yes 后清理
-ajk undo                 # 恢复已移除的分支或旧版本回收站记录
 ajk history              # 查看清理记录
+ajk undo                 # 恢复已移除的分支
 ajk protect add PATH     # 永不清理这个项目或文件夹
 ajk roots add PATH       # 增加扫描范围
+ajk web                  # 在浏览器里用同样的界面
 ```
 
 `scan`、`clean` 和 `history` 支持 `--json`。`ajk clean --safe --yes` 不再询问，直接清理默认勾选的项，用在脚本里要小心。
 
-在 macOS 上，AJK 优先按文件独占的磁盘空间估算可以腾出的大小。展开项目能看到内容大小与估算值的差别。详见 [v0.3.0 说明](docs/releases/v0.3.0.md)。
+## 能找到什么
 
-## 清理会不会影响开发
+| 类型 | 例子 | 默认勾选 | 清理方式 |
+| --- | --- | --- | --- |
+| 依赖 | `node_modules`、`.venv` | 闲置超过 7 天，且有清单或锁文件 | 直接删除，按清单重装 |
+| 构建产物 | `target`、`dist`、`.next`、`__pycache__` | 闲置超过 7 天，JS 项目的 `dist`、`build` 还要被 Git 忽略 | 直接删除，重新构建 |
+| 测试产物 | 覆盖率报告、测试报告、`.pytest_cache` | 闲置超过 7 天 | 直接删除，重新测试 |
+| 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
+| 本地旧分支 | Agent 建的、已合并、30 天没动 | 不勾选 | 只删本地分支，可以撤销 |
+| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go | 不勾选 | 用各工具自己的命令清理 |
+| 会话和日志 | Claude Code、Codex、T3 Code | 不能勾选 | 只显示占用 |
+| Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 
-在 macOS 和 Linux 上，如果检测到进程在项目内运行或打开文件，项目的依赖、构建产物和测试产物不会预选，也不参与自动清理。仍可手动选择通过保护检查的项。
+“闲置”要求整个项目和这一项都没动过。完整规则见[扫描规则](docs/subsystems/scan.md)。
 
-- **依赖**需要重新安装。锁文件有助于还原版本，但仍需要可用的软件源和凭证。只有清单可能装到不同版本。没有清单或锁文件的虚拟环境不会预选，手工安装的包和修改可能无法找回。恢复命令只供参考，请在对应项目或工作区根目录执行。
-- **构建产物和工具缓存**需要重新构建或下载。离线工作前请保留依赖和缓存。清理前请确认产物目录里没有自己放的文件，AJK 能认出一部分并保护，但认不全。
-- **工作区和分支**需要时可用历史中的提交号重建工作区。旧分支可撤销，但同名分支存在或 Git 已回收提交时无法恢复。AJK 不联网查合并状态，GitHub 合并后请先拉取。
-- **测试产物**可重新运行测试生成，但无法保证重现当时的结果。请先保存需要留档的报告。截图目录、快照基准和手写测试不作为测试产物识别。
-
-[桌面自动清理](docs/subsystems/reminder.md)默认关闭。默认每 7 天检查一次，只预告项目和产物都超过 14 天没动的可重建依赖、构建产物及测试产物。通知成功至少 24 小时后才可能永久删除，可提前取消。CLI 和网页不启动调度器。详见 [v0.3.0 说明](docs/releases/v0.3.0.md)。
+别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。更多 Agent 的识别正在开发。
 
 ## 安全
 
-<img src="docs/images/confirm.png" width="560" alt="确认清理：先提醒最近还在改的项目，再列出要删除的内容">
+依赖、构建产物和测试产物会**直接删除，不能撤销**，所以 AJK 在动手前查得很严。
 
-- **先检查，再确认。** 清理前重新检查每一项。扫描后有改动、正被程序使用，或者检查不出结果的，都会跳过。
-- **这些不会删：** Git 跟踪的文件、嵌套的仓库、含密钥或 `.env` 的构建目录、系统目录、同步盘，以及你设为永不清理的项目。
-- **工作区要全部满足条件才能勾选：** 没有未提交的改动，提交已推送或符合[本地合并判定](docs/subsystems/worktrees.md)，没有锁定，也没有被忽略的私有文件。
-- **不碰 Agent 的配置和登录凭证。**
-- **上次结果不能直接用于删除。** 网页和桌面版将含本机路径的 `last-scan.json` 保存在本地缓存目录。命令行扫描、清理都重新读取磁盘。
-- **不上传任何数据。** 扫描全在本机完成，只有 `ajk update` 会联网。
+- **每一项都再查一次。** 扫描后有改动、正被程序使用，或者检查不出结果的，都会跳过。
+- **这些不会删：** Git 跟踪的文件、嵌套的仓库、含密钥或 `.env` 的构建目录、Electron 的打包图标和签名配置、系统目录、同步盘，以及你设为永不清理的项目。
+- **工作区要全部满足条件才能勾选：** 没有未提交的改动，提交已推送或[确认已合并](docs/subsystems/worktrees.md)，没有锁定，也没有被忽略的私有文件。
+- **都有记录。** 删了什么、多大、在哪、怎么恢复，历史里都能查到。
 
-依赖、构建产物和测试产物会**直接删除，不能撤销**。会话和日志不进入清理计划。
+AJK 认不全你自己放进产物目录的文件。清理前请看一眼清单，重要的东西不要放在 `dist`、`build` 这类目录里。
 
-## 已知局限
+## 常见问题
 
-- 本版仅在 macOS 上提供桌面和命令行安装包。Windows、Linux 保留编译和测试检查。
-- 识别“谁留下的”，依据是文件所在的工作区和 Agent 的本机记录，不一定都能判断出来。
-- 默认范围是常见的代码目录和 Agent 工作过的项目。其他位置用 `ajk roots add` 或在设置里添加。
+<details>
+<summary><b>清理完还能接着开发吗？</b></summary>
+
+能，但要先重新安装或构建。
+
+- **依赖**按锁文件重装。只有清单、没有锁文件的，可能装到不同版本。恢复命令在列表和历史里都有，请在项目根目录执行。
+- **构建产物和工具缓存**需要重新构建或下载。离线工作前请先留着。
+- **测试报告**可以重新生成，但不一定和当时一样，需要留档的请先保存。
+- 检测到有程序正在项目里运行，或者打开着里面的文件，这个项目不会预选。
+
+</details>
+
+<details>
+<summary><b>为什么显示的大小和实际腾出的不一样？</b></summary>
+
+macOS 上多个文件可以共用同一份磁盘数据，pnpm 的依赖就常这样。AJK 优先估算删掉后真正能腾出的空间，展开项目能看到内容大小和估算值的差别。
+
+</details>
+
+<details>
+<summary><b>有些项目没扫到怎么办？</b></summary>
+
+默认扫描 `~/code`、`~/Projects` 等常见目录，加上 Agent 工作过的项目。其他位置用 `ajk roots add` 或在设置里添加。
+
+</details>
+
+<details>
+<summary><b>不想让它碰某个项目？</b></summary>
+
+在列表里点这一项右边的盾牌，或者运行 `ajk protect add PATH`。
+
+</details>
+
+<details>
+<summary><b>为什么打开时会被 macOS 拦下？</b></summary>
+
+苹果公证需要付费的开发者账号，目前没有办理。每个版本都附带 SHA256 清单和 Sigstore 签名，可以[自己验证](docs/subsystems/release.md)，也可以从源码构建。
+
+</details>
+
+<details>
+<summary><b>支持 Windows 和 Linux 吗？</b></summary>
+
+Windows 正在开发。Linux 暂时没有安装包，可以从源码构建，用 `ajk web` 打开界面。
+
+</details>
 
 ## 文档
 
 - 扫描：[扫描规则](docs/subsystems/scan.md)、[归因依据](docs/subsystems/agents.md)、[Agent 写的文件](docs/subsystems/agent-files.md)
 - 清理：[清理与历史](docs/subsystems/clean.md)、[安全分层](docs/subsystems/safety.md)、[工作树](docs/subsystems/worktrees.md)、[会话和日志](docs/subsystems/records.md)、[工具缓存](docs/subsystems/tool-caches.md)、[撤销](docs/subsystems/undo.md)
-- 界面：[桌面端与界面](docs/subsystems/desktop.md)、[网页入口](docs/subsystems/web-shell.md)、[JSON 接口](docs/subsystems/web-api.md)、[定期提醒](docs/subsystems/reminder.md)
+- 界面：[桌面端与界面](docs/subsystems/desktop.md)、[网页入口](docs/subsystems/web-shell.md)、[JSON 接口](docs/subsystems/web-api.md)、[提醒与自动清理](docs/subsystems/reminder.md)
 - 项目：[功能路线图](docs/roadmap.md)、[代码规范](docs/code-standards.md)、[发布与签名验证](docs/subsystems/release.md)
 
 ## 开发
@@ -126,6 +194,8 @@ make test-ui   # 界面测试，需要 Node.js
 make cli       # 命令行版，得到 ./ajk
 make app       # macOS 桌面应用，得到 bin/AJK.app
 ```
+
+误删、漏扫或者认错了，欢迎[提 issue](https://github.com/zixin947/ajk/issues)。误删的问题最优先处理。
 
 ## 许可证
 
