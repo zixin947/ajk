@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/history"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/volume"
@@ -49,8 +49,6 @@ type sample struct {
 	Projects map[string]Project
 	Free     uint64
 }
-
-var mu sync.Mutex
 
 // recorded says that this system keeps track. The others have not been tried.
 var recorded = runtime.GOOS == "darwin"
@@ -138,13 +136,6 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 	if !recorded || len(r.Roots) == 0 {
 		return nil
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	path := filepath.Join(p.State, "usage.json")
-	var samples []sample
-	if b, e := os.ReadFile(path); e == nil && json.Unmarshal(b, &samples) != nil {
-		samples = nil
-	}
 	current := aggregate(r, now)
 	cfg, err := p.ReadConfig()
 	if err != nil {
@@ -157,6 +148,44 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 			current.Free = d.Free
 		}
 	}
+	var release func()
+	save = save && r.ReadableRoot
+	if save {
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			unlock, e := clean.UsageLock(p)
+			if e == nil {
+				release = unlock
+				break
+			}
+			if time.Now().After(deadline) {
+				save = false
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	// Read only after acquiring the lock. On timeout the atomic file is
+	// still safe for comparison, but this scan must not replace it.
+	path := filepath.Join(p.State, "usage.json")
+	var samples []sample
+	if b, e := os.ReadFile(path); e == nil {
+		if json.Unmarshal(b, &samples) != nil {
+			samples = nil
+		}
+	} else if !os.IsNotExist(e) {
+		save = false
+	}
+	var future []sample
+	for _, v := range samples {
+		if !v.Time.Before(now) {
+			if day(v.Time) == day(now) {
+				save = false
+			} else {
+				future = append(future, v)
+			}
+		}
+	}
 	if len(current.Unread) > 0 && slices.ContainsFunc(samples, func(v sample) bool {
 		return day(v.Time) == day(now) && v.Scope == current.Scope && v.Rules == current.Rules && len(v.Unread) == 0
 	}) {
@@ -167,8 +196,12 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 	})
 	samples = append(samples, current)
 	samples = samples[max(0, len(samples)-180):]
-	if save && r.ReadableRoot {
-		write(p.State, path, samples)
+	if save {
+		all := append(samples, future...)
+		write(p.State, path, all[max(0, len(all)-180):])
+	}
+	if release != nil {
+		release()
 	}
 	return compare(samples, p.HistoryFile())
 }
