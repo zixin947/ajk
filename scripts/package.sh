@@ -3,8 +3,11 @@ set -euo pipefail
 version=${1:?version}
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || exit 2
 out=${2:?empty output directory}
+shift 2
+if (( $# == 0 )); then set -- darwin; fi
 mkdir "$out"
-for os in darwin linux windows; do
+for os in "$@"; do
+  case "$os" in darwin|linux|windows) ;; *) exit 2 ;; esac
   for arch in amd64 arm64; do
     name=ajk
     if [[ $os == windows ]]; then name=ajk.exe; fi

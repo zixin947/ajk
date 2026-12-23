@@ -20,10 +20,17 @@ if [[ -L "$dest/ajk" || -e "$dest/ajk" && ! -f "$dest/ajk.install" ]]; then
 fi
 tmp=$(mktemp -d "$dest/.ajk-install.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
-for f in SHA256SUMS "$name"; do
+fetch() {
+  local f=$1
   curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 "$base/$f" -o "$tmp/$f"
-done
+}
+fetch SHA256SUMS
 expected=$(awk -v n="$name" '$2==n {print $1}' "$tmp/SHA256SUMS")
+if [[ -z "$expected" ]]; then
+  echo "最新版本没有这个平台的安装包" >&2
+  exit 1
+fi
+fetch "$name"
 if command -v sha256sum >/dev/null; then
   actual=$(sha256sum "$tmp/$name")
 else

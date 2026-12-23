@@ -13,16 +13,7 @@ class Ajk < Formula
       sha256 "@DARWIN_AMD64@"
     end
   end
-  on_linux do
-    on_arm do
-      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-linux-arm64.tar.gz"
-      sha256 "@LINUX_ARM64@"
-    end
-    on_intel do
-      url "https://github.com/zixin947/ajk/releases/download/v#{version}/ajk-linux-amd64.tar.gz"
-      sha256 "@LINUX_AMD64@"
-    end
-  end
+  depends_on :macos
   def install
     bin.install "ajk"
   end

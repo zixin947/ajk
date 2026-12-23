@@ -27,13 +27,15 @@ AJK 按项目列出占用，默认只勾选放着没动、又能重新生成的�
 
 ## 安装
 
+v0.3.0 只提供 macOS 安装包。
+
 ### macOS 桌面应用
 
 从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。支持 macOS 12 及以上，Intel 和 Apple 芯片通用。
 
 应用还没有经过苹果公证，第一次打开会被拦下。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。首次扫描时，macOS 会询问能否访问“文稿”等文件夹，不允许的文件夹会被跳过。
 
-### 命令行（macOS、Linux）
+### 命令行（macOS）
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.sh | bash
@@ -41,9 +43,10 @@ curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.s
 
 安装到 `~/.local/bin/ajk`，下载后会核对 SHA256。以后用 `ajk update` 更新。如果提示找不到 `ajk`，把 `~/.local/bin` 加进 `PATH`。
 
-### Windows
+### 其他平台
 
-从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `ajk-windows-amd64.tar.gz` 或 `ajk-windows-arm64.tar.gz`，解压得到 `ajk.exe`。
+- Windows 正在开发，暂不提供安装包。
+- Linux 本版不提供安装包。
 
 ### 给 Agent 用
 
@@ -74,7 +77,7 @@ ajk roots add PATH       # 增加扫描范围
 
 `scan`、`clean` 和 `history` 支持 `--json`。`ajk clean --safe --yes` 不再询问，直接清理默认勾选的项，用在脚本里要小心。
 
-在 macOS 上，AJK 优先按文件独占的磁盘空间估算可以腾出的大小。展开项目能看到内容大小与估算值的差别。详见 [v0.2.0 说明](docs/releases/v0.2.0.md)。
+在 macOS 上，AJK 优先按文件独占的磁盘空间估算可以腾出的大小。展开项目能看到内容大小与估算值的差别。详见 [v0.3.0 说明](docs/releases/v0.3.0.md)。
 
 ## 清理会不会影响开发
 
@@ -102,7 +105,7 @@ ajk roots add PATH       # 增加扫描范围
 
 ## 已知局限
 
-- 桌面应用目前只提供 macOS 版。Windows 和 Linux 的桌面版能编译，还没有在真机上验证。
+- 本版仅在 macOS 上提供桌面和命令行安装包。Windows、Linux 保留编译和测试检查。
 - 识别“谁留下的”，依据是文件所在的工作区和 Agent 的本机记录，不一定都能判断出来。
 - 默认范围是常见的代码目录和 Agent 工作过的项目。其他位置用 `ajk roots add` 或在设置里添加。
 
