@@ -140,6 +140,25 @@ func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy
 	}
 	return p.execute(ctx, paths, policy, io.Discard, nil, scope)
 }
+func (p *Plan) orderOutputs() {
+	// Preserve MSBuild evidence until the sibling bin has been checked.
+	objects := map[string]int{}
+	for n, c := range p.Items {
+		if c.Kind != scan.Build {
+			continue
+		}
+		parent := filepath.Dir(c.Path)
+		switch filepath.Base(c.Path) {
+		case "obj":
+			objects[parent] = n
+		case "bin":
+			if k, ok := objects[parent]; ok {
+				p.Items[k], p.Items[n] = p.Items[n], p.Items[k]
+			}
+		}
+	}
+}
+
 func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) error {
 	p.Trigger = "manual"
 	if scope != "" {
@@ -150,6 +169,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		return err
 	}
 	defer j.Close()
+	p.orderOutputs()
 	batch := policy.NewBatch()
 	for i := range p.Items {
 		c := &p.Items[i]

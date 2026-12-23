@@ -74,7 +74,7 @@ func (f fixture) exists(path string, want bool) {
 
 func TestCleanSafe(t *testing.T) {
 	f := setupClean(t)
-	old := f.add("dist", "app", true)
+	old := f.add(".turbo", "app", true)
 	recent := f.add("node_modules", "app", false)
 	key := f.add("build", ".env", true)
 	kept := f.add(".next", "app", true)
@@ -130,7 +130,7 @@ func TestCleanInteractive(t *testing.T) {
 
 func TestCleanRequiresJournal(t *testing.T) {
 	f := setupClean(t)
-	d := f.add("dist", "app", true)
+	d := f.add(".turbo", "app", true)
 	mustClean(t, os.MkdirAll(f.paths.HistoryFile(), 0700))
 	f.clean(1, "", "--yes")
 	f.exists(d, true)
@@ -196,7 +196,7 @@ func (fn beforeConfirm) Read(b []byte) (int, error) { fn(); return copy(b, "\nye
 
 func TestCleanRecheck(t *testing.T) {
 	f := setupClean(t)
-	dir := f.add("dist", "app", true)
+	dir := f.add(".turbo", "app", true)
 	var out bytes.Buffer
 	input := beforeConfirm(func() { mustClean(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("test"), 0600)) })
 	if code := runClean([]string{"--root", f.root, "--json"}, input, true, &out, &bytes.Buffer{}); code != 1 {
@@ -232,4 +232,13 @@ func TestCleanListing(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestOwnFiles(t *testing.T) {
+	f := setupClean(t)
+	d := f.add("dist", "notes.md", true)
+	b := f.add("build", "ICON.ICNS", true)
+	f.clean(0, "", "--yes")
+	f.exists(d, true)
+	f.exists(b, true)
 }
