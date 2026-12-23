@@ -1,7 +1,10 @@
 package reminder
 
 import (
+	"context"
+	"errors"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/testenv"
 	"github.com/zixin947/ajk/internal/volume"
 	"testing"
@@ -56,7 +59,7 @@ func TestLowDiskThreshold(t *testing.T) {
 	calls := 0
 	check := func() {
 		checkDisk(t.Context(), p, now, func(u Update) {
-			if !u.Notify || !u.LowDisk {
+			if !u.Notify || !u.LowDisk || u.Free != 12e9 {
 				t.Fatal(u)
 			}
 			calls++
@@ -71,6 +74,44 @@ func TestLowDiskThreshold(t *testing.T) {
 	check()
 	check()
 	if calls != 1 {
+		t.Fatal(calls)
+	}
+}
+func TestRetryWithoutHoldingLock(t *testing.T) {
+	testenv.Home(t)
+	p, e := appdir.Resolve()
+	if e != nil {
+		t.Fatal(e)
+	}
+	calls := 0
+	run := func(at time.Time) {
+		checkWith(t.Context(), p, at, func(Update) { t.Fatal("unexpected notification") }, func(string) *volume.Space { return &volume.Space{Strain: 1} }, func(context.Context, time.Time, time.Time) (Update, bool) {
+			release, err := clean.Lock(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			release()
+			calls++
+			return Update{Err: errors.New("offline")}, true
+		})
+	}
+	now := time.Now()
+	release, err := clean.Lock(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(now)
+	release()
+	if calls != 0 {
+		t.Fatal(calls)
+	}
+	run(now)
+	run(now.Add(5 * time.Hour))
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+	run(now.Add(6 * time.Hour))
+	if calls != 2 {
 		t.Fatal(calls)
 	}
 }

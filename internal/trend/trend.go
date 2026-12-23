@@ -16,7 +16,7 @@ import (
 	"github.com/zixin947/ajk/internal/volume"
 )
 
-const rules = 4
+const rules = 5
 
 type Point struct {
 	Time  time.Time `json:"time"`
@@ -40,6 +40,7 @@ type Trend struct {
 }
 type sample struct {
 	Point
+	Roots    []string
 	Rules    int
 	Scope    string
 	Kinds    map[scan.Kind]int64
@@ -53,8 +54,8 @@ var mu sync.Mutex
 func aggregate(r scan.Result, now time.Time) sample {
 	roots := slices.Clone(r.Roots)
 	slices.Sort(roots)
-	key, _ := json.Marshal(slices.Compact(roots))
-	s := sample{Rules: rules, Scope: string(key), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
+
+	s := sample{Rules: rules, Roots: slices.Compact(roots), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
 	trees := map[string]bool{}
 	for _, i := range r.Items {
 		if i.Kind == scan.Worktree {
@@ -118,7 +119,7 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 		return nil
 	}
 	settings, _ := json.Marshal([]any{cfg.Roots, cfg.Preferences.Agents})
-	current.Scope += string(settings)
+	current.Scope = string(settings)
 	if h, e := os.UserHomeDir(); e == nil {
 		if d := volume.Read(h); d != nil {
 			current.Free = d.Free
@@ -169,11 +170,11 @@ func compare(rows []sample, path string) *Trend {
 	if span < 20*time.Hour {
 		return nil
 	}
-	out := &Trend{Since: old.Time, Days: int((span + 24*time.Hour - 1) / (24 * time.Hour)), Projects: []Project{}}
+	out := &Trend{Since: old.Time, Days: max(1, int((span+12*time.Hour)/(24*time.Hour))), Projects: []Project{}}
 	for _, v := range rows[max(0, len(rows)-30):] {
 		out.Points = append(out.Points, v.Point)
 	}
-	out.Net = cur.Bytes - old.Bytes
+
 	projects := cur.Projects
 	for k, b := range old.Projects {
 		p, ok := projects[k]
@@ -202,12 +203,17 @@ func compare(rows []sample, path string) *Trend {
 		}
 		p.Cleaned += n
 		projects[k] = p
-		out.Cleaned += n
+
 	}) != nil {
 		return nil
 	}
-	out.Added = max(0, out.Net+out.Cleaned)
-	for _, p := range projects {
+	for k, p := range projects {
+		if _, ok := old.Projects[k]; !ok && k != "cache" && !slices.ContainsFunc(old.Roots, func(root string) bool { rel, e := filepath.Rel(root, k); return e == nil && filepath.IsLocal(rel) }) && !createdAfter(k, old.Time) {
+			continue
+		}
+		out.Net += p.Net
+		out.Cleaned += p.Cleaned
+		out.Added += max(0, p.Net+p.Cleaned)
 		p.Added = max(0, p.Net+p.Cleaned)
 		if p.Added >= 50000000 {
 			if p.Agents == nil {

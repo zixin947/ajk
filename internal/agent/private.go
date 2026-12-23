@@ -21,26 +21,33 @@ func (p Plugin) Found(home string) bool {
 	return false
 }
 func Private(home, path string) bool {
+	return PrivateOwner(home, path) != ""
+}
+func PrivateOwner(home, path string) string {
 	rel, e := filepath.Rel(home, path)
 	if e != nil || !filepath.IsLocal(rel) {
-		return false
+		return ""
 	}
 	rel = strings.ToLower(filepath.ToSlash(rel))
 	if !strings.HasPrefix(rel, ".") && !strings.HasPrefix(rel, "library/") {
-		return false
+		return ""
 	}
 	for _, allowed := range []string{".codex/worktrees/", ".claude/worktrees/", ".t3/worktrees/", ".t3/scratch/"} {
 		if strings.HasPrefix(rel+"/", allowed) {
-			return false
+			return ""
 		}
 	}
+	best, id := 0, ""
 	for _, p := range plugins {
 		for _, dir := range p.Private {
 			dir = strings.ToLower(dir)
 			if rel == dir || strings.HasPrefix(rel, dir+"/") {
-				return true
+				if len(dir) > best {
+					best = len(dir)
+					id = p.ID
+				}
 			}
 		}
 	}
-	return false
+	return id
 }

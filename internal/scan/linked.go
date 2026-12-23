@@ -37,7 +37,7 @@ func absolute(base, p string) string {
 // Linked checks both plain files without running Git in an untrusted directory.
 func Linked(home, main, tree string) bool {
 	h, e := filepath.EvalSymlinks(home)
-	if runtime.GOOS != "darwin" || e != nil || !contains(h, tree) || agent.Private(h, tree) || unsafeRoot(h, tree) || !realDir(tree) || !sameVolume(h, tree) || !realDir(main) {
+	if runtime.GOOS != "darwin" || e != nil || !contains(h, tree) || unsafeRoot(h, tree) || !realDir(tree) || !sameVolume(h, tree) || !realDir(main) {
 		return false
 	}
 	dot := filepath.Join(tree, ".git")
@@ -55,7 +55,7 @@ func (s *scanner) linked() {
 	if runtime.GOOS != "darwin" {
 		return
 	}
-	trees := map[string]string{}
+	trees := s.linkedDirs
 	for _, repo := range s.repos {
 		dir := filepath.Join(repo, ".git/worktrees")
 		if !realDir(dir) {
@@ -85,6 +85,7 @@ func (s *scanner) linked() {
 			trees[path] = repo
 		}
 	}
+	s.linkedDirs = trees
 	for path := range trees {
 		if !s.visited[path] {
 			s.pool.Add(func() { s.visitPath(path, 0, true) })
@@ -98,10 +99,22 @@ func (s *scanner) linked() {
 	for n, v := range s.result.Items {
 		for d := v.Path; d != filepath.Dir(d); d = filepath.Dir(d) {
 			if main := trees[d]; main != "" {
+				if owner := agent.PrivateOwner(s.home, d); owner != "" {
+					s.result.Items[n].Agent = owner
+				}
 				s.result.Items[n].LinkedRoot = d
 				s.result.Items[n].LinkedMain = main
 				break
 			}
 		}
 	}
+}
+
+func (s *scanner) inLinked(dir string) bool {
+	for d := dir; d != filepath.Dir(d); d = filepath.Dir(d) {
+		if s.linkedDirs[d] != "" {
+			return true
+		}
+	}
+	return false
 }

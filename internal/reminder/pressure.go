@@ -13,12 +13,13 @@ import (
 )
 
 type notice struct {
-	Last    time.Time
-	Low     time.Time
-	Free    uint64
-	Checked time.Time
-	Bytes   int64
-	Scope   string
+	RetryAfter time.Time
+	Last       time.Time
+	Low        time.Time
+	Free       uint64
+	Checked    time.Time
+	Bytes      int64
+	Scope      string
 }
 
 func noticeFile(p appdir.Paths) string { return filepath.Join(p.State, "notice.json") }
@@ -55,6 +56,9 @@ func lowDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func(U
 	checkDisk(ctx, p, now, callback, volume.Read)
 }
 func checkDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func(Update), read func(string) *volume.Space) {
+	checkWith(ctx, p, now, callback, read, tick)
+}
+func checkWith(ctx context.Context, p appdir.Paths, now time.Time, callback func(Update), read func(string) *volume.Space, rescan func(context.Context, time.Time, time.Time) (Update, bool)) {
 	cfg, e := p.ReadConfig()
 	if e != nil || !cfg.Preferences.Reminder.Enabled || !cfg.Preferences.Reminder.LowDisk {
 		return
@@ -72,13 +76,25 @@ func checkDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func
 	if e != nil {
 		return
 	}
-	defer unlock()
+	unlock()
 	key := digest(cfg.Scope())
 	if n.Scope != key || now.Before(n.Checked) || now.Sub(n.Checked) > 24*time.Hour {
-		u, ok := tick(ctx, time.Time{}, now)
+		if now.Before(n.RetryAfter) {
+			return
+		}
+		n.RetryAfter = now.Add(6 * time.Hour)
+		if !n.save(p) {
+			return
+		}
+		n = notices(p)
+		u, ok := rescan(ctx, time.Time{}, now)
 		if !ok || u.Err != nil || ctx.Err() != nil {
 			return
 		}
+		if notices(p) != n {
+			return
+		}
+		n.RetryAfter = time.Time{}
 		n.Bytes = u.Bytes
 		n.Scope = key
 		n.Checked = now
@@ -95,7 +111,7 @@ func checkDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func
 	n.Low = now
 	n.Free = d.Free
 	if n.save(p) {
-		callback(Update{Notify: true, LowDisk: true, Bytes: n.Bytes})
+		callback(Update{Notify: true, LowDisk: true, Free: d.Free, Bytes: n.Bytes})
 	}
 }
 
