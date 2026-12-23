@@ -84,3 +84,7 @@ coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、
 仅凭 package.json 识别的 dist 和 build，在仓库外、未被 Git 忽略或无法确认忽略状态时，只能手动选择，不参加自动清理。build 顶层有 .icns、entitlements*.plist 或 .nsh 打包资源时禁止清理，匹配不区分大小写。Gradle 的 build 沿用原规则。
 
 .NET 的 bin 逐文件核对同级 obj 下的 *.FileListAbsolute.txt 和 PublishOutputs.*.txt，以解析符号链接后的绝对路径为准。也接受清单所列 .deps.json 引用的运行时 DLL 和程序集同名的 .pdb、.xml。每份清单和依赖图最多 8 MiB。缺少依据、文件不匹配、链接或特殊文件都会阻止清理。访达留下的 .DS_Store 不算。项目移动后可能需要重新编译。删除前再次核对，同一项目先处理 bin 再处理 obj。
+
+### macOS 非 Git 项目
+
+从扫描根往下，优先取最外层有 Agent 工作记录或直接含可见普通文件的目录。家目录、默认扫描目录、桌面、文稿、下载、T3 scratch 和直接包含多个 Git 仓库的目录不作为合并依据。没有记录也没有根文件时仍可能拆开。多项目的上层如果有 README，也可能合并，活动判断因此更保守。嵌套仓库独立归类。旧列表复核会查看整个项目，项目归属变化时原默认选择需重新确认。恢复命令应在实际找到锁文件或依赖清单的目录执行。

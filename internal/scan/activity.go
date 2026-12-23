@@ -9,8 +9,9 @@ import (
 )
 
 type activity struct {
-	latest time.Time
-	bad    bool
+	visible bool
+	latest  time.Time
+	bad     bool
 }
 
 func (a *activity) add(t time.Time) {
@@ -112,7 +113,7 @@ func (s *scanner) activity() {
 			i.Notice = notice
 		}
 		if i.Kind == Dependency {
-			i.Restore, i.RestoreCommand = restore(i.Path, root)
+			i.Restore, i.RestoreCommand, i.RestoreDir = restore(i.Path, root)
 		}
 		if i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
 			i.DefaultSelected = false
@@ -120,7 +121,7 @@ func (s *scanner) activity() {
 	}
 	s.result.Recount()
 }
-func restore(path, root string) (string, string) {
+func restore(path, root string) (string, string, string) {
 	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
 	manifests := map[string]string{"package.json": "npm install"}
 	py := rules[filepath.Base(path)].inside
@@ -128,23 +129,23 @@ func restore(path, root string) (string, string) {
 		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}
 	}
-	state, cmd := "none", ""
+	state, cmd, base := "none", "", ""
 	for d := filepath.Dir(path); contains(root, d); d = filepath.Dir(d) {
 		for _, l := range locks {
 			if f, e := os.Lstat(filepath.Join(d, l[0])); e == nil && f.Mode().IsRegular() {
-				return "locked", l[1]
+				return "locked", l[1], d
 			}
 		}
 		if state == "none" {
 			entries, e := os.ReadDir(d)
 			if e != nil {
-				return "none", ""
+				return "none", "", ""
 			}
 			for _, f := range entries {
 				c, ok := manifests[f.Name()]
 				req, _ := filepath.Match("requirements*.txt", f.Name())
 				if f.Type().IsRegular() && (ok || py && req) {
-					state, cmd = "listed", c
+					state, cmd, base = "listed", c, d
 					break
 				}
 			}
@@ -153,5 +154,5 @@ func restore(path, root string) (string, string) {
 			break
 		}
 	}
-	return state, cmd
+	return state, cmd, base
 }

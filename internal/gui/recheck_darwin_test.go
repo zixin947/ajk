@@ -382,3 +382,48 @@ func TestFreshBuildReview(t *testing.T) {
 		mustV(t, os.WriteFile(ignore, nil, 0600))
 	}
 }
+
+func TestLooseReview(t *testing.T) {
+	for _, mode := range []string{"elsewhere", "session"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustV(t, e)
+			d := filepath.Join(h, "code/demo")
+			put := func(path, body string) {
+				mustV(t, os.MkdirAll(filepath.Dir(path), 0700))
+				mustV(t, os.WriteFile(path, []byte(body), 0600))
+			}
+			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/file", "api/main.py"} {
+				put(filepath.Join(d, n), "")
+			}
+			old := time.Now().Add(-720 * time.Hour)
+			mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
+				if e != nil {
+					return e
+				}
+				return os.Chtimes(p, old, old)
+			}))
+			paths, e := appdir.Resolve()
+			mustV(t, e)
+			c, e := paths.ReadConfig()
+			mustV(t, e)
+			r := scan.Run(h, c, nil)
+			i := r.Items[0]
+			if !i.DefaultSelected {
+				t.Fatal(i)
+			}
+			(&api{result: &r, scannedAt: now()}).save(paths, c)
+			_, a := newHandler(Options{})
+			if mode == "session" {
+				mustV(t, os.Symlink(d, filepath.Join(h, "alias")))
+				put(filepath.Join(h, "sessions/new"), filepath.Join(h, "alias"))
+			} else {
+				put(filepath.Join(d, "api/main.py"), "changed")
+			}
+			code, out := post(t, a, "/api/plan", object{"scanId": a.scanID, "ids": []string{i.ID}})
+			if code != 200 || out["planned"] != float64(0) {
+				t.Fatal(code, out)
+			}
+		})
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -238,6 +239,7 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 		name := e.Name()
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
+				a.visible = a.visible || !strings.HasPrefix(name, ".")
 				a.add(f.ModTime())
 			} else {
 				a.bad = true
@@ -435,6 +437,27 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	}
 	if ctx.Err() != nil {
 		return Result{}
+	}
+	if runtime.GOOS == "darwin" {
+		count := len(s.result.Items)
+		if len(roots) > 0 && discover {
+			s.records(true)
+			s.records(false)
+		}
+		s.groupLoose()
+		// Explicit roots use session activity without returning session files.
+		for _, v := range s.result.Items[count:] {
+			if v.Kind == AgentSession && s.visited[v.Project.Root] {
+				a := s.times[v.Project.Root]
+				if f, e := os.Lstat(v.Path); e == nil {
+					a.add(f.ModTime())
+				} else {
+					a.bad = true
+				}
+				s.times[v.Project.Root] = a
+			}
+		}
+		s.result.Items = s.result.Items[:count]
 	}
 	if sel != nil {
 		// Re-read session metadata rather than relying on timestamps in an untrusted snapshot.

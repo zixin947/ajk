@@ -129,7 +129,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			}
 		}
 		if item.Restore != "" {
-			fmt.Fprintln(out, "  恢复依据", item.Restore, item.RestoreCommand)
+			fmt.Fprintln(out, "  恢复依据", item.Restore, item.RestoreDir, item.RestoreCommand)
 		}
 		if item.Merged != "" {
 			fmt.Fprintf(out, "  合并至 %q %s（仅本地记录）\n", item.MergedInto, item.Merged)

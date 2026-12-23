@@ -33,7 +33,7 @@ func TestRestoreState(t *testing.T) {
 		if x.name != "" {
 			write(t, filepath.Join(h, x.name), "")
 		}
-		if got, _ := restore(v, h); got != x.want {
+		if got, _, _ := restore(v, h); got != x.want {
 			t.Fatal(got)
 		}
 	}
