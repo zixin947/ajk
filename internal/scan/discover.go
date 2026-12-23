@@ -336,12 +336,12 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(context.Background(), home, config, roots, discover, nil, nil)
+	return run(context.Background(), home, config, roots, discover, nil, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(context.Background(), home, config, nil, true, watch, nil)
+	return run(context.Background(), home, config, nil, true, watch, nil, nil)
 }
 
 // Selection contains identities only. Paths never become search roots.
@@ -354,9 +354,14 @@ type Selection struct {
 }
 
 func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
-	return run(ctx, home, config, nil, true, watch, sel)
+	return run(ctx, home, config, nil, true, watch, sel, nil)
 }
-func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection) Result {
+
+// RunDisplay permits reuse only for an automatic UI refresh.
+func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
+	return run(ctx, home, config, nil, true, watch, nil, prior)
+}
+func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s := newScanner()
 	s.ctx = ctx
 	s.times = map[string]activity{}
@@ -403,6 +408,17 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 		s.evidence()
 		s.tools()
+		for k := range s.result.Items {
+			i := &s.result.Items[k]
+			if i.Kind != ToolCache {
+				continue
+			}
+			old := prior[i.Path]
+			age := time.Since(old.MeasuredAt)
+			if old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
+				i.Size, i.LastActivity, i.MeasuredAt = old.Size, old.LastActivity, old.MeasuredAt
+			}
+		}
 	}
 	if ctx.Err() != nil {
 		return Result{}

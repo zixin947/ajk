@@ -47,6 +47,7 @@ type Size struct {
 	Status   string `json:"status"`
 }
 type Item struct {
+	MeasuredAt             time.Time         `json:"-"`
 	LinkedRoot, LinkedMain string            `json:"-"`
 	ActivityRoot           string            `json:"-"`
 	StrictOccupancy        bool              `json:"-"`

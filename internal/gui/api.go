@@ -57,6 +57,7 @@ type api struct {
 	cleaning        cleaningFlag
 }
 type request struct {
+	Full                                                     bool
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
 	IDs, Branches                                            []string
 	Agents                                                   []struct {
@@ -212,7 +213,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "/api/scan":
-		a.begin(paths, cfg, home)
+		a.beginScan(paths, cfg, home, !q.Full)
 	case "/api/plan":
 		reviewed := a.checkPlan(w, r, q, paths, cfg, home)
 		if reviewed == nil {
@@ -341,6 +342,9 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 
 // begin starts a scan unless something is already running. Call it locked.
 func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
+	a.beginScan(paths, cfg, home, false)
+}
+func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reuse bool) {
 	if a.scanning != nil || a.check != nil || a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
@@ -359,6 +363,15 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &operation{cancel: cancel, done: make(chan struct{})}
 	a.scanning = job
+	var prior map[string]scan.Item
+	if reuse && a.result != nil && a.scopeKey == scope(cfg) {
+		prior = map[string]scan.Item{}
+		for _, i := range a.result.Items {
+			if i.Kind == scan.ToolCache {
+				prior[i.Path] = i
+			}
+		}
+	}
 	go func() {
 		defer cancel()
 		defer func() {
@@ -372,11 +385,11 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 			a.scanning = nil
 			close(job.done)
 		}()
-		a.start(ctx, paths, cfg, home)
+		a.start(ctx, paths, cfg, home, prior)
 	}()
 }
 
-func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, home string) {
+func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, home string, prior map[string]scan.Item) {
 	step := func(p scan.Progress) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -387,7 +400,16 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
 		a.rev++
 	}
-	r := scan.RunContext(ctx, home, cfg, step, nil)
+	if len(prior) > 0 {
+		if err := history.Visit(paths.HistoryFile(), func(e history.Event) {
+			if i, ok := prior[e.Path]; ok && !e.Time.Before(i.MeasuredAt) {
+				delete(prior, e.Path)
+			}
+		}); err != nil {
+			prior = nil
+		}
+	}
+	r := scan.RunDisplay(ctx, home, cfg, step, prior)
 	if ctx.Err() != nil {
 		return
 	}
