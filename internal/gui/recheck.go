@@ -90,7 +90,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	if refresh {
 		var hints []string
 		for _, v := range previous {
-			hints = append(hints, v.Path)
+			hints = append(hints, v.Path, v.Project.Root)
 		}
 		for repo := range repos {
 			hints = append(hints, repo)

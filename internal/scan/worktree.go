@@ -117,12 +117,19 @@ func identity(ctx context.Context, path string) (string, string) {
 func (s *scanner) worktree(path string) {
 	owner := registered(s.home, path)
 	if owner == "" {
+		main, e := project(path)
+		if e == nil && main != "" && main != path && Linked(s.home, main, path) {
+			s.addTree(path, main, "")
+		}
 		return
 	}
 	main, _ := identity(s.ctx, path)
 	if main == "" {
 		return
 	}
+	s.addTree(path, main, owner)
+}
+func (s *scanner) addTree(path, main, owner string) {
 	s.add(Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
 }
 
@@ -185,7 +192,7 @@ func reachable(ctx context.Context, main, head string) bool {
 func CheckWorktree(ctx context.Context, home string, item *Item) string {
 	path := item.Path
 	main, meta := identity(ctx, path)
-	if main == "" || main != item.Project.Root || item.Agent == "" || registered(home, path) != item.Agent {
+	if main == "" || main != item.Project.Root || (item.Agent == "" && !Linked(home, main, path)) || registered(home, path) != item.Agent {
 		return "工作树身份未知"
 	}
 	var reasons []string

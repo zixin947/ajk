@@ -369,6 +369,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.routes = map[string]bool{}
 		s.expand = map[string]bool{}
 		for _, path := range sel.Paths {
+			if !filepath.IsAbs(path) {
+				continue
+			}
 			s.expand[filepath.Dir(path)] = true
 			for d := path; d != filepath.Dir(d); d = filepath.Dir(d) {
 				s.routes[d] = true
@@ -381,6 +384,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 	}
 	s.pool.RunContext(ctx, crew.Size())
+	if ctx.Err() == nil {
+		s.linked()
+	}
 	if ctx.Err() != nil {
 		return Result{}
 	}

@@ -227,3 +227,8 @@ func privateBytes(fd int, m *metadata) int64 {
 	}
 	return int64(min(uint64(m.Size()), le.Uint64(b[24:])))
 }
+
+func sameVolume(a, b string) bool {
+	var x, y syscall.Stat_t
+	return syscall.Stat(a, &x) == nil && syscall.Stat(b, &y) == nil && x.Dev == y.Dev
+}
