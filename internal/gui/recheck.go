@@ -23,8 +23,8 @@ import (
 var fromLast = runtime.GOOS == "darwin"
 
 // wholeProjects has that look at all of a project, for how lately it was
-// worked on. Elsewhere the folder around an item is the project.
-var wholeProjects = false
+// worked on. A sibling package may have changed since the last scan.
+var wholeProjects = runtime.GOOS == "darwin"
 
 type operation struct {
 	cancel   context.CancelFunc
@@ -49,6 +49,8 @@ func reason(old, i scan.Item) string {
 		return "没有恢复依据了"
 	case i.LastActivity.After(old.LastActivity):
 		return "上次扫描后重新生成过"
+	case i.Project.Root != old.Project.Root:
+		return "项目范围在上次扫描后有变化"
 	case i.ProjectActivity != old.ProjectActivity || i.ProjectActivity == "":
 		return "项目在上次扫描后有改动"
 	default:
@@ -151,7 +153,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		v := choice.Item
 		before := previous[v.ID]
 		checked[v.ID] = v
-		if before.DefaultSelected && (!v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
+		if before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
 			v.DefaultSelected = false
 			checked[v.ID] = v
 			changed = append(changed, change{v, reason(before, v)})

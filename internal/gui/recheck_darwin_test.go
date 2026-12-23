@@ -20,7 +20,7 @@ import (
 )
 
 func init() {
-	agent.Register(agent.Plugin{ID: "fixture", BranchPrefix: "fixture/", Records: []agent.Record{{Dir: "sessions", Pattern: "^new$", Cwd: func(b []byte) (string, error) { return string(b), nil }}}})
+	agent.Register(agent.Plugin{ID: "fixture", BranchPrefix: "fixture/", Records: []agent.Record{{Dir: "sessions", Pattern: "^(new|group[0-9]+)$", Cwd: func(b []byte) (string, error) { return string(b), nil }}}})
 }
 func mustV(t *testing.T, e error) {
 	t.Helper()
@@ -149,7 +149,7 @@ func TestCheckedTree(t *testing.T) {
 			d := filepath.Join(h, "code/demo")
 			mustV(t, os.MkdirAll(d, 0700))
 			repoGit(t, d, "init", "-b", "main")
-			mustV(t, os.WriteFile(filepath.Join(d, "package.json"), nil, 0600))
+			mustV(t, os.WriteFile(filepath.Join(d, "package.json"), []byte("{}"), 0600))
 			repoGit(t, d, "add", ".")
 			repoGit(t, d, "commit", "-m", "base")
 			repoGit(t, d, "branch", "fixture/old")
@@ -311,7 +311,7 @@ func TestForgedRoots(t *testing.T) {
 	h := filepath.Dir(filepath.Dir(d))
 	outside := filepath.Join(h, "Documents/not-scanned")
 	mustV(t, os.MkdirAll(filepath.Join(outside, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(outside, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(outside, "package.json"), []byte("{}"), 0600))
 	v := &a.result.Items[0]
 	v.Path = filepath.Join(outside, "dist")
 	v.ID = fmt.Sprintf("%x", sha256.Sum256([]byte(v.Path)))
@@ -331,7 +331,7 @@ func TestManualBuildReview(t *testing.T) {
 	mustV(t, e)
 	root := filepath.Join(h, "code/demo")
 	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	c, e := p.ReadConfig()
 	mustV(t, e)
 	r := scan.Run(h, c, nil)
@@ -363,7 +363,7 @@ func TestFreshBuildReview(t *testing.T) {
 	mustV(t, e)
 	root := filepath.Join(h, "code/demo")
 	mustV(t, os.MkdirAll(filepath.Join(root, "dist"), 0700))
-	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), nil, 0600))
+	mustV(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	mustV(t, exec.Command("git", "init", "-q", root).Run())
 	ignore := filepath.Join(root, ".gitignore")
 	mustV(t, os.WriteFile(ignore, []byte("dist\n"), 0600))
@@ -380,5 +380,124 @@ func TestFreshBuildReview(t *testing.T) {
 			t.Fatal(got.plan.Protected)
 		}
 		mustV(t, os.WriteFile(ignore, nil, 0600))
+	}
+}
+
+func TestLooseReview(t *testing.T) {
+	for _, mode := range []string{"elsewhere", "session"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustV(t, e)
+			d := filepath.Join(h, "code/demo")
+			put := func(path, body string) {
+				mustV(t, os.MkdirAll(filepath.Dir(path), 0700))
+				mustV(t, os.WriteFile(path, []byte(body), 0600))
+			}
+			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/file", "api/main.py"} {
+				put(filepath.Join(d, n), "{}")
+			}
+			old := time.Now().Add(-720 * time.Hour)
+			mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
+				if e != nil {
+					return e
+				}
+				return os.Chtimes(p, old, old)
+			}))
+			paths, e := appdir.Resolve()
+			mustV(t, e)
+			c, e := paths.ReadConfig()
+			mustV(t, e)
+			r := scan.Run(h, c, nil)
+			i := r.Items[0]
+			if !i.DefaultSelected {
+				t.Fatal(i)
+			}
+			(&api{result: &r, scannedAt: now()}).save(paths, c)
+			_, a := newHandler(Options{})
+			if mode == "session" {
+				mustV(t, os.Symlink(d, filepath.Join(h, "alias")))
+				put(filepath.Join(h, "sessions/new"), filepath.Join(h, "alias"))
+			} else {
+				put(filepath.Join(d, "api/main.py"), "changed")
+			}
+			code, out := post(t, a, "/api/plan", object{"scanId": a.scanID, "ids": []string{i.ID}})
+			if code != 200 || out["planned"] != float64(0) {
+				t.Fatal(code, out)
+			}
+		})
+	}
+}
+
+func TestSessionContainer(t *testing.T) {
+	for _, mode := range []string{"idle", "active", "single", "readme"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustV(t, e)
+			root := filepath.Join(h, "my work")
+			cfg := appdir.Config{Roots: []string{root}}
+			old := time.Now().Add(-50 * 24 * time.Hour)
+			put := func(p, data string) {
+				mustV(t, os.MkdirAll(filepath.Dir(p), 0700))
+				mustV(t, os.WriteFile(p, []byte(data), 0600))
+				mustV(t, os.Chtimes(p, old, old))
+			}
+			for j, n := range []string{"one", "two", "three"} {
+				d := filepath.Join(root, n)
+				put(filepath.Join(d, "package.json"), "{}")
+				put(filepath.Join(d, "node_modules/a"), "")
+				mustV(t, os.Chtimes(filepath.Join(d, "node_modules"), old, old))
+				if j == 0 || mode != "single" {
+					put(filepath.Join(h, "sessions", fmt.Sprintf("group%d", j)), d)
+				}
+			}
+			if mode == "readme" {
+				put(filepath.Join(root, "README"), "")
+			}
+			parent := filepath.Join(h, "sessions/group3")
+			put(parent, root)
+			if mode == "active" {
+				mustV(t, os.Chtimes(parent, time.Now(), time.Now()))
+			}
+			r := scan.Run(h, cfg, nil)
+			count := 0
+			for _, i := range r.Items {
+				if i.Kind != scan.Dependency {
+					continue
+				}
+				count++
+				want := filepath.Dir(i.Path)
+				if mode == "single" || mode == "readme" {
+					want = root
+				}
+				if i.Project.Root != want || i.DefaultSelected != (mode != "active") {
+					t.Fatal(mode, i)
+				}
+				sel := &scan.Selection{Paths: []string{i.Path, want}, Projects: []string{want}, IDs: map[string]bool{i.ID: true}}
+				partial := scan.RunContext(t.Context(), h, cfg, nil, sel)
+				found := false
+				for _, v := range partial.Items {
+					if v.ID == i.ID {
+						found = true
+						if v.Project.Root != want || v.DefaultSelected != i.DefaultSelected {
+							t.Fatal("partial", v)
+						}
+					}
+				}
+				if !found {
+					t.Fatal("missing")
+				}
+			}
+			if count != 3 {
+				t.Fatal(count)
+			}
+		})
+	}
+}
+
+func TestProjectRangeReason(t *testing.T) {
+	old := scan.Item{Project: scan.Project{Root: "demo"}}
+	changed := scan.Item{Project: scan.Project{Root: "web"}, ProjectActivity: "new"}
+	if got := reason(old, changed); got != "项目范围在上次扫描后有变化" {
+		t.Fatal(got)
 	}
 }

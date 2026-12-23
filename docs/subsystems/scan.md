@@ -55,7 +55,7 @@ Windows 启动 git 较慢。从目录向上到盘符，按给定路径和解析�
 
 复用发现阶段读取的普通文件时间，排除识别出的产物与 Git 对象。合并 Git 的 index、HEAD、logs/HEAD 和已识别的项目会话时间。工作区按自身位置判断。未遍历的隐藏目录、vendor、Pods 和未识别的会话不计入活动。活动未知时不预选。
 
-从依赖所在目录向上查到项目根，锁文件优先于清单。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
+优先使用依赖所在目录的锁文件。Python 只认虚拟环境同级的锁文件或清单。Node 子包有 package.json 时，最多向上查到项目根，只有上层工作区明确包含子包才使用它的锁文件。pnpm 逐行读取不超过 64 MiB 的 pnpm-lock.yaml，在各文档的顶层 importers 中精确匹配子包相对路径（两格缩进），命中即停。npm、Yarn 和 Bun 读取 package.json 的 workspaces 数组或 packages 对象，支持 `./`、`*`、`**` 和 `!` 排除。同级 package.json 必须是可读的 JSON 对象（允许 UTF-8 BOM，上限 1 MiB），否则即使有锁文件也记为 none。工作区键名区分大小写。上层有锁文件但模式无法解析时记为 none，不预选也不自动清理。明确不包含子包时在子包目录运行 npm install。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
 
 ## 测试和新增构建产物
 
@@ -84,3 +84,7 @@ coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、
 仅凭 package.json 识别的 dist 和 build，在仓库外、未被 Git 忽略或无法确认忽略状态时，只能手动选择，不参加自动清理。build 顶层有 .icns、entitlements*.plist 或 .nsh 打包资源时禁止清理，匹配不区分大小写。Gradle 的 build 沿用原规则。
 
 .NET 的 bin 逐文件核对同级 obj 下的 *.FileListAbsolute.txt 和 PublishOutputs.*.txt，以解析符号链接后的绝对路径为准。也接受清单所列 .deps.json 引用的运行时 DLL 和程序集同名的 .pdb、.xml。每份清单和依赖图最多 8 MiB。缺少依据、文件不匹配、链接或特殊文件都会阻止清理。访达留下的 .DS_Store 不算。项目移动后可能需要重新编译。删除前再次核对，同一项目先处理 bin 再处理 obj。
+
+### macOS 非 Git 项目
+
+从扫描根往下，优先取最外层有 Agent 工作记录或直接含可见普通文件的目录。家目录、默认扫描目录、桌面、文稿、下载、T3 scratch 和直接包含多个 Git 仓库的目录不作为合并依据。自建目录没有可见普通文件，且自身和至少两个不同子目录树都有会话时，各子项目分开归类。总目录自身的会话活动仍保护每个子项目，兄弟项目之间互不影响。只有一个子目录树有会话时仍合并。没有记录也没有根文件时仍可能拆开。多项目的上层如果有 README，也可能合并，活动判断因此更保守。嵌套仓库独立归类。旧列表复核会查看整个项目，项目归属变化时原默认选择需重新确认。恢复命令应在实际找到锁文件或依赖清单的目录执行。

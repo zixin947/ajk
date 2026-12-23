@@ -22,6 +22,7 @@ type Event struct {
 	Trigger        string             `json:"trigger,omitempty"`
 	Kind           scan.Kind          `json:"kind,omitempty"`
 	Repo           string             `json:"repo,omitempty"`
+	RestoreDir     string             `json:"restoreDir,omitempty"`
 	RestoreCommand string             `json:"restoreCommand"`
 	Fingerprint    *check.Fingerprint `json:"fingerprint,omitempty"`
 	Main           string             `json:"main,omitempty"`

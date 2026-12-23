@@ -59,7 +59,7 @@ func TestAPI(t *testing.T) {
 	if e := os.MkdirAll(dist, 0700); e != nil {
 		t.Fatal(e)
 	}
-	if e := os.WriteFile(filepath.Join(root, "package.json"), nil, 0600); e != nil {
+	if e := os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600); e != nil {
 		t.Fatal(e)
 	}
 	call("/api/settings", object{"theme": "bad"}, 400)

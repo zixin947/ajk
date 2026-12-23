@@ -1,0 +1,76 @@
+package reminder
+
+import (
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestLooseAuto(t *testing.T) {
+	h := testenv.Home(t)
+	d := filepath.Join(h, "code/demo")
+	old := time.Now().Add(-720 * time.Hour)
+	for _, n := range []string{"web/node_modules", "web/package.json", "README", "api/main.py"} {
+		p := filepath.Join(d, n)
+		if e := os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if n == "web/node_modules" {
+			if e := os.Mkdir(p, 0700); e != nil {
+				t.Fatal(e)
+			}
+		} else if e := os.WriteFile(p, []byte("{}"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		if n != "api/main.py" {
+			if e := os.Chtimes(p, old, old); e != nil {
+				t.Fatal(e)
+			}
+		}
+	}
+	r := scan.Run(h, appdir.Config{}, nil)
+	if len(r.Items) != 1 || eligible(r.Items[0], time.Now(), 14) || r.Items[0].DefaultSelected {
+		t.Fatal(r.Items)
+	}
+}
+
+func TestUnrelatedPythonManifest(t *testing.T) {
+	h := testenv.Home(t)
+	d := filepath.Join(h, "code/demo")
+	for _, n := range []string{"requirements.txt", "tools/.venv/pyvenv.cfg", "api/requirements.txt", "api/.venv/pyvenv.cfg"} {
+		p := filepath.Join(d, n)
+		if e := os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(p, nil, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	old := time.Now().Add(-60 * 24 * time.Hour)
+	if e := filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
+		if e != nil {
+			return e
+		}
+		return os.Chtimes(p, old, old)
+	}); e != nil {
+		t.Fatal(e)
+	}
+	r := scan.Run(h, appdir.Config{}, nil)
+	if len(r.Items) != 2 {
+		t.Fatal(r.Items)
+	}
+	for _, i := range r.Items {
+		dir := filepath.Dir(i.Path)
+		if filepath.Base(dir) == "tools" {
+			if i.Restore != "none" || i.DefaultSelected || eligible(i, time.Now(), 14) {
+				t.Fatal(i)
+			}
+		} else if i.Restore != "listed" || i.RestoreDir != dir || !i.DefaultSelected {
+			t.Fatal(i)
+		}
+	}
+}

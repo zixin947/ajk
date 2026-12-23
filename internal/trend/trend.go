@@ -16,7 +16,7 @@ import (
 	"github.com/zixin947/ajk/internal/volume"
 )
 
-const rules = 5
+const rules = 6
 
 type Point struct {
 	Time  time.Time `json:"time"`

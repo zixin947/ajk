@@ -55,6 +55,7 @@ type Item struct {
 	MergedInto             string            `json:"mergedInto,omitempty"`
 	ProjectActivity        string            `json:"projectActivity"`
 	Restore                string            `json:"restore"`
+	RestoreDir             string            `json:"restoreDir,omitempty"`
 	RestoreCommand         string            `json:"restoreCommand"`
 	Tool                   string            `json:"tool,omitempty"`
 	Notice                 string            `json:"notice,omitempty"`
