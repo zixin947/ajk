@@ -250,7 +250,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
-	if agent.Private(p.Home, i.Path) {
+	if agent.Private(p.Home, i.Path) && (i.LinkedRoot == "" || !(i.Kind == scan.Worktree && i.Path == i.LinkedRoot || below(i.LinkedRoot, i.Path))) {
 		return errors.New("Agent 数据目录")
 	}
 	if i.LinkedRoot != "" {
@@ -260,9 +260,9 @@ func (p Policy) validateItem(i scan.Item) error {
 		for _, root := range p.Roots {
 			if root == i.LinkedMain || below(root, i.LinkedMain) {
 				if i.Path == i.LinkedRoot && i.Kind == scan.Worktree {
-					p.Roots = append(p.Roots, filepath.Dir(i.LinkedRoot))
+					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], filepath.Dir(i.LinkedRoot))
 				} else if below(i.LinkedRoot, i.Path) {
-					p.Roots = append(p.Roots, i.LinkedRoot)
+					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], i.LinkedRoot)
 				}
 				break
 			}

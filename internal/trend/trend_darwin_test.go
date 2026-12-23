@@ -42,6 +42,14 @@ func TestDaily(t *testing.T) {
 		t.Fatal(got)
 	}
 	r.Roots = []string{h + "/new"}
+	if Record(p, r, time.Now(), false) == nil {
+		t.Fatal("discovered root reset trend")
+	}
+	p.Config = h
+	cfg := appdir.Config{Roots: r.Roots}
+	if e := p.SaveConfig(cfg); e != nil {
+		t.Fatal(e)
+	}
 	if Record(p, r, time.Now(), false) != nil {
 		t.Fatal("scope")
 	}
@@ -50,5 +58,24 @@ func TestDaily(t *testing.T) {
 	}
 	if Record(p, r, time.Now(), true) != nil {
 		t.Fatal("corrupt")
+	}
+}
+
+func TestMovingRoots(t *testing.T) {
+	h := testenv.Home(t)
+	now := time.Now()
+	old := now.Add(-169 * time.Hour)
+	before := sample{Point: Point{Time: old}, Projects: map[string]Project{"gone": {Delta: Delta{Net: 200000000}}}, Roots: []string{h + "/stable"}}
+	newDir := filepath.Join(h, "new")
+	if e := os.Mkdir(newDir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	after := sample{Point: Point{Time: time.Now()}, Projects: map[string]Project{}}
+	for k, n := range map[string]int64{h + "/stable/tiny": 100, newDir: 60000000, h + "/unknown": 90000000} {
+		after.Projects[k] = Project{Project: scan.Project{Root: k}, Delta: Delta{Net: n}}
+	}
+	got := compare([]sample{before, after}, filepath.Join(h, "none"))
+	if got == nil || got.Added != 60000100 || got.Net != -139999900 || got.Days != 7 || len(got.Projects) != 1 {
+		t.Fatal(got)
 	}
 }
