@@ -13,6 +13,7 @@ import (
 	"github.com/zixin947/ajk/internal/history"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -260,6 +261,7 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 	if ctx.Err() != nil {
 		return
 	}
+	trend.Record(p, r, now, true)
 	if !r.ReadableRoot {
 		skip("扫描范围不可读")
 		return

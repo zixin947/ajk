@@ -216,7 +216,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			status = "失败 " + r.Error
 		}
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
-		event := history.Event{Kind: c.Kind, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		event := history.Event{ProjectRoot: c.Project.Root, ContentBytes: contentBytes(*c, r), Kind: c.Kind, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
 		if c.Kind == "branch" {
 			event.Repo = c.Path
 			event.Branch = c.Branch
@@ -250,4 +250,11 @@ func formatSize(n int64) string {
 		value /= 1000
 	}
 	return ""
+}
+
+func contentBytes(c Choice, r safety.Result) int64 {
+	if c.Kind == scan.ToolCache {
+		return r.Bytes
+	}
+	return c.Size.Bytes
 }

@@ -1,0 +1,236 @@
+// Package trend stores daily aggregates, never item paths or session bodies.
+package trend
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/volume"
+)
+
+const rules = 5
+
+type Point struct {
+	Time  time.Time `json:"time"`
+	Bytes int64     `json:"bytes"`
+}
+type Delta struct {
+	Added   int64 `json:"added"`
+	Cleaned int64 `json:"cleaned"`
+	Net     int64 `json:"net"`
+}
+type Project struct {
+	scan.Project
+	Delta
+}
+type Trend struct {
+	Since time.Time `json:"since"`
+	Days  int       `json:"days"`
+	Delta
+	Projects []Project `json:"projects"`
+	Points   []Point   `json:"points"`
+}
+type sample struct {
+	Point
+	Roots    []string
+	Rules    int
+	Scope    string
+	Kinds    map[scan.Kind]int64
+	Records  int64
+	Projects map[string]Project
+	Free     uint64
+}
+
+var mu sync.Mutex
+
+func aggregate(r scan.Result, now time.Time) sample {
+	roots := slices.Clone(r.Roots)
+	slices.Sort(roots)
+
+	s := sample{Rules: rules, Roots: slices.Compact(roots), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
+	trees := map[string]bool{}
+	for _, i := range r.Items {
+		if i.Kind == scan.Worktree {
+			trees[i.Path] = true
+		}
+	}
+	for _, i := range r.Items {
+		if scan.IsRecord(i) {
+			s.Records += i.Size.Bytes
+			continue
+		}
+		if !i.Kind.BuildLike() && i.Kind != scan.Dependency && i.Kind != scan.ToolCache && i.Kind != scan.Worktree {
+			continue
+		}
+		nested := false
+		for d := filepath.Dir(i.Path); d != filepath.Dir(d); d = filepath.Dir(d) {
+			if trees[d] {
+				nested = true
+				break
+			}
+		}
+		if nested {
+			continue
+		}
+		root := i.Project.Root
+		if i.Kind == scan.ToolCache {
+			root = "cache"
+		}
+		p := s.Projects[root]
+		p.Root = root
+		if root != "cache" {
+			p.Name = i.Project.Name
+		}
+		for _, a := range append(slices.Clone(i.Project.Agents), i.Agent) {
+			if a != "" && !slices.Contains(p.Agents, a) {
+				p.Agents = append(p.Agents, a)
+			}
+		}
+		p.Net += i.Size.Bytes
+		s.Projects[root] = p
+		s.Kinds[i.Kind] += i.Size.Bytes
+		s.Bytes += i.Size.Bytes
+	}
+	return s
+}
+func day(t time.Time) string { return t.Local().Format("2006-01-02") }
+func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
+	if runtime.GOOS != "darwin" || len(r.Roots) == 0 {
+		return nil
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	path := filepath.Join(p.State, "usage.json")
+	var samples []sample
+	if b, e := os.ReadFile(path); e == nil && json.Unmarshal(b, &samples) != nil {
+		samples = nil
+	}
+	current := aggregate(r, now)
+	cfg, err := p.ReadConfig()
+	if err != nil {
+		return nil
+	}
+	settings, _ := json.Marshal([]any{cfg.Roots, cfg.Preferences.Agents})
+	current.Scope = string(settings)
+	if h, e := os.UserHomeDir(); e == nil {
+		if d := volume.Read(h); d != nil {
+			current.Free = d.Free
+		}
+	}
+	samples = slices.DeleteFunc(samples, func(v sample) bool {
+		return !v.Time.Before(now) || day(v.Time) == day(now) || v.Time.Before(now.AddDate(0, 0, -180))
+	})
+	samples = append(samples, current)
+	samples = samples[max(0, len(samples)-180):]
+	if save && r.ReadableRoot {
+		write(p.State, path, samples)
+	}
+	return compare(samples, p.HistoryFile())
+}
+func write(dir, path string, v any) {
+	if os.MkdirAll(dir, 0700) != nil {
+		return
+	}
+	f, e := os.CreateTemp(dir, ".usage-*")
+	if e != nil {
+		return
+	}
+	defer os.Remove(f.Name())
+	e = json.NewEncoder(f).Encode(v)
+	if e == nil {
+		e = f.Sync()
+	}
+	if f.Close() == nil && e == nil {
+		_ = os.Rename(f.Name(), path)
+	}
+}
+func compare(rows []sample, path string) *Trend {
+	cur := rows[len(rows)-1]
+	for i := len(rows) - 2; i >= 0; i-- {
+		if rows[i].Rules != cur.Rules || rows[i].Scope != cur.Scope {
+			rows = rows[i+1:]
+			break
+		}
+	}
+	old := rows[0]
+	for _, s := range rows {
+		if cur.Time.Sub(s.Time) >= 7*24*time.Hour {
+			old = s
+		}
+	}
+	span := cur.Time.Sub(old.Time)
+	if span < 20*time.Hour {
+		return nil
+	}
+	out := &Trend{Since: old.Time, Days: max(1, int((span+12*time.Hour)/(24*time.Hour))), Projects: []Project{}}
+	for _, v := range rows[max(0, len(rows)-30):] {
+		out.Points = append(out.Points, v.Point)
+	}
+
+	projects := cur.Projects
+	for k, b := range old.Projects {
+		p, ok := projects[k]
+		if !ok {
+			p.Project = b.Project
+		}
+		p.Net -= b.Net
+		projects[k] = p
+	}
+	if history.Visit(path, func(e history.Event) {
+		if e.Type != "item" || e.Result == nil || e.Result.Error != "" || !e.Time.After(old.Time) || e.Time.After(cur.Time) {
+			return
+		}
+		k := e.ProjectRoot
+		if e.Kind == scan.ToolCache {
+			k = "cache"
+		}
+		if k == "" {
+			return
+		}
+		n := e.ContentBytes
+		p := projects[k]
+		p.Root = k
+		if k != "cache" && p.Name == "" {
+			p.Name = filepath.Base(k)
+		}
+		p.Cleaned += n
+		projects[k] = p
+
+	}) != nil {
+		return nil
+	}
+	for k, p := range projects {
+		if _, ok := old.Projects[k]; !ok && k != "cache" && !slices.ContainsFunc(old.Roots, func(root string) bool { rel, e := filepath.Rel(root, k); return e == nil && filepath.IsLocal(rel) }) && !createdAfter(k, old.Time) {
+			continue
+		}
+		out.Net += p.Net
+		out.Cleaned += p.Cleaned
+		out.Added += max(0, p.Net+p.Cleaned)
+		p.Added = max(0, p.Net+p.Cleaned)
+		if p.Added >= 50000000 {
+			if p.Agents == nil {
+				p.Agents = []string{}
+			}
+			out.Projects = append(out.Projects, p)
+		}
+	}
+	slices.SortFunc(out.Projects, func(a, b Project) int {
+		if a.Added > b.Added {
+			return -1
+		}
+		if a.Added < b.Added {
+			return 1
+		}
+		return 0
+	})
+	out.Projects = out.Projects[:min(8, len(out.Projects))]
+	return out
+}
