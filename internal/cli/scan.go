@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/zixin947/ajk/internal/trend"
 	"io"
 	"os"
 	"runtime"
@@ -55,6 +56,9 @@ func runScan(args []string, out, errs io.Writer) int {
 		return 1
 	}
 	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
+	if len(roots) == 0 && !*noAgentRoots {
+		trend.Record(paths, result, time.Now(), true)
+	}
 	inspector := safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
 	inspector.Items = result.Items
 	hasTree := false

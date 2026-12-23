@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"time"
 )
@@ -50,6 +51,8 @@ func (a *api) restore() {
 	a.result.Roots = s.Roots
 	a.found = s.Found
 	a.protect(c)
+	stamp, _ := time.Parse(time.RFC3339, s.ScannedAt)
+	a.trend = trend.Record(paths, *a.result, stamp, false)
 }
 func (a *api) protect(c appdir.Config) {
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/zixin947/ajk/internal/trend"
 	"io"
 	"maps"
 	"net/http"
@@ -33,6 +34,7 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	trend           *trend.Trend
 	space           *diskSpace
 	diskAt          time.Time
 	check, scanning *operation
@@ -423,6 +425,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.found = found
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
+		a.trend = trend.Record(paths, r, time.Now(), true)
 		a.save(paths, fresh)
 	}
 	a.scanID = rand.Text()
@@ -453,6 +456,9 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["error"] = "清理中途停止: " + err.Error()
 	}
 	a.forget(p)
+	if a.result != nil {
+		a.trend = trend.Record(paths, *a.result, time.Now(), false)
+	}
 	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
 		a.save(paths, cfg)
 	}
@@ -533,6 +539,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 		a.result = &next
 		return
 	}
+	a.trend = nil
 	a.result = nil
 	a.scan["status"] = "idle"
 }
@@ -578,7 +585,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	reply(w, 200, object{"disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
+	reply(w, 200, object{"trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {

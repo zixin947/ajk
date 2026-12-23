@@ -18,6 +18,8 @@ import (
 )
 
 type Event struct {
+	ProjectRoot    string             `json:"projectRoot,omitempty"`
+	ContentBytes   int64              `json:"contentBytes,omitempty"`
 	Trigger        string             `json:"trigger,omitempty"`
 	Kind           scan.Kind          `json:"kind,omitempty"`
 	Repo           string             `json:"repo,omitempty"`
@@ -182,3 +184,5 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 	slices.Reverse(runs)
 	return runs, nil
 }
+
+func Visit(path string, visit func(Event)) error { _, e := read(path, visit); return e }

@@ -4,6 +4,7 @@ package reminder
 import (
 	"context"
 	"errors"
+	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"time"
 
@@ -58,6 +59,9 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 		return fail(e)
 	}
 	result := scan.Run(home, cfg, nil)
+	if ctx.Err() == nil {
+		trend.Record(p, result, now, true)
+	}
 	var plan clean.Plan
 	if e := plan.Prepare(ctx, p, home, result, nil, true); e != nil {
 		return fail(e)
