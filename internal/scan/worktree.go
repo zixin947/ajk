@@ -192,7 +192,7 @@ func reachable(ctx context.Context, main, head string) bool {
 func CheckWorktree(ctx context.Context, home string, item *Item) string {
 	path := item.Path
 	main, meta := identity(ctx, path)
-	if main == "" || main != item.Project.Root || (item.Agent == "" && !Linked(home, main, path)) || registered(home, path) != item.Agent {
+	if main == "" || main != item.Project.Root || (item.Agent == "" && !Linked(home, main, path)) || (registered(home, path) != item.Agent && !(item.LinkedRoot == path && agent.PrivateOwner(home, path) == item.Agent && Linked(home, main, path))) {
 		return "工作树身份未知"
 	}
 	var reasons []string

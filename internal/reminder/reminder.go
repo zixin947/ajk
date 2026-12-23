@@ -14,6 +14,7 @@ import (
 )
 
 type Update struct {
+	Free     uint64
 	LowDisk  bool
 	Auto     *Auto
 	Bytes    int64
