@@ -109,10 +109,13 @@ func (s *scanner) windowsRoots(home string, c appdir.Config, explicit []string, 
 		// Sessions and caches are looked up below it.
 		s.home = real
 	}
+	if len(explicit) == 0 {
+		s.records(true)
+	}
 	found := map[string][]string{}
 	add := func(path, source string) (string, error) {
 		real, err := windowsRoot(home, path)
-		if err != nil || contains(filepath.Join(home, ".t3/caches/npm"), real) || s.insideArtifact(real) {
+		if err != nil || agent.Private(home, real) || contains(filepath.Join(home, ".t3/caches/npm"), real) || s.insideArtifact(real) {
 			return "", err
 		}
 		found[real] = addSource(found[real], source)

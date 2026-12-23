@@ -8,9 +8,9 @@ import (
 
 func init() {
 	p := agent.Plugin{BranchPrefix: "cursor/", ID: "cursor"}
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS != "linux" {
 		p.Private = []string{".cursor"}
-		p.DiscoverRecords = true
+		p.DiscoverRecords = runtime.GOOS == "darwin"
 		p.Records = []agent.Record{{Dir: ".cursor/chats", Pattern: `^[^/]+/[^/]+/meta\.json$`, Cwd: func(b []byte) (string, error) {
 			var v struct{ Cwd string }
 			e := json.Unmarshal(b, &v)

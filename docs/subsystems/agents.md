@@ -17,7 +17,7 @@
 
 `project.agents` 是项目活动记录中的 Agent ID，按名称排序去重。工作目录按最近的 Git 根归组，标准 worktree 映射回主仓库，非仓库目录按路径匹配。`item.agent` 仅表示文件位于某个 Agent 的工作区。例如在普通仓库里启动过 Codex，项目可以包含 codex，文件的 agent 仍为空。两者都不能证明文件由特定 Agent 写入。
 
-以下结构来自本机只读核对。只提取路径，不记录会话正文。未核实 Cursor 的会话格式，暂不启用发现。
+以下结构来自本机只读核对。只提取路径，不记录会话正文。其他 Agent 见下面 [macOS](#macos-项目来源) 和 [Windows](#windows-项目来源) 的表。
 
 | 插件 | 本机来源 | 字段 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | `type=session_meta` 的 `payload.cwd` |
 | T3 | `~/.t3/userdata/statev2.sqlite` | `projection_projects.workspace_root`，排除已删除的项目 |
 
-每个插件有 3 秒发现预算。JSONL 每个插件最多遍历 20,000 个条目、读取 2,048 个文件和 32 MiB，每个文件最多检查前 16 行、512 KiB，找到路径即停。Codex 查找深度最多 8 层，每层按名称倒序遍历，优先读取最新日期。Claude Code 按设计只读取每个项目最近修改的 3 个会话，正常抽样不会产生提示。达到全局读取上限时会提示截取数量。预算在文件和行之间检查，无法中断已阻塞的文件系统调用。T3 通过本机 sqlite3 只读查询，最多取 2,048 条，输出上限 1 MiB。使用 immutable 模式避免创建锁和日志，可能遗漏尚未写回主数据库的记录。读取异常或超限会返回警告，保留已识别的路径。
+每个插件有 3 秒发现预算。JSONL 每个插件最多遍历 20,000 个条目、读取 2,048 个文件和 32 MiB，每个文件最多检查前 16 行、512 KiB，找到路径即停。Codex 查找深度最多 8 层，每层按名称倒序遍历，优先读取最新日期。Claude Code 按设计只读取每个项目最近修改的 3 个会话，正常抽样不会产生提示。达到全局读取上限时会提示截取数量。预算在文件和行之间检查，无法中断已阻塞的文件系统调用。T3 通过本机 sqlite3 只读查询，最多取 2,048 条，输出上限 1 MiB。使用 immutable 模式避免创建锁和日志，可能遗漏尚未写回主数据库的记录。读取异常或超限会返回警告，保留已识别的路径。Windows 不用 sqlite3 命令，见[Windows 项目来源](#windows-项目来源)。
 
 `ajk roots list` 和默认扫描共用根目录解析。发现的路径必须是已存在的本地绝对目录，解析软链后排除家目录及上级、系统目录和同步盘。相同目录合并来源，嵌套路径只保留外层，同时保留内层的项目活动记录。显式 `--root` 覆盖默认范围。关闭发现后不读上述记录，项目的 agents 为空数组。
 
@@ -68,5 +68,56 @@
 | CatPaw | .sankuai/CatPawAI/sqliteDB/globalCache.sqlite 的 t_conversations.workspace_id | catpaw.go |
 
 新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 8 行、1 MiB。只读 SQLite 使用 immutable，最多 2048 行、1 MiB，可能未看到 WAL 内尚未合并的更新。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+
+## Windows 项目来源
+
+Windows 识别的 Agent 与 macOS 相同。位置、文件格式和表结构参照各 Agent 的官方仓库，以及已支持 Windows 的开源项目 [tokscale](https://github.com/junhoyeo/tokscale)、[Wake](https://github.com/iAmCorey/Wake)、[deja-vu](https://github.com/vshulcz/deja-vu) 和 [magpie](https://github.com/yetone/magpie)（均为 MIT）。只参照路径和字段，没有复制代码。路径相对家目录，项目可以在任何本地盘。
+
+会话是文件的：
+
+| 来源 | 会话位置与目录依据 | 出处 |
+|---|---|---|
+| DSH | .dsh/sessions 下 session.jsonl 及版本化、zstd 文件首行的 cwd | 本机 |
+| Copilot | .copilot/session-state 的 events.jsonl，session.start 的 data.context.cwd | [目录说明](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)、[Windows 上的事件样例](https://gist.github.com/RockNoggin/8cc87f640ce5e3d284298a6db21f7523) |
+| Kimi | .kimi-code/sessions 下 state.json 的 cwd，旧版为 workDir；agents 下 wire.jsonl 只计大小 | [数据位置](https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/data-locations.md)、[写入该文件的源码](https://github.com/MoonshotAI/kimi-code/blob/main/packages/agent-core-v2/src/session/sessionMetadata/sessionMetadataService.ts) |
+| Cursor | .cursor/chats 下 meta.json 的 cwd，只有命令行版会写；store.db 和 projects 下 agent-transcripts 只计大小 | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/cursor.md) |
+| Droid | .factory/sessions 下 JSONL 首行的 cwd 和 logs | [Windows 10 上的实测](https://github.com/zoefix/agent-speed/issues/33) |
+| Pi | .pi/agent/sessions 下 JSONL 首行的 cwd | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/pi.md) |
+| OMP | .omp/agent/sessions 和 .omp/profiles 下各配置的 agent/sessions，格式同 Pi | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/omp.md) |
+| StepCode | .stepcode/agent/sessions，格式同 Pi | [官方文档](https://github.com/stepfun-ai/Step-Code/blob/main/packages/coding-agent/docs/sessions.md) |
+| Qoder | .qoder 和 .qoder-cn 下 projects 的 cwd | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/qoder.md) |
+| WorkBuddy | .workbuddy 和 .workbuddy-ai 下 projects 的 cwd | [tokscale](https://github.com/junhoyeo/tokscale/blob/main/crates/tokscale-core/src/clients.rs) |
+| Grok | .grok/sessions 下 summary.json 的 info.cwd；updates.jsonl 只计大小 | [Wake](https://github.com/iAmCorey/Wake/blob/main/crates/wake-core/src/adapters/grok.rs) |
+| Cline | .cline/data/sessions 下与会话同名的 JSON 的 cwd，没有时用 workspace_root；messages.json 只计大小 | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/cline.md) |
+| Gemini | .gemini/tmp 下各项目的 .project_root；chats 只计大小。较早版本只有目录的哈希，无法还原 | [官方源码](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/projectRegistry.ts) |
+
+会话在 SQLite 里的，只查目录和最近使用时间：
+
+| 来源 | 数据库、表和字段 | 出处 |
+|---|---|---|
+| T3 | .t3/userdata/statev2.sqlite 的 projection_projects.workspace_root，时间取 projection_threads.updated_at | [官方表结构](https://github.com/pingdotgg/t3code/blob/main/apps/server/src/persistence/Migrations/005_Projections.ts) |
+| OpenCode | .local/share/opencode 下 opencode.db 和 opencode-next.db 的 session、session_v2 | [Wake](https://github.com/iAmCorey/Wake/blob/main/crates/wake-core/src/adapters/opencode.rs) |
+| ZCode | .zcode/cli/db/db.sqlite 的 session | [Wake](https://github.com/iAmCorey/Wake/blob/main/crates/wake-core/src/adapters/zcode.rs) |
+| Devin | AppData/Roaming/devin 或 .local/share/devin 下 cli/sessions.db 的 sessions.working_directory | [Wake 在 Windows 上的实测](https://github.com/iAmCorey/Wake/blob/main/crates/wake-core/src/adapters/devin.rs) |
+| Hermes | AppData/Local/hermes 或 .hermes 下 state.db 及各配置的 state.db，sessions.cwd，时间取最后一条消息 | [官方表结构](https://github.com/NousResearch/hermes-agent/blob/main/persistence/sqlite/_schema_ddl.py)、[Windows 位置](https://github.com/junhoyeo/tokscale/blob/main/crates/tokscale-core/src/scanner.rs) |
+| Antigravity | .gemini 下 antigravity、antigravity-ide、antigravity-cli 的 conversation_summaries.db，workspace_uris | [Wake](https://github.com/iAmCorey/Wake/blob/main/crates/wake-core/src/adapters/antigravity.rs) |
+| OpenClaw | .openclaw/agents 下各 agent/openclaw-agent.sqlite 的首个会话事件的 cwd；旧版为 sessions 下 JSONL 的 cwd | [官方表结构](https://github.com/openclaw/openclaw/blob/main/src/state/openclaw-agent-schema.sql) |
+| Orca | AppData/Roaming/orca/agent-session-journal.db 的 agent_session_records；内置 Codex 的 rollout 文件；工作区在 orca/workspaces | [官方表结构](https://github.com/stablyai/orca/blob/main/src/main/native-chat/agent-session-journal/database/journal-database-schema.ts)、[deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/orca.md) |
+| Kiro | AppData/Local/kiro-cli/data.sqlite3 的 conversations_v2.key；另有 .kiro/sessions 下命令行版 JSON 的 cwd 和 IDE 版 session.json 的 workspacePaths 首项，旧为 rootPaths | [deja-vu](https://github.com/vshulcz/deja-vu/blob/main/docs/registry/kiro.md) |
+| MiniMax | .minimax/v2/sqlite/runtime-state.sqlite 的 local_runtime_sessions.workspace_dir | [官方表结构](https://github.com/MiniMax-AI/minimax-code/blob/main/packages/local-runtime-v2/src/infra/db/schema/sessions.ts) |
+| CatPaw | .sankuai/CatPawAI/sqliteDB/globalCache.sqlite 的 t_conversations.workspace_id | [magpie](https://github.com/yetone/magpie/blob/main/internal/sessions/catpaw.go) |
+
+本机只有 Claude Code、Codex 和 DSH 的真实会话，其余按上述格式用模拟数据测试。
+
+- 这些会话只用来找到项目、计算项目最近的使用时间和显示大小，不解析写过哪些文件，因此不会从中发现项目外的目录。
+- 数据库用 Windows 自带的 winsqlite3.dll 只读打开，不需要安装 sqlite3 命令，不改动数据库和旁边的文件。Agent 正在运行时，也能读到还在 WAL 里的最新会话。每个 Agent 限时 3 秒，每个库最多取最近的 2048 个目录。表或字段对不上时给出提示，不猜测。
+- 数据库里每个会话有自己的时间，不用数据库文件的修改时间，否则一个项目在用会让其他项目都显得在用。
+- 它们的私有目录不扫描，也不清理。`~/.cursor/worktrees` 和 `~/.factory/worktrees` 里的工作区因此不列出。
+- 只查默认位置，不读 `COPILOT_HOME`、`KIMI_CODE_HOME` 等环境变量。
+- 设置页只列出在本机留下过目录的 Agent，以及已经关掉的 Agent，与 macOS 相同。
+
+验证用 `go test . -run TestWindowsAgents` 和 `go test ./internal/sqlite`。
+
+## 私有目录中的工作树
 
 私有目录内仅对通过 Git 双向登记、公共目录和卷校验的工作树及其内部产物开放扫描，按最长匹配的插件目录归属。未登记目录和单向指针仍排除，Agent 目录本身或包含它的目录即使登记为工作树也排除。

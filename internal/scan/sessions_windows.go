@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -32,7 +33,19 @@ func (s *scanner) sessionFolders(home string, p agent.Plugin) ([]string, []ran) 
 		return nil, nil
 	}
 	var folders []string
-	if p.ProjectRoots != nil {
+	var all []ran
+	if worked := agent.WorkedBy(p.ID); worked != nil {
+		ctx, cancel := context.WithTimeout(s.ctx, sessionTime)
+		places, err := worked(ctx, home)
+		cancel()
+		if err != nil {
+			s.warn(fmt.Errorf("%s: 部分会话无法读取，可能漏掉项目：%w", p.ID, err))
+		}
+		for dir, used := range places {
+			folders = append(folders, dir)
+			all = append(all, ran{agent: p.ID, cwd: dir, used: used})
+		}
+	} else if p.ProjectRoots != nil {
 		ctx, cancel := context.WithTimeout(s.ctx, sessionTime)
 		paths, err := p.ProjectRoots(ctx, home)
 		cancel()
@@ -87,11 +100,10 @@ func (s *scanner) sessionFolders(home string, p agent.Plugin) ([]string, []ran) 
 	if n := late.Load(); n > 0 {
 		s.warn(fmt.Errorf("%s: 还有 %d 个会话没有读取，可能漏掉较早的项目", p.ID, n))
 	}
-	var all []ran
 	for n, folder := range found {
 		if folder != "" {
 			folders = append(folders, folder)
-			all = append(all, ran{sessions[n].path, p.ID, folder})
+			all = append(all, ran{path: sessions[n].path, agent: p.ID, cwd: folder})
 		}
 	}
 	slices.Sort(folders)
@@ -110,6 +122,17 @@ func sessionFolder(path string, r agent.Record) string {
 		return ""
 	}
 	defer done()
+	if strings.HasSuffix(path, ".json") {
+		// One document, which may span lines.
+		b, err := io.ReadAll(io.LimitReader(reader, 1<<20))
+		if err != nil {
+			return ""
+		}
+		if cwd, err := r.Cwd(b); err == nil && filepath.IsAbs(cwd) {
+			return filepath.Clean(cwd)
+		}
+		return ""
+	}
 	lines := bufio.NewScanner(io.LimitReader(reader, 1<<20))
 	lines.Buffer(nil, 1<<20)
 	for n := 0; n < sessionLines && lines.Scan(); n++ {
@@ -124,11 +147,16 @@ func sessionFolder(path string, r agent.Record) string {
 // record the folder as it was opened, through a junction or in another case,
 // and activity is kept by the real path.
 func (s *scanner) completeSessions() {
-	records := map[string]agent.Record{}
+	type source struct {
+		root    string
+		pattern *regexp.Regexp
+		record  agent.Record
+	}
+	sources := map[string][]source{}
 	for _, p := range s.plugins {
 		for _, r := range p.Records {
 			if r.Cwd != nil {
-				records[p.ID] = r
+				sources[p.ID] = append(sources[p.ID], source{filepath.Join(s.home, r.Dir), regexp.MustCompile(r.Pattern), r})
 			}
 		}
 	}
@@ -142,8 +170,14 @@ func (s *scanner) completeSessions() {
 			continue
 		}
 		folder := i.Project.Root
-		if r, ok := records[i.Agent]; ok && folder == "" {
-			folder = sessionFolder(i.Path, r)
+		// Some files of an agent only count for their size.
+		for _, r := range sources[i.Agent] {
+			if folder != "" {
+				break
+			}
+			if rel, err := filepath.Rel(r.root, i.Path); err == nil && r.pattern.MatchString(filepath.ToSlash(rel)) {
+				folder = sessionFolder(i.Path, r.record)
+			}
 		}
 		if folder == "" {
 			continue
@@ -160,4 +194,29 @@ func (s *scanner) completeSessions() {
 		}
 		i.Project.Root, i.Project.Name = path, filepath.Base(path)
 	}
+}
+
+// lastWritten says when a session was last written to. An agent may keep what was
+// said apart from what it says about the session, and write that only once.
+func lastWritten(path string) time.Time {
+	latest := time.Time{}
+	add := func(info fs.FileInfo, err error) {
+		if err == nil && info.Mode().IsRegular() && info.ModTime().After(latest) {
+			latest = info.ModTime()
+		}
+	}
+	add(os.Lstat(path))
+	name, ok := strings.CutSuffix(filepath.Base(path), ".json")
+	if !ok {
+		return latest
+	}
+	// Either the folder is that of the session, or the files share its name.
+	own := slices.Contains([]string{"meta", "session", "state", "summary"}, name)
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	for _, e := range entries {
+		if own || strings.HasPrefix(e.Name(), name+".") {
+			add(e.Info())
+		}
+	}
+	return latest
 }

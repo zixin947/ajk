@@ -64,6 +64,10 @@ type agentWrite struct {
 	At   time.Time `json:"at"`
 }
 
+// namesFiles says that the records of an agent are understood well enough to
+// tell which files it wrote. The others are not worth reading in full.
+func namesFiles(owner string) bool { return owner == "claudecode" || owner == "codex" }
+
 func program() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -298,7 +302,7 @@ func (s *scanner) tableWrites() map[string]Item {
 			continue
 		}
 		kept[r.Path] = true
-		if r.Project.Root == "" {
+		if r.Project.Root == "" || !namesFiles(r.Agent) {
 			continue
 		}
 		cwd, ok := folders[r.Project.Root]
