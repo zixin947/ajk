@@ -43,6 +43,8 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	sessionContainers map[string]bool
+
 	linkedDirs     map[string]string
 	routes, expand map[string]bool
 	ctx            context.Context
