@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/crew"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -249,6 +250,9 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
+	if agent.Private(p.Home, i.Path) {
+		return errors.New("Agent 数据目录")
+	}
 	if i.LinkedRoot != "" {
 		if !scan.Linked(p.Home, i.LinkedMain, i.LinkedRoot) {
 			return errors.New("工作树身份未知")

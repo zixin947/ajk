@@ -3,5 +3,5 @@ package t3
 import "github.com/zixin947/ajk/internal/agent"
 
 func init() {
-	agent.Register(agent.Plugin{BranchPrefix: "t3/", Records: []agent.Record{{Dir: ".t3/userdata/logs/provider", Pattern: `^events\.[a-zA-Z0-9_-]+\.log(\.[0-9]+)?$`, Cwd: nil}, {Dir: ".t3/userdata/logs/terminals", Pattern: `^terminal_[a-zA-Z0-9_-]+\.log(\.[0-9]+)?$`, Cwd: nil}}, ID: "t3", ProjectRoots: projects, HomeRelative: ".t3/worktrees"})
+	agent.Register(agent.Plugin{Private: []string{".t3"}, BranchPrefix: "t3/", Records: []agent.Record{{Dir: ".t3/userdata/logs/provider", Pattern: `^events\.[a-zA-Z0-9_-]+\.log(\.[0-9]+)?$`, Cwd: nil}, {Dir: ".t3/userdata/logs/terminals", Pattern: `^terminal_[a-zA-Z0-9_-]+\.log(\.[0-9]+)?$`, Cwd: nil}}, ID: "t3", ProjectRoots: projects, HomeRelative: ".t3/worktrees"})
 }

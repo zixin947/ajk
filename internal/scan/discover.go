@@ -175,7 +175,7 @@ func (s *scanner) publish(p Progress, force bool) {
 // Folders are read side by side. Whatever they add to is behind the lock, and
 // the result is sorted at the end, so the order they finish in does not show.
 func (s *scanner) visitPath(dir string, depth int, expand bool) {
-	if s.ctx.Err() != nil {
+	if s.ctx.Err() != nil || agent.Private(s.home, dir) {
 		return
 	}
 	var a activity
@@ -393,7 +393,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
-		s.records()
+		s.records(false)
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.
