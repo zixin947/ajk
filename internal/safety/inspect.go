@@ -256,9 +256,9 @@ func (p Policy) validateItem(i scan.Item) error {
 		for _, root := range p.Roots {
 			if root == i.LinkedMain || below(root, i.LinkedMain) {
 				if i.Path == i.LinkedRoot && i.Kind == scan.Worktree {
-					p.Roots = append(p.Roots, filepath.Dir(i.LinkedRoot))
+					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], filepath.Dir(i.LinkedRoot))
 				} else if below(i.LinkedRoot, i.Path) {
-					p.Roots = append(p.Roots, i.LinkedRoot)
+					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], i.LinkedRoot)
 				}
 				break
 			}
