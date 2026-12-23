@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -31,7 +32,21 @@ func TestLinkedOutside(t *testing.T) {
 	if len(r.Items) != 2 || r.Items[0].Kind != scan.Worktree || r.Items[0].DefaultSelected {
 		t.Fatal(r)
 	}
-	policy := Policy{h, r.Roots}
+	roots := make([]string, len(r.Roots), len(r.Roots)+1)
+	copy(roots, r.Roots)
+	policy := Policy{h, roots}
+	var wg sync.WaitGroup
+	for n := range 40 {
+		wg.Go(func() {
+			if err := policy.validateItem(r.Items[n%2]); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if roots[:cap(roots)][len(roots)] != "" {
+		t.Fatal("shared backing array changed")
+	}
 	for _, v := range r.Items {
 		must(t, policy.validateItem(v))
 	}

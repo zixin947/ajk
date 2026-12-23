@@ -152,7 +152,17 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			}
 			return
 		}
-		if abs == "" || agent.Private(home, abs) {
+		if agent.Private(home, abs) {
+			if source != "--root" {
+				return
+			}
+			main, e := project(abs)
+			if e != nil || !Linked(home, main, abs) {
+				return
+			}
+			s.linkedDirs[abs] = main
+		}
+		if abs == "" {
 			return
 		}
 		abs = Spelled(abs)
