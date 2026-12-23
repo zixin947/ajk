@@ -62,6 +62,9 @@ test("both languages say the same things", () => {
   setLang("en");
   assert.equal(t("list.items", { n: 1 }), "1 item");
   assert.deepEqual(reason('正被占用；忽略的非产物 ".env"'), ["In use by a running program", "Has ignored files that may be your only copy: .env"]);
+  assert.deepEqual(reason('含非编译生成的文件 "Debug/orders.db"'), ["Holds a file no build made: Debug/orders.db"]);
+  assert.deepEqual(reason("不在 Git 仓库里，可能有你自己放的文件"), ["Not in a Git repository, so it may hold files of your own"]);
+  for (const why of ["没有被 Git 忽略，可能有你自己放的文件", "含打包资源", "没有编译清单，无法核对文件", "含用户脚本", "含源码文件", "含录像或登录状态", "产物依据已变化"]) assert.doesNotMatch(reason(why).join(), /[一-鿿]/);
   for (const why of ["不在 Git 仓库里，删前请确认能重新编译，也没有别的项目引用它", "删除后需要按原来的参数重新运行 cmake", "部分字节码找不到源文件"]) assert.doesNotMatch(reason(why).join(), /[一-鿿]/);
   assert.deepEqual(reason("以后新增的原因"), ["以后新增的原因"]);
   setLang("zh");

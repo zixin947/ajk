@@ -147,6 +147,8 @@ const reasons = [
   [/^未推送或合并状态未知/, "Has commits that may not be pushed"], [/^工作树已锁定/, "Worktree is locked"], [/^存在被 Git 隐藏的本地文件/, "Has local changes hidden from Git"],
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
   [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
+  [/^没有被 Git 忽略/, "Not ignored by Git, so it may hold files of your own"], [/^不在 Git 仓库里，可能/, "Not in a Git repository, so it may hold files of your own"], [/^含打包资源/, "Holds icons or signing files used for packaging"],
+  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
