@@ -58,6 +58,7 @@ export function richer(now = Date.now()) {
     i.projectActivity = i.project.name === "notes-app" ? iso(0.1) : i.project.name === "forecast" ? iso(63) : iso(12);
     if (i.kind === "dependency") [i.restore, i.restoreCommand] = i.path.includes("node_modules") ? ["locked", "pnpm install --frozen-lockfile"] : ["none", ""];
     if (i.restore === "none") i.defaultSelected = false;
+    if (i.restoreCommand) i.restoreDir = i.path.replace(/\/node_modules$/, "");
     if (i.kind === "worktree") [i.merged, i.mergedInto] = i.protected ? ["no", "main"] : ["yes", "main"];
   }
   return items;
@@ -203,7 +204,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return bump();
     },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
-    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", result: { bytes: 1.2e9 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
+    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
     settings(patch) { const { agents, autoClean: rules, ...rest } = patch; if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },

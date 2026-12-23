@@ -131,7 +131,7 @@ AJK cannot recognise every file of your own inside a build folder. Look over the
 
 Yes, after installing or building again.
 
-- **Dependencies** come back from the lockfile. With only a manifest, you may get different versions. The command is in the list and in History. Run it in the project's root folder.
+- **Dependencies** come back from the lockfile. With only a manifest, you may get different versions. The list and History show the command and the folder to run it in.
 - **Build output and tool caches** have to be built or downloaded again. Keep them if you are about to work offline.
 - **Test reports** can be made again, but may differ. Save the ones you need.
 - If a program is running in a project or has its files open, nothing in that project is ticked.

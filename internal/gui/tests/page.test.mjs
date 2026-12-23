@@ -447,10 +447,16 @@ test("dependencies say how to get them back, or that you may not", async () => {
   const { page, done } = await visit({ items: richer() });
   try {
     await page.locator(".group-head", { hasText: "storefront" }).click();
-    await page.getByText("恢复用 pnpm install --frozen-lockfile").first().waitFor();
+    const row = (path) => page.locator(".item", { has: page.locator(`.path[title="${path}"]`) }), home = "/Users/sam/code/storefront";
+    await row(`${home}/node_modules`).getByText("恢复用 pnpm install --frozen-lockfile").waitFor();
+    await row(`${home}/packages/ui/node_modules`).getByText("恢复用 pnpm install --frozen-lockfile，在 packages/ui 里运行").waitFor();
     await page.locator(".group-head", { hasText: "forecast" }).click();
     await page.getByText("没有依赖清单，删了可能装不回一样的").waitFor();
     assert.equal(await page.getByRole("checkbox", { name: "选择 .venv" }).isChecked(), false, "never picked for the user");
+    // Away from its project a row has to name the whole folder.
+    await page.getByRole("radio", { name: "类型" }).click();
+    await page.locator(".group-head", { hasText: "依赖" }).first().click();
+    await row(`${home}/node_modules`).getByText("恢复用 pnpm install --frozen-lockfile，在 ~/code/storefront 里运行").waitFor();
   } finally { await done(); }
 });
 
@@ -528,7 +534,8 @@ test("history says what ran by itself and how to get dependencies back", async (
     const run = page.locator(".group", { hasText: "自动" });
     assert.equal(await run.count(), 1);
     await run.locator(".group-head").click();
-    await run.getByText("恢复用 npm ci").waitFor();
+    await run.getByText("恢复用 npm ci，在 ~/code/storefront 里运行").waitFor();
+    await run.getByText("恢复用 yarn install", { exact: true }).waitFor(); // written before the folder was
     await run.getByText(/分支 codex\/cart-rounding · ~\/code\/storefront/).waitFor();
   } finally { await done(); }
 });

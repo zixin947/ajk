@@ -17,7 +17,7 @@ export function historyView() {
       box.replaceChildren();
       add(box, items.length ? items.map((i) => {
         const r = i.result || i;
-        return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore" }, t("list.restore", { cmd: i.restoreCommand })), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
+        return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
     }, () => box.replaceChildren(h("p", { class: "loading" }, t("err.http"))));
   }
