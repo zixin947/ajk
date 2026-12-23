@@ -13,8 +13,8 @@
 | node_modules | package.json | 是 | [npm](https://docs.npmjs.com/cli/v11/configuring-npm/folders) |
 | .next | package.json | 是 | [Next.js](https://nextjs.org/docs/pages/api-reference/config/next-config-js/distDir) |
 | .turbo | package.json | 是 | [Turborepo](https://turborepo.com/docs/crafting-your-repository/caching) |
-| dist | package.json | 是 | [Vite](https://vite.dev/config/build-options) |
-| build | package.json 或 build.gradle | 是 | [TypeScript 输出目录](https://www.typescriptlang.org/tsconfig/outDir.html)、[Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
+| dist | package.json，Git 忽略时才可默认勾选 | 需核对 | [Vite](https://vite.dev/config/build-options) |
+| build | build.gradle 或 package.json，后者检查 Git 忽略和打包资源 | 视依据而定 | [TypeScript 输出目录](https://www.typescriptlang.org/tsconfig/outDir.html)、[Gradle](https://docs.gradle.org/current/userguide/directory_layout.html) |
 | target | Cargo.toml 或 pom.xml | 是 | [Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html)、[Maven](https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html) |
 | .venv | 目录内的 pyvenv.cfg | 是 | [Python venv](https://docs.python.org/3/library/venv.html) |
 | __pycache__ | pyproject.toml 或 setup.py | 是 | [Python 模块缓存](https://docs.python.org/3/tutorial/modules.html) |
@@ -70,7 +70,13 @@ macOS 批量读取 `ATTR_CMNEXT_EXT_FLAGS`。未标记为可能共享的文件�
 | [Nuxt构建](https://nuxt.com/docs/4.x/directory-structure/nuxt)、[Nuxt输出](https://nuxt.com/docs/4.x/directory-structure/output) | .nuxt 有 nuxt.d.ts 或 nuxt.json，.output 有 Nuxt 配置及 nitro.json |
 | [Parcel](https://parceljs.org/features/cli/)、[Angular](https://angular.dev/cli/cache) | .parcel-cache 有 data.mdb 和项目清单，.angular/cache 对应 angular.json |
 | [Next.js](https://nextjs.org/docs/app/guides/static-exports) | out 有 Next 配置和真实的 _next 子目录 |
-| [.NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build) | bin、obj 同级有项目文件。bin 要求 Debug 或 Release 下框架目录有 deps.json，obj 要求 project.assets.json |
+| [.NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build) | bin、obj 同级有项目文件。bin 要求 Debug 或 Release 下框架目录有 deps.json，且逐文件核对编译清单，obj 要求 project.assets.json |
 | [SwiftPM](https://docs.swift.org/main/documentation/packagemanagerdocs/usingbuildconfigurations/) | .build 同级有 Package.swift，内部有 build.db 或 workspace-state.json |
 
 coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置、保护和永久删除规则。
+
+## 自行放入的文件
+
+仅凭 package.json 识别的 dist 和 build，在仓库外、未被 Git 忽略或无法确认忽略状态时，只能手动选择，不参加自动清理。build 顶层有 .icns、entitlements*.plist 或 .nsh 打包资源时禁止清理，匹配不区分大小写。Gradle 的 build 沿用原规则。
+
+.NET 的 bin 逐文件核对同级 obj 下的 *.FileListAbsolute.txt 和 PublishOutputs.*.txt，以解析符号链接后的绝对路径为准。也接受清单所列 .deps.json 引用的运行时 DLL 和程序集同名的 .pdb、.xml。每份清单和依赖图最多 8 MiB。缺少依据、文件不匹配、链接或特殊文件都会阻止清理。访达留下的 .DS_Store 不算。项目移动后可能需要重新编译。删除前再次核对，同一项目先处理 bin 再处理 obj。

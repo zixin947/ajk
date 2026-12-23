@@ -37,7 +37,7 @@ func TestAutoCycle(t *testing.T) {
 					c.Preferences.AutoClean.Enabled = true
 					must(p.SaveConfig(c))
 					root := filepath.Join(h, "code", "demo")
-					name := "dist"
+					name := ".turbo"
 					if scenario == "output" {
 						name = ".pytest_cache"
 					}
@@ -184,5 +184,26 @@ func TestAutoCycle(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestOwnDistExcluded(t *testing.T) {
+	h := testenv.Home(t)
+	root := filepath.Join(h, "code", "app")
+	if e := os.MkdirAll(filepath.Join(root, "dist"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(root, "package.json"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	for _, n := range []string{"package.json", "dist"} {
+		if e := os.Chtimes(filepath.Join(root, n), old, old); e != nil {
+			t.Fatal(e)
+		}
+	}
+	r := scan.Run(h, appdir.Config{}, []string{root})
+	if len(r.Items) != 1 || eligible(r.Items[0], time.Now(), 7) || r.Items[0].Restore != "none" {
+		t.Fatal(r.Items)
 	}
 }

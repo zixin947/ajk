@@ -44,9 +44,9 @@ func TestIncompleteProjectDoesNotExcludeSibling(t *testing.T) {
 	old := time.Now().Add(-720 * time.Hour)
 	for _, n := range []string{"bad", "good"} {
 		root := filepath.Join(h, n)
-		mkdir(t, filepath.Join(root, "dist"))
+		mkdir(t, filepath.Join(root, ".next"))
 		write(t, filepath.Join(root, "package.json"), "{}")
-		for _, file := range []string{"dist", "package.json"} {
+		for _, file := range []string{".next", "package.json"} {
 			if err := os.Chtimes(filepath.Join(root, file), old, old); err != nil {
 				t.Fatal(err)
 			}

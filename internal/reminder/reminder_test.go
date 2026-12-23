@@ -21,7 +21,7 @@ func TestReminder(t *testing.T) {
 		t.Fatal(e)
 	}
 	root := filepath.Join(h, "project")
-	dist := filepath.Join(root, "dist")
+	dist := filepath.Join(root, ".next")
 	must := func(e error) {
 		if e != nil {
 			t.Fatal(e)

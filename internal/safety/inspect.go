@@ -124,6 +124,11 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if !item.OutputValidContext(ctx) {
 		return "产物依据已变化"
 	}
+	if notice, block := item.Ownership(ctx); block != "" {
+		return block
+	} else if notice != "" && (item.DefaultSelected || item.StrictOccupancy) {
+		return notice
+	}
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
 	}
