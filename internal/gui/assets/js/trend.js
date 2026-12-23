@@ -10,7 +10,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const NOISE = 50e6;
 
 // Everything is placed in per cent, so the drawing follows the window by itself.
-function chart(points) {
+function chart(points, since) {
   const at = points.map((p) => Date.parse(p.time)), from = at[0], span = at.at(-1) - from || 1;
   const high = Math.max(...points.map((p) => p.bytes)), marks = ticks(high), top = Math.max(high, marks.at(-1), 1) * 1.05;
   const xs = at.map((a) => ((a - from) / span) * 100), ys = points.map((p) => 100 - (p.bytes / top) * 100);
@@ -18,8 +18,10 @@ function chart(points) {
 
   const svg = document.createElementNS(SVG, "svg");
   for (const [key, value] of Object.entries({ viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": "true" })) svg.setAttribute(key, value);
-  const line = xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(2)} ${ys[i].toFixed(2)}`).join("");
-  for (const [name, d] of [["wash", line + "V100H0Z"], ["line", line]]) {
+  const line = (first) => xs.slice(first).map((x, i) => `${i ? "L" : "M"}${x.toFixed(2)} ${ys[first + i].toFixed(2)}`).join("");
+  // The shaded part is the days the number above speaks of. Older ones are for comparison.
+  const first = Math.max(0, at.findLastIndex((a) => a <= since));
+  for (const [name, d] of [["wash", `${line(first)}V100H${xs[first].toFixed(2)}Z`], ["line", line(0)]]) {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("class", name);
     path.setAttribute("d", d);
@@ -70,7 +72,7 @@ export function growth(trend) {
       (trend.net <= -NOISE || (trend.net >= NOISE && trend.cleaned > 0)) && h("span", {}, t(trend.net > 0 ? "grow.more" : "grow.less", { size: size(Math.abs(trend.net)) }))),
   ]);
   const points = trend.points || [], projects = trend.projects || [];
-  parts.push(h("section", { class: "summary grown" }, lead, points.length > 1 && chart(points)));
+  parts.push(h("section", { class: "summary grown" }, lead, points.length > 1 && chart(points, Date.parse(trend.since))));
   if (projects.length) {
     const max = Math.max(...projects.map((p) => p.added));
     parts.push(h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("grow.top"))), h("div", { class: "card" }, projects.map((p) => {

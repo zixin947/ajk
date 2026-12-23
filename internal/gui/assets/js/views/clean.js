@@ -2,7 +2,7 @@ import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp } from "../api.js";
-import { store, scan, send, busy } from "../store.js";
+import { store, rescan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
@@ -157,13 +157,13 @@ export function cleanView() {
       top.classList.add("first");
       const failed = s?.status === "error";
       top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t(failed ? "scan.failed" : "scan.first")),
-        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), scan, { kind: "ink" }));
+        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), rescan, { kind: "ink" }));
       return;
     }
     const cleanable = items.filter((i) => !model.reportOnly(i));
     if (!cleanable.length) {
       top.classList.add("first");
-      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), scan));
+      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), h("p", { class: "headline" }, t("sum.nothing")), h("p", { class: "sub" }, t("sum.nothingWhy")), button(t("act.rescan"), rescan));
       return;
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });

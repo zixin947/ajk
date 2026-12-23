@@ -72,7 +72,7 @@ const strain = ({ free, total }) => Math.max(0, Math.min(1, (0.2 - free / total)
 
 // What was found on each of the last days, and who added to it.
 export function trend(now = Date.now()) {
-  const sizes = [21.4, 22.9, 22.6, 25.3, 27.8, 19.2, 20.1, 23.9];
+  const sizes = [18.2, 20.7, 21.4, 22.9, 22.6, 25.3, 27.8, 19.2, 20.1, 23.9];
   const project = (root, name, agents, added, cleaned) => ({ root, name, agents, added, cleaned, net: added - cleaned });
   return {
     since: new Date(now - 7 * day).toISOString(), days: 7, added: 11.4e9, cleaned: 8.9e9, net: 2.5e9,

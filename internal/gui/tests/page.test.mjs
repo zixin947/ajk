@@ -684,27 +684,58 @@ test("what grew is one line away from the clean-up page, and can be read point b
     assert.deepEqual(await page.locator(".grew .num").allTextContents(), ["+6.3 GB", "+2.9 GB", "+1.5 GB", "+640 MB"]);
     await page.getByText("累计腾出约 8.0 GB，2 次清理").waitFor();
 
+    // Two older days are drawn too, but only the seven in question are shaded.
+    const from = await page.locator(".wash").evaluate((e) => Number(e.getAttribute("d").match(/^M([\d.]+)/)[1]));
+    assert.ok(from > 15 && from < 30, String(from));
+
     const plot = page.getByRole("slider", { name: "占用变化" }), tip = plot.locator(".tip"), told = () => plot.getAttribute("aria-valuetext");
     assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "0");
     assert.match(await told(), /23\.9 GB/);
     const box = await plot.boundingBox();
     // Anywhere near a day is enough, high above the line too.
-    await page.mouse.move(box.x + box.width * 0.56, box.y + 4);
+    await page.mouse.move(box.x + box.width * 0.66, box.y + 4);
     assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "1");
     assert.match(await tip.textContent(), /27\.8 GB/);
     await page.mouse.move(box.x + box.width / 2, box.y + 300);
     assert.equal(await tip.evaluate((e) => getComputedStyle(e).opacity), "0");
     await plot.focus();
     await page.keyboard.press("Home");
-    assert.match(await told(), /21\.4 GB/);
+    assert.match(await told(), /18\.2 GB/);
     await page.keyboard.press("ArrowRight");
-    assert.match(await tip.textContent(), /22\.9 GB/);
+    assert.match(await tip.textContent(), /20\.7 GB/);
     for (const edge of ["Home", "End"]) {
       await page.keyboard.press(edge);
       const [t, view] = [await tip.boundingBox(), await page.locator(".chart").boundingBox()];
       assert.ok(t.x >= view.x && t.x + t.width <= view.x + view.width, `${edge}: the reading stays inside`);
     }
   } finally { await done(); }
+});
+
+test("the page's own scans may reuse sizes, one asked for by hand measures everything", async () => {
+  const { page, server, done } = await visit({ stale: true, scanMs: 200 });
+  try {
+    while (server.state.result.stale) await page.waitForTimeout(20);
+    await page.waitForTimeout(400);
+    assert.deepEqual(server.calls, [{ name: "scan", body: {} }]);
+    const asked = async (press) => {
+      const n = server.calls.length;
+      await press();
+      while (server.calls.length === n) await page.waitForTimeout(20);
+      await page.waitForFunction(() => !document.querySelector(".top.busy"));
+      await page.waitForTimeout(300);
+      assert.deepEqual(server.calls.slice(n), [{ name: "scan", body: { full: true } }]);
+    };
+    await asked(() => page.getByRole("button", { name: "重新扫描" }).click());
+    await asked(() => page.keyboard.press("Meta+r"));
+  } finally { await done(); }
+  // Never scanned, and asked for from another page: opening the clean-up page
+  // must not get its own scan in first.
+  const other = await visit({ scanned: false, scanMs: 200 }, { path: "#settings" });
+  try {
+    await other.page.getByRole("button", { name: "重新扫描" }).click();
+    await other.page.locator(".dock-in").waitFor();
+    assert.deepEqual(other.server.calls, [{ name: "scan", body: { full: true } }]);
+  } finally { await other.done(); }
 });
 
 test("with nothing to compare, nothing is said about growth", async () => {

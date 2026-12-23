@@ -2,7 +2,7 @@ import { h, add, icon, mark, button } from "./dom.js";
 import { t } from "./i18n.js";
 import { size, sizeParts, ago } from "./format.js";
 import { shell } from "./api.js";
-import { store, scan, busy } from "./store.js";
+import { store, rescan, busy } from "./store.js";
 import * as model from "./model.js";
 import { common, team } from "./logos.js";
 
@@ -21,8 +21,8 @@ export function panelView() {
     const kinds = model.KINDS.filter((k) => sums.byKind.get(k)?.all > 0);
     el.replaceChildren();
     add(el, [
-      h("header", { class: busy() ? "busy" : "" }, mark(20), h("strong", {}, "AJK"), h("span", { class: "gap" }), h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), disabled: busy(), onclick: scan }, icon("rescan", 17))),
-      !result && h("section", { class: "blank" }, h("p", { class: "headline" }, t(s?.status === "running" ? "scan.title" : "scan.first")), h("p", { class: "sub" }, t("scan.note")), s?.status !== "running" && button(t("act.scan"), scan)),
+      h("header", { class: busy() ? "busy" : "" }, mark(20), h("strong", {}, "AJK"), h("span", { class: "gap" }), h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), disabled: busy(), onclick: rescan }, icon("rescan", 17))),
+      !result && h("section", { class: "blank" }, h("p", { class: "headline" }, t(s?.status === "running" ? "scan.title" : "scan.first")), h("p", { class: "sub" }, t("scan.note")), s?.status !== "running" && button(t("act.scan"), rescan)),
       result && h("p", { class: "label" }, result.stale || busy() ? t("scan.refresh") : t("sum.ready")),
       result && h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)),
       kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k})` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
