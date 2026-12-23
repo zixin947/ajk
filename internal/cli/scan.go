@@ -102,7 +102,7 @@ func runScan(args []string, out, errs io.Writer) int {
 	for _, item := range result.Items {
 		if last != item.Project.Root {
 			last = item.Project.Root
-			fmt.Fprintf(out, "\n%s (%s)\n", item.Project.Name, last)
+			fmt.Fprintf(out, "\n%q (%q)\n", item.Project.Name, last)
 			if len(item.Project.Agents) > 0 {
 				fmt.Fprintln(out, "项目 Agent:", strings.Join(item.Project.Agents, ", "))
 			}
@@ -119,7 +119,7 @@ func runScan(args []string, out, errs io.Writer) int {
 		if !item.LastActivity.IsZero() {
 			age = formatAge(time.Since(item.LastActivity))
 		}
-		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %s\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
+		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %q\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
 		if item.Size.Freeable != nil {
 			fmt.Fprintln(out, "  实际约能腾出", formatSize(item.Size.Estimate()))
 		}
@@ -129,7 +129,19 @@ func runScan(args []string, out, errs io.Writer) int {
 			}
 		}
 		if item.Restore != "" {
-			fmt.Fprintln(out, "  恢复依据", item.Restore, item.RestoreDir, item.RestoreCommand)
+			fmt.Fprint(out, "  恢复依据 ", item.Restore)
+			if item.RestoreDir != "" {
+				fmt.Fprintf(out, "，在 %q", item.RestoreDir)
+			}
+			if item.RestoreCommand != "" {
+				if item.RestoreDir == "" {
+					fmt.Fprint(out, "，")
+				} else {
+					fmt.Fprint(out, " ")
+				}
+				fmt.Fprint(out, "运行 ", item.RestoreCommand)
+			}
+			fmt.Fprintln(out)
 		}
 		if item.Merged != "" {
 			fmt.Fprintf(out, "  合并至 %q %s（仅本地记录）\n", item.MergedInto, item.Merged)

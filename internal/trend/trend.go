@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
