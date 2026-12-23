@@ -1,0 +1,109 @@
+package reminder
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
+	"github.com/zixin947/ajk/internal/volume"
+)
+
+type notice struct {
+	Last    time.Time
+	Low     time.Time
+	Free    uint64
+	Checked time.Time
+	Bytes   int64
+	Scope   string
+}
+
+func noticeFile(p appdir.Paths) string { return filepath.Join(p.State, "notice.json") }
+func notices(p appdir.Paths) notice {
+	var n notice
+	b, e := os.ReadFile(noticeFile(p))
+	if e != nil || json.Unmarshal(b, &n) != nil {
+		return notice{}
+	}
+	return n
+}
+func (n notice) save(p appdir.Paths) bool {
+	if os.MkdirAll(p.State, 0700) != nil {
+		return false
+	}
+	f, e := os.CreateTemp(p.State, ".notice-*")
+	if e != nil {
+		return false
+	}
+	defer os.Remove(f.Name())
+	e = json.NewEncoder(f).Encode(n)
+	if e == nil {
+		e = f.Sync()
+	}
+	return f.Close() == nil && e == nil && os.Rename(f.Name(), noticeFile(p)) == nil
+}
+func (n notice) today(now time.Time) bool {
+	return n.Last.Local().Format(time.DateOnly) == now.Local().Format(time.DateOnly)
+}
+func (n notice) due(now time.Time, d *volume.Space) bool {
+	return d != nil && d.Strain >= 0.65 && !n.today(now) && (now.Sub(n.Low) >= 72*time.Hour || d.Free <= n.Free/2)
+}
+func lowDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func(Update)) {
+	checkDisk(ctx, p, now, callback, volume.Read)
+}
+func checkDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func(Update), read func(string) *volume.Space) {
+	cfg, e := p.ReadConfig()
+	if e != nil || !cfg.Preferences.Reminder.Enabled || !cfg.Preferences.Reminder.LowDisk {
+		return
+	}
+	home, e := os.UserHomeDir()
+	if e != nil {
+		return
+	}
+	d := read(home)
+	n := notices(p)
+	if !n.due(now, d) {
+		return
+	}
+	unlock, e := clean.Lock(p)
+	if e != nil {
+		return
+	}
+	defer unlock()
+	key := digest(cfg.Scope())
+	if n.Scope != key || now.Before(n.Checked) || now.Sub(n.Checked) > 24*time.Hour {
+		u, ok := tick(ctx, time.Time{}, now)
+		if !ok || u.Err != nil || ctx.Err() != nil {
+			return
+		}
+		n.Bytes = u.Bytes
+		n.Scope = key
+		n.Checked = now
+	}
+	if n.Bytes < 1000000000 {
+		n.save(p)
+		return
+	}
+	fresh, e := p.ReadConfig()
+	if e != nil || fresh.Scope() != cfg.Scope() || fresh.Preferences.Reminder != cfg.Preferences.Reminder || ctx.Err() != nil {
+		return
+	}
+	n.Last = now
+	n.Low = now
+	n.Free = d.Free
+	if n.save(p) {
+		callback(Update{Notify: true, LowDisk: true, Bytes: n.Bytes})
+	}
+}
+
+// Remember only the verified selectable total. Call while holding the cleanup lock.
+func Remember(p appdir.Paths, c appdir.Config, at time.Time, size int64) {
+	n := notices(p)
+	n.Scope = digest(c.Scope())
+	n.Checked = at
+	n.Bytes = size
+	n.save(p)
+}

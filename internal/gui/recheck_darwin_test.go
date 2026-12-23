@@ -291,6 +291,9 @@ func TestRemainingSnapshot(t *testing.T) {
 	if code != 200 {
 		t.Fatal(code, b)
 	}
+	if b["run"].(object)["strainBefore"] != b["disk"].(object)["strain"] {
+		t.Fatal("strainBefore")
+	}
 	if b["run"].(object)["freeBefore"].(float64) != b["disk"].(object)["free"].(float64) {
 		t.Fatal("freeBefore")
 	}
