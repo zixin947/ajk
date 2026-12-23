@@ -1,6 +1,8 @@
 package volume
 
 type Space struct {
+	// Name tells drives apart where there are several.
+	Name   string  `json:"name,omitempty"`
 	Strain float64 `json:"strain"`
 	Free   uint64  `json:"free"`
 	Total  uint64  `json:"total"`

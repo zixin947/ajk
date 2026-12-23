@@ -31,7 +31,11 @@ func gitInput(ctx context.Context, dir, input string, args ...string) (string, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0"}, args...)...)
+	options := []string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "gc.auto=0"}
+	if platformGit != nil {
+		options = append(options, platformGit(ctx, dir, args)...)
+	}
+	cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
 			cmd.Env = append(cmd.Env, v)

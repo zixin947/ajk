@@ -80,7 +80,7 @@ func (s *scanner) outside(home string, sessions []ran, only []string, add func(p
 		return 0
 	}
 	table := loadTable(paths)
-	read, waiting := table.update(records)
+	read, waiting := table.update(s.ctx, records)
 	if waiting > 0 {
 		s.warn(fmt.Errorf("还有 %d 个会话没有读完，可能漏掉项目外的目录，再次扫描会继续", waiting))
 	}

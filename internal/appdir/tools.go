@@ -6,6 +6,9 @@ import (
 	"runtime"
 )
 
+// diskName gives a folder the name it has on the disk, where case is ignored.
+var diskName func(path string) string
+
 // Only admit standard per-user locations. Never trust arbitrary environment overrides.
 func ToolCaches(home string) map[string]string {
 	base := filepath.Join(home, ".cache")
@@ -37,6 +40,11 @@ func ToolCaches(home string) map[string]string {
 		if f, e := os.Lstat(filepath.Join(d, "_cacache")); e == nil && f.IsDir() {
 			result[k] = d
 			break
+		}
+	}
+	if diskName != nil {
+		for k, v := range result {
+			result[k] = diskName(v)
 		}
 	}
 	return result

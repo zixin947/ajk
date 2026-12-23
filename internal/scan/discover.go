@@ -357,6 +357,7 @@ func RunWatched(home string, config appdir.Config, watch func(Progress)) Result 
 type Selection struct {
 	Since    time.Time
 	Paths    []string
+	Projects []string // looked at in full
 	IDs      map[string]bool
 	Repos    map[string]bool
 	Progress func(done, total int)
@@ -392,6 +393,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 			for d := path; d != filepath.Dir(d); d = filepath.Dir(d) {
 				s.routes[d] = true
 			}
+		}
+		for _, dir := range sel.Projects {
+			s.expand[dir] = true
 		}
 	}
 	for _, r := range s.result.Found {

@@ -61,10 +61,46 @@ CMake 和 .NET 的目录在 Git 仓库内时必须被忽略，否则不列出。
 
 不默认勾选的产物，恢复依据记为 `none`，`notice` 写明原因。界面在列表和确认窗口显示这个原因，没有 `notice` 的才按缺少依赖清单提示。删除前重新判断一次，扫描后新增的文件会让清理停止。先删 `obj` 会失去清单，之后同一项目的 `bin` 只显示为受保护。Unreal 的 Intermediate、.vcxproj 的输出和 `pip --target` 安装的目录暂不识别。
 
+## Git 设置
+
+AJK 运行 Git 时不读系统和用户的配置，以免执行其中的命令。Git for Windows 恰好把两项必需的设置放在那里，因此每次单独传入：
+
+- `core.longpaths=true` 总是传入。缺少它时 Git 看不到超过 260 个字符的路径，会漏掉工作区里用户自己的文件，移除工作区时也会删到一半停下。
+- `core.autocrlf` 只在查看状态和移除工作区时传入，值取用户自己的 Git 在该目录下的结果，仓库里单独设置过的也算。缺少它时，没有改过的文件会因为换行不同被当成有改动。三秒内读不到就不传，这时最多是多保护一些。
+
+## 多个盘
+
+项目可能在任何一个盘，只看家目录所在的 C 盘没有意义。需要关心的盘是家目录所在的盘，加上有可清理项的盘。只有会话或 Agent 文件的盘不算。网络盘不读。
+
+- 界面列出这些盘各自的剩余空间，清理后只写出明显变大的盘。表情按最紧张的盘决定。
+- 空间不足的提醒按盘判断：这个盘紧张，并且盘上默认可清的内容至少 1 GB，才提醒。通知写明是哪个盘。三天内只有同一个盘的剩余空间又减半时才重复。
+
+## 从上次的结果清理
+
+与 macOS 相同，打开后不必等扫描结束就能请求清理，流程见[从旧列表生成计划](web-api.md)。Windows 上有两点不同：
+
+- 不在 Git 仓库内的项目可能比产物的上级目录大得多，因此核对时查看整个项目，否则会漏掉别处最近的改动。
+- 扫描在读会话、查找项目外目录时也能立即取消。取消后保留已经读过的会话记录，下次不必重读。
+
+## 占用变化
+
+记录和比较的方式与 macOS 相同，见[占用变化](web-api.md)。Windows 的扫描范围来自会话，会随会话增减变化，因此两次扫描在一个项目里看的目录不一致时，这个项目不参与比较：
+
+- 会话过期或盘被拔掉后，项目不再出现在扫描里，不算减少。项目目录确实已被删除，且所在的盘还在时，才算减少。
+- 同一项目新扫描到的目录不算增加，从下一次比较开始计入。
+- 新项目以目录的创建时间判断。
+
+历史页的曲线画的是每天扫描到的合计，没有做上述排除，会话过期时曲线仍会下降。
+
+## 工具缓存
+
+pip 报告的路径与磁盘上的大小写可能不同，例如 `pip\cache` 和 `pip\Cache`。比较时不分大小写，并确认是同一个目录，列表显示磁盘上的写法。
+
 ## 验证
 
 ```sh
 go test ./internal/scan -run 'TestWindows|Junction|TestFolders|TestWorkFolder|TestScanFollows|TestPacked|TestLoose'
-go test ./internal/safety -run TestBuildOutput
+go test ./internal/safety -run 'TestBuildOutput|TestWindows'
+go test ./internal/gui ./internal/reminder ./internal/trend ./internal/volume -run TestWindows
 go test . -run TestLateAndPackedSessions
 ```

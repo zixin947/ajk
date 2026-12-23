@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/volume"
 )
 
@@ -20,7 +22,18 @@ type notice struct {
 	Checked    time.Time
 	Bytes      int64
 	Scope      string
+	// Drives splits Bytes where there are several. nil says it is not known.
+	// Name is the drive of the last notice.
+	Drives map[string]int64 `json:",omitempty"`
+	Name   string           `json:",omitempty"`
 }
+
+var (
+	// perDrive splits what can be freed by drive. nil where all is on one disk.
+	perDrive func(items []scan.Item) map[string]int64
+	// tightest picks the drive to speak of, among those with enough to free.
+	tightest func(home string, n notice, read func(string) *volume.Space, enough int64) *volume.Space
+)
 
 func noticeFile(p appdir.Paths) string { return filepath.Join(p.State, "notice.json") }
 func notices(p appdir.Paths) notice {
@@ -50,7 +63,7 @@ func (n notice) today(now time.Time) bool {
 	return n.Last.Local().Format(time.DateOnly) == now.Local().Format(time.DateOnly)
 }
 func (n notice) due(now time.Time, d *volume.Space) bool {
-	return d != nil && d.Strain >= 0.65 && !n.today(now) && (now.Sub(n.Low) >= 72*time.Hour || d.Free <= n.Free/2)
+	return d != nil && d.Strain >= 0.65 && !n.today(now) && (now.Sub(n.Low) >= 72*time.Hour || d.Name == n.Name && d.Free <= n.Free/2)
 }
 func lowDisk(ctx context.Context, p appdir.Paths, now time.Time, callback func(Update)) {
 	checkDisk(ctx, p, now, callback, volume.Read)
@@ -67,8 +80,13 @@ func checkWith(ctx context.Context, p appdir.Paths, now time.Time, callback func
 	if e != nil {
 		return
 	}
-	d := read(home)
 	n := notices(p)
+	var d *volume.Space
+	if tightest == nil {
+		d = read(home)
+	} else {
+		d = tightest(home, n, read, 0)
+	}
 	if !n.due(now, d) {
 		return
 	}
@@ -91,15 +109,24 @@ func checkWith(ctx context.Context, p appdir.Paths, now time.Time, callback func
 		if !ok || u.Err != nil || ctx.Err() != nil {
 			return
 		}
-		if notices(p) != n {
+		if !reflect.DeepEqual(notices(p), n) {
 			return
 		}
 		n.RetryAfter = time.Time{}
 		n.Bytes = u.Bytes
+		n.Drives = u.Drives
 		n.Scope = key
 		n.Checked = now
 	}
-	if n.Bytes < 1000000000 {
+	size := n.Bytes
+	if tightest != nil && n.Drives != nil {
+		// Freeing room on one drive does not help another that is full.
+		size = 0
+		if d = tightest(home, n, read, 1000000000); n.due(now, d) {
+			size = n.Drives[d.Name]
+		}
+	}
+	if size < 1000000000 {
 		n.save(p)
 		return
 	}
@@ -110,16 +137,21 @@ func checkWith(ctx context.Context, p appdir.Paths, now time.Time, callback func
 	n.Last = now
 	n.Low = now
 	n.Free = d.Free
+	n.Name = d.Name
 	if n.save(p) {
-		callback(Update{Notify: true, LowDisk: true, Free: d.Free, Bytes: n.Bytes})
+		callback(Update{Notify: true, LowDisk: true, Free: d.Free, Disk: d.Name, Bytes: size})
 	}
 }
 
 // Remember only the verified selectable total. Call while holding the cleanup lock.
-func Remember(p appdir.Paths, c appdir.Config, at time.Time, size int64) {
+func Remember(p appdir.Paths, c appdir.Config, at time.Time, size int64, items ...scan.Item) {
 	n := notices(p)
 	n.Scope = digest(c.Scope())
 	n.Checked = at
 	n.Bytes = size
+	n.Drives = nil
+	if perDrive != nil && len(items) > 0 {
+		n.Drives = perDrive(items)
+	}
 	n.save(p)
 }

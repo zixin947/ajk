@@ -90,9 +90,20 @@ export function cleanView() {
 
   const figure = (bytes) => { const [n, unit] = sizeParts(bytes); return h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)); };
 
+  const total = (disk) => t(store.state.platform === "windows" ? "disk.total" : "disk.note", { total: size(disk.total) });
+  const short = (disk) => (model.mood(model.strain(disk.strain)) === "full" ? "short" : "");
+  // Several drives share one line. All of them are in the hint.
+  const drives = (disks) => h("span", { title: disks.map((d) => `${d.name} ${size(d.free)} / ${size(d.total)}`).join("\n") }, t("disk.free"), model.tightest(disks).map((d, i) => [i ? " · " : " ", h("span", { class: short(d) }, `${d.name} ${size(d.free)}`)]));
+
   // Room before and after, when the disk says it made a difference. The system
   // may hold on to what was deleted for a while, in its own snapshots.
-  const room = ({ freeBefore }) => { const free = store.state.disk?.free; return free > 0 && h("span", {}, freeBefore > 0 && free - freeBefore > 50e6 ? t("disk.change", { a: size(freeBefore), b: size(free) }) : t("disk.left", { size: size(free) })); };
+  const roomOn = ({ freeBefore }) => { const free = store.state.disk?.free; return free > 0 && h("span", {}, freeBefore > 0 && free - freeBefore > 50e6 ? t("disk.change", { a: size(freeBefore), b: size(free) }) : t("disk.left", { size: size(free) })); };
+  const room = (run) => {
+    const { disks } = store.state;
+    if (!(disks?.length > 1)) return roomOn(run);
+    const better = model.eased(run.disksBefore || [], disks);
+    return better.length ? better.map((d) => h("span", {}, t("disk.drive", { name: d.name, a: size(d.a), b: size(d.b) }))) : drives(disks);
+  };
 
   let live = null, moved = { step: "", at: 0 };
   function summary() {
@@ -168,8 +179,8 @@ export function cleanView() {
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
-    const { disk, trend } = store.state, tight = model.strain(disk?.strain);
-    const facts = h("p", { class: "facts" }, disk && h("span", { class: model.mood(tight) === "full" ? "short" : "", title: t("disk.note", { total: size(disk.total) }) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const { disk, disks, trend } = store.state, tight = model.strain(disk?.strain);
+    const facts = h("p", { class: "facts" }, disks?.length > 1 ? drives(disks) : disk && h("span", { class: short(disk), title: total(disk) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);

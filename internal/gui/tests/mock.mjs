@@ -88,12 +88,14 @@ export function trend(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean } = {}) {
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
+  // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
+  const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
   const state = {
-    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
+    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
       { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
@@ -168,7 +170,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
       const todo = [...plan.items, ...plan.branches.map((b) => ({ ...b, kind: "branch", path: "", size: { bytes: 0 } }))];
       plan = null;
-      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, strainBefore: state.disk?.strain || 0 };
+      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, ...(drives && { disksBefore: drives.map((d) => ({ ...d })) }), strainBefore: state.disk?.strain || 0 };
       const next = () => {
         const item = todo[state.run.done];
         if (!item) {
@@ -191,7 +193,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         const error = fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path || item.repo;
         state.run.done++;
-        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); if (state.disk) state.disk.free += estimate(item); }
+        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
         state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
         state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error });
         state.rev++;
@@ -215,7 +217,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     try {
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
       if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
-      if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk }), run: state.run && { ...state.run, items: undefined } });
+      if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk, disks: drives }), run: state.run && { ...state.run, items: undefined } });
       if (url.pathname.startsWith("/api/")) {
         const name = url.pathname.slice(5);
         let raw = "";

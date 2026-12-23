@@ -696,6 +696,28 @@ test("the mark wears how much room is left, eases while cleaning, and is honest 
   } finally { await done(); }
 });
 
+test("several drives are each named, and a clean-up says which one gained", async () => {
+  const { page, done } = await visit({ platform: "windows", disks: [{ name: "C:", free: 4e9, total: 156e9 }, { name: "J:", free: 163e9, total: 409e9 }] });
+  try {
+    const line = page.locator(".facts > span").first();
+    assert.equal(await line.textContent(), "剩余 C: 4.0 GB · J: 163 GB");
+    assert.deepEqual(await line.locator(".short").allTextContents(), ["C: 4.0 GB"]);
+    assert.equal(await line.getAttribute("title"), "C: 4.0 GB / 156 GB\nJ: 163 GB / 409 GB");
+    assert.equal(await page.locator(".summary .face").evaluate((e) => e.dataset.mood), "full");
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger").click();
+    await page.getByText("J: 剩余从 163 GB 到 175 GB").waitFor();
+    assert.equal(await page.getByText(/C: 剩余从/).count(), 0);
+  } finally { await done(); }
+});
+
+test("one drive on Windows reads as one disk, without a word about Finder", async () => {
+  const { page, done } = await visit({ platform: "windows" });
+  try {
+    assert.equal(await page.getByText("磁盘剩余 212 GB").getAttribute("title"), "共 494 GB");
+  } finally { await done(); }
+});
+
 test("without knowing the disk the mark is at ease and claims nothing", async () => {
   const { page, done } = await visit({ disk: null });
   try {

@@ -36,6 +36,8 @@ func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunnin
 type api struct {
 	trend           *trend.Trend
 	space           *diskSpace
+	spaces          []*diskSpace
+	spacesOf        *scan.Result
 	diskAt          time.Time
 	check, scanning *operation
 	planSerial      uint64
@@ -141,6 +143,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		if run["status"] == "running" {
 			home, _ := os.UserHomeDir()
 			progress["disk"] = a.disk(home, false)
+			a.addDisks(progress, "disks")
 		}
 		if a.check != nil {
 			progress["check"] = a.check.progress
@@ -178,7 +181,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		a.planSerial++
 	}
 	serial := a.planSerial
-	if runtime.GOOS == "darwin" && a.scan["status"] == "running" && a.scanning != nil && (path == "/api/clean" || path == "/api/plan") {
+	if fromLast && a.scan["status"] == "running" && a.scanning != nil && (path == "/api/clean" || path == "/api/plan") {
 		job := a.scanning
 		job.cancel()
 		a.mu.Unlock()
@@ -276,6 +279,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		a.run = object{"status": "running", "strainBefore": strain, "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		a.addDisks(a.run, "disksBefore")
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
@@ -354,7 +358,7 @@ func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reus
 		return
 	}
 	a.stale = a.result != nil
-	if runtime.GOOS != "darwin" {
+	if !fromLast {
 		a.plan = nil
 	}
 	a.projects = nil
@@ -453,7 +457,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		a.protect(fresh)
 		a.trend = trend.Record(paths, r, time.Now(), true)
 		a.save(paths, fresh)
-		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes)
+		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes, r.Items...)
 	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
@@ -490,7 +494,7 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.save(paths, cfg)
 		if a.result != nil {
 			stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes)
+			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes, a.result.Items...)
 		}
 	}
 	a.rev++
@@ -616,7 +620,9 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	reply(w, 200, object{"trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}})
+	state := object{"trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}}
+	a.addDisks(state, "disks")
+	reply(w, 200, state)
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {

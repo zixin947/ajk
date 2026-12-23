@@ -15,6 +15,8 @@ import (
 
 type Update struct {
 	Free     uint64
+	Disk     string
+	Drives   map[string]int64
 	LowDisk  bool
 	Auto     *Auto
 	Bytes    int64
@@ -68,7 +70,21 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 	if e := plan.Prepare(ctx, p, home, result, nil, true); e != nil {
 		return fail(e)
 	}
-	return Update{Bytes: plan.PlannedBytes, Notify: plan.PlannedBytes > r.Threshold, Warnings: plan.Warnings}, true
+	u := Update{Bytes: plan.PlannedBytes, Notify: plan.PlannedBytes > r.Threshold, Warnings: plan.Warnings}
+	if perDrive != nil {
+		u.Drives = perDrive(planned(plan))
+	}
+	return u, true
+}
+
+func planned(plan clean.Plan) []scan.Item {
+	var items []scan.Item
+	for _, c := range plan.Items {
+		if c.Selected && c.Included == "" {
+			items = append(items, c.Item)
+		}
+	}
+	return items
 }
 
 // Run blocks until cancellation. Only the desktop host should start it.
@@ -94,6 +110,7 @@ func Run(ctx context.Context, callback func(Update)) {
 					if cfg, e := p.ReadConfig(); e == nil {
 						n.Checked = now
 						n.Bytes = update.Bytes
+						n.Drives = update.Drives
 						n.Scope = digest(cfg.Scope())
 					}
 					if update.Notify {
