@@ -92,7 +92,7 @@ func TestForkedSessionStartsWithItsHistory(t *testing.T) {
 	body := "{}\n" + line(9) + line(2) + line(3)
 	for range 2 {
 		write(t, path, body)
-		table.update(records)
+		table.update(t.Context(), records)
 		if got := table.Records[path].Started; !got.Equal(at(2)) {
 			t.Fatal(got)
 		}

@@ -3,6 +3,7 @@ package scan
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -110,7 +111,7 @@ func (t writeTable) save(p appdir.Paths) error {
 
 // update brings the table up to date with the records. It returns how much
 // text it read and how many records had to wait for the next scan.
-func (t *writeTable) update(records []Item) (read int64, waiting int) {
+func (t *writeTable) update(ctx context.Context, records []Item) (read int64, waiting int) {
 	var total, late atomic.Int64
 	fresh := make([]recordTable, len(records))
 	crew.Each(len(records), func(n int) {
@@ -118,14 +119,17 @@ func (t *writeTable) update(records []Item) (read int64, waiting int) {
 		old, known := t.Records[r.Path]
 		fresh[n] = old
 		info, err := os.Lstat(r.Path)
-		if err != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
+		if err != nil || ctx.Err() != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
 			return
 		}
 		if total.Load() >= readLimit {
 			late.Add(1)
 			return
 		}
-		next, size, err := readRecord(r, old)
+		next, size, err := readRecord(ctx, r, old)
+		if ctx.Err() != nil {
+			return
+		}
 		total.Add(size)
 		if err != nil {
 			// Keep what is known, and try again next time.
@@ -161,7 +165,7 @@ func (r *recordTable) add(w agentWrite) {
 	}
 }
 
-func readRecord(record Item, old recordTable) (recordTable, int64, error) {
+func readRecord(ctx context.Context, record Item, old recordTable) (recordTable, int64, error) {
 	f, err := os.Open(record.Path)
 	if err != nil {
 		return recordTable{}, 0, err
@@ -196,6 +200,9 @@ func readRecord(record Item, old recordTable) (recordTable, int64, error) {
 		pos += int64(len(part))
 		if long = long || len(line)+len(part) > lineLimit; !long {
 			line = append(line, part...)
+		}
+		if ctx.Err() != nil {
+			return next, pos - start, ctx.Err()
 		}
 		if e == bufio.ErrBufferFull {
 			continue
@@ -279,6 +286,10 @@ type target struct{ path, rel string }
 func (s *scanner) tableWrites() map[string]Item {
 	s.completeSessions()
 	seen := map[string]Item{}
+	// Half a list of sessions would drop the others from the table.
+	if s.ctx.Err() != nil {
+		return seen
+	}
 	folders := map[string]string{}
 	kept := map[string]bool{}
 	var records []Item
@@ -317,7 +328,7 @@ func (s *scanner) tableWrites() map[string]Item {
 			delete(table.Records, path)
 		}
 	}
-	read, waiting := table.update(records)
+	read, waiting := table.update(s.ctx, records)
 	if waiting > 0 {
 		s.warn(fmt.Errorf("还有 %d 个会话没有读完，再次扫描会继续", waiting))
 	}

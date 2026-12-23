@@ -46,7 +46,8 @@ func (e evidence) writes(owner string) []string {
 	return out
 }
 func (s *scanner) recentEvidence(since time.Time) {
-	if since.IsZero() {
+	// platformWrites remembers what it read, and reads what is new in any case.
+	if since.IsZero() || platformWrites != nil {
 		return
 	}
 	var recent []Item

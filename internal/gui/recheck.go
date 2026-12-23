@@ -18,6 +18,14 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 )
 
+// fromLast lets the user clean what the last scan found before a new one is
+// done. What was chosen is then looked up and judged again.
+var fromLast = runtime.GOOS == "darwin"
+
+// wholeProjects has that look at all of a project, for how lately it was
+// worked on. Elsewhere the folder around an item is the project.
+var wholeProjects = false
+
 type operation struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
@@ -89,14 +97,17 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	}
 	disk := next
 	if refresh {
-		var hints []string
+		var hints, projects []string
 		for _, v := range previous {
 			hints = append(hints, v.Path, v.Project.Root)
+			if wholeProjects && v.Kind != scan.ToolCache {
+				projects = append(projects, v.Project.Root)
+			}
 		}
 		for repo := range repos {
 			hints = append(hints, repo)
 		}
-		disk = scan.RunContext(ctx, home, c, nil, &scan.Selection{Since: since, Paths: hints, IDs: ids, Repos: repos, Progress: progress})
+		disk = scan.RunContext(ctx, home, c, nil, &scan.Selection{Since: since, Paths: hints, Projects: projects, IDs: ids, Repos: repos, Progress: progress})
 		if ctx.Err() != nil {
 			return nil, "superseded"
 		}
@@ -196,12 +207,12 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 
 // Called with mu held. A replacement owns publication immediately.
 func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths appdir.Paths, c appdir.Config, home string) *reviewed {
-	if a.result == nil || q.ScanID != a.scanID || len(q.IDs)+len(q.Branches) == 0 || a.stale && runtime.GOOS != "darwin" {
+	if a.result == nil || q.ScanID != a.scanID || len(q.IDs)+len(q.Branches) == 0 || a.stale && !fromLast {
 		problem(w, 409, "scan_expired", "请重新扫描并选择项目")
 		return nil
 	}
 	stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-	refresh := runtime.GOOS == "darwin" && (a.stale || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
+	refresh := fromLast && (a.stale || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
 	old := a.result
 	prev := a.check
 	if prev != nil {

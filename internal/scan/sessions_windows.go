@@ -57,6 +57,9 @@ func (s *scanner) sessionFolders(home string, p agent.Plugin) ([]string, []ran) 
 		pattern := regexp.MustCompile(r.Pattern)
 		// What cannot be read here is reported when the sessions are listed.
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if s.ctx.Err() != nil {
+				return fs.SkipAll
+			}
 			if err != nil || !d.Type().IsRegular() || deniedRecord.MatchString(d.Name()) {
 				return nil
 			}
@@ -72,6 +75,9 @@ func (s *scanner) sessionFolders(home string, p agent.Plugin) ([]string, []ran) 
 	end := time.Now().Add(sessionTime)
 	var late atomic.Int64
 	crew.Each(len(sessions), func(n int) {
+		if s.ctx.Err() != nil {
+			return
+		}
 		if time.Now().After(end) {
 			late.Add(1)
 			return
@@ -129,6 +135,9 @@ func (s *scanner) completeSessions() {
 	real := map[string]string{}
 	for n := range s.result.Items {
 		i := &s.result.Items[n]
+		if s.ctx.Err() != nil {
+			return
+		}
 		if i.Kind != AgentSession {
 			continue
 		}

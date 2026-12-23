@@ -61,6 +61,7 @@ async function tick() {
     store.state.scan = next.scan;
     store.state.run = next.run && { ...store.state.run, ...next.run };
     if (next.disk) store.state.disk = next.disk;
+    if (next.disks) store.state.disks = next.disks;
     if (moved) store.state.rev = next.rev;
     if (busy()) emit({ progress: true });
     schedule();

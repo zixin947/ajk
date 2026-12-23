@@ -209,7 +209,7 @@ func TestTableReadsOnlyWhatIsNew(t *testing.T) {
 		if err := os.Chtimes(path, stamp, stamp); err != nil {
 			t.Fatal(err)
 		}
-		read, waiting := table.update(records)
+		read, waiting := table.update(t.Context(), records)
 		var got []string
 		for _, w := range table.Records[path].Files {
 			got = append(got, w.Name)
@@ -217,7 +217,7 @@ func TestTableReadsOnlyWhatIsNew(t *testing.T) {
 		if int(read) != wantRead || waiting != 0 || strings.Join(got, ",") != want {
 			t.Fatalf("read %d, want %d; got %v, want %s", read, wantRead, got, want)
 		}
-		if again, _ := table.update(records); again != 0 {
+		if again, _ := table.update(t.Context(), records); again != 0 {
 			t.Fatal("read an unchanged record again", again)
 		}
 	}
@@ -235,11 +235,11 @@ func TestTableReadsOnlyWhatIsNew(t *testing.T) {
 	defer func() { readLimit = limit }()
 	readLimit = 0
 	write(t, path, b+c+a)
-	if read, waiting := table.update(records); read != 0 || waiting != 1 || len(table.Records[path].Files) != 2 {
+	if read, waiting := table.update(t.Context(), records); read != 0 || waiting != 1 || len(table.Records[path].Files) != 2 {
 		t.Fatal(read, waiting, table.Records[path])
 	}
 	readLimit = limit
-	if read, waiting := table.update(records); int(read) != len(a) || waiting != 0 || len(table.Records[path].Files) != 3 {
+	if read, waiting := table.update(t.Context(), records); int(read) != len(a) || waiting != 0 || len(table.Records[path].Files) != 3 {
 		t.Fatal(read, waiting, table.Records[path])
 	}
 }

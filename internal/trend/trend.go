@@ -51,6 +51,13 @@ type sample struct {
 
 var mu sync.Mutex
 
+// recorded says that this system keeps track. The others have not been tried.
+var recorded = runtime.GOOS == "darwin"
+
+// sameScope says whether two scans looked at the same part of a project. nil
+// where they start from the same folders each time.
+var sameScope func(project string, old, now []string) bool
+
 func aggregate(r scan.Result, now time.Time) sample {
 	roots := slices.Clone(r.Roots)
 	slices.Sort(roots)
@@ -106,7 +113,7 @@ func aggregate(r scan.Result, now time.Time) sample {
 }
 func day(t time.Time) string { return t.Local().Format("2006-01-02") }
 func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
-	if runtime.GOOS != "darwin" || len(r.Roots) == 0 {
+	if !recorded || len(r.Roots) == 0 {
 		return nil
 	}
 	mu.Lock()
@@ -179,7 +186,13 @@ func compare(rows []sample, path string) *Trend {
 	}
 
 	projects := cur.Projects
+	unknown := map[string]bool{}
 	for k, b := range old.Projects {
+		if sameScope != nil && k != "cache" && !sameScope(k, old.Roots, cur.Roots) {
+			unknown[k] = true
+			delete(projects, k)
+			continue
+		}
 		p, ok := projects[k]
 		if !ok {
 			p.Project = b.Project
@@ -195,7 +208,7 @@ func compare(rows []sample, path string) *Trend {
 		if e.Kind == scan.ToolCache {
 			k = "cache"
 		}
-		if k == "" {
+		if k == "" || unknown[k] {
 			return
 		}
 		n := e.Result.Bytes

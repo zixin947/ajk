@@ -5,6 +5,12 @@ export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 export const strain = (value) => Math.max(0, Math.min(1, value || 0));
 export const mood = (strain) => (strain > 0.9 ? "full" : strain > 0.15 ? "tight" : "fine");
 
+// Windows keeps projects on several drives. The shortest of room are named, in
+// the order of their letters.
+export const tightest = (disks, n = 3) => [...disks].sort((a, b) => strain(b.strain) - strain(a.strain) || a.free - b.free).slice(0, n).sort((a, b) => (a.name < b.name ? -1 : 1));
+// The drives a clean-up made a difference on.
+export const eased = (before, now) => before.map((b) => ({ name: b.name, a: b.free, b: now.find((d) => d.name === b.name)?.free ?? 0 })).filter((d) => d.a > 0 && d.b - d.a > 50e6);
+
 // Pure functions over a scan result: grouping, sums and what a choice includes.
 // No DOM here, so the arithmetic is tested on its own.
 

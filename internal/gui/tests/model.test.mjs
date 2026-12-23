@@ -94,3 +94,17 @@ test("a chart is marked at round amounts, never more than five", () => {
     assert.ok(marks.length >= 2 && marks.length <= 5 && marks.at(-1) <= high * (1 + 1e-9), String(high));
   }
 });
+
+test("of several drives the shortest of room are named, in the order of their letters", () => {
+  const drive = (name, free, strain) => ({ name, free, strain });
+  const all = [drive("C:", 300e9, 0), drive("D:", 12e9, 0.97), drive("E:", 200e9, 0), drive("F:", 60e9, 0.4), drive("J:", 4e9, 1)];
+  assert.deepEqual(model.tightest(all).map((d) => d.name), ["D:", "F:", "J:"]);
+  assert.deepEqual(model.tightest(all.slice(0, 3), 2).map((d) => d.name), ["D:", "E:"], "with room enough on both, the one with less");
+  assert.equal(all[0].name, "C:", "the list itself stays as it was");
+});
+
+test("a clean-up speaks of the drives it made a difference on", () => {
+  const before = [{ name: "C:", free: 4e9 }, { name: "D:", free: 9e9 }, { name: "J:", free: 63e9 }];
+  assert.deepEqual(model.eased(before, [{ name: "C:", free: 4.01e9 }, { name: "J:", free: 70e9 }]), [{ name: "J:", a: 63e9, b: 70e9 }]);
+  assert.deepEqual(model.eased([], [{ name: "C:", free: 1 }]), []);
+});

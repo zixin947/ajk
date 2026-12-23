@@ -8,6 +8,8 @@ import (
 
 // A platform may set these in its own files. nil keeps the shared behaviour.
 var (
+	// platformGit adds the options git needs here for a command run in dir.
+	platformGit func(ctx context.Context, dir string, args []string) []string
 	// platformWrites finds the files agents wrote, by path.
 	platformWrites func(*scanner) map[string]Item
 	// outsideRepo says that git is sure to find no repository from dir.
