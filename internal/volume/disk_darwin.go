@@ -7,5 +7,7 @@ func Read(home string) *Space {
 	if unix.Statfs(home, &st) != nil || st.Bsize == 0 || st.Bavail > st.Blocks {
 		return nil
 	}
-	return &Space{Free: st.Bavail * uint64(st.Bsize), Total: st.Blocks * uint64(st.Bsize)}
+	d := &Space{Free: st.Bavail * uint64(st.Bsize), Total: st.Blocks * uint64(st.Bsize)}
+	d.Strain = Strain(d.Free, d.Total)
+	return d
 }

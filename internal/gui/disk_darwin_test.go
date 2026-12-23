@@ -14,7 +14,7 @@ func TestDiskStateAndProgress(t *testing.T) {
 	a := scanned(home)
 	_, s := post(t, a, "/api/state", nil)
 	d, ok := s["disk"].(object)
-	if !ok || d["total"].(float64) <= 0 || d["free"].(float64) > d["total"].(float64) {
+	if !ok || d["strain"] == nil || d["total"].(float64) <= 0 || d["free"].(float64) > d["total"].(float64) {
 		t.Fatal(s["disk"])
 	}
 	_, p := post(t, a, "/api/progress", nil)

@@ -35,13 +35,14 @@ type Preferences struct {
 	Reminder  Reminder        `json:"reminder"`
 }
 type Reminder struct {
+	LowDisk   bool  `json:"lowDisk"`
 	Enabled   bool  `json:"enabled"`
 	Interval  int   `json:"intervalHours"`
 	Threshold int64 `json:"thresholdBytes"`
 }
 
 func Defaults() Preferences {
-	return Preferences{AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{true, 24, 10000000000}}
+	return Preferences{AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
 }
 
 type Config struct {

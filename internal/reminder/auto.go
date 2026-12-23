@@ -246,6 +246,9 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 	if s.Preview != nil {
 		due = s.Preview.RunAfter
 	}
+	if s.Preview == nil && notices(p).today(now) {
+		return
+	}
 	if now.Before(due) {
 		if save(p, s) != nil {
 			skip("状态写入失败")
@@ -301,6 +304,9 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 			skip("预告未送达")
 			return
 		}
+		n := notices(p)
+		n.Last = now
+		n.save(p)
 		at := time.Now()
 		if at.Before(now) {
 			at = now
@@ -333,6 +339,7 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 	}
 	running.Store(true)
 	defer running.Store(false)
+	Remember(p, c, time.Time{}, 0)
 	os.Remove(p.LastScan())
 	if e := execute(&plan, ctx, p, safety.Policy{Home: home, Roots: r.Roots}, c.Scope()); e != nil {
 		skip("执行中断")

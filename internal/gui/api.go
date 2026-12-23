@@ -266,11 +266,15 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 500, "snapshot", "无法作废上次扫描，已停止清理")
 			return
 		}
+		var strain float64
 		var before uint64
 		if d := a.disk(home, true); d != nil {
 			before = d.Free
+			if before != 0 {
+				strain = d.Strain
+			}
 		}
-		a.run = object{"status": "running", "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		a.run = object{"status": "running", "strainBefore": strain, "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
 	case "/api/history/detail":
@@ -427,6 +431,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		a.protect(fresh)
 		a.trend = trend.Record(paths, r, time.Now(), true)
 		a.save(paths, fresh)
+		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes)
 	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
@@ -461,6 +466,10 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	}
 	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
 		a.save(paths, cfg)
+		if a.result != nil {
+			stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
+			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes)
+		}
 	}
 	a.rev++
 }
