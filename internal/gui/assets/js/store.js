@@ -9,6 +9,8 @@ const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (change) => { for (const fn of [...listeners]) fn(change); };
 
+// A check or a download is under way. It holds nothing else up.
+const updating = () => ["checking", "downloading"].includes(store.state?.update?.status);
 export const busy = () => store.state?.scan?.status === "running" || store.state?.run?.status === "running";
 
 export function explain(error) {
@@ -48,10 +50,10 @@ function lost(error) {
 let timer = 0;
 function schedule(wait) {
   clearTimeout(timer);
-  timer = setTimeout(tick, wait ?? (busy() ? 350 : 4000));
+  timer = setTimeout(tick, wait ?? (busy() || updating() ? 350 : 4000));
 }
 async function tick() {
-  if (document.hidden && !busy()) return schedule();
+  if (document.hidden && !busy() && !updating()) return schedule();
   try {
     if (!store.state) return await load();
     const next = await api("progress");
@@ -62,8 +64,10 @@ async function tick() {
     store.state.run = next.run && { ...store.state.run, ...next.run };
     if (next.disk) store.state.disk = next.disk;
     if (next.disks) store.state.disks = next.disks;
+    const loading = updating();
+    if (next.update) store.state.update = next.update;
     if (moved) store.state.rev = next.rev;
-    if (busy()) emit({ progress: true });
+    if (busy() || loading) emit({ progress: true });
     schedule();
   } catch (error) { lost(error); }
 }

@@ -35,7 +35,7 @@ ul { list-style: none; }
 [data-shell="app"][data-platform="darwin"] .top { padding-left: 92px; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14.500px; letter-spacing: .01em; }
 .brand strong { font-weight: 650; }
-.top-end { display: flex; justify-content: flex-end; }
+.top-end { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .top button { --wails-draggable: no-drag; }
 .banner { display: flex; align-items: center; gap: 8px; margin: 0 24px 8px; padding: 9px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); }
 
@@ -267,6 +267,12 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .setting.hint { color: var(--ink-3); }
 .setting .seg { flex: none; }
 .adder > .icon { color: var(--ink-3); }
+.controls { flex: none; display: flex; gap: 4px; }
+.controls:empty { display: none; }
+.update { outline: none; }
+.load { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--control); overflow: hidden; }
+.load i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width .35s linear; }
+.btn.news { background: var(--control-hover); height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; }
 
 #toasts { position: fixed; left: 0; right: 0; bottom: 70px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 10; }
 .toast { display: flex; align-items: center; gap: 8px; max-width: min(520px, calc(100vw - 40px)); padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--on-ink); box-shadow: var(--pop); animation: rise .2s var(--ease); transition: opacity .18s; }

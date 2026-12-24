@@ -89,13 +89,14 @@ export function trend(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "" } = {}) {
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
   const state = {
+    update: update && { status: "idle", version: "", checkedAt: "", done: 0, total: 0, error: "", ...update },
     schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
@@ -108,6 +109,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       protect: { paths: [], projects: ["/Users/sam/code/thesis"] },
       agents: agents.map((id) => ({ id, enabled: true, found: true })),
       reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9, lowDisk: true },
+      updates: { auto: true },
       ...(autoClean && { autoClean: { enabled: false, intervalDays: 7, idleDays: 14, lastRunAt: "", nextRunAt: "", skipped: "", preview: null, ...autoClean } }),
     },
   };
@@ -210,6 +212,28 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     settings(patch) { const { agents, autoClean: rules, ...rest } = patch; if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
     "auto-clean"({ action }) { if (action !== "cancel") throw refuse(400, "action", "操作无效"); state.settings.autoClean.preview = null; return bump(); },
     reveal: () => state,
+    // Answers at once. What happens next is read from progress, like the real one.
+    update({ action }) {
+      const u = state.update;
+      if (u.status !== "idle") return state;
+      u.error = "";
+      if (action === "check") {
+        u.status = "checking";
+        setTimeout(() => { Object.assign(u, { status: "idle", ...(refusal ? { error: refusal } : { version: latest, checkedAt: new Date().toISOString() }) }); state.rev++; }, loadMs / 2);
+        return bump();
+      }
+      if (!u.version) throw refuse(409, "update", "没有新版本");
+      Object.assign(u, { status: "downloading", done: 0, total: 9.8e6 });
+      let n = 0;
+      const step = setInterval(() => {
+        u.done = Math.min(u.total, (++n * u.total) / 8);
+        if (n < 10) return;
+        clearInterval(step);
+        Object.assign(u, refusal ? { status: "idle", error: refusal } : { status: "ready" });
+        state.rev++;
+      }, loadMs / 10);
+      return bump();
+    },
   };
 
   const server = http.createServer(async (req, res) => {
@@ -218,7 +242,13 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     try {
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
       if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
-      if (url.pathname === "/api/progress") return send(200, { rev: state.rev, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk, disks: drives }), run: state.run && { ...state.run, items: undefined } });
+      if (url.pathname === "/api/progress") return send(200, { rev: state.rev, update: state.update, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk, disks: drives }), run: state.run && { ...state.run, items: undefined } });
+      if (url.pathname.startsWith("/shell/")) {
+        if (req.headers["x-ajk-token"] !== token) throw refuse(403, "token", "请求未授权");
+        calls.push({ name: url.pathname.slice(1) });
+        if (url.pathname === "/shell/restart" && refusal) throw refuse(409, refusal, "没有换上新版");
+        return send(200, {});
+      }
       if (url.pathname.startsWith("/api/")) {
         const name = url.pathname.slice(5);
         let raw = "";
