@@ -655,6 +655,7 @@ test("a click meant for Cancel never lands on the button that deletes", async ()
     try {
       await dock(page).getByRole("button", { name: "清理…" }).click();
       await sheet(page).getByText(/正在重新检查/).waitFor();
+      await page.waitForFunction(() => !document.querySelector("dialog.sheet").getAnimations().length); // it has come to rest
       const hit = await page.evaluate(() => new Promise((found) => {
         const sheet = document.querySelector("dialog.sheet"), at = sheet.querySelector(".sheet-foot button").getBoundingClientRect();
         new MutationObserver(() => {
@@ -1570,4 +1571,127 @@ test("whoever went to look at the files comes back to a list that knows", async 
     await page.waitForTimeout(300);
     assert.equal(asked, before, "with nothing left to look into there is nothing to ask");
   } finally { await done(); }
+});
+
+// Holds what moves a sheet at its start and in its middle, and notes where it
+// is. The page keeps the record, so nothing races a fifth of a second. stay
+// keeps a closing one on the page until it is let go.
+const watchSheets = (page, stay = false) => page.evaluate((stay) => {
+  window.moves = []; window.closing = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...how) {
+    const a = animate.apply(this, how), { duration } = a.effect.getComputedTiming();
+    if (!this.matches("dialog.sheet") || how[0].some((k) => "height" in k)) return a; // growing into its answer is another matter
+    a.pause();
+    const at = [0, 0.5, 0.999].map((k) => { a.currentTime = duration * k; const { left, top, right, bottom } = this.getBoundingClientRect(); return { left, top, right, bottom, x: (left + right) / 2, y: (top + bottom) / 2, opacity: Number(getComputedStyle(this).opacity) }; });
+    window.moves.push({ duration, at, open: this.open });
+    a.currentTime = 0;
+    if (stay && !this.open) window.closing.push(a); else a.play();
+    return a;
+  };
+}, stay);
+const middle = (target) => target.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+const inside = ({ left, top, right, bottom }, { width, height }) => left >= 0 && top >= 0 && right <= width && bottom <= height;
+
+test("a sheet comes out of the button that was pressed, and never leaves the window", async () => {
+  const held = holding(), plan = (kinds) => ({ enabled: true, preview: { at: new Date().toISOString(), runAfter: new Date(Date.now() + 864e5).toISOString(), bytes: 2e9, items: kinds.map((path) => ({ path, bytes: 1e9 })) } });
+  for (const viewport of [{ width: 1080, height: 740 }, { width: 640, height: 480 }]) for (const how of ["mouse", "keyboard"]) {
+    const { page, done } = await visit({ held, autoClean: plan(["/Users/sam/code/a/dist", "/Users/sam/code/b/dist"]) }, { viewport });
+    try {
+      await page.locator(".group-head", { hasText: "正被程序占用" }).click();
+      await still(page);
+      await watchSheets(page);
+      for (const [button, say] of [[dock(page).locator(".btn.ink"), "clean"], [page.getByRole("button", { name: "看看是哪些" }), "list"], [page.getByRole("button", { name: "停止占用…" }).first(), "stop"]]) {
+        await button.scrollIntoViewIfNeeded();
+        const from = await middle(button);
+        if (how === "mouse") await button.click(); else { await button.focus(); await page.keyboard.press("Enter"); }
+        await sheet(page).waitFor();
+        const { at: [first, half, last], duration } = await page.evaluate(() => window.moves.at(-1)), word = `${say} ${how} ${viewport.width}`;
+        const off = (p) => Math.hypot(p.x - from.x, p.y - from.y);
+        assert.ok(off(first) < 90 && off(first) < off(half) && off(half) < off(last), `${word}: starts ${off(first)} px from the button, then ${off(half)}, then ${off(last)}`);
+        assert.ok(first.right - first.left < (last.right - last.left) * 0.6, `${word}: starts small`);
+        assert.ok(first.opacity < 0.05 && last.opacity > 0.98, word);
+        assert.ok([first, half, last].every((p) => inside(p, viewport)), `${word}: ${JSON.stringify([first, half, last])}`);
+        assert.ok(Math.abs(last.x - viewport.width / 2) < 2 && Math.abs(last.y - viewport.height / 2) < 2, `${word}: ends in the middle`);
+        assert.ok(duration >= 180 && duration <= 260, `${word}: ${duration} ms`);
+        await page.keyboard.press("Escape");
+        await sheet(page).waitFor({ state: "detached" });
+        assert.equal(await button.evaluate((e) => document.activeElement === e), true, `${word}: the keyboard is back where it was`);
+        if (how === "keyboard") continue;
+        await button.dblclick(); // the second click falls on the sheet as it passes, and neither presses nor closes it
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator("dialog[open]").count(), 1, `${word}: a double click opens it once`);
+        await page.keyboard.press("Escape");
+        await sheet(page).waitFor({ state: "detached" });
+      }
+    } finally { await done(); }
+  }
+});
+
+test("a sheet that closes is gone at once for everything but the eye", async () => {
+  const { page, server, done } = await visit({ stepMs: 400 });
+  const go = dock(page).locator(".btn.ink"), danger = sheet(page).locator(".danger");
+  const open = async () => { await go.click(); await danger.waitFor(); await still(page); await page.waitForTimeout(420); };
+  try {
+    await watchSheets(page, true);
+    for (const close of [() => page.keyboard.press("Escape"), () => sheet(page).getByRole("button", { name: "取消" }).click(), () => page.mouse.click(8, 400)]) {
+      await open();
+      const before = await sheet(page).evaluate((e) => e.getBoundingClientRect().toJSON()), at = await middle(danger);
+      await close();
+      await page.waitForFunction(() => window.closing.length === 1);
+      const { duration, at: [first] } = await page.evaluate(() => window.moves.at(-1));
+      assert.ok(duration >= 120 && duration <= 180, `${duration} ms`);
+      for (const side of ["left", "top", "right", "bottom"]) assert.ok(Math.abs(first[side] - before[side]) < 0.6, `it jumped: ${side} ${before[side]} to ${first[side]}`);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      assert.equal(await go.evaluate((e) => document.activeElement === e), true, "the keyboard is back where it was");
+      const under = () => page.evaluate(() => [document.querySelectorAll(".group.open").length, document.querySelector(".dock-label").textContent].join());
+      const was = await under();
+      await page.mouse.click(at.x, at.y); // where the button that deletes can still be seen
+      assert.deepEqual(server.calls.filter((c) => c.name === "clean"), []);
+      assert.equal(await under(), was, "nor does it reach the row behind");
+      // Open again before it has faded: there is one sheet, and it works.
+      await open();
+      assert.equal(await page.locator("dialog").count(), 1);
+      assert.equal(await page.locator(".veil").count(), 0);
+      await page.evaluate(() => { window.closing.length = 0; });
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => window.closing.length === 1);
+      await page.evaluate(() => window.closing.pop().finish());
+      await page.waitForFunction(() => !document.querySelector("dialog, .veil"));
+    }
+    // The clean-up does not wait for the sheet to fade: here it never does.
+    await open();
+    await danger.click();
+    await page.locator(".summary.working").waitFor();
+    await page.getByText("清理了 8 项").waitFor();
+    assert.equal(await page.evaluate(() => window.closing.length), 1);
+  } finally { await done(); }
+});
+
+test("without a button to come from a sheet still opens, and with reduced motion nothing moves", async () => {
+  const { page, done } = await visit({ held: holding(), planMs: 300 });
+  try {
+    await page.locator(".group-head", { hasText: "正被程序占用" }).click();
+    await still(page);
+    await watchSheets(page);
+    // The list is drawn again under the press, so its button is no longer there.
+    await page.getByRole("button", { name: "停止占用…" }).first().evaluate((e) => { e.addEventListener("click", () => e.remove(), { capture: true, once: true }); e.click(); });
+    await sheet(page).waitFor();
+    const { at: [first, , last] } = await page.evaluate(() => window.moves.at(-1));
+    assert.ok(Math.abs(first.x - last.x) < 2 && Math.abs(first.y - last.y) < 20, JSON.stringify([first, last]));
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+  } finally { await done(); }
+  const calm = await visit({ stale: true, scanMs: 700, planMs: 300 }, { reducedMotion: "reduce" });
+  try {
+    await watchSheets(calm.page);
+    for (let n = 0; n < 3; n++) {
+      await dock(calm.page).locator(".btn.ink").click();
+      await sheet(calm.page).waitFor();
+      await calm.page.keyboard.press("Escape");
+      assert.equal(await calm.page.evaluate(() => new Promise((next) => requestAnimationFrame(() => next(document.querySelectorAll("dialog, .veil").length)))), 0);
+    }
+    assert.deepEqual(await calm.page.evaluate(() => window.moves), []);
+    await calm.page.getByText("可以放心清理").waitFor(); // and the scan that had made way goes on
+  } finally { await calm.done(); }
 });

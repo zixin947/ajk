@@ -4,12 +4,12 @@ import { t, listing, reason } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
-import { grow } from "./motion.js";
+import { appear, fade, grow } from "./motion.js";
 
 // The one place a clean-up starts. It always shows the result of a fresh
 // check, and only that exact plan can be confirmed. The list may be from an
 // earlier day: pick says what is ticked in it now.
-export function confirmClean(pick) {
+export function confirmClean(pick, from) {
   let gone = false, waiting = false;
   const asked = new AbortController(), release = hold();
   const { title, body, foot, close, dialog } = sheet(async () => {
@@ -18,7 +18,7 @@ export function confirmClean(pick) {
     // A check takes a moment to stop, and no scan can start before it has.
     while (waiting && (await api("progress").catch(() => null))?.check) await new Promise((next) => setTimeout(next, 250));
     release();
-  });
+  }, from);
 
   const check = async (note, again) => {
     const { scanId, ids, branches } = pick();
@@ -116,20 +116,29 @@ async function watch(answer, tell) {
   }
 }
 
-export function sheet(onclose) {
+// from is the button it was asked for with: it comes out of there, and the
+// keyboard goes back there.
+export function sheet(onclose, from) {
+  for (const old of document.querySelectorAll(".sheet.leaving, .veil")) old.remove();
   const body = h("div", { class: "sheet-body" }), foot = h("div", { class: "sheet-foot" }), title = h("h2", { id: "sheet-title" });
   const dialog = h("dialog", { class: "sheet", "aria-labelledby": "sheet-title" }, title, body, foot);
   document.body.append(dialog);
-  const close = () => dialog.close();
-  dialog.addEventListener("close", () => { onclose?.(); dialog.remove(); });
+  const close = () => {
+    if (!dialog.open) return;
+    fade(dialog, () => dialog.close());
+    if (from?.isConnected) from.focus({ preventScroll: true });
+  };
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  dialog.addEventListener("close", () => { onclose?.(); if (!dialog.classList.contains("leaving")) dialog.remove(); });
   dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
   dialog.showModal();
+  queueMicrotask(() => { if (dialog.open) appear(dialog, from); }); // by then it holds its first words, and has its size
   return { title, body, foot, close, dialog };
 }
 
 // A list to read, with nothing to confirm.
-export function showList(name, items) {
-  const { title, body, foot, close } = sheet();
+export function showList(name, items, from) {
+  const { title, body, foot, close } = sheet(null, from);
   title.textContent = name;
   body.append(h("ul", { class: "paths" }, [...items].sort((a, b) => b.bytes - a.bytes).map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "num" }, size(i.bytes))))));
   const done = button(t("act.close"), close);

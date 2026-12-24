@@ -352,7 +352,7 @@ export function cleanView() {
   function pendingCard({ preview }) {
     const cancel = button(t("auto.cancel"), async () => { cancel.disabled = true; try { await send("auto-clean", { action: "cancel" }); toast(t("auto.cancelled")); } catch { cancel.disabled = false; } });
     return h("section", { class: "card pending", data: { row: "auto" } }, icon("clock", 18), h("div", { class: "what" }, h("span", { class: "name" }, t("auto.pending", { when: clock(preview.runAfter), n: preview.items.length, size: size(preview.bytes) })), h("span", { class: "path" }, t("auto.pendingSub"))),
-      button(t("auto.show"), () => showList(t("auto.list", { n: preview.items.length }), preview.items), { kind: "quiet" }), cancel);
+      button(t("auto.show"), (e) => showList(t("auto.list", { n: preview.items.length }), preview.items, e.currentTarget), { kind: "quiet" }), cancel);
   }
 
   const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, h("span", { class: "num" }, size(model.estimate(i))));
@@ -419,7 +419,7 @@ export function cleanView() {
     if (caches.length) parts.push(cacheCard(caches));
     if (!open.length && !used.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
-    if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), () => confirmStop(i))))));
+    if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, reason(i.protected).join(" · ")))));
     if (records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
@@ -436,7 +436,7 @@ export function cleanView() {
   }
 
   const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
-  const go = button(t("bar.clean"), () => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) })), { kind: "ink" });
+  const go = button(t("bar.clean"), (e) => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) }), e.currentTarget), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
   const none = button(t("bar.clear"), () => pick([...items.filter(model.selectable), ...branches].map((i) => i.id), false), { kind: "quiet" });
   dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));

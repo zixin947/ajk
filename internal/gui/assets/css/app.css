@@ -225,7 +225,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 
 /* Confirmation */
 .sheet { width: min(560px, calc(100vw - 48px)); max-height: min(640px, calc(100vh - 72px)); padding: 0; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: var(--pop); overflow: hidden; }
-.sheet[open] { display: flex; flex-direction: column; animation: rise .2s var(--ease); }
+.sheet:is([open], .leaving) { display: flex; flex-direction: column; }
+.sheet.leaving { position: fixed; inset: 0; z-index: 20; height: fit-content; margin: auto; }
+.veil { position: fixed; inset: 0; z-index: 20; background: var(--overlay); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); pointer-events: none; }
 .sheet::backdrop { background: var(--overlay); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); animation: fade .16s; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.985); } }
 @keyframes fade { from { opacity: 0; } }
