@@ -133,7 +133,8 @@ func classify(args []string, d string, at time.Time) action {
 		}
 	case "cargo":
 		if verb == "tauri" && (words[2] == "build" || words[2] == "dev") {
-			a.What = "cargo"
+			// Run from the project root, it builds in src-tauri.
+			a.What = "script"
 		}
 		switch verb {
 		case "build", "test", "check", "run", "clippy", "bench", "doc":

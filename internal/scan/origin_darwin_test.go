@@ -145,6 +145,11 @@ func TestProjectBoundaries(t *testing.T) {
 			t.Fatal(tc)
 		}
 	}
+	// Tauri builds in src-tauri, wherever in the project it was run from.
+	tauri := Item{Kind: Build, Project: Project{Root: d}, Path: filepath.Join(sub, "target")}
+	if matchOrigin(tauri, at, shellActions("cargo tauri build", d, at), "codex") == nil || matchOrigin(tauri, at, shellActions("cargo build", d, at), "codex") != nil {
+		t.Fatal("tauri")
+	}
 	mkdir(t, filepath.Join(sub, ".git"))
 	if sameProject(d, d, sub) {
 		t.Fatal("nested repository")
