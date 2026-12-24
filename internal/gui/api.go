@@ -147,7 +147,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			recent := []object{}
 			for i := max(0, len(items)-12); i < len(items); i++ {
 				v := items[i]
-				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "bytes": v["bytes"], "error": v["error"]})
+				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "bytes": v["bytes"], "error": v["error"], "skipped": v["skipped"] == true})
 			}
 			run["recent"] = recent
 		}
@@ -545,7 +545,7 @@ func (a *api) forget(p *clean.Plan) {
 	gone := map[string]bool{}
 	var trees []string
 	for _, c := range p.Items {
-		if c.Result != nil && c.Result.Error == "" {
+		if c.Result != nil && (c.Result.Error == "" || c.Result.StagingPath != "") {
 			gone[c.ID] = true
 			if c.Kind == scan.Worktree {
 				trees = append(trees, c.Path)

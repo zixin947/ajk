@@ -34,6 +34,9 @@ func TestStageOutput(t *testing.T) {
 	if r.Error == "" || r.StagingPath == "" {
 		t.Fatal("没有触发暂存失败", r)
 	}
+	if len(a.result.Items) != 0 || a.result.TotalBytes != 0 || a.result.ReclaimableBytes != 0 {
+		t.Error("暂存后原条目仍在列表", len(a.result.Items), a.result.TotalBytes, a.result.ReclaimableBytes)
+	}
 	_, state := post(t, a, "/api/state", nil)
 	item := state["run"].(map[string]any)["items"].([]any)[0].(map[string]any)
 	if item["stagingPath"] != r.StagingPath {

@@ -180,3 +180,21 @@ func RestoreBranch(repo, name, head string) error {
 	return e
 }
 func disabled(c appdir.Config, id string) bool { v, ok := c.Preferences.Agents[id]; return ok && !v }
+
+// BranchPresent distinguishes a missing reference from a failed lookup.
+// Older Git versions without show-ref --exists leave the result unknown.
+func BranchPresent(ctx context.Context, repo, name string) (present, known bool) {
+	if ctx.Err() != nil || !filepath.IsAbs(repo) || !realDir(filepath.Join(repo, ".git")) {
+		return false, false
+	}
+	ref := "refs/heads/" + name
+	if _, err := git(ctx, repo, "check-ref-format", ref); err != nil {
+		return false, false
+	}
+	_, err := git(ctx, repo, "show-ref", "--exists", ref)
+	if err == nil {
+		return true, true
+	}
+	var exit *exec.ExitError
+	return false, errors.As(err, &exit) && exit.ExitCode() == 2
+}

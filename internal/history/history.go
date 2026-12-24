@@ -18,6 +18,7 @@ import (
 )
 
 type Event struct {
+	Settled        string             `json:"settled,omitempty"`
 	Pending        bool               `json:"pending,omitempty"`
 	ProjectRoot    string             `json:"projectRoot,omitempty"`
 	Trigger        string             `json:"trigger,omitempty"`
@@ -38,6 +39,7 @@ type Event struct {
 }
 
 type Summary struct {
+	Skipped  int       `json:"skipped,omitempty"`
 	Pending  int       `json:"pending,omitempty"`
 	Trigger  string    `json:"trigger"`
 	Undoable bool      `json:"undoable"`
@@ -51,6 +53,7 @@ type Summary struct {
 
 func (s *Summary) Count(r safety.Result) {
 	if r.Skipped {
+		s.Skipped++
 		return
 	}
 	if r.Error != "" {
@@ -101,6 +104,7 @@ func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 func (j *Journal) Close() error { return j.f.Close() }
 
 func (j *Journal) Write(e Event) error {
+	e.Settled = ""
 	e.RunID = j.id
 	e.Time = time.Now()
 	if err := json.NewEncoder(j.f).Encode(e); err != nil {
@@ -126,6 +130,15 @@ func Detail(path, id string) ([]Event, error) {
 			events = append(events, e)
 		}
 	})
+	if err == nil && len(pending) > 0 {
+		ctx, cancel := settlementContext()
+		defer cancel()
+		for _, n := range pending {
+			e := &events[n]
+			e.Settled = e.settlement(ctx)
+			e.Pending = e.Settled == ""
+		}
+	}
 	return events, err
 }
 func read(path string, visit func(Event)) ([]Summary, error) {
@@ -140,7 +153,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 	reader := bufio.NewReader(f)
 	runs := []Summary{}
 	index := map[string]int{}
-	pending := map[[2]string]bool{}
+	pending := map[[2]string]Event{}
 	for n := 1; ; n++ {
 		line, err := reader.ReadBytes('\n')
 		if err == io.EOF {
@@ -157,6 +170,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 		if json.Unmarshal(line, &e) != nil || e.RunID == "" || e.Time.IsZero() {
 			return nil, invalid
 		}
+		e.Settled = ""
 		if visit != nil {
 			visit(e)
 		}
@@ -182,14 +196,14 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			}
 			key := [2]string{e.RunID, e.ID}
 			if e.Pending {
-				if e.Result.Error == "" || pending[key] {
+				if e.Result.Error == "" || pending[key].Pending {
 					return nil, invalid
 				}
-				pending[key] = true
+				pending[key] = e
 				runs[i].Pending++
 				continue
 			}
-			if pending[key] {
+			if pending[key].Pending {
 				delete(pending, key)
 				runs[i].Pending--
 			}
@@ -209,6 +223,16 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			runs[i].Complete = true
 		default:
 			return nil, invalid
+		}
+	}
+	// Detail resolves only its requested run. Raw visitors need no disk probes.
+	if visit == nil && len(pending) > 0 {
+		ctx, cancel := settlementContext()
+		defer cancel()
+		for _, e := range pending {
+			if e.settlement(ctx) != "" {
+				runs[index[e.RunID]].Pending--
+			}
 		}
 	}
 	slices.Reverse(runs)
