@@ -1539,3 +1539,27 @@ test("once the half that is left has moved, the old entry is in no list, sum or 
     assert.match(await page.locator(".summary").innerText(), /共找到 12\.0 GB/); // 24.0 before, of which 5.7 went and 6.3 moved
   } finally { await done(); }
 });
+
+test("whoever went to look at the files comes back to a list that knows", async () => {
+  const late = interrupted(), { page, server, done } = await visit({ past: [late] });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" }), entry = server.state.history[0];
+    let asked = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/api/state")) asked++; });
+    // Files that are moved or thrown away elsewhere are nothing the backend announces.
+    entry.pending = 2;
+    await page.evaluate(() => { location.hash = "history"; });
+    await run.getByText("2 项需要核对").waitFor({ timeout: 2000 });
+    await run.locator(".group-head").click();
+    await run.locator(".item.check").first().waitFor();
+    delete entry.pending;
+    late.items = settled().items;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await run.getByText("已经不在了").waitFor({ timeout: 2000 });
+    assert.doesNotMatch(await run.innerText(), /核对/);
+    const before = asked;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(300);
+    assert.equal(asked, before, "with nothing left to look into there is nothing to ask");
+  } finally { await done(); }
+});

@@ -1,7 +1,7 @@
 import { h, add, icon, mark, button, toast } from "../dom.js";
 import { t, reason } from "../i18n.js";
 import { size, sizeParts, clock, tilde } from "../format.js";
-import { store, send, busy } from "../store.js";
+import { store, send, load, busy } from "../store.js";
 import { growth } from "../trend.js";
 import { left, unsure } from "../place.js";
 
@@ -83,5 +83,9 @@ export function historyView() {
     if (trend) column.append(block(t("his.sum", { size: size(freed), n: runs.length }), card));
     else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
   }
-  return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
+  // Where files are is looked up when asked, and nobody tells AJK when someone
+  // has dealt with them in another window. So it asks again on the way back.
+  const ask = () => { if (el.isConnected && store.state.history?.some((run) => run.pending)) load(); };
+  addEventListener("focus", ask);
+  return { el, update: (change) => { if (change.full) draw(); }, shown() { draw(); ask(); } };
 }
