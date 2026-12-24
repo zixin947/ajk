@@ -23,7 +23,7 @@ func snapshotPaths(ctx context.Context, owners map[string][]int) (map[string]boo
 	return collect(ctx, "-u", fmt.Sprint(os.Getuid()), owners)
 }
 func collect(ctx context.Context, flag, value string, owners map[string][]int) (map[string]bool, int, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", flag, value, "-Fpfatn0")
 	cmd.WaitDelay = time.Second
