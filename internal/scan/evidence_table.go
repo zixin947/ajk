@@ -49,7 +49,12 @@ type writeTable struct {
 	Program string                 `json:"program"`
 	Records map[string]recordTable `json:"records"`
 }
+
+var readActions func(*scanner, writeTable, []Item)
+var parseActions func(string, []byte) []action
+
 type recordTable struct {
+	Commands []action  `json:"commands,omitempty"`
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
 	// Read ends the last whole line, and Tail is the hash of what is before it.
@@ -201,6 +206,7 @@ func readRecord(ctx context.Context, record Item, old recordTable) (recordTable,
 	// Records are only ever added to. One that shrank or differs is read anew.
 	if !packed && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
 		next.Read = old.Read
+		next.Commands = slices.Clone(old.Commands)
 		next.Files = slices.Clone(old.Files)
 		next.Started, next.Ended = old.Started, old.Ended
 		next.Folders = slices.Clone(old.Folders)
@@ -272,6 +278,9 @@ func (r recordTable) last() time.Time {
 }
 
 func (r *recordTable) parse(owner string, line []byte) {
+	if parseActions != nil {
+		r.Commands = append(r.Commands, parseActions(owner, line)...)
+	}
 	if rest, ok := bytes.CutPrefix(line, []byte(`{"timestamp":"`)); ok {
 		text, _, _ := bytes.Cut(rest[:min(len(rest), 64)], []byte(`"`))
 		if t, err := time.Parse(time.RFC3339, string(text)); err == nil && t.After(r.Ended) {
@@ -367,6 +376,9 @@ func (s *scanner) tableWrites() map[string]Item {
 
 	if s.ctx.Err() != nil {
 		return seen
+	}
+	if readActions != nil {
+		readActions(s, table, records)
 	}
 	// Look at each named file once, however many records name it.
 	places := map[place]target{}

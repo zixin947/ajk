@@ -60,7 +60,22 @@ type Holder struct {
 	Why       string `json:"why"`
 }
 
+type Origin struct {
+	Agent string    `json:"agent"`
+	At    time.Time `json:"at"`
+	How   string    `json:"how"`
+	What  string    `json:"what"`
+}
+type action struct {
+	At             time.Time
+	Dir, What      string
+	owner, session string
+}
+
+var applyOrigins func(*scanner)
+
 type Item struct {
+	MadeBy                 *Origin           `json:"madeBy,omitempty"`
 	NoRecord               bool              `json:"noRecord,omitempty"`
 	Holders                []Holder          `json:"holders,omitempty"`
 	MeasuredAt             time.Time         `json:"-"`
