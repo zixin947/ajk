@@ -43,6 +43,10 @@ func TestRules(t *testing.T) {
 				base := root
 				if r.inside {
 					base = path
+					if environmentName(name) {
+						write(t, filepath.Join(path, "bin/activate"), "")
+						write(t, filepath.Join(path, "bin/python"), "")
+					}
 				}
 				write(t, filepath.Join(base, marker), "")
 				got := scanRoot(root)

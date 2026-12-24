@@ -132,7 +132,8 @@ func (s *scanner) activity() {
 func restore(path, root string) (string, string, string) {
 	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
 	manifests := map[string]string{"package.json": "npm install"}
-	py := rules[filepath.Base(path)].inside
+	r, _ := lookupRule(filepath.Base(path))
+	py := r.inside
 	if py {
 		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}

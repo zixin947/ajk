@@ -154,7 +154,7 @@ func ignoredArtifact(ctx context.Context, root, name string) bool {
 				return true
 			}
 		}
-		if r, ok := rules[filepath.Base(path)]; ok && info.IsDir() && (&scanner{}).matches(path, r) {
+		if r, ok := lookupRule(filepath.Base(path)); ok && info.IsDir() && (&scanner{}).matches(path, r) {
 			return true
 		}
 		path = filepath.Dir(path)

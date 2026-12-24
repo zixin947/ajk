@@ -77,7 +77,21 @@ func (s *scanner) add(item Item) {
 	defer s.mu.Unlock()
 	s.result.Items = append(s.result.Items, item)
 }
+
+var environmentName = func(string) bool { return false }
+var environment = func(string) bool { return false }
+
+func lookupRule(name string) (rule, bool) {
+	if environmentName(name) {
+		return rules[".venv"], true
+	}
+	r, ok := rules[name]
+	return r, ok
+}
 func (s *scanner) matches(path string, r rule) bool {
+	if r.inside && environmentName(filepath.Base(path)) {
+		return environment(path)
+	}
 	base := filepath.Dir(path)
 	if r.inside {
 		base = path
@@ -254,7 +268,7 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 		if !expand && !s.routes[path] {
 			continue
 		}
-		r, known := rules[name]
+		r, known := lookupRule(name)
 		if staged(name) {
 			r = rule{kind: Build, rebuildable: true}
 			known = true
@@ -337,7 +351,7 @@ func (s *scanner) resolveRoot(root string) (string, error) {
 		if _, ok := outputContext(s.ctx, p); ok {
 			return "", nil
 		}
-		if r, ok := rules[filepath.Base(p)]; ok && s.matches(p, r) {
+		if r, ok := lookupRule(filepath.Base(p)); ok && s.matches(p, r) {
 			return "", nil
 		}
 	}
