@@ -222,8 +222,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .clean { display: flex; flex-direction: column; }
 .clean > .column { flex: 1 0 auto; width: 100%; }
 .dock { position: sticky; bottom: 0; flex: none; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
-.dock-in { display: flex; align-items: center; gap: 8px; max-width: 960px; margin: 0 auto; padding: 10px 24px; }
-.dock-label { color: var(--ink-2); }
+.dock-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 960px; margin: 0 auto; padding: 10px 24px; }
+.dock-label { color: var(--ink-2); white-space: nowrap; }
+.dock-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; } /* together they go to a line of their own when there is no room */
 .dock .num { font-size: 15px; font-weight: 600; }
 .dock .btn.ink { height: 32px; padding: 0 18px; margin-left: 6px; }
 .locked .lists { opacity: .5; pointer-events: none; }
