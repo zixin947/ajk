@@ -51,3 +51,5 @@ macOS 扫描复用同一次 lsof 的路径和进程号，按目录边界匹配�
 停止不删除文件，也不会自动勾选。释放后重新检查 Git、敏感文件和白名单等条件。清理、自动清理和提醒都不会主动停止进程。
 
 在 Mac 上先用 `CGO_ENABLED=0 go build -tags nogui -o /tmp/ajk-check .` 构建，再运行 `python3 scripts/test-holders.py /tmp/ajk-check`。脚本只在临时 HOME 建项目和启动测试进程，检查正常退出、强制停止的前提、退出时新写入的密钥和独立的清理流程。
+
+macOS 忽略 /System/ 下系统进程以编号文件描述符只读打开的目录。Spotlight 索引进程只读打开的普通文件同样忽略。工作目录、可写打开和身份不明的进程仍按占用处理。
