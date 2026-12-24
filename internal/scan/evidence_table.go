@@ -81,6 +81,9 @@ type agentWrite struct {
 func namesFiles(owner string) bool { return owner == "claudecode" || owner == "codex" }
 
 func program() string {
+	if runtime.GOOS == "darwin" {
+		return "mac-records-4"
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return ""
@@ -139,21 +142,23 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 		old, known := t.Records[r.Path]
 		fresh[n] = old
 		info, err := os.Lstat(r.Path)
-		if err != nil || ctx.Err() != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
+		if err != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
 			return
 		}
-		if runtime.GOOS == "windows" && total.Load() >= readLimit {
+		if ctx.Err() != nil || runtime.GOOS == "windows" && total.Load() >= readLimit {
 			late.Add(1)
 			return
 		}
 		next, size, err := readRecord(ctx, r, old)
 		if runtime.GOOS == "darwin" && ctx.Err() != nil && next.Read > old.Read {
+			late.Add(1)
 			next.Size = -1
 			fresh[n] = next
 			total.Add(size)
 			return
 		}
 		if ctx.Err() != nil {
+			late.Add(1)
 			return
 		}
 		total.Add(size)
@@ -344,7 +349,7 @@ func (s *scanner) tableWrites() map[string]Item {
 			}
 			folders[r.Project.Root] = cwd
 		}
-		if cwd != "" {
+		if cwd != "" || runtime.GOOS == "darwin" {
 			records = append(records, r)
 		}
 	}
@@ -358,7 +363,9 @@ func (s *scanner) tableWrites() map[string]Item {
 	}
 	table := loadTable(paths)
 	if runtime.GOOS == "darwin" && s.watch != nil {
-		table.progress = func(n, total int) { s.tell(Progress{Done: n, Total: total, Current: "正在读取 Agent 记录"}) }
+		table.progress = func(n, total int) {
+			s.tell(Progress{Phase: "records", Done: n, Total: total, Current: "正在读取 Agent 记录"})
+		}
 	}
 	before := len(table.Records)
 	for path := range table.Records {
@@ -366,7 +373,20 @@ func (s *scanner) tableWrites() map[string]Item {
 			delete(table.Records, path)
 		}
 	}
-	read, waiting := table.update(s.ctx, records)
+	ctx := s.ctx
+	if runtime.GOOS == "darwin" {
+		times := make(map[string]time.Time, len(records))
+		for _, r := range records {
+			if f, e := os.Lstat(r.Path); e == nil {
+				times[r.Path] = f.ModTime()
+			}
+		}
+		slices.SortStableFunc(records, func(a, b Item) int { return times[b.Path].Compare(times[a.Path]) })
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+	}
+	read, waiting := table.update(ctx, records)
 	if waiting > 0 {
 		s.warn(fmt.Errorf("还有 %d 个会话没有读完，再次扫描会继续", waiting))
 	}
@@ -384,6 +404,9 @@ func (s *scanner) tableWrites() map[string]Item {
 	places := map[place]target{}
 	var names []place
 	for _, r := range records {
+		if folders[r.Project.Root] == "" {
+			continue
+		}
 		for _, w := range table.Records[r.Path].Files {
 			p := recordPlace(folders[r.Project.Root], r.Project.Root, w.Name)
 			if _, ok := places[p]; !ok {
@@ -415,6 +438,9 @@ func (s *scanner) tableWrites() map[string]Item {
 	}
 	for _, r := range records {
 		cwd := folders[r.Project.Root]
+		if folders[r.Project.Root] == "" {
+			continue
+		}
 		for _, w := range table.Records[r.Path].Files {
 			t := places[recordPlace(cwd, r.Project.Root, w.Name)]
 			if t.rel == "" || !reported[cwd][t.rel] {

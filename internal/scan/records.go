@@ -44,7 +44,7 @@ func recordProject(path string, r agent.Record) string {
 	defer close()
 	s := bufio.NewScanner(io.LimitReader(reader, 1<<20))
 	s.Buffer(nil, 1<<20)
-	for n := 0; n < 8 && s.Scan(); n++ {
+	for n := 0; n < 64 && s.Scan(); n++ {
 		if cwd, e := r.Cwd(s.Bytes()); e == nil && filepath.IsAbs(cwd) {
 			return filepath.Clean(cwd)
 		}

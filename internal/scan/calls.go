@@ -1,0 +1,102 @@
+package scan
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Tokenize only the literal subset of JS needed for tool arguments.
+// Strings and comments are opaque, so examples inside them are not calls.
+var jsToken = regexp.MustCompile(`(?s)//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|[\w$]+|\S`)
+
+func literalValue(v string) (string, bool) {
+	if len(v) < 2 || !strings.ContainsRune("'\x60\"", rune(v[0])) {
+		return "", false
+	}
+	template := v[0] == 96
+	v = v[1 : len(v)-1]
+	var b strings.Builder
+	for v != "" {
+		if template && strings.HasPrefix(v, "${") {
+			return "", false
+		}
+		if len(v) > 1 && v[0] == '\\' && strings.ContainsRune("$'\x60\"", rune(v[1])) {
+			b.WriteByte(v[1])
+			v = v[2:]
+			continue
+		}
+		r, _, rest, e := strconv.UnquoteChar(v, 0)
+		if e != nil {
+			return "", false
+		}
+		b.WriteRune(r)
+		v = rest
+	}
+	return b.String(), true
+}
+func toolCalls(input, tool string, add func(string, string)) {
+	if len(input) > 2<<20 || !strings.Contains(input, tool) {
+		return
+	}
+	t := jsToken.FindAllString(input, 100000)
+	for i := 0; i+5 < len(t); i++ {
+		if t[i] != "tools" || t[i+1] != "." || t[i+2] != tool || t[i+3] != "(" {
+			continue
+		}
+		if tool == "apply_patch" {
+			raw := t[i+4]
+			// Dynamic patch bodies can still have literal Add File headers.
+			// Never treat an interpolated file name as a path.
+			if strings.HasPrefix(raw, "`") {
+				raw = strings.ReplaceAll(raw, "${", "\\${")
+			}
+			if v, ok := literalValue(raw); ok {
+				switch t[i+5] {
+				case ")":
+					add(v, "")
+				case "+": // Only complete header lines before a computed body are evidence.
+					if end := strings.LastIndexByte(v, '\n'); end >= 0 {
+						add(v[:end], "")
+					}
+				}
+			}
+			continue
+		}
+		if t[i+4] != "{" {
+			continue
+		}
+		var cmd, dir string
+		for j := i + 5; j+2 < len(t); j += 4 {
+			key := strings.Trim(t[j], "'\x60\"")
+			if t[j+1] != ":" {
+				break
+			}
+			v, ok := literalValue(t[j+2])
+			switch key {
+			case "cmd":
+				cmd = v
+			case "workdir":
+				dir = v
+			default:
+				ok = true
+			}
+			if !ok || j+3 >= len(t) {
+				break
+			}
+			end := j + 3
+			if t[end] == "," {
+				end++
+			}
+			if end+1 < len(t) && t[end] == "}" && t[end+1] == ")" {
+				if cmd != "" {
+					add(cmd, dir)
+				}
+				break
+			}
+			if t[j+3] != "," {
+				break
+			}
+		}
+	}
+}
