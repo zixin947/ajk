@@ -35,12 +35,37 @@ export function settingsView() {
   const remove = (path, value) => h("button", { type: "button", class: "tool", title: t("act.remove"), "aria-label": `${t("act.remove")} ${value}`, onclick: () => send(path, { action: "remove", path: value }).catch(() => {}) }, icon("close", 15));
 
   function sources(list) {
-    const agents = list.filter((s) => agentName(s) !== s);
+    const agents = list.filter((s) => agentName(s) !== s), ours = ["用户添加", "user", "默认", "default", "家目录", "以前见过", "桌面、文稿和下载"];
+    const apps = list.filter((s) => !agents.includes(s) && !ours.includes(s));
     const words = [];
     if (list.includes("用户添加") || list.includes("user")) words.push(t("src.user"));
     if (list.includes("默认") || list.includes("default")) words.push(t("src.default"));
     if (agents.length) words.push(t("src.agent", { agents: listing(agents.map(agentName)) }));
+    if (apps.length) words.push(t("src.editor", { apps: listing(apps) }));
+    if (list.includes("家目录")) words.push(t("src.home"));
+    if (!words.length && list.includes("以前见过")) words.push(t("src.seen"));
     return words.join(" · ");
+  }
+
+  // What was found by itself can be long. A few say enough until asked for more.
+  let all = false;
+  function rootRows(roots) {
+    const line = (r) => row(tilde(r.path), sources(r.sources || []), r.removable && remove("roots", r.path));
+    const own = (r) => r.removable || (r.sources || []).some((s) => ["默认", "default", "桌面、文稿和下载"].includes(s));
+    const first = roots.filter(own), found = roots.filter((r) => !own(r));
+    if (all || found.length <= 6) return [...first, ...found].map(line);
+    const more = h("button", { type: "button", class: "setting rest", "aria-expanded": "false", onclick: () => {
+      all = true;
+      const rest = found.slice(5).map(line);
+      more.replaceWith(...rest);
+      rest[0].tabIndex = -1;
+      rest[0].focus();
+    } }, h("span", { class: "what" }, t("set.more", { n: found.length - 5 })), icon("chevron", 16));
+    return [...[...first, ...found.slice(0, 5)].map(line), more];
+  }
+  function personalRow({ enabled, skipped = 0, denied = [] }) {
+    const why = enabled ? (denied.length ? t("set.personalDenied", { names: listing(denied.map((d) => t("place." + d))) }) : "") : skipped ? t("set.personalSkipped", { n: skipped }) : t("set.personalSub");
+    return h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, t("set.personal")), why && h("span", { class: enabled ? "why" : "hint" }, why)), toggle(enabled, (personalFolders, input) => save({ personalFolders }, input, enabled), t("set.personal")));
   }
 
   function draw() {
@@ -57,7 +82,7 @@ export function settingsView() {
         row(t("set.theme"), "", segmented([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => save({ theme }), t("set.theme"))),
         row(t("set.lang"), "", segmented([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => save({ language }), t("set.lang")))),
       section(t("set.roots"), t("set.rootsSub"),
-        roots.map((r) => row(tilde(r.path), sources(r.sources || []), r.removable && remove("roots", r.path))), adder("add-root", "roots")),
+        rootRows(roots), s.personalFolders && personalRow(s.personalFolders), adder("add-root", "roots")),
       section(t("set.protect"), t("set.protectSub"),
         guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone")), adder("add-protect", "protect")),
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),

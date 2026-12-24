@@ -8,7 +8,7 @@ const zh = {
   "disk.left": "磁盘剩余 {size}", "disk.free": "剩余", "disk.drive": "{name} 剩余从 {a} 到 {b}", "disk.total": "共 {total}", "disk.change": "磁盘剩余从 {a} 到 {b}", "disk.note": "共 {total}。访达显示的会多一些，因为它把系统随时能腾出的部分也算进去了。",
   "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到 Agent 留下的垃圾。",
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。",
-  "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
+  "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.records": "正在读取 Agent 的记录，{done} / {total}", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
   "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
   "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
@@ -26,6 +26,9 @@ const zh = {
   "list.workedHere": "{agents} 在这里工作过", "list.unknownAgent": "来源未知",
   "list.selectGroup": "选择 {name} 的全部项", "list.selectItem": "选择 {name}",
   "list.included": "随工作区一起删除", "list.estimate": "共 {content}，其余与别处共用，删了不腾空间", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
+  "made.install": "{agent} 安装的", "made.build": "{agent} 构建的", "made.test": "{agent} 测试时留下的", "made.venv": "{agent} 建的", "made.proof": "它出现的时候，{agent} 正在这个项目里运行对应的命令（{when}）", "made.place": "它在 {agent} 的临时工作区里", "made.unsure": "来源未知",
+  "list.noRecord": "没有 Agent 来过的记录，所以没有替你勾选",
+  "find.title": "没找到你的项目？", "find.sub": "把它所在的文件夹加进来，AJK 就会去看。", "find.personal": "最近打开过的文件夹里，有 {n} 个在桌面、文稿或下载里，AJK 默认不看那里。", "find.add": "添加文件夹…", "find.look": "也看看这些地方", "find.added": "已添加，正在扫描",
   "list.active": "还在开发", "list.activeWhy": "这个项目最近 7 天有改动，清理后要马上重新安装或构建", "list.restore": "恢复用 {cmd}", "list.restoreIn": "恢复用 {cmd}，在 {dir} 里运行", "list.noRestore": "没有依赖清单，删了可能装不回一样的", "list.merged": "已合并到 {into}",
   "branch.title": "Agent 留下的旧分支", "branch.sub": "{n} 个，其中 {m} 个已经合并", "branch.subNone": "{n} 个，都还没合并，仅供查看", "branch.unmerged": "还没合并，仅供查看", "branch.unknown": "看不出是否合并，仅供查看", "branch.all": "选择全部已合并的分支", "branch.picked": "{n} 个分支",
   "held.title": "正被程序占用", "held.sub": "{n} 项，约 {size}。停掉占用它的程序就能清理", "held.by": "正被 {names} 占用，{ago}启动", "held.byOnly": "正被 {names} 占用", "held.many": "{name} 等 {n} 个程序", "held.since": "{ago}启动", "held.stop": "停止占用…",
@@ -58,8 +61,9 @@ const zh = {
   "his.noDetail": "这次没有逐项记录", "his.auto": "自动", "his.branch": "分支 {name}", "his.broken": "历史记录读不出来", "his.brokenSub": "清理功能不受影响，但暂时看不到以前的记录，也不能撤销。",
 
   "set.look": "外观", "set.theme": "主题", "set.lang": "语言", "opt.system": "跟随系统", "opt.light": "浅色", "opt.dark": "深色",
-  "set.roots": "扫描范围", "set.rootsSub": "AJK 只在这些文件夹里找。Agent 工作过的项目会自动加进来。", "set.rootPath": "文件夹路径", "set.pick": "选择…",
-  "src.default": "默认", "src.user": "你添加的", "src.agent": "{agents} 用过",
+  "set.roots": "扫描范围", "set.rootsSub": "AJK 只在这些文件夹里找。Agent 工作过的、编辑器打开过的项目会自动加进来。", "set.rootPath": "文件夹路径", "set.pick": "选择…",
+  "src.default": "默认", "src.user": "你添加的", "src.agent": "{agents} 用过", "src.home": "在家目录里", "src.editor": "用 {apps} 打开过", "src.seen": "以前见过",
+  "set.more": "另外 {n} 个自动找到的", "set.personal": "桌面、文稿和下载", "set.personalSub": "默认不看。打开后，macOS 会问你是否允许。", "set.personalSkipped": "最近打开过的文件夹里，有 {n} 个在这里，还没有看。打开后，macOS 会问你是否允许。", "set.personalDenied": "macOS 没有允许 AJK 看{names}。可以在“系统设置 › 隐私与安全性 › 文件与文件夹”里打开。", "place.Desktop": "桌面", "place.Documents": "文稿", "place.Downloads": "下载",
   "set.protect": "永不清理", "set.protectSub": "这些项目和文件夹，无论如何都不会动。", "set.protectNone": "还没有添加。在清理列表里也可以直接把项目加进来。",
   "set.agents": "Agent", "set.agentsSub": "关掉后，不再查找它留下的东西。",
   "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
@@ -91,7 +95,7 @@ const en = {
   "disk.left": "{size} free on disk", "disk.free": "Free", "disk.drive": "{name} went from {a} to {b} free", "disk.total": "Of {total}", "disk.change": "Free space went from {a} to {b}", "disk.note": "Of {total}. Finder shows a little more, because it also counts what the system can clear when needed.",
   "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No agent leftovers were found in the folders AJK scans.",
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.",
-  "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
+  "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.records": "Reading agent records, {done} of {total}", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
   "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
   "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
@@ -109,6 +113,9 @@ const en = {
   "list.workedHere": "{agents} worked here", "list.unknownAgent": "Unknown source",
   "list.selectGroup": "Select everything in {name}", "list.selectItem": "Select {name}",
   "list.included": "Removed with its worktree", "list.estimate": "{content} in total. The rest is shared with other copies and frees nothing.", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
+  "made.install": "installed by {agent}", "made.build": "built by {agent}", "made.test": "from tests {agent} ran", "made.venv": "made by {agent}", "made.proof": "It appeared while {agent} was running a matching command in this project ({when})", "made.place": "It is in a worktree of {agent}", "made.unsure": "unknown source",
+  "list.noRecord": "No record of an agent here, so nothing is ticked for you",
+  "find.title": "Is a project missing?", "find.sub": "Add the folder it is in, and AJK will look there.", "find.personal": "{n} folders you opened recently are in Desktop, Documents or Downloads, where AJK does not look by default.", "find.add": "Add folder…", "find.look": "Look there too", "find.added": "Added. Scanning now",
   "list.active": "in progress", "list.activeWhy": "This project changed in the last 7 days. You will need to install or build again right away.", "list.restore": "restore with {cmd}", "list.restoreIn": "restore with {cmd} in {dir}", "list.noRestore": "No list of dependencies. You may not get the same versions back.", "list.merged": "merged into {into}",
   "branch.title": "Old branches left by agents", "branch.sub": "{n} branches, {m} already merged", "branch.subNone": "{n} branches, none merged. For your information.", "branch.unmerged": "Not merged. For your information.", "branch.unknown": "Could not tell whether it is merged. For your information.", "branch.all": "Select every merged branch", "branch.picked": "{n} branches",
   "held.title": "In use by a program", "held.sub": "{n} items, about {size}. Stop the program and they can be cleaned", "held.by": "In use by {names}, started {ago}", "held.byOnly": "In use by {names}", "held.many": "{name} and others ({n} programs)", "held.since": "Started {ago}", "held.stop": "Stop…",
@@ -141,8 +148,9 @@ const en = {
   "his.noDetail": "No item records for this run", "his.auto": "automatic", "his.branch": "branch {name}", "his.broken": "History could not be read", "his.brokenSub": "Cleaning still works, but past runs cannot be shown or undone for now.",
 
   "set.look": "Appearance", "set.theme": "Theme", "set.lang": "Language", "opt.system": "System", "opt.light": "Light", "opt.dark": "Dark",
-  "set.roots": "Folders to scan", "set.rootsSub": "AJK only looks in these folders. Projects your agents worked in are added for you.", "set.rootPath": "Folder path", "set.pick": "Choose…",
-  "src.default": "Default", "src.user": "Added by you", "src.agent": "Used by {agents}",
+  "set.roots": "Folders to scan", "set.rootsSub": "AJK only looks in these folders. Projects your agents worked in or your editor opened are added for you.", "set.rootPath": "Folder path", "set.pick": "Choose…",
+  "src.default": "Default", "src.user": "Added by you", "src.agent": "Used by {agents}", "src.home": "In your home folder", "src.editor": "Opened in {apps}", "src.seen": "Seen before",
+  "set.more": "{n} more found automatically", "set.personal": "Desktop, Documents and Downloads", "set.personalSub": "Not scanned by default. macOS will ask for your permission.", "set.personalSkipped": "{n} folders you opened recently are in there and have not been scanned. macOS will ask for your permission.", "set.personalDenied": "macOS does not let AJK read {names}. You can allow it in System Settings › Privacy & Security › Files and Folders.", "place.Desktop": "Desktop", "place.Documents": "Documents", "place.Downloads": "Downloads",
   "set.protect": "Never clean", "set.protectSub": "These projects and folders are never touched.", "set.protectNone": "Nothing here yet. You can also add a project from the clean-up list.",
   "set.agents": "Agents", "set.agentsSub": "Turn one off to stop looking for what it leaves behind.",
   "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
@@ -167,6 +175,7 @@ const en = {
 // English needs a second form for one thing.
 const one = {
   "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned",
+  "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
   "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
@@ -180,7 +189,7 @@ const reasons = [
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
   [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^项目范围在上次扫描后有变化/, "What belongs to this project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
   [/^没有被 Git 忽略/, "Not ignored by Git, so it may hold files of your own"], [/^不在 Git 仓库里，可能/, "Not in a Git repository, so it may hold files of your own"], [/^含打包资源/, "Holds icons or signing files used for packaging"],
-  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
+  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^虚拟环境含额外内容/, "The virtual environment holds something it was not made with:"], [/^虚拟环境内容未知/, "Could not read what the virtual environment holds"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
@@ -197,7 +206,7 @@ export function t(key, vars = {}) {
 }
 export function reason(text) {
   const parts = text.split("；").filter(Boolean);
-  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份"));
+  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
   return parts.map((p) => {
     const known = reasons.find(([pattern]) => pattern.test(p));
     const name = p.match(/"(.*)"/);
