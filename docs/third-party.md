@@ -1,8 +1,22 @@
 # 第三方素材
 
+## 程序里的开源代码
+
+AJK 用到 Go 标准库和下面这些库，许可全文在 [licenses.txt](../packaging/licenses.txt)，桌面应用里也带有一份。
+
+| 库 | 用途 | 许可 |
+| --- | --- | --- |
+| [golang.org/x/sys](https://golang.org/x/sys) | 调用系统接口 | BSD-3-Clause |
+| [Wails](https://github.com/wailsapp/wails) | 桌面窗口 | MIT |
+| [xdg](https://github.com/adrg/xdg) | Wails 用来找系统文件夹 | MIT |
+| [compress](https://github.com/klauspost/compress) | 读取压缩的会话记录 | BSD-3-Clause 等 |
+| [sh](https://github.com/mvdan/sh) | 看懂 Agent 运行过的命令 | BSD-3-Clause |
+
+## Agent 图标
+
 [logos.js](../internal/gui/assets/js/logos.js) 里的图标用来标明一项内容来自哪个 Agent。图标是各自所有者的商标，AJK 与它们没有隶属或合作关系。
 
-## lobe-icons
+### lobe-icons
 
 来自 [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons)，只取路径数据。用于 Claude Code、Codex、Cursor、Antigravity、Kiro、OpenCode、Gemini CLI、Copilot CLI、Devin、DeepSeek Harness、Pi、OpenClaw、Kimi Code、Qoder、Grok Build、Cline、ZCode、WorkBuddy、MiniMax Code 和 Step Code。
 
@@ -32,7 +46,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Orca、Droid 标志
+### Orca、Droid 标志
 
 来自 [stablyai/orca](https://github.com/stablyai/orca)，只取路径数据，画布裁到图形边缘，Orca 的细线略加粗。Droid 是 Factory 的商标。
 
@@ -60,7 +74,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## T3 Code 标志
+### T3 Code 标志
 
 来自 [pingdotgg/t3code](https://github.com/pingdotgg/t3code)，只取路径数据。
 

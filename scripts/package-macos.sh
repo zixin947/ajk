@@ -27,7 +27,7 @@ done
 app="$tmp/AJK.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 lipo -create "$tmp/ajk-arm64" "$tmp/ajk-amd64" -output "$app/MacOS/ajk"
-cp -R packaging/macos/ajk.icns packaging/macos/en.lproj packaging/macos/zh-Hans.lproj "$app/Resources/"
+cp -R packaging/licenses.txt packaging/macos/ajk.icns packaging/macos/en.lproj packaging/macos/zh-Hans.lproj "$app/Resources/"
 number=${version#v}
 sed "s/@VERSION@/${number%%-*}/g" packaging/macos/Info.plist > "$app/Info.plist"
 plutil -lint "$app/Info.plist"

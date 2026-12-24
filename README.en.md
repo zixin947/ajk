@@ -22,7 +22,7 @@ Working with coding agents means new projects and worktrees every day, each with
 
 AJK finds them, lists them by project, and ticks only what has **been left alone and can be made again**. You look, you confirm, and the space is back.
 
-- **It knows who left it.** AJK reads the local records of 26 agents, among them Claude Code, Codex and Cursor, to show who worked in which project.
+- **It knows who left it.** AJK reads the local records of 26 agents, among them Claude Code, Codex and Cursor, to show who worked in which project. Where the records say so, it also names the agent that installed or built a folder.
 - **It stays out of your way.** Projects changed in the last 7 days are not ticked. Before cleaning, you are told what will need installing again, and with which command.
 - **It leaves your sessions alone.** Conversations, logs, settings and sign-ins are never cleaned. AJK only shows how big sessions and logs are.
 - **When in doubt, it keeps the file.** Anything tracked by Git, holding keys, in use, or that looks like your own stays.
@@ -40,7 +40,7 @@ Download `AJK-windows.zip` from the [Windows release](https://github.com/zixin94
 
 1. Download `AJK-macos.zip` from the [latest release](https://github.com/zixin947/ajk/releases/latest), unzip it, and drag `AJK.app` into Applications.
 2. macOS blocks the first launch, because the app is not notarized by Apple. Open System Settings › Privacy & Security, scroll down, and click Open Anyway.
-3. During the first scan, macOS asks whether AJK may read folders such as Documents. Folders you refuse are skipped.
+3. If agents have worked in Desktop, Documents or Downloads, macOS asks during the first scan whether AJK may read them. Folders you refuse are skipped.
 
 When there is a new version, the app says so at the top right. Click Update to download it, then Reopen to switch. v0.3.0 cannot do this yet, so download the new version yourself once.
 
@@ -76,6 +76,10 @@ Projects appear as they are found, and their sizes grow as they are measured. Th
 Group by project, agent or kind. Sort by size or by how long things have been idle. Open a project to see how big each item is, how old it is, how to get it back, and why something is not ticked.
 
 <img src="docs/images/demo-browse.en.webp" alt="Changing the grouping and the order, then opening a project to see how to restore it and why an item is not ticked">
+
+On macOS, a folder that is in use says which program has it open. If you no longer need that program, click Stop…, then decide whether to clean.
+
+<img src="docs/images/stop.en.png" width="560" alt="Stopping a program: its name, when it was started, a reminder to save first, and a note that nothing is deleted yet">
 
 ### 3. Confirm and clean
 
@@ -125,7 +129,7 @@ Idle means that neither the project nor the item has changed. The full rules are
 
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
-Dependencies and build output left by other agents are found as well, only without a name on them.
+Dependencies and build output left by other agents are found as well, only without a name on them. Projects with no record of any agent are listed too, but never ticked for you.
 
 ## Safety
 
@@ -162,7 +166,11 @@ On macOS, several files can share the same data on disk, as pnpm dependencies of
 <details>
 <summary><b>A project is missing from the list</b></summary>
 
-AJK looks in common folders such as `~/code` and `~/Projects`, and wherever agents have worked. Add other places with `ajk roots add` or in Settings.
+AJK looks in common folders such as `~/code` and `~/Projects`, and wherever agents have worked. On macOS it also looks up to two levels into your home folder, and at projects recently opened in editors such as VS Code, Cursor and the JetBrains IDEs.
+
+Desktop, Documents and Downloads are left out unless an agent has worked there. You can include them in Settings. For any other place, use Add folder… below the list, or `ajk roots add`.
+
+<img src="docs/images/origin.en.png" alt="An open project showing that Claude Code installed its dependencies, with a button below the list to add a missing folder">
 
 </details>
 
@@ -202,4 +210,4 @@ The [documentation](docs/subsystems) is in Chinese. If AJK deleted, missed or mi
 
 ## License
 
-[MIT](LICENSE). See [third-party material](docs/third-party.md) for the agent icons.
+[MIT](LICENSE). See [third-party material](docs/third-party.md) for the open-source code and agent icons it uses.
