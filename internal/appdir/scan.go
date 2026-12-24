@@ -27,7 +27,11 @@ func (a AutoClean) Valid() bool {
 }
 func (p Paths) AutoFile() string { return filepath.Join(p.State, "auto.json") }
 
+type Updates struct {
+	Auto bool `json:"auto"`
+}
 type Preferences struct {
+	Updates   Updates         `json:"updates"`
 	AutoClean AutoClean       `json:"autoClean"`
 	Language  string          `json:"language"`
 	Theme     string          `json:"theme"`
@@ -42,7 +46,7 @@ type Reminder struct {
 }
 
 func Defaults() Preferences {
-	return Preferences{AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
+	return Preferences{Updates{true}, AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
 }
 
 type Config struct {
@@ -130,7 +134,7 @@ func (p Paths) SaveConfig(c Config) error {
 	if err == nil {
 		fields["roots"], err = json.Marshal(c.Roots)
 		if c.Preferences.Language != "" {
-			fields["preferences"], err = json.Marshal(c.Preferences)
+			fields["preferences"], err = mergeSettings(fields["preferences"], c.Preferences)
 		}
 	}
 	if err == nil {
@@ -168,4 +172,40 @@ func ScanRoots(home string) []string {
 		roots = append(roots, filepath.Join(home, name))
 	}
 	return roots
+}
+
+// Preserve settings written by newer versions, including nested update options.
+func mergeSettings(old json.RawMessage, p Preferences) (json.RawMessage, error) {
+	data, e := json.Marshal(p)
+	if e != nil {
+		return nil, e
+	}
+	var dest, src map[string]json.RawMessage
+	if len(old) > 0 {
+		if e = json.Unmarshal(old, &dest); e != nil {
+			return nil, e
+		}
+	}
+	if dest == nil {
+		return data, nil
+	}
+	if e = json.Unmarshal(data, &src); e != nil {
+		return nil, e
+	}
+	for k, v := range src {
+		if k == "updates" || k == "reminder" {
+			var before, after map[string]json.RawMessage
+			if json.Unmarshal(dest[k], &before) == nil && before != nil && json.Unmarshal(v, &after) == nil {
+				for key, value := range after {
+					before[key] = value
+				}
+				v, e = json.Marshal(before)
+				if e != nil {
+					return nil, e
+				}
+			}
+		}
+		dest[k] = v
+	}
+	return json.Marshal(dest)
 }

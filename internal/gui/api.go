@@ -34,6 +34,7 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	up              *updater
 	trend           *trend.Trend
 	space           *diskSpace
 	spaces          []*diskSpace
@@ -67,6 +68,7 @@ type request struct {
 		Enabled bool
 	}
 	AutoClean json.RawMessage
+	Updates   *appdir.Updates
 	Reminder  json.RawMessage
 }
 
@@ -139,7 +141,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			}
 			run["recent"] = recent
 		}
-		progress := object{"rev": a.rev, "scan": sc, "run": run}
+		progress := object{"update": a.updateView(), "rev": a.rev, "scan": sc, "run": run}
 		if run["status"] == "running" {
 			home, _ := os.UserHomeDir()
 			progress["disk"] = a.disk(home, false)
@@ -172,7 +174,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reading a past run, pinning a folder or changing how the page looks does
 	// not touch what a scan or a clean-up is working on.
-	quiet := path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
+	quiet := path == "/api/update" || path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
 	if a.check != nil && path != "/api/plan" && !quiet {
 		problem(w, 409, "busy", "正在核对")
 		return
@@ -210,6 +212,13 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch path {
+	case "/api/update":
+		if status := a.beginUpdate(q.Action, false); status != 200 {
+			problem(w, status, "update", "当前无法更新")
+			return
+		}
+		a.state(w, paths, cfg, home)
+		return
 	case "/api/auto-clean":
 		if q.Action != "cancel" || reminder.Cancel(paths) != nil {
 			problem(w, 409, "cancel", "无法取消预告")
@@ -246,6 +255,10 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, object{"changed": reviewed.changed, "branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
 		return
 	case "/api/clean":
+		if a.up != nil && (a.up.switching || a.up.exiting) {
+			problem(w, 409, "busy", "正在更新")
+			return
+		}
 		if a.planScope != "" && a.planScope != cfg.Scope() || a.plan == nil || q.PlanID != a.planID || time.Now().After(a.expires) {
 			problem(w, 409, "plan_expired", "请重新确认计划")
 			return
@@ -620,7 +633,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 		}
 	}
 	prefs := c.Preferences
-	state := object{"trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "reminder": prefs.Reminder}}
+	state := object{"update": a.updateView(), "trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "updates": prefs.Updates, "reminder": prefs.Reminder}}
 	a.addDisks(state, "disks")
 	reply(w, 200, state)
 }
@@ -648,6 +661,9 @@ func settings(route string, q request, home string, c *appdir.Config) bool {
 			if string(q.AutoClean) == "null" || d.Decode(&p.AutoClean) != nil || !p.AutoClean.Valid() {
 				return false
 			}
+		}
+		if q.Updates != nil {
+			p.Updates = *q.Updates
 		}
 		if q.Reminder != nil && json.Unmarshal(q.Reminder, &p.Reminder) != nil {
 			return false
