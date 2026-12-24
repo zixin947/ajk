@@ -1,7 +1,7 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
-import { inApp } from "../api.js";
+import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
@@ -11,7 +11,14 @@ import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
 const known = (kind) => model.KINDS.includes(kind);
-const by = (agent) => agent && h("em", { class: "by" }, logo(agent, 11), agentName(agent));
+const by = (agent, words = agentName(agent), title) => agent && h("em", { class: "by", title }, logo(agent, 11), words);
+// Who made it, and how AJK knows.
+function made(item) {
+  const agent = model.maker(item), m = item.madeBy;
+  if (!agent) return null;
+  const known = m?.agent === agent && m.how === "command" && ["install", "build", "test", "venv"].includes(m.what);
+  return known ? by(agent, t("made." + m.what, { agent: agentName(agent) }), t("made.proof", { agent: agentName(agent), when: clock(m.at) })) : by(agent, undefined, item.kind === "worktree" || item.kind === "agent-file" ? undefined : t("made.place", { agent: agentName(agent) }));
+}
 
 export function cleanView() {
   const top = h("section", { class: "summary" });
@@ -200,6 +207,9 @@ export function cleanView() {
     live();
   }
 
+  // Only the Mac looks for who made a folder, and an older list has not asked yet.
+  const unsure = (item) => store.state.platform === "darwin" && !store.state.result.stale && ["dependency", "build", "test-output"].includes(item.kind) && !model.maker(item);
+
   function itemRow(item) {
     const covered = () => model.included(item, chosen, idx);
     const name = item.kind === "tool-cache" ? toolName(item.tool) : item.kind === "worktree" ? item.path.split(/[\\/]/).slice(-2).join("/") : item.path.split(/[\\/]/).pop();
@@ -214,7 +224,7 @@ export function cleanView() {
     const restore = item.restoreCommand && (dir === root ? t("list.restore", { cmd: item.restoreCommand }) : t("list.restoreIn", { cmd: item.restoreCommand, dir: root && model.within(root, dir) ? dir.slice(root.length + 1) : tilde(dir) }));
     const el = h("div", { class: "item", data: { row: item.id }, onclick: (e) => { if (e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       box, h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, by(item.agent), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`)), note, item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), item.tool && toolNote(item.tool) && h("span", { class: "why" }, toolNote(item.tool))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -275,7 +285,7 @@ export function cleanView() {
         inner.inert = !now;
       } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title, ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
         meter, picked, amount, icon("chevron", 16));
-      const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
+      const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (ui.by === "project" && group.items.every((i) => i.noRecord) && t("list.noRecord")) || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
       const wrap = h("div", { class: "group" + (open ? " open" : ""), data: { row: group.sub ? group.key : `${ui.by} ${group.key}` } }, h("div", { class: "group-row" }, box, head), shell);
       inner.inert = !open;
@@ -366,6 +376,18 @@ export function cleanView() {
     segmented([["project", t("group.project")], ["agent", t("group.agent")], ["kind", t("group.kind")]], ui.by, (v) => { ui.by = v; draw(); }, t("list.group")),
     segmented([["size", t("sort.size")], ["idle", t("sort.idle")]], ui.sort, (v) => { ui.sort = v; draw(); }, t("list.sort")));
 
+  // Right under the projects, for whoever misses one of theirs.
+  function missing() {
+    const personal = store.state.settings?.personalFolders, more = personal && !personal.enabled && personal.skipped > 0;
+    const look = more && button(t("find.look"), () => { look.disabled = true; send("settings", { personalFolders: true }).then(() => toast(t("find.added")), () => { look.disabled = false; }); });
+    const folder = button(t("find.add"), async () => {
+      if (!inApp) { addEventListener("hashchange", () => document.getElementById("add-root")?.focus(), { once: true }); location.hash = "settings"; return; }
+      const { path } = await shell("folder").catch(() => ({}));
+      if (path) send("roots", { action: "add", path }).then(() => toast(t("find.added")), () => {});
+    });
+    return h("section", { class: "missing", data: { row: "missing" } }, h("div", { class: "what" }, h("span", { class: "name" }, t("find.title")), h("span", { class: "hint" }, more ? t("find.personal", { n: personal.skipped }) : t("find.sub"))), h("div", { class: "actions" }, look, folder));
+  }
+
   function lists() {
     rows = [];
     places = new Map();
@@ -373,7 +395,7 @@ export function cleanView() {
     list.classList.toggle("scanning", scanning);
     tools.inert = scanning || store.state.run?.status === "running";
     if (scanning) { list.replaceChildren(tools, ...board.lists); return; }
-    if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(); return; }
+    if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(...(store.state.result ? [missing()] : [])); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
@@ -386,6 +408,7 @@ export function cleanView() {
     if (items.length) parts.push(tools);
     const caches = open.filter((i) => i.kind === "tool-cache"), junk = open.filter((i) => i.kind !== "tool-cache");
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
+    parts.push(missing());
     if (caches.length) parts.push(cacheCard(caches));
     if (!open.length && !used.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));

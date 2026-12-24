@@ -31,6 +31,10 @@ export const selectable = (item) => !item.protected && !reportOnly(item);
 // folder can go like any other, so this is no lasting protection.
 export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
 
+// The agent a folder comes from: it stands in that agent's own place, or one of
+// its commands made it. Without either nobody is named.
+export const maker = (item) => item.agent || item.madeBy?.agent || "";
+
 // One line for each program. An app often has several processes.
 export function programs(holders = []) {
   const all = new Map();
@@ -104,7 +108,7 @@ export function groupBy(items, by) {
   const groups = new Map();
   for (const item of items) {
     let key, name, path = "";
-    if (by === "agent") { key = item.agent || ""; name = key; }
+    if (by === "agent") { key = maker(item); name = key; }
     else if (by === "kind") { key = kindOf(item); name = key; }
     else if (!item.project.root) { key = ""; name = ""; }
     else { key = item.project.root; name = item.project.name; path = item.project.root; }
@@ -145,7 +149,7 @@ export function ticks(high) {
 
 export function matches(item, query) {
   if (!query) return true;
-  const text = (item.project ? `${item.project.name} ${item.path} ${item.agent} ${item.branch || ""}` : `${item.name} ${item.repo} ${item.agent}`).toLowerCase();
+  const text = (item.project ? `${item.project.name} ${item.path} ${maker(item)} ${item.branch || ""}` : `${item.name} ${item.repo} ${item.agent}`).toLowerCase();
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 

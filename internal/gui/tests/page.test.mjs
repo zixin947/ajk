@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, holding, mock, richer, trend } from "./mock.mjs";
+import { branches, fixture, holding, mock, richer, sourced, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -16,6 +16,7 @@ async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);
   servers.add(server);
   const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(server.url + path);
@@ -1060,4 +1061,112 @@ test("the sheet says so when no program can be named, or the reason has changed"
   assert.ok(!server.calls.some((c) => c.name === "stop"));
   await dock(page).getByText("已选 6 项").waitFor();
   await done();
+});
+
+test("a folder says which agent made it, or that nobody can tell", async () => {
+  const { page, done } = await visit({ items: sourced() });
+  try {
+    const row = (path) => page.locator(".item", { has: page.locator(`.path[title="/Users/sam/code/${path}"]`) });
+    await page.locator(".group-head", { hasText: "storefront" }).click();
+    await row("storefront/node_modules").getByText("Claude Code 安装的").waitFor();
+    assert.match(await row("storefront/node_modules").locator(".by").getAttribute("title"), /Claude Code 正在这个项目里运行对应的命令/);
+    await row("storefront/.next").getByText("来源未知").waitFor();
+    assert.equal(await row("storefront/node_modules").getByText("来源未知").count(), 0);
+    await page.locator(".group-head", { hasText: "ledger-engine" }).click();
+    await row("ledger-engine/target").getByText("Codex 构建的").waitFor();
+    // Sorted by agent, it stands with the agent that made it.
+    await page.getByRole("radio", { name: "Agent" }).click();
+    await still(page);
+    await page.locator(".lists .group-head", { hasText: "Claude Code" }).click(); // the old rows are still fading out
+    await row("storefront/node_modules").waitFor();
+  } finally { await done(); }
+});
+
+test("nobody is said to be unknown where nobody has looked", async () => {
+  for (const options of [{ platform: "windows" }, { stale: true, scanMs: 60000 }]) {
+    const { page, done } = await visit({ items: richer(), ...options });
+    try {
+      await page.locator(".group-head", { hasText: "storefront" }).click();
+      await page.locator(".item", { hasText: "node_modules" }).first().waitFor();
+      assert.equal(await page.getByText("来源未知").count(), 0);
+    } finally { await done(); }
+  }
+});
+
+test("a project no agent worked in is shown, says so, and is left for the user to tick", async () => {
+  const { page, done } = await visit({ items: sourced() });
+  try {
+    const group = page.locator(".group", { hasText: "toolbox" }), why = "没有 Agent 来过的记录，所以没有替你勾选";
+    await group.locator(".group-head").getByText(why).waitFor();
+    assert.equal(await page.getByRole("checkbox", { name: "选择 toolbox 的全部项" }).isChecked(), false);
+    await group.locator(".group-head").click();
+    assert.equal(await group.locator(".item").getByText(why).count(), 0, "once is enough");
+    await page.getByRole("checkbox", { name: "选择 toolbox 的全部项" }).check();
+    assert.equal(await group.locator(".item .box:checked").count(), 2);
+    await page.getByRole("radio", { name: "类型" }).click();
+    await page.locator(".group-head", { hasText: "依赖" }).first().click();
+    await page.locator(".item", { hasText: "IdeaProjects/toolbox/web/node_modules" }).getByText(why).waitFor();
+  } finally { await done(); }
+});
+
+test("whoever misses a project can add its folder right under the list", async () => {
+  const { page, server, done } = await visit({ shell: "app" });
+  try {
+    await page.route("**/shell/folder", (route) => route.fulfill({ json: { path: "/Users/sam/labs" } }));
+    await page.getByText("没找到你的项目？").waitFor();
+    assert.equal(await page.getByRole("button", { name: "也看看这些地方" }).count(), 0);
+    await page.getByRole("button", { name: "添加文件夹…" }).click();
+    await page.getByText("已添加，正在扫描").waitFor();
+    assert.deepEqual(server.calls.find((c) => c.name === "roots"), { name: "roots", body: { action: "add", path: "/Users/sam/labs" } });
+    await page.waitForFunction(() => document.querySelector(".top.busy"));
+  } finally { await done(); }
+});
+
+test("in the browser, and with nothing found, the same line leads to the settings", async () => {
+  const { page, done } = await visit({ items: [] });
+  try {
+    await page.getByText("没有可以清理的东西").waitFor();
+    await page.getByRole("button", { name: "添加文件夹…" }).click();
+    await page.getByRole("heading", { name: "扫描范围" }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "add-root");
+  } finally { await done(); }
+});
+
+test("Desktop, Documents and Downloads are only looked at when asked for", async () => {
+  const { page, server, done } = await visit({ personal: { skipped: 3 } });
+  try {
+    await page.getByText("有 3 个在桌面、文稿或下载里，AJK 默认不看那里。").waitFor();
+    assert.equal(server.calls.some((c) => c.name === "settings"), false);
+    await page.getByRole("button", { name: "也看看这些地方" }).click();
+    await page.getByRole("button", { name: "也看看这些地方" }).waitFor({ state: "detached" });
+    assert.deepEqual(server.calls.find((c) => c.name === "settings"), { name: "settings", body: { personalFolders: true } });
+    await page.waitForFunction(() => document.querySelector(".top.busy"));
+    await page.getByRole("radio", { name: "设置" }).click();
+    assert.equal(await page.getByRole("switch", { name: "桌面、文稿和下载" }).isChecked(), true);
+  } finally { await done(); }
+});
+
+test("a folder macOS keeps closed is named, with where to open it", async () => {
+  const { page, done } = await visit({ personal: { enabled: true, denied: ["Documents", "Desktop"] } }, { path: "#settings" });
+  try { await page.getByText("macOS 没有允许 AJK 看文稿、桌面。可以在“系统设置 › 隐私与安全性 › 文件与文件夹”里打开。").waitFor(); } finally { await done(); }
+  const other = await visit({ platform: "windows" }, { path: "#settings" });
+  try { assert.equal(await other.page.getByRole("switch", { name: "桌面、文稿和下载" }).count(), 0); } finally { await other.done(); }
+});
+
+test("folders found by themselves say how, and a long list stays short until asked", async () => {
+  const roots = [["Cursor", "VS Code"], ["家目录"], ["codex", "Cursor"], ["以前见过"], ["家目录"], ["家目录"], ["家目录"], ["claudecode", "以前见过"]].map((sources, n) => ({ path: `/Users/sam/found-${n}`, sources }));
+  const { page, done } = await visit({ roots }, { path: "#settings" });
+  try {
+    const row = (n) => page.locator(".setting", { hasText: `~/found-${n}` });
+    assert.match(await row(0).innerText(), /用 Cursor、VS Code 打开过/);
+    assert.match(await row(1).innerText(), /在家目录里/);
+    assert.match(await row(2).innerText(), /Codex 用过 · 用 Cursor 打开过/);
+    assert.match(await row(3).innerText(), /以前见过/);
+    assert.equal(await row(7).count(), 0);
+    await page.getByText("/Volumes/work").waitFor(); // what the user added is never folded away
+    await page.getByRole("button", { name: "另外 4 个自动找到的" }).click();
+    assert.match(await row(7).innerText(), /Claude Code 用过/);
+    assert.doesNotMatch(await row(7).innerText(), /以前见过/);
+    assert.equal(await page.getByRole("button", { name: /自动找到的/ }).count(), 0);
+  } finally { await done(); }
 });

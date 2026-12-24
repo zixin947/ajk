@@ -63,6 +63,17 @@ export function richer(now = Date.now()) {
   }
   return items;
 }
+// What AJK can say about where things come from: a command an agent ran, or
+// nothing at all. toolbox was only ever opened in an editor.
+export function sourced(now = Date.now()) {
+  const items = richer(now), home = "/Users/sam", at = (path) => items.find((i) => i.path === `${home}/code/${path}`);
+  at("storefront/node_modules").madeBy = { agent: "claudecode", at: new Date(now - 34 * day).toISOString(), how: "command", what: "install" };
+  at("ledger-engine/target").madeBy = { agent: "codex", at: new Date(now - 60 * day).toISOString(), how: "command", what: "build" };
+  const own = (rel, kind, bytes, extra) => items.push({ ...structuredClone(at("storefront/node_modules")), madeBy: undefined, id: `own-${rel}`, path: `${home}/IdeaProjects/toolbox/${rel}`, kind, project: { root: `${home}/IdeaProjects/toolbox`, name: "toolbox", agents: [] }, size: { bytes, status: "complete" }, defaultSelected: false, noRecord: true, ...extra });
+  own("web/node_modules", "dependency", 780e6, { restoreDir: `${home}/IdeaProjects/toolbox/web` });
+  own("target", "build", 310e6, { restore: undefined, restoreCommand: undefined, restoreDir: undefined });
+  return items;
+}
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
@@ -99,7 +110,7 @@ export function trend(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "", held = {}, stopMs = 50 } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "", held = {}, stopMs = 50, personal = null, roots = [] } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -118,7 +129,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     ],
     settings: {
       language: lang, theme,
-      roots: [{ path: "/Users/sam/code", sources: ["默认"], removable: false }, { path: "/Users/sam/Documents/lab", sources: ["claudecode", "t3"], removable: false }, { path: "/Volumes/work", sources: ["用户添加"], removable: true }],
+      roots: [{ path: "/Users/sam/code", sources: ["默认"], removable: false }, { path: "/Users/sam/Documents/lab", sources: ["claudecode", "t3"], removable: false }, { path: "/Volumes/work", sources: ["用户添加"], removable: true }, ...roots.map((r) => ({ removable: false, ...r }))],
+      ...(personal && { personalFolders: { enabled: false, skipped: 0, denied: [], ...personal } }),
       protect: { paths: [], projects: ["/Users/sam/code/thesis"] },
       agents: agents.map((id) => ({ id, enabled: true, found: true })),
       reminder: { enabled: true, intervalHours: 24, thresholdBytes: 10e9, lowDisk: true },
@@ -150,6 +162,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
     state.rev++;
   }
+  // AJK looks in other places now, so the last list no longer counts.
+  const elsewhere = () => { state.result = null; state.scan = idle(); };
   const bump = () => { state.rev++; return state; };
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
   const running = () => state.scan.status === "running" || state.run?.status === "running";
@@ -248,9 +262,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
     "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
-    roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); return bump(); },
+    roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); elsewhere(); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
-    settings(patch) { const { agents, autoClean: rules, ...rest } = patch; if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
+    settings(patch) { const { agents, autoClean: rules, personalFolders, ...rest } = patch; if (personalFolders !== undefined) { state.settings.personalFolders.enabled = personalFolders; elsewhere(); } if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
     "auto-clean"({ action }) { if (action !== "cancel") throw refuse(400, "action", "操作无效"); state.settings.autoClean.preview = null; return bump(); },
     reveal: () => state,
     // Answers at once. What happens next is read from progress, like the real one.
