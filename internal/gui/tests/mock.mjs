@@ -217,7 +217,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       let n = 0;
       const steps = Math.max(8, Math.round(scanMs / 300));
       const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
+      step && step.unref(); // a test may be over before the scan is
       const end = setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
+      end.unref();
       halt = () => { clearInterval(step); clearTimeout(end); if (state.scan.status === "running") { state.scan = idle(); state.rev++; } };
       return bump();
     },

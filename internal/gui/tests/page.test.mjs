@@ -1183,6 +1183,12 @@ test("folders found by themselves say how, and a long list stays short until ask
 // Long enough for the page to have drawn what is going on more than once.
 const progress = async (page, times = 3) => { for (let n = 0; n < times; n++) await page.waitForResponse((r) => r.url().endsWith("/api/progress")); };
 const panel = { path: "?mode=panel", viewport: { width: 360, height: 560 } };
+// A click is answered at once by the page, but its request takes a moment to arrive.
+const arrived = async (server, names) => {
+  const got = () => server.calls.map((c) => c.name);
+  for (let n = 0; n < 150 && got().length < names.length; n++) await new Promise((next) => setTimeout(next, 20));
+  assert.deepEqual(got(), names);
+};
 
 test("a press in the menu bar panel counts, however often it is drawn before the button is let go", async () => {
   const hold = async (page, name) => {
@@ -1197,13 +1203,13 @@ test("a press in the menu bar panel counts, however often it is drawn before the
     await page.locator(".busy").waitFor();
     for (const name of ["有新版本", "退出", "打开 AJK"]) await hold(page, name);
     assert.equal(server.state.scan.status, "running");
-    assert.deepEqual(server.calls.map((c) => c.name), ["scan", "shell/update", "shell/quit", "shell/open"]);
+    await arrived(server, ["scan", "shell/update", "shell/quit", "shell/open"]);
   } finally { await done(); }
   const first = await visit({ shell: "app", scanned: false, scanMs: 60000, update: { version: "v0.4.1", status: "downloading", total: 9e6 } }, panel);
   try {
     await hold(first.page, "开始扫描");
     await first.page.getByText("正在扫描").waitFor({ timeout: 3000 });
-    assert.deepEqual(first.server.calls.map((c) => c.name), ["scan"]);
+    await arrived(first.server, ["scan"]);
   } finally { await first.done(); }
 });
 
@@ -1219,8 +1225,7 @@ test("the keyboard stays on a button of the panel while a scan goes on, and afte
     await page.getByText("可以放心清理").waitFor();
     assert.equal(await focused(), "打开 AJK");
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(100);
-    assert.equal(server.calls.at(-1).name, "shell/open");
+    await arrived(server, ["scan", "shell/open"]);
   } finally { await done(); }
 });
 
