@@ -39,7 +39,7 @@ func newer(tag, current string) bool {
 	}
 	v, _, pre := strings.Cut(current, "-")
 	c := compare(tag[1:], v[1:])
-	return c > 0 || c == 0 && pre
+	return c > 0 || c == 0 && pre && !source.MatchString(current)
 }
 func compare(a, b string) int {
 	x, y := strings.Split(a, "."), strings.Split(b, ".")
@@ -107,7 +107,7 @@ func fetch(address string, tag *string, limit int64, progress Progress, idle tim
 	req.Header.Set("User-Agent", "")
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	defer tr.CloseIdleConnections()
-	if os.Getenv("HTTPS_PROXY") == "" && os.Getenv("https_proxy") == "" && os.Getenv("HTTP_PROXY") == "" && os.Getenv("http_proxy") == "" {
+	if os.Getenv("HTTPS_PROXY") == "" && os.Getenv("https_proxy") == "" {
 		if proxy := systemProxy(); proxy != nil && !net.ParseIP(req.URL.Hostname()).IsLoopback() && req.URL.Hostname() != "localhost" {
 			tr.Proxy = http.ProxyURL(proxy)
 		}
@@ -138,9 +138,9 @@ func fetch(address string, tag *string, limit int64, progress Progress, idle tim
 			}
 			return nil, nil
 		}
-		// Without a release GitHub shows the empty list instead.
+		// Not knowing the latest release is not the same as having it.
 		if resp.StatusCode == 200 || resp.StatusCode == 404 {
-			return nil, nil
+			return nil, errors.New("没有查到正式发布")
 		}
 		return nil, fail("offline", fmt.Errorf("查询失败 %d", resp.StatusCode))
 	}

@@ -13,6 +13,29 @@ import (
 	"testing"
 )
 
+func makeApp(t *testing.T, dir, v, id string) {
+	t.Helper()
+	bin := filepath.Join(dir, "Contents/MacOS/ajk")
+	if e := os.MkdirAll(filepath.Dir(bin), 0700); e != nil {
+		t.Fatal(e)
+	}
+	b, e := os.ReadFile("../../packaging/macos/Info.plist")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(dir, "Contents/Info.plist"), []byte(strings.ReplaceAll(strings.ReplaceAll(string(b), "@VERSION@", v), "io.github.zixin947.ajk", id)), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(bin, []byte("#!/bin/sh\necho v"+v+"\n"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if b, e := exec.Command("/usr/bin/codesign", "-fs", "-", dir).CombinedOutput(); e != nil {
+		t.Fatal(string(b), e)
+	}
+}
+
+const id = "io.github.zixin947.ajk"
+
 func TestStage(t *testing.T) {
 	h := testenv.Home(t)
 	a := App{Path: filepath.Join(h, "AJK.app"), Current: "v1.0.0"}
@@ -22,61 +45,87 @@ func TestStage(t *testing.T) {
 	if owned(1, 2) {
 		t.Fatal("foreign")
 	}
+	if os.Remove(a.stage()) != nil || os.WriteFile(a.stage(), []byte("mine"), 0600) != nil || a.Cleanup() == nil {
+		t.Fatal("file")
+	}
 	if os.Remove(a.stage()) != nil {
 		t.Fatal("stage")
 	}
-	if err := os.MkdirAll(filepath.Join(a.Path, "Contents/MacOS/data"), 0700); err != nil {
-		t.Fatal(err)
+	makeApp(t, a.Path, "1.0.0", id)
+	if e := a.preflight(); e != nil {
+		t.Fatal(e)
 	}
-	if a.preflight() == nil {
-		t.Fatal("portable")
+	bin := filepath.Join(a.Path, "Contents/MacOS")
+	for _, n := range []string{"data", ".portable"} {
+		if e := os.Mkdir(filepath.Join(bin, n), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if Code(a.preflight()) != "moved" {
+			t.Fatal(n)
+		}
+		if e := os.Remove(filepath.Join(bin, n)); e != nil {
+			t.Fatal(e)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(a.Path, "Contents/MacOS/.portable"), nil, 0600); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{h, a.Path, filepath.Join(a.Path, "Contents"), bin} {
+		if e := os.Chmod(d, 0555); e != nil {
+			t.Fatal(e)
+		}
+		code := Code(a.preflight())
+		if e := os.Chmod(d, 0700); e != nil {
+			t.Fatal(e)
+		}
+		if code != "readonly" {
+			t.Fatal(d, code)
+		}
 	}
-	if err := os.Remove(filepath.Join(a.Path, "Contents/MacOS/data")); err != nil || a.preflight() == nil {
-		t.Fatal("marker")
-	}
-	if err := os.Remove(filepath.Join(a.Path, "Contents/MacOS/.portable")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(h, 0555); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Chmod(h, 0700)
-	if a.preflight() == nil {
-		t.Fatal("readonly")
+	if e := a.preflight(); e != nil {
+		t.Fatal(e)
 	}
 	a.Path = filepath.Join(h, "AppTranslocation/AJK.app")
 	if Code(a.preflight()) != "moved" {
 		t.Fatal("translocation")
 	}
 }
+
+// Only the staging folder goes: not its neighbours, nor what a link in it leads to.
+func TestCleanupKeepsFiles(t *testing.T) {
+	h := testenv.Home(t)
+	a := App{Path: filepath.Join(h, "AJK.app"), Current: "v1.0.0"}
+	kept := []string{"notes.txt", ".ajk-update.txt", ".ajk-update-old/notes.txt", "photos/one.jpg", "AJK.app/Contents/notes.txt"}
+	for _, n := range kept {
+		p := filepath.Join(h, n)
+		if e := os.MkdirAll(filepath.Dir(p), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(p, []byte("mine"), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e := os.MkdirAll(filepath.Join(a.stage(), "AJK.app"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	for from, to := range map[string]string{"photos": "photos", "AJK.app/notes.txt": "notes.txt"} {
+		if e := os.Symlink(filepath.Join(h, to), filepath.Join(a.stage(), from)); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e := a.Cleanup(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := os.Lstat(a.stage()); !os.IsNotExist(e) {
+		t.Fatal("stage left", e)
+	}
+	for _, n := range kept {
+		if b, e := os.ReadFile(filepath.Join(h, n)); e != nil || string(b) != "mine" {
+			t.Error(n, e)
+		}
+	}
+}
 func TestSwap(t *testing.T) {
 	h := testenv.Home(t)
 	a := App{Path: filepath.Join(h, "AJK.app"), Current: "v1.0.0"}
-	makeApp := func(dir, v, id string) {
-		t.Helper()
-		bin := filepath.Join(dir, "Contents/MacOS/ajk")
-		if e := os.MkdirAll(filepath.Dir(bin), 0700); e != nil {
-			t.Fatal(e)
-		}
-		b, e := os.ReadFile("../../packaging/macos/Info.plist")
-		if e != nil {
-			t.Fatal(e)
-		}
-		if e = os.WriteFile(filepath.Join(dir, "Contents/Info.plist"), []byte(strings.ReplaceAll(strings.ReplaceAll(string(b), "@VERSION@", v), "io.github.zixin947.ajk", id)), 0600); e != nil {
-			t.Fatal(e)
-		}
-		if e = os.WriteFile(bin, []byte("#!/bin/sh\necho v"+v+"\n"), 0700); e != nil {
-			t.Fatal(e)
-		}
-		if b, e := exec.Command("/usr/bin/codesign", "-fs", "-", dir).CombinedOutput(); e != nil {
-			t.Fatal(string(b), e)
-		}
-	}
-	const id = "io.github.zixin947.ajk"
-	makeApp(a.Path, "1.0.0", id)
+	makeApp(t, a.Path, "1.0.0", id)
 	p := filepath.Join(a.stage(), "AJK.app")
 	if e := os.Mkdir(a.stage(), 0700); e != nil {
 		t.Fatal(e)
@@ -85,11 +134,11 @@ func TestSwap(t *testing.T) {
 		t.Fatal("link")
 	}
 	os.Remove(p)
-	makeApp(p, "2.0.0", "wrong")
+	makeApp(t, p, "2.0.0", "wrong")
 	if a.validate("v2.0.0") == nil {
 		t.Fatal("id")
 	}
-	makeApp(p, "2.0.0", id)
+	makeApp(t, p, "2.0.0", id)
 	if a.validate("v3.0.0") == nil {
 		t.Fatal("version")
 	}
@@ -106,13 +155,13 @@ func TestSwap(t *testing.T) {
 	if a.validate("v2.0.0") == nil {
 		t.Fatal("tamper")
 	}
-	makeApp(p, "2.0.0", id)
-	makeApp(a.Path, "1.1.0", id)
+	makeApp(t, p, "2.0.0", id)
+	makeApp(t, a.Path, "1.1.0", id)
 	if a.Swap("v2.0.0") == nil {
 		t.Fatal("manual change")
 	}
-	makeApp(p, "2.0.0", id)
-	makeApp(a.Path, "1.0.0", id)
+	makeApp(t, p, "2.0.0", id)
+	makeApp(t, a.Path, "1.0.0", id)
 	zip := filepath.Join(h, "release.zip")
 	if b, e := exec.Command("/usr/bin/ditto", "-c", "-k", "--keepParent", p, zip).CombinedOutput(); e != nil {
 		t.Fatal(string(b), e)
