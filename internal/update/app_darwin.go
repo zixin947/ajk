@@ -15,8 +15,9 @@ import (
 	"time"
 )
 
+// The first run of a new program can wait for the system to look it over.
 func command(name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	b, e := exec.CommandContext(ctx, name, args...).Output()
 	return strings.TrimSpace(string(b)), e
@@ -90,7 +91,7 @@ func (a App) preflight() error {
 		}
 	}
 	if !identity(a.Path, a.Current) {
-		return fail("damaged", errors.New("installed version changed"))
+		return errors.New("installed version changed")
 	}
 	return nil
 }
@@ -171,11 +172,14 @@ func (a App) Prepare(tag string, progress Progress) (err error) {
 	if e = verify(sums, data); e != nil {
 		return fail("damaged", e)
 	}
-	f, e := os.CreateTemp(filepath.Dir(a.Path), ".ajk-*.zip")
+	if e = a.checkStage(); e != nil {
+		return e
+	}
+	// Kept inside, so whatever cuts this short leaves one folder to clear.
+	f, e := os.CreateTemp(a.stage(), ".*.zip")
 	if e != nil {
 		return e
 	}
-	defer os.Remove(f.Name())
 	_, e = f.Write(data)
 	ce := f.Close()
 	if e != nil {
@@ -184,11 +188,11 @@ func (a App) Prepare(tag string, progress Progress) (err error) {
 	if ce != nil {
 		return ce
 	}
-	if e = a.checkStage(); e != nil {
-		return e
-	}
 	if e = exec.Command("/usr/bin/ditto", "-x", "-k", f.Name(), a.stage()).Run(); e != nil {
 		return fail("damaged", e)
+	}
+	if e = os.Remove(f.Name()); e != nil {
+		return e
 	}
 	return a.validate(tag)
 }

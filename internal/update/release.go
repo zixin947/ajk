@@ -25,6 +25,9 @@ const archive = "AJK-macos.zip"
 var stable = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 var version = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$`)
 
+// Renaming the account or the repository makes GitHub answer under the new name.
+var tagged = regexp.MustCompile(`^/[^/]+/[^/]+/releases/tag/(.+)$`)
+
 func Notes(tag string) string { return origin + releases + "tag/" + tag }
 func newer(tag, current string) bool {
 	if !stable.MatchString(tag) || !version.MatchString(current) {
@@ -109,9 +112,11 @@ func fetch(address string, tag *string, limit int64, progress Progress, idle tim
 		if len(via) > 8 || !allowed(r.URL) {
 			return errors.New("拒绝下载重定向")
 		}
-		if tag != nil && strings.HasPrefix(r.URL.String(), Notes("")) {
-			*tag = strings.TrimPrefix(r.URL.String(), Notes(""))
-			return http.ErrUseLastResponse
+		if tag != nil && r.URL.Scheme+"://"+r.URL.Host == origin {
+			if m := tagged.FindStringSubmatch(r.URL.Path); m != nil {
+				*tag = m[1]
+				return http.ErrUseLastResponse
+			}
 		}
 		return nil
 	}}
@@ -123,13 +128,20 @@ func fetch(address string, tag *string, limit int64, progress Progress, idle tim
 	}
 	defer resp.Body.Close()
 	if tag != nil {
-		if resp.StatusCode == 404 {
+		if *tag != "" {
+			if !stable.MatchString(*tag) {
+				return nil, fmt.Errorf("unexpected release tag %q", *tag)
+			}
 			return nil, nil
 		}
-		if stable.MatchString(*tag) {
+		// Without a release GitHub shows the empty list instead.
+		if resp.StatusCode == 200 || resp.StatusCode == 404 {
 			return nil, nil
 		}
-		return nil, fail("damaged", fmt.Errorf("invalid release redirect %d", resp.StatusCode))
+		return nil, fail("offline", fmt.Errorf("查询失败 %d", resp.StatusCode))
+	}
+	if resp.StatusCode == 404 {
+		return nil, fmt.Errorf("发布里没有这个文件: %s", req.URL.Path)
 	}
 	if resp.StatusCode != 200 {
 		return nil, fail("offline", fmt.Errorf("下载失败 %d", resp.StatusCode))
