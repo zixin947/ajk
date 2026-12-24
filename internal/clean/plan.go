@@ -112,6 +112,9 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {
 			continue
 		}
+		if item.Kind == scan.Dependency {
+			item.RestoreProof = item.RecoveryProof()
+		}
 		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
 	}
 	if len(ids) > 0 {
@@ -172,6 +175,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	defer j.Close()
 	p.orderOutputs()
 	batch := policy.NewBatch()
+	done := 0
 	for i := range p.Items {
 		c := &p.Items[i]
 		if !c.Selected || c.Included != "" {
@@ -204,7 +208,13 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				}
 			}
 		} else if !scan.Protected(cfg.Protect, c.Item) {
-			r = batch.Delete(ctx, c.Item)
+			if c.Kind == scan.Dependency && (c.RestoreProof == "" || c.RecoveryProof() != c.RestoreProof) {
+				r.Skipped = true
+				r.Error = "恢复依据已变化或不可读，请重新扫描并重新确认"
+				p.Skipped++
+			} else {
+				r = batch.Delete(ctx, c.Item)
+			}
 		}
 		c.Result = &r
 		p.Count(r)
@@ -213,10 +223,13 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		p.warn(r.Warning)
 		status := "成功 " + formatSize(r.Bytes)
-		if r.Error != "" {
+		if r.Skipped {
+			status = "跳过 " + r.Error
+		} else if r.Error != "" {
 			status = "失败 " + r.Error
 		}
-		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
+		done++
+		fmt.Fprintf(out, "(%d/%d) %q %s\n", done, p.Planned, c.Path, status)
 		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
 		if c.Kind == "branch" {
 			event.Repo = c.Path

@@ -1,0 +1,103 @@
+package clean
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+)
+
+func checked(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func fixture(t *testing.T) (*Plan, appdir.Paths, safety.Policy) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	checked(t, e)
+	paths, e := appdir.Resolve()
+	checked(t, e)
+	root := filepath.Join(h, "code")
+	d := filepath.Join(root, "project")
+	checked(t, os.MkdirAll(filepath.Join(d, "node_modules"), 0700))
+	for _, n := range []string{"package.json", "package-lock.json", "node_modules/file"} {
+		checked(t, os.WriteFile(filepath.Join(d, n), []byte("{}"), 0600))
+	}
+	r := scan.RunWithDiscovery(h, appdir.Config{}, []string{root}, false)
+	if len(r.Items) != 1 {
+		t.Fatal(r)
+	}
+	p := &Plan{Summary: history.Summary{RunID: "run"}}
+	checked(t, p.Prepare(t.Context(), paths, h, r, map[string]bool{r.Items[0].ID: true}, false))
+	if p.Planned != 1 {
+		t.Fatal(p)
+	}
+	return p, paths, safety.Policy{Home: h, Roots: r.Roots}
+}
+func TestCaseFoldedLock(t *testing.T) {
+	p, _, _ := fixture(t)
+	i := p.Items[0].Item
+	lock := filepath.Join(filepath.Dir(i.Path), "package-lock.json")
+	upper := filepath.Join(filepath.Dir(i.Path), "PACKAGE-LOCK.JSON")
+	checked(t, os.Rename(lock, upper))
+	if _, e := os.Stat(lock); os.IsNotExist(e) {
+		t.Skip("卷区分大小写")
+	}
+	proof := i.RecoveryProof()
+	checked(t, os.WriteFile(upper, []byte("changed"), 0600))
+	if proof != "" && i.RecoveryProof() == proof {
+		t.Fatal("未检测到锁文件内容变化")
+	}
+}
+
+func TestRestoreEvidence(t *testing.T) {
+	for _, what := range []string{"manifest", "lock", "edit", "unreadable", "same", "auto"} {
+		t.Run(what, func(t *testing.T) {
+			p, paths, policy := fixture(t)
+			target := p.Items[0].Path
+			manifest := filepath.Join(filepath.Dir(target), "package.json")
+			switch what {
+			case "manifest":
+				checked(t, os.Remove(manifest))
+			case "lock":
+				checked(t, os.Remove(filepath.Join(filepath.Dir(target), "package-lock.json")))
+			case "edit", "auto":
+				checked(t, os.WriteFile(manifest, []byte(`{"name":"new"}`), 0600))
+			case "unreadable":
+				checked(t, os.Chmod(manifest, 0))
+				if _, e := os.ReadFile(manifest); e == nil {
+					t.Skip("权限可绕过")
+				}
+			}
+			var out bytes.Buffer
+			if what == "auto" {
+				cfg, e := paths.ReadConfig()
+				checked(t, e)
+				cfg.Preferences.AutoClean.Enabled = true
+				checked(t, paths.SaveConfig(cfg))
+				p.Items[0].DefaultSelected = true
+				checked(t, p.ExecuteAutoLocked(t.Context(), paths, policy, cfg.Scope()))
+			} else {
+				checked(t, p.Execute(t.Context(), paths, policy, &out, nil))
+			}
+			_, e := os.Stat(target)
+			if what == "same" {
+				if !os.IsNotExist(e) || p.Success != 1 {
+					t.Fatal(e, p.Items[0].Result)
+				}
+				return
+			}
+			if e != nil || p.Skipped != 1 || p.Failed != 0 || !strings.Contains(p.Items[0].Result.Error, "重新确认") {
+				t.Fatalf("目标 %v，跳过 %d，结果 %+v", e, p.Skipped, p.Items[0].Result)
+			}
+		})
+	}
+}

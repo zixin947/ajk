@@ -178,7 +178,7 @@ func eligible(i scan.Item, now time.Time, days int) bool {
 	return !i.NoRecord && e == nil && i.DefaultSelected && i.Rebuildable && i.DeleteMode == scan.Permanent && i.Protected == "" && i.Size.Status == "complete" && t.Before(cutoff) && !i.LastActivity.IsZero() && i.LastActivity.Before(cutoff) && (i.Kind.BuildLike() || i.Kind == scan.Dependency && (i.Restore == "listed" || i.Restore == "locked"))
 }
 func identity(i scan.Item) string {
-	return digest([]any{i.ID, i.Path, i.Kind, i.Fingerprint, i.LastActivity, i.Size, i.ProjectActivity, i.Restore})
+	return digest([]any{i.ID, i.Path, i.Kind, i.Fingerprint, i.LastActivity, i.Size, i.ProjectActivity, i.Restore, i.RestoreProof})
 }
 func autoTick(ctx context.Context, now time.Time, notify func(Update)) {
 	cycle(ctx, now, notify, (*clean.Plan).Prepare, (*clean.Plan).ExecuteAutoLocked)

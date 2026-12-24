@@ -2,6 +2,9 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +132,7 @@ func (s *scanner) activity() {
 	}
 	s.result.Recount()
 }
-func restore(path, root string) (string, string, string) {
+func restoreFiles(path string) ([][2]string, map[string]string, bool) {
 	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
 	manifests := map[string]string{"package.json": "npm install"}
 	r, _ := lookupRule(filepath.Base(path))
@@ -138,6 +141,10 @@ func restore(path, root string) (string, string, string) {
 		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}
 	}
+	return locks, manifests, py
+}
+func restore(path, root string) (string, string, string) {
+	locks, manifests, py := restoreFiles(path)
 	state, cmd, base := "none", "", ""
 	local := filepath.Dir(path)
 	rel, err := filepath.Rel(root, local)
@@ -189,4 +196,72 @@ func restore(path, root string) (string, string, string) {
 		}
 	}
 	return state, cmd, base
+}
+
+// RecoveryProof binds a choice to the files used to decide how to reinstall.
+// Empty means the evidence cannot be trusted.
+func (i Item) RecoveryProof() string {
+	state, cmd, base := restore(i.Path, i.ActivityRoot)
+	if base == "" || state != i.Restore || cmd != i.RestoreCommand || base != i.RestoreDir {
+		return ""
+	}
+	locks, names, py := restoreFiles(i.Path)
+	for _, l := range locks {
+		names[l[0]] = ""
+	}
+	folded := map[string]bool{}
+	for name := range names {
+		folded[strings.ToLower(name)] = true
+	}
+	h := sha256.New()
+	for dir := filepath.Dir(i.Path); ; dir = filepath.Dir(dir) {
+		entries, e := os.ReadDir(dir)
+		if e != nil {
+			return ""
+		}
+		for _, entry := range entries {
+			n := entry.Name()
+			known := folded[strings.ToLower(n)]
+			req, _ := filepath.Match("requirements*.txt", strings.ToLower(n))
+			if !known && !(py && req) {
+				continue
+			}
+			if !hashEvidence(h, filepath.Join(dir, n)) {
+				return ""
+			}
+		}
+		if dir == base {
+			break
+		}
+		if dir == filepath.Dir(dir) {
+			return ""
+		}
+	}
+	if py && !hashEvidence(h, filepath.Join(i.Path, "pyvenv.cfg")) {
+		return ""
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+func hashEvidence(h io.Writer, path string) bool {
+	const limit = 64 << 20
+	st, e := os.Lstat(path)
+	if e != nil || !st.Mode().IsRegular() || st.Size() > limit {
+		return false
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	before, e := f.Stat()
+	if e != nil || !os.SameFile(st, before) {
+		return false
+	}
+	fmt.Fprintf(h, "%q:%d:", path, st.Size())
+	n, e := io.Copy(h, io.LimitReader(f, limit+1))
+	if e != nil || n != st.Size() {
+		return false
+	}
+	after, e := os.Lstat(path)
+	return e == nil && os.SameFile(st, after) && st.ModTime() == after.ModTime() && n == after.Size()
 }

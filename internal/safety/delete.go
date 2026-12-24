@@ -15,6 +15,7 @@ import (
 )
 
 type Result struct {
+	Skipped     bool            `json:"skipped,omitempty"`
 	Warning     string          `json:"warning,omitempty"`
 	Bytes       int64           `json:"bytes"`
 	Mode        scan.DeleteMode `json:"mode"`

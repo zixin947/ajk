@@ -48,6 +48,9 @@ type Summary struct {
 }
 
 func (s *Summary) Count(r safety.Result) {
+	if r.Skipped {
+		return
+	}
 	if r.Error != "" {
 		s.Failed++
 	} else {
