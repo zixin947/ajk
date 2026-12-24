@@ -10,7 +10,7 @@ export function historyView() {
   const open = new Set();
   let seen = "";
 
-  function detail(run, box) {
+  function detail(run, box, failed) {
     box.replaceChildren(h("p", { class: "loading" }, "…"));
     send("history/detail", { runId: run.runId }, { quiet: true }).then((data) => {
       const items = (data.items || []).filter((i) => i.path || i.kind === "branch");
@@ -19,7 +19,7 @@ export function historyView() {
         const r = i.result || i;
         return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
-    }, () => box.replaceChildren(h("p", { class: "loading" }, t("err.http"))));
+    }, () => { failed(); box.replaceChildren(h("p", { class: "loading" }, t("err.http"))); });
   }
 
   function draw() {
@@ -54,11 +54,12 @@ export function historyView() {
       if (!run.complete) facts.push(t("his.incomplete"));
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
         h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, size(run.bytes)), icon("chevron", 16));
+      let asked = false; // once is enough, unless it failed: then opening it again asks again
       const toggle = (now = head.getAttribute("aria-expanded") !== "true") => {
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-        if (now) { open.add(run.runId); if (!inner.childNodes.length) detail(run, inner); } else open.delete(run.runId);
+        if (now) { open.add(run.runId); if (!asked) { asked = true; detail(run, inner, () => { asked = false; }); } } else open.delete(run.runId);
       };
       const undo = run.undoable && button(t("act.undo"), async () => {
         undo.disabled = true;

@@ -1269,3 +1269,20 @@ test("a choice that could not be saved goes back to what it was", async () => {
     assert.equal(server.state.settings.theme, "dark");
   } finally { await done(); }
 });
+
+test("details of a run that did not load are asked for again, those that did are not", async () => {
+  const { page, server, done } = await visit({}, { path: "#history" });
+  try {
+    await page.route("**/api/history/detail", (route) => route.abort(), { times: 1 });
+    const run = page.locator(".group-head").first();
+    await run.click();
+    await page.getByText("操作没有成功，请重试。").waitFor();
+    await run.click();
+    await run.click();
+    await page.getByText("yarn install").waitFor({ timeout: 3000 });
+    await run.click();
+    await run.click();
+    await page.getByText("yarn install").waitFor();
+    assert.deepEqual(server.calls.map((c) => c.name), ["history/detail"]);
+  } finally { await done(); }
+});
