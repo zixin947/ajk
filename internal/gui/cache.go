@@ -73,6 +73,7 @@ func (a *api) protect(c appdir.Config) {
 		}
 		if scan.Protected(c.Protect, v) {
 			r.Items[n].Protected = "白名单"
+			r.Items[n].Holders = nil
 			r.Items[n].DefaultSelected = false
 		} else if v.Protected == "白名单" && a.stale {
 			r.Items[n].Protected = "等待复核"
