@@ -146,7 +146,7 @@ func TestProjectBoundaries(t *testing.T) {
 		}
 	}
 	mkdir(t, filepath.Join(sub, ".git"))
-	if sameProject(d, sub) {
+	if sameProject(d, d, sub) {
 		t.Fatal("nested repository")
 	}
 }
@@ -163,5 +163,54 @@ func TestSkippedCovered(t *testing.T) {
 func TestUnknownManifest(t *testing.T) {
 	if len(shellActions("cargo build --manifest-path $P", "/tmp", time.Now())) != 0 {
 		t.Fatal("unknown manifest")
+	}
+}
+func TestShellForms(t *testing.T) {
+	t.Setenv("HOME", "/home/u")
+	for _, g := range []struct {
+		dir  string
+		cmds []string
+	}{
+		{"/p/web/.venv", []string{"uv sync --project web", "uv --directory web sync"}},
+		{"/p/web", []string{"pushd web && npm ci"}},
+		{"/home/u/x", []string{"cd ~/x; npm ci", "cd \"$HOME/x\"; npm ci", "cd ${HOME}/x; npm ci"}},
+		{"", []string{"popd; npm ci", "if x; then cd a; fi; npm ci", "for i in a; do cd $i; npm ci; done", "fn(){ npm ci; }", "bash -c \"$cmd\"", "sudo npm ci", "npm create app"}},
+		{"/p/.venv", []string{"uv run foo", "uv add foo"}},
+		{"/p", []string{"{ npm ci; }", "if x; then npm ci; fi", "for i in a; do npm ci; done", "while x; do npm ci; done", "case a in a) npm ci;; esac", "OUT=$(npm run build)", "echo $(npm ci)", "corepack npm ci", "caffeinate -i npm ci", "gtimeout 3 npm ci", "nice npm ci", "exec npm ci", "timeout -k 5 60 npm ci", "env -u X npm ci", "bash -c 'npm ci'", "sh -c 'npm ci'", "zsh -lc 'npm ci'", "npm --loglevel=error ci", "cargo +nightly build", "cargo tauri build", "cargo tauri dev", "npm t", "pnpm dlx foo", "yarn dlx foo", "bun x foo", "python -m pytest"}},
+	} {
+		for _, cmd := range g.cmds {
+			a := shellActions(cmd, "/p", time.Now())
+			if g.dir == "" && len(a) > 0 || g.dir != "" && (len(a) != 1 || a[0].Dir != g.dir) {
+				t.Error(cmd, a)
+			}
+		}
+	}
+}
+func TestLinkedOrigins(t *testing.T) {
+	h, _ := filepath.EvalSymlinks(sandbox(t))
+	main := filepath.Join(h, "main")
+	wt := filepath.Join(h, "wt")
+	nested := filepath.Join(main, "nested")
+	mkdir(t, filepath.Join(main, ".git"))
+	write(t, filepath.Join(wt, ".git"), "gitdir: ../main/.git/worktrees/x")
+	mkdir(t, filepath.Join(nested, ".git"))
+	at := time.Now()
+	for _, d := range []string{main, wt, nested} {
+		sub := filepath.Join(d, "sub")
+		mkdir(t, sub)
+		for _, cmd := range []string{"npm ci", "gradlew assemble", "gradle build", "mvn package"} {
+			name, kind := "build", Build
+			if cmd == "npm ci" {
+				name, kind = "node_modules", Dependency
+			} else if cmd == "mvn package" {
+				name = "target"
+			}
+			for _, src := range []string{main, wt, nested} {
+				i := Item{Path: filepath.Join(sub, name), Project: Project{Root: main}, Kind: kind}
+				if (matchOrigin(i, at, shellActions(cmd, src, at), "codex") != nil) != (src == d) {
+					t.Error(cmd, src, d)
+				}
+			}
+		}
 	}
 }

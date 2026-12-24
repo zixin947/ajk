@@ -78,6 +78,11 @@ func classify(args []string, d string, at time.Time) action {
 
 		k, val, inline := strings.Cut(v, "=")
 		switch k {
+		case "--loglevel":
+			if !inline {
+				j++
+			}
+			continue
 		case "--silent", "-s", "--recursive", "-r", "--workspace-root", "-w", "--offline", "--quiet":
 			continue
 		case "--filter", "-F":
@@ -85,6 +90,11 @@ func classify(args []string, d string, at time.Time) action {
 				j++
 			}
 			continue
+		case "--project", "--directory":
+			if filepath.Base(args[0]) != "uv" {
+				continue
+			}
+			fallthrough
 		case "--prefix", "-C", "--dir", "--cwd", "--manifest-path":
 			if !inline {
 				j++
@@ -101,6 +111,9 @@ func classify(args []string, d string, at time.Time) action {
 			}
 			d = resolveDir(d, val)
 		default:
+			if len(words) == 1 && words[0] == "cargo" && strings.HasPrefix(v, "+") {
+				continue
+			}
 			words = append(words, v)
 		}
 	}
@@ -115,22 +128,27 @@ func classify(args []string, d string, at time.Time) action {
 		switch {
 		case verb == "i" || verb == "ci" || verb == "install" || verb == "add" || verb == "" && tool == "yarn":
 			a.What = "node"
-		case verb == "test" || verb == "build" || verb == "run" || verb == "exec" || verb == "start" || verb == "dev":
+		case verb == "t" || verb == "dlx" || tool == "bun" && verb == "x" || verb == "test" || verb == "build" || verb == "run" || verb == "exec" || verb == "start" || verb == "dev":
 			a.What = "script"
 		}
 	case "cargo":
+		if verb == "tauri" && (words[2] == "build" || words[2] == "dev") {
+			a.What = "cargo"
+		}
 		switch verb {
 		case "build", "test", "check", "run", "clippy", "bench", "doc":
 			a.What = "cargo"
 		}
+	case "mvn", "mvnw":
+		a.What = "maven"
 	case "gradle", "gradlew":
 		a.What = "gradle"
 	case "pytest", "vitest", "jest":
 		a.What = "test"
-	case "npx", "bunx", "make", "just", "mvn", "mvnw", "next", "vite", "tauri", "tsc", "turbo":
+	case "npx", "bunx", "make", "just", "next", "vite", "tauri", "tsc", "turbo":
 		a.What = "script"
 	case "uv":
-		if verb == "venv" || verb == "sync" {
+		if verb == "venv" || verb == "sync" || verb == "run" || verb == "add" {
 			a.What = "venv"
 			if verb == "venv" && words[2] != "" && words[2] != ".venv" {
 				return action{}
@@ -138,6 +156,9 @@ func classify(args []string, d string, at time.Time) action {
 			a.Dir = resolveDir(d, ".venv")
 		}
 	case "python", "python3":
+		if verb == "-m" && words[2] == "pytest" {
+			a.What = "test"
+		}
 		if verb == "-m" && words[2] == "venv" && words[3] != "" && !strings.HasPrefix(words[3], "-") {
 			a.What = "venv"
 			a.Dir = resolveDir(d, words[3])
@@ -178,7 +199,7 @@ func what(i Item) string {
 func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 	var best *Origin
 	for _, a := range actions {
-		if a.At.After(b) || b.Sub(a.At) > 15*time.Minute || !contains(i.Project.Root, a.Dir) {
+		if a.At.After(b) || b.Sub(a.At) > 15*time.Minute {
 			continue
 		}
 		name := filepath.Base(i.Path)
@@ -188,10 +209,10 @@ func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 			}
 		} else {
 			parent := filepath.Dir(i.Path)
-			if a.Dir != parent && !(a.What == "node" && contains(a.Dir, parent) || a.What == "script" || a.What == "cargo" && contains(parent, a.Dir)) {
+			if a.Dir != parent && !((a.What == "node" || a.What == "gradle" || a.What == "maven") && contains(a.Dir, parent) || a.What == "script" || a.What == "cargo" && contains(parent, a.Dir)) {
 				continue
 			}
-			if !sameProject(i.Project.Root, a.Dir) || !sameProject(i.Project.Root, parent) {
+			if !sameProject(i.Project.Root, a.Dir, parent) {
 				continue
 			}
 			switch a.What {
@@ -200,6 +221,10 @@ func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 					continue
 				}
 			case "cargo":
+				if name != "target" || i.Kind != Build {
+					continue
+				}
+			case "maven":
 				if name != "target" || i.Kind != Build {
 					continue
 				}
@@ -284,17 +309,32 @@ func origins(s *scanner) {
 	}
 }
 
-func sameProject(root, d string) bool {
-	if root == "" || !contains(root, d) {
+// Compare checkout boundaries, not the primary repository shared by worktrees.
+func nearestGit(dir string) (string, bool) {
+	for ; ; dir = filepath.Dir(dir) {
+		if !realDir(dir) {
+			return "", false
+		}
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
+			return dir, info.IsDir() || info.Mode().IsRegular()
+		}
+		if !os.IsNotExist(err) {
+			return "", false
+		}
+		if dir == filepath.Dir(dir) {
+			return "", true
+		}
+	}
+}
+func sameProject(root, a, b string) bool {
+	x, ok := nearestGit(a)
+	if !ok {
 		return false
 	}
-	for ; d != root; d = filepath.Dir(d) {
-		if filepath.Dir(d) == d || !realDir(d) {
-			return false
-		}
-		if _, e := os.Lstat(filepath.Join(d, ".git")); !os.IsNotExist(e) {
-			return false
-		}
+	y, ok := nearestGit(b)
+	if !ok || x != y {
+		return false
 	}
-	return true
+	return x != "" || root != "" && contains(root, a) && contains(root, b)
 }

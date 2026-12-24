@@ -82,7 +82,7 @@ func namesFiles(owner string) bool { return owner == "claudecode" || owner == "c
 
 func program() string {
 	if runtime.GOOS == "darwin" {
-		return "mac-records-3"
+		return "mac-records-4"
 	}
 	exe, err := os.Executable()
 	if err != nil {
