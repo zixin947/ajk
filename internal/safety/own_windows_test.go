@@ -18,6 +18,9 @@ func TestWindowsOwnFilesInVenv(t *testing.T) {
 		"plain":  "",
 		"file":   "main.py",
 		"folder": filepath.Join("myapp", "main.py"),
+		"script": filepath.Join("Scripts", "main.py"),
+		"module": filepath.Join("Lib", "site-packages", "mine.py"),
+		"data":   filepath.Join("share", "results.csv"),
 	} {
 		for _, folder := range []string{"venv", "env", ".venv"} {
 			t.Run(name+" "+folder, func(t *testing.T) {
@@ -25,7 +28,7 @@ func TestWindowsOwnFilesInVenv(t *testing.T) {
 				must(t, err)
 				app := filepath.Join(home, "code", "app")
 				venv := filepath.Join(app, folder)
-				files := []string{"pyvenv.cfg", ".gitignore", `Lib\site-packages\six.py`, `Scripts\python.exe`, `Include\x.h`}
+				files := []string{"pyvenv.cfg", ".gitignore", `Lib\site-packages\six.py`, `Lib\site-packages\__pycache__\six.cpython-312.pyc`, `Scripts\python.exe`, `Scripts\Activate.ps1`, `Scripts\six.py`}
 				if own != "" {
 					files = append(files, own)
 				}
@@ -33,6 +36,9 @@ func TestWindowsOwnFilesInVenv(t *testing.T) {
 					must(t, os.MkdirAll(filepath.Dir(filepath.Join(venv, f)), 0700))
 					must(t, os.WriteFile(filepath.Join(venv, f), []byte("x"), 0600))
 				}
+				record := filepath.Join(venv, "Lib", "site-packages", "six-1.dist-info", "RECORD")
+				must(t, os.MkdirAll(filepath.Dir(record), 0700))
+				must(t, os.WriteFile(record, []byte("six.py,sha256=x,1\r\n\"../../Scripts/six.py\",,\r\nsix-1.dist-info/RECORD,,\r\n"), 0600))
 				must(t, os.WriteFile(filepath.Join(app, "requirements.txt"), []byte("six"), 0600))
 				idle := time.Now().AddDate(0, 0, -30)
 				must(t, filepath.WalkDir(app, func(p string, _ os.DirEntry, _ error) error { return os.Chtimes(p, idle, idle) }))
@@ -47,8 +53,7 @@ func TestWindowsOwnFilesInVenv(t *testing.T) {
 					}
 					return
 				}
-				first, _, _ := strings.Cut(own, `\`)
-				if !strings.Contains(i.Protected, first) || i.DefaultSelected {
+				if !strings.Contains(i.Protected, own) || i.DefaultSelected {
 					t.Errorf("own file not seen: %q %v", i.Protected, i.DefaultSelected)
 				}
 				i.Protected = ""

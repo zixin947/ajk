@@ -265,7 +265,11 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 				continue
 			}
 			if name, ok := strings.CutPrefix(line, "! "); ok {
-				if !ignoredArtifact(ctx, path, name) {
+				rebuildable := ignoredArtifact
+				if platformIgnored != nil {
+					rebuildable = platformIgnored
+				}
+				if !rebuildable(ctx, path, name) {
 					add("忽略的非产物 " + strconv.Quote(name))
 				}
 			} else {
@@ -289,12 +293,16 @@ func RemoveWorktree(ctx context.Context, home string, item Item) error {
 	if fp, err := check.Capture(item.Path); err != nil || fp != item.Fingerprint {
 		return fmt.Errorf("扫描后有改动")
 	}
-	if platformUnlink != nil {
-		if err := platformUnlink(ctx, item.Path); err != nil {
-			return err
-		}
+	remove := func() error {
+		_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
+		return err
 	}
-	_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
+	var err error
+	if platformRemove != nil {
+		err = platformRemove(ctx, item.Path, remove)
+	} else {
+		err = remove()
+	}
 	if err != nil {
 		return fmt.Errorf("%w，可能已部分删除，主仓库 %q，工作树 %q，分支 %q，HEAD %s", err, item.Project.Root, item.Path, item.Branch, item.Head)
 	}
