@@ -241,16 +241,18 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				}
 			}
 		} else if !scan.Protected(cfg.Protect, c.Item) {
-			if c.Kind == scan.Dependency && (c.RestoreProof == "" || c.RecoveryProof() != c.RestoreProof) {
+			if !c.RecoveryMatches(c.Path) {
 				r.Skipped = true
-				r.Error = "恢复依据已变化或不可读，请重新扫描并重新确认"
-				p.Skipped++
+				r.Error = safety.RecoveryChanged
 			} else {
 				r = batch.DeleteRecorded(ctx, c.Item, before)
 				if writeErr != nil {
 					return writeErr
 				}
 			}
+		}
+		if r.Skipped {
+			p.Skipped++
 		}
 		c.Result = &r
 		p.Count(r)

@@ -11,6 +11,7 @@ import (
 
 // Batch belongs to one serial execution. Never seed it with a planning inspector.
 type Batch struct {
+	rename     func(*os.Root, string, string) error
 	read       func(context.Context, Policy) *Inspector
 	policy     Policy
 	inspector  *Inspector

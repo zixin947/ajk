@@ -10,9 +10,12 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/trash"
 )
+
+const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
 type Result struct {
 	Skipped     bool            `json:"skipped,omitempty"`
@@ -25,6 +28,10 @@ type Result struct {
 }
 
 func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
+	// Immediate callers have no confirmation plan. Bind their evidence now.
+	if item.Kind == scan.Dependency && item.RestoreProof == "" {
+		item.RestoreProof = item.RecoveryProof()
+	}
 	return p.apply(ctx, item, (*os.Root).RemoveAll)
 }
 
@@ -165,6 +172,23 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			return nil
 		}
 	}
+	checkMove := func() error {
+		err := checkCurrent()
+		if !item.RecoveryMatches(item.Path) {
+			result.Skipped = true
+			return errors.New(RecoveryChanged)
+		}
+		if err != nil {
+			return err
+		}
+		if item.Kind == scan.Dependency {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return verify(item)
+		}
+		return nil
+	}
 	if item.DeleteMode == scan.Trash {
 		if err := checkCurrent(); err != nil {
 			return fail(err)
@@ -175,7 +199,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			if e := before(pending); e != nil {
 				return e
 			}
-			return checkCurrent()
+			return checkMove()
 		})
 		if err != nil {
 			return fail(err)
@@ -198,15 +222,35 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if e := before(pending); e != nil {
 			return fail(e)
 		}
-		if err := checkCurrent(); err != nil {
+		if err := checkMove(); err != nil {
 			return fail(err)
 		}
-		if err := root.Rename(name, stage); err != nil {
+		rename := (*os.Root).Rename
+		if b != nil && b.rename != nil {
+			rename = b.rename
+		}
+		if err := rename(root, name, stage); err != nil {
 			return fail(fmt.Errorf("暂存失败，可能被占用: %w", err))
 		}
 		result.StagingPath = filepath.Join(parent, stage)
 		staged := item
 		staged.Path = result.StagingPath
+		if item.Kind == scan.Dependency {
+			if err := sameStage(root, stage, staged); err != nil {
+				return fail(err)
+			}
+			if !item.RecoveryMatches(staged.Path) {
+				if err := sameStage(root, stage, staged); err != nil {
+					return fail(err)
+				}
+				if err := restoreStage(root, stage, name); err != nil {
+					return fail(fmt.Errorf("%s，暂存目录无法改回原名：%w", RecoveryChanged, err))
+				}
+				result.StagingPath = ""
+				result.Skipped = true
+				return fail(errors.New(RecoveryChanged))
+			}
+		}
 		if err := verify(staged); err != nil {
 			return fail(err)
 		}
@@ -228,4 +272,25 @@ func probeRename(path string, rename func(string, string) error) (string, error)
 		return tmp, fmt.Errorf("改回失败，工作树位于 %q: %w", tmp, err)
 	}
 	return "", nil
+}
+
+// Check identity separately so a changed environment marker can still be
+// rolled back. Actual deletion always requires the full verify above.
+func sameStage(root *os.Root, name string, item scan.Item) error {
+	fp, err := check.Capture(item.Path)
+	if err != nil {
+		return err
+	}
+	local, err := root.Lstat(name)
+	if err != nil {
+		return err
+	}
+	actual, err := os.Lstat(item.Path)
+	if err != nil {
+		return err
+	}
+	if !local.IsDir() || !os.SameFile(local, actual) || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode {
+		return errors.New("暂存目录身份已变化")
+	}
+	return nil
 }

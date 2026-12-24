@@ -207,6 +207,20 @@ func (i Item) RecoveryProof() string {
 
 // RecoveryEvidence also explains why an item cannot be offered for confirmation.
 func (i Item) RecoveryEvidence() (string, string) {
+	return i.recoveryEvidence(i.Path)
+}
+
+// RecoveryMatches always uses the original project and environment name.
+// Only files inside a renamed dependency move with the staged directory.
+func (i Item) RecoveryMatches(current string) bool {
+	if i.Kind != Dependency {
+		return true
+	}
+	proof, _ := i.recoveryEvidence(current)
+	return i.RestoreProof != "" && proof == i.RestoreProof
+}
+
+func (i Item) recoveryEvidence(current string) (string, string) {
 	state, cmd, base := restore(i.Path, i.ActivityRoot)
 	if state != i.Restore || cmd != i.RestoreCommand || base != i.RestoreDir {
 		return "", "无法核对恢复依据：清单或锁文件与扫描结果不一致"
@@ -247,7 +261,8 @@ func (i Item) RecoveryEvidence() (string, string) {
 			if info.Size() > evidenceLimit {
 				return "", "无法核对恢复依据：" + n + " 超过 64 MiB"
 			}
-			if !hashEvidence(h, filepath.Join(dir, n)) {
+			path := filepath.Join(dir, n)
+			if !hashEvidence(h, path, path) {
 				return "", "无法核对恢复依据：" + n + " 不可读或读取期间发生变化"
 			}
 		}
@@ -258,7 +273,7 @@ func (i Item) RecoveryEvidence() (string, string) {
 			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
 	}
-	if py && !hashEvidence(h, filepath.Join(i.Path, "pyvenv.cfg")) {
+	if py && !hashEvidence(h, filepath.Join(current, "pyvenv.cfg"), filepath.Join(i.Path, "pyvenv.cfg")) {
 		return "", "无法核对恢复依据：pyvenv.cfg 不可读或已变化"
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), ""
@@ -266,7 +281,7 @@ func (i Item) RecoveryEvidence() (string, string) {
 
 const evidenceLimit = 64 << 20
 
-func hashEvidence(h io.Writer, path string) bool {
+func hashEvidence(h io.Writer, path, original string) bool {
 	st, e := os.Lstat(path)
 	if e != nil || !st.Mode().IsRegular() || st.Size() > evidenceLimit {
 		return false
@@ -280,7 +295,7 @@ func hashEvidence(h io.Writer, path string) bool {
 	if e != nil || !os.SameFile(st, before) {
 		return false
 	}
-	fmt.Fprintf(h, "%q:%d:", path, st.Size())
+	fmt.Fprintf(h, "%q:%d:", original, st.Size())
 	n, e := io.Copy(h, io.LimitReader(f, evidenceLimit+1))
 	if e != nil || n != st.Size() {
 		return false
