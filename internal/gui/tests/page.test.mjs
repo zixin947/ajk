@@ -1465,9 +1465,10 @@ test("what was cut short but is known by now reads plainly, and asks nothing of 
     const rows = run.locator(".item"), row = (text) => rows.filter({ hasText: text });
     await rows.first().waitFor();
     assert.equal(await rows.count(), 6);
-    assert.match(await row("~/code/storefront/node_modules").innerText(), /没有删，还在原来的位置$/);
+    // It may have been named back by hand after part of it went, so being there is all that is said.
+    assert.match(await row("~/code/storefront/node_modules").innerText(), /node_modules\s+还在原来的位置$/);
     assert.match(await row("~/code/older/node_modules").innerText(), /已经不在了/);
-    assert.match(await row("分支 codex/cart-rounding").innerText(), /没有删，还在原来的位置$/);
+    assert.match(await row("分支 codex/cart-rounding").innerText(), /storefront\s+还在原来的位置$/);
     // One was installed again since. There is nothing to restore.
     assert.match(await row("~/code/site/node_modules").innerText(), /原来的那份已经不在了，现在这里是新的，不用管$/);
     assert.match(await row("~/Library/Caches/go-build").innerText(), /缺了会自动重新下载，不用管$/);
@@ -1480,7 +1481,7 @@ test("what was cut short but is known by now reads plainly, and asks nothing of 
   const other = await visit({ lang: "en", past: [settled()] }, { path: "#history" });
   try {
     await other.page.locator(".group-head").first().click();
-    await other.page.getByText("Not deleted. It is still where it was").first().waitFor({ timeout: 3000 });
+    await other.page.getByText("It is still where it was", { exact: true }).first().waitFor({ timeout: 3000 });
     for (const said of ["What is here now is new", "is downloaded again", "You can open the place and look"]) assert.equal(await other.page.locator(".item .say", { hasText: said }).count(), 1, said);
     assert.doesNotMatch(await other.page.locator(".group").first().innerText(), /[一-鿿]/);
   } finally { await other.done(); }
