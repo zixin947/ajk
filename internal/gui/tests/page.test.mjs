@@ -1179,3 +1179,47 @@ test("folders found by themselves say how, and a long list stays short until ask
     assert.equal(await page.getByRole("button", { name: /自动找到的/ }).count(), 0);
   } finally { await done(); }
 });
+
+// Long enough for the page to have drawn what is going on more than once.
+const progress = async (page, times = 3) => { for (let n = 0; n < times; n++) await page.waitForResponse((r) => r.url().endsWith("/api/progress")); };
+const panel = { path: "?mode=panel", viewport: { width: 360, height: 560 } };
+
+test("a press in the menu bar panel counts, however often it is drawn before the button is let go", async () => {
+  const hold = async (page, name) => {
+    const { x, y, width, height } = await page.getByRole("button", { name }).evaluate((e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await progress(page);
+    await page.mouse.up();
+  };
+  const { page, server, done } = await visit({ shell: "app", stale: true, scanMs: 60000, update: { version: "v0.4.1" } }, panel);
+  try {
+    await page.locator(".busy").waitFor();
+    for (const name of ["有新版本", "退出", "打开 AJK"]) await hold(page, name);
+    assert.equal(server.state.scan.status, "running");
+    assert.deepEqual(server.calls.map((c) => c.name), ["scan", "shell/update", "shell/quit", "shell/open"]);
+  } finally { await done(); }
+  const first = await visit({ shell: "app", scanned: false, scanMs: 60000, update: { version: "v0.4.1", status: "downloading", total: 9e6 } }, panel);
+  try {
+    await hold(first.page, "开始扫描");
+    await first.page.getByText("正在扫描").waitFor({ timeout: 3000 });
+    assert.deepEqual(first.server.calls.map((c) => c.name), ["scan"]);
+  } finally { await first.done(); }
+});
+
+test("the keyboard stays on a button of the panel while a scan goes on, and after it", async () => {
+  const { page, server, done } = await visit({ shell: "app", stale: true, scanMs: 2500 }, panel);
+  try {
+    const open = page.getByRole("button", { name: "打开 AJK" }), focused = () => page.evaluate(() => document.activeElement.textContent);
+    await page.locator(".busy").waitFor();
+    await open.focus();
+    await progress(page);
+    assert.equal(server.state.scan.status, "running");
+    assert.equal(await focused(), "打开 AJK");
+    await page.getByText("可以放心清理").waitFor();
+    assert.equal(await focused(), "打开 AJK");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(100);
+    assert.equal(server.calls.at(-1).name, "shell/open");
+  } finally { await done(); }
+});
