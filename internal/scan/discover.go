@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	actions           []action
 	newSource         func(string) bool
 	sessionContainers map[string]bool
 
@@ -593,6 +594,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.result.Branches = append(s.result.Branches, group...)
 	}
 
+	if applyOrigins != nil && sel == nil && len(roots) == 0 && ctx.Err() == nil {
+		applyOrigins(s)
+	}
 	if s.result.finishSources != nil {
 		s.result.finishSources(&s.result)
 		s.result.finishSources = nil
