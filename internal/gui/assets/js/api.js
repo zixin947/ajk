@@ -1,8 +1,9 @@
 const boot = window.AJK || {};
 
 export class ApiError extends Error {
-  constructor(message, code, status) {
+  constructor(message, code, status, data) {
     super(message);
+    this.data = data;
     this.code = code;
     this.status = status;
   }
@@ -27,7 +28,7 @@ export async function api(path, body, signal) {
   }
   let data = null;
   try { data = await response.json(); } catch { /* an empty or broken body is reported below */ }
-  if (!response.ok) throw new ApiError(data?.error || "", data?.code || "http", response.status);
+  if (!response.ok) throw new ApiError(data?.error || "", data?.code || "http", response.status, data);
   if (data === null) throw new ApiError("", "broken", response.status);
   return data;
 }

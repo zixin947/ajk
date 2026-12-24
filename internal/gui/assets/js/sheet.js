@@ -115,7 +115,7 @@ async function watch(answer, tell) {
   }
 }
 
-function sheet(onclose) {
+export function sheet(onclose) {
   const body = h("div", { class: "sheet-body" }), foot = h("div", { class: "sheet-foot" }), title = h("h2", { id: "sheet-title" });
   const dialog = h("dialog", { class: "sheet", "aria-labelledby": "sheet-title" }, title, body, foot);
   document.body.append(dialog);
