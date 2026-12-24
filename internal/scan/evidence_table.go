@@ -1,3 +1,5 @@
+//go:build windows || darwin
+
 package scan
 
 import (
@@ -11,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -19,6 +22,9 @@ import (
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/crew"
 )
+
+var prepareRecords func(*scanner)
+var recordFolders func(string, []byte) []string
 
 func init() { platformWrites = (*scanner).tableWrites }
 
@@ -37,7 +43,8 @@ var readLimit int64 = 2 << 30
 // is read in full once and later only where it grew. It saves reading and
 // nothing else: every scan looks at the disk and asks git again.
 type writeTable struct {
-	Format int `json:"format"`
+	progress func(int, int)
+	Format   int `json:"format"`
 	// Another build may understand more kinds of records, and starts over.
 	Program string                 `json:"program"`
 	Records map[string]recordTable `json:"records"`
@@ -84,7 +91,7 @@ func tableFile(p appdir.Paths) string { return filepath.Join(p.Cache, "agent-wri
 
 // loadTable starts empty whenever the table is missing or in doubt.
 func loadTable(p appdir.Paths) writeTable {
-	empty := writeTable{tableFormat, program(), map[string]recordTable{}}
+	empty := writeTable{Format: tableFormat, Program: program(), Records: map[string]recordTable{}}
 	b, err := os.ReadFile(tableFile(p))
 	var t writeTable
 	if err != nil || json.Unmarshal(b, &t) != nil || t.Format != empty.Format || t.Program == "" || t.Program != empty.Program || t.Records == nil {
@@ -117,8 +124,12 @@ func (t writeTable) save(p appdir.Paths) error {
 // text it read and how many records had to wait for the next scan.
 func (t *writeTable) update(ctx context.Context, records []Item) (read int64, waiting int) {
 	var total, late atomic.Int64
+	var done atomic.Int64
 	fresh := make([]recordTable, len(records))
 	crew.Each(len(records), func(n int) {
+		if t.progress != nil {
+			defer func() { t.progress(int(done.Add(1)), len(records)) }()
+		}
 		r := records[n]
 		old, known := t.Records[r.Path]
 		fresh[n] = old
@@ -126,11 +137,17 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 		if err != nil || ctx.Err() != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
 			return
 		}
-		if total.Load() >= readLimit {
+		if runtime.GOOS == "windows" && total.Load() >= readLimit {
 			late.Add(1)
 			return
 		}
 		next, size, err := readRecord(ctx, r, old)
+		if runtime.GOOS == "darwin" && ctx.Err() != nil && next.Read > old.Read {
+			next.Size = -1
+			fresh[n] = next
+			total.Add(size)
+			return
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -206,6 +223,9 @@ func readRecord(ctx context.Context, record Item, old recordTable) (recordTable,
 			line = append(line, part...)
 		}
 		if ctx.Err() != nil {
+			if !packed && runtime.GOOS == "darwin" {
+				next.Tail = tail(f, next.Read)
+			}
 			return next, pos - start, ctx.Err()
 		}
 		if e == bufio.ErrBufferFull {
@@ -258,14 +278,14 @@ func (r *recordTable) parse(owner string, line []byte) {
 			r.Ended = t
 		}
 	}
-	if r.lines++; r.lines <= sessionLines {
+	if r.lines++; r.lines <= 64 {
 		var event struct{ Timestamp time.Time }
 		if json.Unmarshal(line, &event) == nil && !event.Timestamp.IsZero() && (r.Started.IsZero() || event.Timestamp.Before(r.Started)) {
 			r.Started = event.Timestamp
 		}
 	}
-	if bytes.Contains(line, []byte("apply_patch")) || bytes.Contains(line, []byte("Edit")) || bytes.Contains(line, []byte("Write")) {
-		for _, folder := range folders(owner, line) {
+	if recordFolders != nil && (bytes.Contains(line, []byte("apply_patch")) || bytes.Contains(line, []byte("Edit")) || bytes.Contains(line, []byte("Write"))) {
+		for _, folder := range recordFolders(owner, line) {
 			r.addFolder(folder)
 		}
 	}
@@ -288,7 +308,9 @@ type place struct{ cwd, name string }
 type target struct{ path, rel string }
 
 func (s *scanner) tableWrites() map[string]Item {
-	s.completeSessions()
+	if prepareRecords != nil {
+		prepareRecords(s)
+	}
 	seen := map[string]Item{}
 	// Half a list of sessions would drop the others from the table.
 	if s.ctx.Err() != nil {
@@ -326,6 +348,9 @@ func (s *scanner) tableWrites() map[string]Item {
 		return seen
 	}
 	table := loadTable(paths)
+	if runtime.GOOS == "darwin" && s.watch != nil {
+		table.progress = func(n, total int) { s.tell(Progress{Done: n, Total: total, Current: "正在读取 Agent 记录"}) }
+	}
 	before := len(table.Records)
 	for path := range table.Records {
 		if !kept[path] {
@@ -348,7 +373,7 @@ func (s *scanner) tableWrites() map[string]Item {
 	var names []place
 	for _, r := range records {
 		for _, w := range table.Records[r.Path].Files {
-			p := place{folders[r.Project.Root], w.Name}
+			p := recordPlace(folders[r.Project.Root], r.Project.Root, w.Name)
 			if _, ok := places[p]; !ok {
 				places[p] = target{}
 				names = append(names, p)
@@ -379,7 +404,7 @@ func (s *scanner) tableWrites() map[string]Item {
 	for _, r := range records {
 		cwd := folders[r.Project.Root]
 		for _, w := range table.Records[r.Path].Files {
-			t := places[place{cwd, w.Name}]
+			t := places[recordPlace(cwd, r.Project.Root, w.Name)]
 			if t.rel == "" || !reported[cwd][t.rel] {
 				continue
 			}
@@ -392,11 +417,24 @@ func (s *scanner) tableWrites() map[string]Item {
 	return seen
 }
 
+// A record may use the original spelling (for example /var instead of
+// /private/var). Resolve relative to the canonical folder before containment.
+func recordPlace(cwd, raw, name string) place {
+	if runtime.GOOS == "darwin" && cwd != raw && filepath.IsAbs(name) && contains(raw, name) {
+		rel, _ := filepath.Rel(raw, name)
+		name = filepath.Join(cwd, rel)
+	}
+	return place{cwd, name}
+}
+
 // locate finds a regular file inside the record's folder, or nothing.
 func locate(p place) target {
 	name := p.name
 	if !filepath.IsAbs(name) {
 		name = filepath.Join(p.cwd, name)
+	}
+	if runtime.GOOS == "darwin" && !contains(p.cwd, name) {
+		return target{}
 	}
 	if _, err := os.Lstat(name); err != nil {
 		return target{}
