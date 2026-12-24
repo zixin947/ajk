@@ -258,6 +258,9 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		} else if r.Error != "" {
 			status = "失败 " + r.Error
 		}
+		if r.StagingPath != "" {
+			status += fmt.Sprintf("，暂存路径 %q", r.StagingPath)
+		}
 		done++
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", done, p.Planned, c.Path, status)
 		if err := j.Write(event); err != nil {

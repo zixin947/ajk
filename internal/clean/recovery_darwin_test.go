@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -99,5 +100,30 @@ func TestRestoreEvidence(t *testing.T) {
 				t.Fatalf("目标 %v，跳过 %d，结果 %+v", e, p.Skipped, p.Items[0].Result)
 			}
 		})
+	}
+}
+
+func TestStageOutput(t *testing.T) {
+	p, paths, policy := fixture(t)
+	target := p.Items[0].Path
+	checked(t, os.Chmod(target, 0500))
+	defer func() {
+		if r := p.Items[0].Result; r != nil && r.StagingPath != "" {
+			checked(t, os.Chmod(r.StagingPath, 0700))
+		}
+	}()
+	var out bytes.Buffer
+	checked(t, p.Execute(t.Context(), paths, policy, &out, nil))
+	r := p.Items[0].Result
+	if r.Error == "" || r.StagingPath == "" {
+		t.Fatal("没有触发暂存失败", r)
+	}
+	if !strings.Contains(out.String(), "暂存路径 "+strconv.Quote(r.StagingPath)) {
+		t.Fatal("缺少独立暂存路径", out.String())
+	}
+	events, e := history.Detail(paths.HistoryFile(), "run")
+	checked(t, e)
+	if len(events) != 1 || events[0].Pending || events[0].Result.StagingPath != r.StagingPath {
+		t.Fatal(events)
 	}
 }

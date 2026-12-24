@@ -89,3 +89,5 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 在 macOS 上，扫描条目可带 `madeBy`。其中 `agent` 为插件 ID，`at` 为 RFC3339 时间，`how` 为 `command` 或 `worktree`，`what` 为 `install`、`build`、`test` 或 `venv`。缺少证据时省略。此字段不授权清理。
 
 扫描进度的 `scan.phase` 在读取记录时为 `records`，其余阶段为空。各阶段的 done 和 total 独立计数。
+
+清理时 /api/state 的 run.items 每项带 stagingPath，改名后清理失败时为暂存绝对路径，其他时候为空。skipped 为 true 时显示 error 中的跳过原因，计入 run.done、run.skipped，不计入 run.failed。历史摘要 pending 是未收到结果的操作数，详情 items[].pending=true 时仅提示核对原路径和 result.stagingPath、result.trashPath，不可当作已完成或自动恢复。CLI 同样在失败行打印独立的暂存路径。

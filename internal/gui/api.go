@@ -511,7 +511,7 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["bytes"] = p.Bytes
 		a.run["success"] = p.Success
 		a.run["failed"] = p.Failed
-		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
+		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
 	a.mu.Lock()
