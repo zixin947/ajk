@@ -25,6 +25,10 @@ const archive = "AJK-macos.zip"
 var stable = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 var version = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$`)
 
+// What git describe says of a build from source. It is ahead of the release it
+// names, so that release must not be offered as something new.
+var source = regexp.MustCompile(`-([0-9]+-g[0-9a-f]+|dirty)(-dirty)?$`)
+
 // Renaming the account or the repository makes GitHub answer under the new name.
 var tagged = regexp.MustCompile(`^/[^/]+/[^/]+/releases/tag/(.+)$`)
 

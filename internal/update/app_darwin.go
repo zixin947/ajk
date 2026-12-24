@@ -48,7 +48,7 @@ func systemProxy() *url.URL {
 }
 func Desktop(v string) *App {
 	exe, e := os.Executable()
-	if e != nil || !version.MatchString(v) || !strings.HasSuffix(exe, ".app/Contents/MacOS/ajk") {
+	if e != nil || !version.MatchString(v) || source.MatchString(v) || !strings.HasSuffix(exe, ".app/Contents/MacOS/ajk") {
 		return nil
 	}
 	return &App{Path: strings.TrimSuffix(exe, "/Contents/MacOS/ajk"), Current: v}

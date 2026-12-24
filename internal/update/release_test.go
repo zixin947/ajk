@@ -49,6 +49,13 @@ func TestRelease(t *testing.T) {
 		t.Fatal("prerelease")
 	}
 }
+func TestSourceBuild(t *testing.T) {
+	for v, want := range map[string]bool{"v0.3.0-45-g0a95642": true, "v0.3.0-45-g0a95642-dirty": true, "v0.3.0-dirty": true, "v0.3.0": false, "v0.4.0-dev": false, "v0.4.0-rc.1": false, "v0.4.0-rc-2": false} {
+		if source.MatchString(v) != want {
+			t.Error(v)
+		}
+	}
+}
 func TestAnswers(t *testing.T) {
 	old := origin
 	defer func() { origin = old }()

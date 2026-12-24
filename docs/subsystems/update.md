@@ -1,6 +1,6 @@
 # macOS 应用更新
 
-通过 GitHub releases/latest 的跳转获取正式标签，只接受 v 加三段数字。同版本的预发布版可以升级到正式版。检查不发送当前版本或设备标识。下载固定到同一标签，清单上限 64 KiB，包上限 200 MiB，连续 30 秒没有数据则停止。优先使用环境代理，其次读取 macOS 的 HTTPS、SOCKS 代理。不执行 PAC，只有 PAC 时直连。测试构建可以用链接参数覆盖 internal/update.origin，HTTP 仅限回环。
+通过 GitHub releases/latest 的跳转获取正式标签，只接受 v 加三段数字。同版本的预发布版可以升级到正式版。从源码编译、版本号来自 git describe 的不提供更新。检查不发送当前版本或设备标识。下载固定到同一标签，清单上限 64 KiB，包上限 200 MiB，连续 30 秒没有数据则停止。优先使用环境代理，其次读取 macOS 的 HTTPS、SOCKS 代理。不执行 PAC，只有 PAC 时直连。测试构建可以用链接参数覆盖 internal/update.origin，HTTP 仅限回环。
 
 用户点击更新后，在应用旁创建 .ajk-update。只清理当前用户拥有的真实暂存目录。应用被系统隔离转移、目录不可写或包内有便携数据时停止。核对 SHA256SUMS 后用 ditto 解包，检查唯一顶层 AJK.app、包标识、版本、系统要求、临时签名完整性和限时运行的 ajk version。启动时丢弃上次遗留的暂存。
 
