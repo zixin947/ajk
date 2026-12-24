@@ -15,7 +15,8 @@ import (
 // Mutate an earlier input when the later lockfile's contents reach the hash.
 type evidenceWriter struct {
 	hash.Hash
-	change func()
+	change     func()
+	afterClose func()
 }
 
 func (w *evidenceWriter) Write(b []byte) (int, error) {
@@ -25,6 +26,17 @@ func (w *evidenceWriter) Write(b []byte) (int, error) {
 	}
 	return w.Hash.Write(b)
 }
+
+// Windows refuses to rename a directory while a child file is open.
+// Sum runs after hashFile closes the lockfile, before the group is checked.
+func (w *evidenceWriter) Sum(b []byte) []byte {
+	if w.afterClose != nil {
+		w.afterClose()
+		w.afterClose = nil
+	}
+	return w.Hash.Sum(b)
+}
+
 func TestEvidenceGroup(t *testing.T) {
 	for _, mode := range []string{"missing", "identity", "size", "mtime", "parent", "added", "same"} {
 		t.Run(mode, func(t *testing.T) {
@@ -48,7 +60,8 @@ func TestEvidenceGroup(t *testing.T) {
 			if expected == "" {
 				t.Fatal("没有依据")
 			}
-			w := &evidenceWriter{Hash: sha256.New(), change: func() {
+			w := &evidenceWriter{Hash: sha256.New()}
+			w.change = func() {
 				switch mode {
 				case "missing":
 					must(os.Remove(m))
@@ -63,18 +76,23 @@ func TestEvidenceGroup(t *testing.T) {
 					later := info.ModTime().Add(2 * time.Second)
 					must(os.Chtimes(m, later, later))
 				case "parent":
-					must(os.Rename(p, p+".old"))
-					must(os.Mkdir(p, 0700))
-					for _, name := range []string{"package.json", "yarn.lock"} {
-						must(os.Link(filepath.Join(p+".old", name), filepath.Join(p, name)))
+					w.afterClose = func() {
+						must(os.Rename(p, p+".old"))
+						must(os.Mkdir(p, 0700))
+						for _, name := range []string{"package.json", "yarn.lock"} {
+							must(os.Link(filepath.Join(p+".old", name), filepath.Join(p, name)))
+						}
 					}
 				case "added":
 					must(os.WriteFile(filepath.Join(p, "package-lock.json"), nil, 0600))
 				}
-			}}
+			}
 			got, reason := i.recoveryEvidence(i.Path, w)
 			if w.change != nil {
 				t.Fatal("未进入第二份文件")
+			}
+			if w.afterClose != nil {
+				t.Fatal("未执行父目录替换")
 			}
 			if mode == "same" {
 				if got != expected || reason != "" {
