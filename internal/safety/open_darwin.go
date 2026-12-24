@@ -1,8 +1,10 @@
 package safety
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +25,7 @@ func snapshotPaths(ctx context.Context, owners map[string][]int) (map[string]boo
 func collect(ctx context.Context, flag, value string, owners map[string][]int) (map[string]bool, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", flag, value, "-Fpn0")
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", flag, value, "-Fpfatn0")
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
 	if err != nil {
@@ -33,8 +35,23 @@ func collect(ctx context.Context, flag, value string, owners map[string][]int) (
 	own := map[string]bool{}
 	target := paths
 	var current int
+	var fd, access, kind, exe string
 	defer includeSelf(paths, own)
 	for _, field := range strings.Split(string(out), "\x00") {
+		field = strings.TrimPrefix(field, "\n")
+		if len(field) == 0 {
+			continue
+		}
+		switch field[0] {
+		case 'p':
+			fd, access, kind, exe = "", "", "", ""
+		case 'f':
+			fd, access, kind = field[1:], "", ""
+		case 'a':
+			access = field[1:]
+		case 't':
+			kind = field[1:]
+		}
 		if pid, ok := strings.CutPrefix(strings.TrimPrefix(field, "\n"), "p"); ok {
 			target = paths
 			current, _ = strconv.Atoi(pid)
@@ -43,6 +60,14 @@ func collect(ctx context.Context, flag, value string, owners map[string][]int) (
 			}
 		}
 		if name, ok := strings.CutPrefix(strings.TrimPrefix(field, "\n"), "n"); ok {
+			if access == "r" && (kind == "DIR" || kind == "REG") {
+				if exe == "" {
+					exe = executable(current)
+				}
+				if systemReader(exe, fd, access, kind) {
+					continue
+				}
+			}
 			mark(target, name)
 			if owners != nil && filepath.IsAbs(name) && current != cmd.Process.Pid {
 				ids := owners[name]
@@ -56,4 +81,30 @@ func collect(ctx context.Context, flag, value string, owners map[string][]int) (
 		return nil, 0, fmt.Errorf("empty lsof result")
 	}
 	return paths, 0, nil
+}
+
+func executable(pid int) string {
+	b, e := unix.SysctlRaw("kern.procargs2", pid)
+	if e == nil && len(b) > 4 {
+		if name, _, ok := bytes.Cut(b[4:], []byte{0}); ok {
+			return string(name)
+		}
+	}
+	return "-"
+}
+func systemReader(exe, fd, access, kind string) bool {
+	if access != "r" || !strings.HasPrefix(exe, "/System/") || filepath.Clean(exe) != exe {
+		return false
+	}
+	if _, e := strconv.ParseUint(fd, 10, 32); e != nil {
+		return false
+	}
+	if kind == "DIR" {
+		return true
+	}
+	switch filepath.Base(exe) {
+	case "mds", "mds_stores", "mdworker", "mdworker_shared":
+		return kind == "REG"
+	}
+	return false
 }
