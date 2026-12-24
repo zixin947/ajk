@@ -1286,3 +1286,23 @@ test("details of a run that did not load are asked for again, those that did are
     assert.deepEqual(server.calls.map((c) => c.name), ["history/detail"]);
   } finally { await done(); }
 });
+
+test("a clean-up that cannot start says why once, however often it is tried", async () => {
+  const { page, done } = await visit();
+  try {
+    let tries = 0;
+    await page.route("**/api/clean", (route) => route.fulfill({ status: 409, json: ++tries < 3 ? { code: "busy", error: "" } : { code: "config", error: "配置不可读" } }));
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    const go = sheet(page).locator(".danger:enabled");
+    for (let n = 0; n < 3; n++) {
+      const answer = page.waitForResponse("**/api/clean");
+      await go.click();
+      await answer;
+      await go.waitFor();
+    }
+    assert.deepEqual(await page.locator(".foot-error").allTextContents(), ["配置不可读"]);
+    await page.unroute("**/api/clean");
+    await go.click();
+    await page.getByText("清理了 8 项").waitFor();
+  } finally { await done(); }
+});

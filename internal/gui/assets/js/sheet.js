@@ -90,6 +90,7 @@ export function confirmClean(pick) {
     ]);
     const go = button(items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
       go.disabled = true;
+      foot.querySelector(".foot-error")?.remove();
       try { await send("clean", { planId: plan.planId }, { quiet: true }); close(); }
       catch (error) { if (error.code === "plan_expired") check(t("sheet.expired")); else { go.disabled = false; foot.prepend(h("span", { class: "foot-error" }, explain(error))); } }
     }, { kind: "danger" });
