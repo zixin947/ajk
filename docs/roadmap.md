@@ -1,6 +1,6 @@
 # AJK 功能路线图
 
-以下三个阶段都已完成，随 v0.1.0 发布。用法见 [README](../README.md)。
+以下三个阶段都已完成，随 v0.1.0 发布。之后的变化见[各版本的发布说明](https://github.com/zixin947/ajk/releases)。用法见 [README](../README.md)。
 
 - M1 在命令行扫描、归因和安全清理。
 - M2 增加网页、插件、worktree 和日志占用统计和历史撤销。
@@ -49,7 +49,7 @@
 | Agent 插件 | 做成 Claude Code、Codex 的插件或技能，Agent 自己扫描，先预览再请你确认 | 有 | M2 |
 | 桌面应用和托盘 | 托盘上显示能腾出多少空间，点开是窗口 | 部分有 | M3 |
 | 定期扫描提醒 | 桌面模式默认每 24 小时扫描，超过 10 GB 时通知 | 没有 | M3 |
-| 三平台 | v0.3.0 只提供 macOS 安装包，Windows 正在开发，Linux 暂无安装包 | 部分有 | M1（CI 已经覆盖三个平台） |
+| 三平台 | macOS 和 Windows 有安装包，各自发布，Linux 暂无安装包 | 部分有 | M1（CI 测试 Linux 和 Windows，macOS 在本机测试） |
 | 安装和更新 | macOS 发布包、校验清单签名、安装脚本、校验更新和 Homebrew 配方模板 | 有 | M3 |
 
 ## 不做的功能

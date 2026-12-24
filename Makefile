@@ -2,7 +2,7 @@ ifneq ($(shell git rev-parse --show-toplevel),$(CURDIR))
 $(error Run make from the repository root)
 endif
 
-VERSION := $(shell git describe --tags --always --dirty | LC_ALL=C tr -cd 'A-Za-z0-9._+-')
+VERSION := $(shell git describe --tags --match 'v*' --always --dirty | LC_ALL=C tr -cd 'A-Za-z0-9._+-')
 .PHONY: cli build app test test-ui web
 
 cli:

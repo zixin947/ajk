@@ -5,12 +5,14 @@ on:
   pull_request:
 permissions:
   contents: read
+# No macOS runners: they often never pick a job up. The macOS tests are run on a
+# Mac before a merge and before a release. Here the code is only type-checked.
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +26,12 @@ jobs:
           files=$(gofmt -l .)
           if [[ -n "$files" ]]; then echo "$files"; exit 1; fi
       - run: go vet ./...
+      - name: Check the macOS code
+        if: runner.os == 'Linux'
+        run: go vet ./...
+        env:
+          GOOS: darwin
+          CGO_ENABLED: 0
       - run: go test ./...
 
   ui:
@@ -50,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

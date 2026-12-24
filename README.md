@@ -22,11 +22,11 @@
 
 AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又能重新生成**的。你看一眼，确认，空间就回来了。
 
-- **知道是谁留下的。** 对照 Claude Code、Codex 和 T3 Code 的本机记录，标出谁在哪个项目里工作过。
+- **知道是谁留下的。** 认识 Claude Code、Codex、Cursor 等 26 种 Agent，对照它们的本机记录，标出谁在哪个项目里工作过。
 - **不打断你干活。** 7 天内有改动的项目不勾选，清理前还会告诉你哪些要重新安装，用什么命令。
 - **不碰会话。** 聊天记录、日志、配置和登录凭证只看大小，从不清理。
 - **宁可漏掉，不删错。** 被 Git 跟踪的、含密钥的、正在使用的、看着像你自己放的，都会留下。
-- **全在本机。** 没有账号，不上传数据。只有运行 `ajk update` 时才联网。
+- **全在本机。** 没有账号，不上传数据。只在检查和下载新版时联网，桌面版的每日检查可以关掉。
 
 ## 安装
 
@@ -41,6 +41,8 @@ AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又�
 1. 从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。
 2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。
 3. 首次扫描时，macOS 会询问能否访问“文稿”等文件夹。不允许的会被跳过。
+
+以后有新版，窗口右上角会提示，点“更新”下载，再点“重新打开”就换好了。v0.3.0 还没有这个功能，要手动下载一次。
 
 ### macOS 命令行
 
@@ -81,7 +83,13 @@ curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.s
 
 <img src="docs/images/confirm.png" width="560" alt="确认清理：先提醒最近还在改的项目，再列出要删除的内容">
 
-那只小狐狸的表情就是磁盘剩余空间：越满，眉头皱得越紧。
+那只小狐狸的表情就是磁盘剩余空间：越满，眉头皱得越紧。磁盘快满、又有东西可清时，桌面版会发通知提醒你。
+
+### 4. 看看谁涨得最多
+
+历史页写着最近几天新增多少、清掉多少，哪些项目涨得最快。
+
+<img src="docs/images/growth.png" alt="最近 7 天新增 11.4 GB，清掉 8.9 GB，下面列出涨得最多的项目">
 
 ### 也可以交给它定期做
 
@@ -114,12 +122,14 @@ ajk web                  # 在浏览器里用同样的界面
 | 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
 | 本地旧分支 | Agent 建的、已合并、30 天没动 | 不勾选 | 只删本地分支，可以撤销 |
 | 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go | 不勾选 | 用各工具自己的命令清理 |
-| 会话和日志 | Claude Code、Codex、T3 Code | 不能勾选 | 只显示占用 |
+| 会话和日志 | Claude Code、Codex、Cursor | 不能勾选 | 只显示占用 |
 | Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 
 “闲置”要求整个项目和这一项都没动过。完整规则见[扫描规则](docs/subsystems/scan.md)。
 
-别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。更多 Agent 的识别正在开发。
+认识的 26 种 Agent：Claude Code、Codex、Cursor、T3 Code、Orca、Antigravity、OpenCode、Copilot CLI、Droid、Devin、Cline、Kimi Code、Qoder、Grok Build、Kiro、Gemini CLI、DeepSeek Harness、Hermes、Pi、oh-my-pi、OpenClaw、ZCode、WorkBuddy、MiniMax Code、Step Code、CatPaw。在 macOS 上，Kiro 和 Gemini CLI 只能看到会话占多大，看不出在哪个项目里工作过。
+
+别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。
 
 ## 安全
 
@@ -185,7 +195,7 @@ Windows 有[免安装版](https://github.com/zixin947/ajk/releases/tag/windows-v
 
 - 扫描：[扫描规则](docs/subsystems/scan.md)、[归因依据](docs/subsystems/agents.md)、[Agent 写的文件](docs/subsystems/agent-files.md)
 - 清理：[清理与历史](docs/subsystems/clean.md)、[安全分层](docs/subsystems/safety.md)、[工作树](docs/subsystems/worktrees.md)、[会话和日志](docs/subsystems/records.md)、[工具缓存](docs/subsystems/tool-caches.md)、[撤销](docs/subsystems/undo.md)
-- 界面：[桌面端与界面](docs/subsystems/desktop.md)、[网页入口](docs/subsystems/web-shell.md)、[JSON 接口](docs/subsystems/web-api.md)、[提醒与自动清理](docs/subsystems/reminder.md)
+- 界面：[桌面端与界面](docs/subsystems/desktop.md)、[网页入口](docs/subsystems/web-shell.md)、[JSON 接口](docs/subsystems/web-api.md)、[提醒与自动清理](docs/subsystems/reminder.md)、[应用内更新](docs/subsystems/update.md)
 - 项目：[功能路线图](docs/roadmap.md)、[代码规范](docs/code-standards.md)、[发布与签名验证](docs/subsystems/release.md)
 
 ## 开发
