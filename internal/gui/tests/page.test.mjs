@@ -1320,6 +1320,16 @@ test("a clean-up that cannot start says why once, however often it is tried", as
   } finally { await done(); }
 });
 
+// WebKit has no innerText for a row that is still unfolding, and a check for
+// what must not be there would pass on nothing at all. So wait until all is
+// still, and make sure there is something to read.
+const words = async (page, target) => {
+  await still(page);
+  const all = await target.allInnerTexts();
+  assert.ok(all.length > 0 && all.every((text) => text.trim()), "there is nothing to read");
+  return all.join();
+};
+
 // Cleans what is ticked, and waits for the page to say how it went.
 async function cleanAll(page) {
   await dock(page).locator(".btn.ink").click();
@@ -1406,11 +1416,11 @@ test("history says what was cut short, where to look, and promises nothing", asy
     assert.equal(await row("分支 codex/cart-rounding").getByText("/Users/sam/code/storefront", { exact: true }).count(), 1);
     assert.equal(await row("缺了会重新下载").getByText("/Users/sam/Library/Caches/go-build", { exact: true }).count(), 1);
     assert.equal(await row("自己移回来").getByText("/Users/sam/.Trash/dist 2", { exact: true }).count(), 1);
-    assert.doesNotMatch((await rows.allInnerTexts()).join(), /已删除|可还原|恢复用|操作未确认完成|撤销/);
+    assert.doesNotMatch(await words(page, rows), /已删除|可还原|恢复用|操作未确认完成|撤销/);
     // What has a result is told apart from what has none.
     const others = run.locator(".item:not(.check)");
     assert.equal(await others.filter({ hasText: "恢复用 yarn install" }).count(), 1);
-    assert.match(await others.filter({ hasText: "~/code/site/node_modules" }).innerText(), /跳过了，没有删/);
+    assert.match(await words(page, others.filter({ hasText: "~/code/site/node_modules" })), /跳过了，没有删/);
     assert.equal(await others.filter({ hasText: "~/code/site/node_modules" }).locator(".why").count(), 0, "skipped is no failure");
     assert.equal(await others.filter({ hasText: "剩下的文件没有丢" }).getByText("/Users/sam/code/site/.dist.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ", { exact: true }).count(), 1);
     await watchCopies(page, true);
@@ -1464,7 +1474,7 @@ test("long paths stay inside the page, wherever it says where files are", async 
       await page.locator(".group-head").filter({ hasText: lang === "zh" ? "需要核对" : "to check" }).click();
       await page.locator(".item.check .place").first().waitFor();
       assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history`);
-      if (lang === "en") assert.doesNotMatch(await page.locator(".group.open").innerText(), /[一-鿿]/);
+      if (lang === "en") assert.doesNotMatch(await words(page, page.locator(".group.open")), /[一-鿿]/);
     } finally { await done(); }
   }
 });
@@ -1479,24 +1489,24 @@ test("what was cut short but is known by now reads plainly, and asks nothing of 
     await rows.first().waitFor();
     assert.equal(await rows.count(), 6);
     // It may have been named back by hand after part of it went, so being there is all that is said.
-    assert.match(await row("~/code/storefront/node_modules").innerText(), /node_modules\s+还在原来的位置$/);
-    assert.match(await row("~/code/older/node_modules").innerText(), /已经不在了/);
-    assert.match(await row("分支 codex/cart-rounding").innerText(), /storefront\s+还在原来的位置$/);
+    assert.match(await words(page, row("~/code/storefront/node_modules")), /node_modules\s+还在原来的位置$/);
+    assert.match(await words(page, row("~/code/older/node_modules")), /已经不在了/);
+    assert.match(await words(page, row("分支 codex/cart-rounding")), /storefront\s+还在原来的位置$/);
     // One was installed again since. There is nothing to restore.
-    assert.match(await row("~/code/site/node_modules").innerText(), /原来的那份已经不在了，现在这里是新的，不用管$/);
-    assert.match(await row("~/Library/Caches/go-build").innerText(), /缺了会自动重新下载，不用管$/);
+    assert.match(await words(page, row("~/code/site/node_modules")), /原来的那份已经不在了，现在这里是新的，不用管$/);
+    assert.match(await words(page, row("~/Library/Caches/go-build")), /缺了会自动重新下载，不用管$/);
     // A word this page does not know yet is no failure, and is not passed over in silence.
-    assert.match(await row("~/code/notes-app/dist").innerText(), /清理到这里时停下了，可以打开原来的位置看一看$/);
+    assert.match(await words(page, row("~/code/notes-app/dist")), /清理到这里时停下了，可以打开原来的位置看一看$/);
     assert.equal(await rows.filter({ hasText: "恢复用" }).count(), 1, "only for what is gone");
     assert.equal(await run.locator(".why, .place, .bad, .check, .ask").count(), 0, "no failure, and nowhere to look");
-    assert.doesNotMatch(await run.innerText(), /中断了|核对|复制路径|0 B$/);
+    assert.doesNotMatch(await words(page, run), /中断了|核对|复制路径|0 B$/);
   } finally { await done(); }
   const other = await visit({ lang: "en", past: [settled()] }, { path: "#history" });
   try {
     await other.page.locator(".group-head").first().click();
     await other.page.getByText("It is still where it was", { exact: true }).first().waitFor({ timeout: 3000 });
     for (const said of ["What is here now is new", "is downloaded again", "You can open the place and look"]) assert.equal(await other.page.locator(".item .say", { hasText: said }).count(), 1, said);
-    assert.doesNotMatch(await other.page.locator(".group").first().innerText(), /[一-鿿]/);
+    assert.doesNotMatch(await words(other.page, other.page.locator(".group").first()), /[一-鿿]/);
   } finally { await other.done(); }
 });
 
@@ -1577,7 +1587,7 @@ test("whoever went to look at the files comes back to a list that knows", async 
     late.items = settled().items;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await run.getByText("已经不在了", { exact: true }).waitFor({ timeout: 2000 });
-    assert.doesNotMatch(await run.innerText(), /核对/);
+    assert.doesNotMatch(await words(page, run), /核对/);
     const before = asked;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.waitForTimeout(300);
@@ -1592,7 +1602,7 @@ test("what waits to be looked into is never said to be untouched because somethi
     try {
       await page.locator(".group-head").first().click();
       for (const path of [".node_modules.ajk-deleting-", "/.Trash/dist 2"]) {
-        const text = await page.locator(".item.check", { hasText: path }).innerText();
+        const text = await words(page, page.locator(".item.check", { hasText: path }));
         assert.match(text, both, `${lang} ${path}`);
         assert.doesNotMatch(text, told, `${lang} ${path}`);
       }
