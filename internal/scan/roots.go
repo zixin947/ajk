@@ -275,6 +275,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 			}
 		}
 	}
+	if extraRoots != nil && discover && len(explicit) == 0 {
+		extraRoots(s, home, c, candidates, add)
+	}
 	paths := make([]string, 0, len(candidates))
 	for path := range candidates {
 		paths = append(paths, path)

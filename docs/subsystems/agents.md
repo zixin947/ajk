@@ -121,3 +121,5 @@ Windows 识别的 Agent 与 macOS 相同。位置、文件格式和表结构参�
 ## 私有目录中的工作树
 
 私有目录内仅对通过 Git 双向登记、公共目录和卷校验的工作树及其内部产物开放扫描，按最长匹配的插件目录归属。未登记目录和单向指针仍排除，Agent 目录本身或包含它的目录即使登记为工作树也排除。
+
+macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBrains、Android Studio 的 recentProjects.xml。每个来源最多 2048 项，合计约 3 秒。编辑器打开记录只帮助找目录，不作为 Agent 工作证据。

@@ -57,6 +57,7 @@ func runScan(args []string, out, errs io.Writer) int {
 	}
 	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
 	if len(roots) == 0 && !*noAgentRoots {
+		result.Remember()
 		trend.Record(paths, result, time.Now(), true)
 	}
 	inspector := safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})

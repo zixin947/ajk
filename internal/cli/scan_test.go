@@ -22,7 +22,7 @@ func TestScan(t *testing.T) {
 	}
 	var args = []string{"scan", "--json"}
 	for _, name := range []string{"a", "b", "c"} {
-		dir := filepath.Join(home, name)
+		dir := filepath.Join(home, "nested", "deep", name)
 		if err := os.MkdirAll(filepath.Join(dir, "dist"), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -70,7 +70,7 @@ func TestScanFormat(t *testing.T) {
 
 func TestRoots(t *testing.T) {
 	home := testenv.Home(t)
-	path := filepath.Join(home, "work")
+	path := filepath.Join(home, "manual-root")
 	if err := os.Mkdir(path, 0700); err != nil {
 		t.Fatal(err)
 	}

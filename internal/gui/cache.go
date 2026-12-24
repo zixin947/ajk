@@ -23,6 +23,9 @@ type snapshot struct {
 
 func scope(c appdir.Config) string {
 	b, _ := json.Marshal([]any{append([]string{}, c.Roots...), c.Preferences.Agents})
+	if c.Preferences.PersonalFolders {
+		b = append(b, 1)
+	}
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 func (a *api) restore() {

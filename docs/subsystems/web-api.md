@@ -81,3 +81,7 @@ state 和 progress 都含 `update`。网页、开发版、非 macOS 或应用包
 - 成功响应包括 status、alive、holders、protected。free 表示占用已解除，alive 表示原进程仍在，taken 表示又有程序占用。程序退出时可能写入文件，应以重新核对的保护原因为准。即使已释放，也要用户选择并重新走 plan 和 clean。
 
 两项操作都可取消启动时的后台扫描。清理、核对或停止进行中返回 409 busy。断开请求不会中止已经开始的复核。其他平台不支持。
+
+### macOS 扫描位置
+
+settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目数）、denied（授权失败的目录名）。POST /api/settings 传 personalFolders 布尔值，修改后需重新扫描。默认关闭，不从新来源进入桌面、文稿、下载，旧的显式根及原有会话来源保留。items[].noRecord 仅在没有工作记录的新来源项目上为 true，与 notice、restore 独立。
