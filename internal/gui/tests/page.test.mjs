@@ -214,6 +214,15 @@ test("a scan that stops moving says why, even after it has begun", async () => {
   await done();
 });
 
+test("reading the agents' records has its own words and leaves the bar alone", async () => {
+  const { page, server, done } = await visit({ scanned: false, scanMs: 60000, silent: true, shell: "app" });
+  Object.assign(server.state.scan, { phase: "records", done: 120, total: 480, startedAt: new Date(Date.now() - 5000).toISOString() });
+  await page.getByText("正在读取 Agent 的记录，120 / 480").waitFor();
+  assert.equal(await page.getByRole("progressbar").getAttribute("aria-valuenow"), "0");
+  assert.equal(await page.getByText("macOS 可能正在询问").count(), 0);
+  await done();
+});
+
 test("protected items show why and have nothing to tick", async () => {
   const { page, done } = await visit();
   await page.getByRole("button", { name: /受保护，不会清理/ }).click();
@@ -1135,7 +1144,7 @@ test("in the browser, and with nothing found, the same line leads to the setting
 test("Desktop, Documents and Downloads are only looked at when asked for", async () => {
   const { page, server, done } = await visit({ personal: { skipped: 3 } });
   try {
-    await page.getByText("有 3 个在桌面、文稿或下载里，AJK 默认不看那里。").waitFor();
+    await page.getByText("最近打开过的文件夹里，有 3 个在桌面、文稿或下载里，AJK 默认不看那里。").waitFor();
     assert.equal(server.calls.some((c) => c.name === "settings"), false);
     await page.getByRole("button", { name: "也看看这些地方" }).click();
     await page.getByRole("button", { name: "也看看这些地方" }).waitFor({ state: "detached" });

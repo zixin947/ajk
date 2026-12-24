@@ -143,12 +143,14 @@ export function cleanView() {
         const p = store.state.scan;
         // Looking through folders never pauses for long. When it does, the system
         // is waiting for an answer, and its question may be behind another window.
-        const step = `${p.startedAt} ${p.found} ${p.current}`;
+        const step = `${p.startedAt} ${p.phase || ""} ${p.found} ${p.current}`;
         if (step !== moved.step) moved = { step, at: p.current || p.found ? Date.now() : Math.min(Date.now(), Date.parse(p.startedAt) || Date.now()) };
         const asking = inApp && store.state.platform === "darwin" && !p.total && Date.now() - moved.at > 3000;
-        board.update(p, {
+        // Reading the agents' records comes before any size, so it moves the words
+        // and not the bar.
+        board.update(p.phase === "records" ? { ...p, done: 0, total: 0 } : p, {
           asking,
-          note: asking ? "" : p.total ? t("scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : t("scan.note"),
+          note: asking ? "" : p.total ? t(p.phase === "records" ? "scan.records" : "scan.measured", { done: p.done, total: p.total }) : p.found ? t("scan.found", { n: p.found }) : t("scan.note"),
           now: asking ? t("scan.asking") : /^([/\\]|[A-Za-z]:)/.test(p.current) ? tilde(p.current) : "",
         });
       };
@@ -200,7 +202,7 @@ export function cleanView() {
       why.textContent = quiet ? t("sum.recentOnlyWhy") : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       if (result.stale || store.state.scan.status === "running") {
         const p = store.state.scan;
-        why.textContent = t("scan.refresh") + (p.total ? " · " + p.done + " / " + p.total : "");
+        why.textContent = t("scan.refresh") + (p.total && p.phase !== "records" ? " · " + p.done + " / " + p.total : "");
       }
       bar.update();
     };
