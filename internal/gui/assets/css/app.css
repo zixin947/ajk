@@ -192,6 +192,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .path.care { color: var(--warn); }
 .restore { -webkit-user-select: text; user-select: text; }
 .box.none { visibility: hidden; }
+.item > .btn { flex: none; height: 26px; padding: 0 11px; font-size: 12px; }
 .pending { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 7px 14px 7px 16px; }
 .pending > .icon { flex: none; color: var(--ink-3); }
 .pending .name { white-space: normal; }
@@ -231,6 +232,12 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .paths .path { direction: ltr; }
 .paths .num { color: var(--ink-3); }
 .paths .why { flex: none; max-width: 52%; text-align: right; }
+.programs li { padding: 10px 0; }
+.programs li + li { border-top: 1px solid var(--line-soft); }
+.programs h3 { font-size: 13.500px; font-weight: 600; }
+.programs h3 em { margin-left: 8px; color: var(--ink-3); font-style: normal; font-weight: 400; font-size: 12px; }
+.programs p, .after { color: var(--ink-2); font-size: 12.500px; margin-top: 2px; }
+.programs .num { color: var(--ink-3); font-size: 12px; }
 .more { color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 .more:hover { color: var(--ink); }
 .note { display: flex; gap: 8px; padding: 10px 0; }

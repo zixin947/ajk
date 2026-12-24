@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, mock, richer, trend } from "./mock.mjs";
+import { branches, fixture, holding, mock, richer, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -945,4 +945,119 @@ test("updates are the desktop app's own, and looking for them can be turned off"
     assert.deepEqual(server.calls, [{ name: "settings", body: { updates: { auto: false } } }]);
     assert.equal(await page.locator(".update").getByRole("button", { name: "检查更新" }).isEnabled(), true, "asking by hand still works");
   } finally { await done(); }
+});
+
+test("a folder a program has open says which one, and is ticked once that is stopped", async () => {
+  const { page, server, done } = await visit({ held: holding() });
+  await dock(page).getByText("已选 6 项").waitFor();
+  const card = page.locator('[data-row="used"]');
+  await card.getByText("2 项，约 7.7 GB。停掉占用它的程序就能清理").waitFor();
+  await card.locator(".group-head").click();
+  await card.getByText("正被 Ledger 占用，4 天前启动").waitFor();
+  await card.locator(".item", { hasText: "ledger-engine" }).getByRole("button", { name: "停止占用…" }).click();
+  await sheet(page).getByText("停止 Ledger？").waitFor();
+  assert.equal(await sheet(page).locator(".programs li").count(), 1, "two processes of one app are one line");
+  await sheet(page).getByText(/要重新构建才能再打开/).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消", "Return must not stop anything");
+  assert.deepEqual(server.calls.map((c) => c.name), ["holders"], "looking stops nothing");
+  await sheet(page).getByRole("button", { name: "停止", exact: true }).click();
+  await sheet(page).waitFor({ state: "detached" });
+  await page.getByText("已选中，可以清理了，约 6.3 GB").waitFor();
+  assert.deepEqual(server.calls.map((c) => c.name), ["holders", "stop"], "and nothing is cleaned without being asked");
+  assert.deepEqual(server.calls[1].body.holders.map((p) => p.pid), [501, 502]);
+  assert.equal(server.calls[1].body.force, false);
+  await dock(page).getByText("已选 7 项").waitFor();
+  await dock(page).getByRole("button", { name: "清理…" }).click();
+  await sheet(page).getByText(/清理 7 项/).waitFor();
+  await done();
+});
+
+test("force is offered only after a program was asked and did not quit", async () => {
+  const held = holding();
+  held["id-1"].deaf = true;
+  const { page, server, done } = await visit({ held });
+  await page.locator('[data-row="used"] .group-head').click();
+  await page.locator('[data-row="used"] .item', { hasText: "node_modules" }).getByRole("button").click();
+  await sheet(page).getByText(/多半是忘了关/).waitFor();
+  assert.equal(await sheet(page).getByRole("button", { name: "强制停止" }).count(), 0);
+  assert.equal(await sheet(page).getByText(/没保存的内容/).count(), 0, "a program without a window has nothing to save");
+  await sheet(page).getByRole("button", { name: "停止", exact: true }).click();
+  await sheet(page).getByText("vite 没有退出").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消");
+  await sheet(page).getByRole("button", { name: "强制停止" }).click();
+  await sheet(page).waitFor({ state: "detached" });
+  assert.deepEqual(server.calls.filter((c) => c.name === "stop").map((c) => c.body.force), [false, true]);
+  await done();
+});
+
+test("a program AJK leaves alone is named, and nothing is stopped", async () => {
+  const held = holding();
+  Object.assign(held["id-1"].holders[0], { name: "Codex", runtime: "", orphan: false, canStop: false, why: "agent" });
+  const { page, server, done } = await visit({ held });
+  await page.locator('[data-row="used"] .group-head').click();
+  await page.locator('[data-row="used"] .item', { hasText: "node_modules" }).getByRole("button").click();
+  await sheet(page).getByText("Codex 正在这里工作。请等它做完，或者结束那个会话。").waitFor();
+  assert.equal(await sheet(page).getByRole("button", { name: "停止", exact: true }).count(), 0);
+  held["id-1"].holders = [];
+  await sheet(page).getByRole("button", { name: "关闭" }).click();
+  assert.deepEqual(server.calls.map((c) => c.name), ["holders"]);
+  await done();
+});
+
+test("a new or restarted program is shown before anything else is stopped", async () => {
+  const held = holding(), other = { ...held["id-1"].holders[0], pid: 900, name: "esbuild", runtime: "" };
+  held["id-1"].joins = other;
+  held["id-1"].back = { ...held["id-1"].holders[0], pid: 901 };
+  const { page, server, done } = await visit({ held });
+  await page.locator('[data-row="used"] .group-head').click();
+  await page.locator('[data-row="used"] .item', { hasText: "node_modules" }).getByRole("button").click();
+  await sheet(page).getByRole("button", { name: "停止", exact: true }).click();
+  await sheet(page).getByText("占用它的程序刚刚有变化，请再看一遍。").waitFor();
+  await sheet(page).getByText("停止这 2 个程序？").waitFor();
+  await sheet(page).getByRole("button", { name: "停止", exact: true }).click();
+  await sheet(page).getByText(/可能是自动重启的/).waitFor();
+  assert.deepEqual(server.calls.at(-1).body.holders.map((p) => p.pid), [733, 900]);
+  await done();
+});
+
+test("a folder that is kept for another reason stays kept once the program is gone", async () => {
+  const held = holding();
+  held["id-1"].then = "Git 跟踪文件";
+  const { page, done } = await visit({ held });
+  await page.locator('[data-row="used"] .group-head').click();
+  await page.locator('[data-row="used"] .item', { hasText: "node_modules" }).getByRole("button").click();
+  await sheet(page).getByRole("button", { name: "停止", exact: true }).click();
+  await sheet(page).getByText("没有程序占用了，但它还不能清理").waitFor();
+  await sheet(page).getByText("Git 跟踪文件").waitFor();
+  await sheet(page).getByRole("button", { name: "关闭" }).click();
+  await dock(page).getByText("已选 6 项").waitFor();
+  await done();
+});
+
+test("elsewhere than on a Mac such a folder is protected like before", async () => {
+  const { page, done } = await visit({ held: holding(), platform: "windows" });
+  assert.equal(await page.locator('[data-row="used"]').count(), 0);
+  await page.getByRole("button", { name: /受保护，不会清理/ }).click();
+  assert.equal(await page.getByText("正被占用").count(), 2);
+  assert.equal(await page.getByRole("button", { name: "停止占用…" }).count(), 0);
+  await done();
+});
+
+test("the sheet says so when no program can be named, or the reason has changed", async () => {
+  const held = holding();
+  Object.assign(held["id-4"], { holders: [], nameless: true });
+  held["id-1"].late = "密钥或环境文件";
+  const { page, server, done } = await visit({ held });
+  const row = (text) => page.locator('[data-row="used"] .item', { hasText: text }).getByRole("button");
+  await page.locator('[data-row="used"] .group-head').click();
+  await page.locator('[data-row="used"]').getByText("正被占用", { exact: true }).waitFor();
+  await row("ledger-engine").click();
+  await sheet(page).getByText("看不出是哪个程序").waitFor();
+  await sheet(page).getByRole("button", { name: "关闭" }).click();
+  await row("node_modules").click();
+  await sheet(page).getByText("密钥或环境文件").waitFor();
+  await sheet(page).getByRole("button", { name: "关闭" }).click();
+  assert.ok(!server.calls.some((c) => c.name === "stop"));
+  await dock(page).getByText("已选 6 项").waitFor();
+  await done();
 });

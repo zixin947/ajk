@@ -27,6 +27,24 @@ export function kindOf(item) {
 export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || kindOf(item) === "session";
 export const selectable = (item) => !item.protected && !reportOnly(item);
 
+// Kept only because a program has it open. Once that program is closed the
+// folder can go like any other, so this is no lasting protection.
+export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
+
+// One line for each program. An app often has several processes.
+export function programs(holders = []) {
+  const all = new Map();
+  for (const p of holders) {
+    const key = `${p.app ? "app" : p.pid} ${p.name}`, one = all.get(key);
+    if (!one) { all.set(key, { ...p }); continue; }
+    if (Date.parse(p.since) < Date.parse(one.since)) one.since = p.since;
+    one.inside ||= p.inside;
+    one.startedBy ||= p.startedBy;
+    if (!p.canStop && one.canStop) { one.canStop = false; one.why = p.why; }
+  }
+  return [...all.values()].sort((a, b) => (Date.parse(a.since) || 0) - (Date.parse(b.since) || 0));
+}
+
 const sep = (path) => (path.includes("\\") && !path.startsWith("/") ? "\\" : "/");
 export const within = (parent, path) => path.length > parent.length && path.startsWith(parent.endsWith(sep(parent)) ? parent : parent + sep(parent));
 

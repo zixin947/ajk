@@ -6,6 +6,7 @@ import { store, rescan, send, busy } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
+import { confirmStop, heldBy } from "../stop.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
@@ -337,6 +338,8 @@ export function cleanView() {
       button(t("auto.show"), () => showList(t("auto.list", { n: preview.items.length }), preview.items), { kind: "quiet" }), cancel);
   }
 
+  const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, h("span", { class: "num" }, size(model.estimate(i))));
+
   // Rows the page only explains: nothing in them can be ticked.
   function quietCard(key, name, title, sub, rowsOf, box) {
     const open = ui.open.has(key);
@@ -373,7 +376,9 @@ export function cleanView() {
     if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
-    const held = shown.filter((i) => i.protected && !model.reportOnly(i));
+    // Only the Mac can say which program it is, and close it.
+    const used = store.state.platform === "darwin" ? shown.filter(model.inUse) : [];
+    const held = shown.filter((i) => i.protected && !model.reportOnly(i) && !used.includes(i));
     const reports = shown.filter((i) => i.kind === "agent-file"), records = shown.filter((i) => model.kindOf(i) === "session");
     const parts = [], auto = store.state.settings?.autoClean;
     const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
@@ -382,10 +387,10 @@ export function cleanView() {
     const caches = open.filter((i) => i.kind === "tool-cache"), junk = open.filter((i) => i.kind !== "tool-cache");
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     if (caches.length) parts.push(cacheCard(caches));
-    if (!open.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (!open.length && !used.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
-    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) =>
-      h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.protected).join(" · "))), h("span", { class: "num" }, size(model.estimate(i)))))));
+    if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), () => confirmStop(i))))));
+    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, reason(i.protected).join(" · ")))));
     if (records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>

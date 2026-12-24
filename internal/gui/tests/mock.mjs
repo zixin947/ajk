@@ -68,6 +68,16 @@ export function branches(now = Date.now()) {
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
 }
 
+// Programs that keep folders in use, by item. deaf ones ignore a polite request,
+// back ones start again by themselves, and then is what the folder is kept for afterwards.
+export function holding(now = Date.now()) {
+  const one = (pid, name, days, extra = {}) => ({ pid, started: String((now - days * day) * 1000), since: new Date(now - days * day).toISOString(), name, runtime: "", app: false, inside: false, orphan: false, startedBy: "", canStop: true, why: "", ...extra });
+  return {
+    "id-4": { holders: [one(501, "Ledger", 4, { app: true, inside: true }), one(502, "Ledger", 4, { app: true, inside: true })] },
+    "id-1": { holders: [one(733, "vite", 7, { runtime: "node", orphan: true })] },
+  };
+}
+
 // How short of room the disk is. The backend works this out, and the page only shows it.
 const strain = ({ free, total }) => Math.max(0, Math.min(1, (0.2 - free / total) / 0.15, (100e9 - free) / 90e9));
 
@@ -89,7 +99,10 @@ export function trend(now = Date.now()) {
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "" } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "", held = {}, stopMs = 50 } = {}) {
+  held = structuredClone(held);
+  items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
+  const requested = new Set();
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
@@ -130,6 +143,12 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       p.done++; p.bytes += own.get(i.id); p.kinds[kindOf(i)] += own.get(i.id);
     });
     return [...out.values()];
+  }
+  // Nobody has it open any more, so what is left is every other reason to keep it.
+  function judge(id) {
+    items = items.map((i) => (i.id === id ? { ...i, protected: held[id].then || "", holders: undefined } : i));
+    state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
+    state.rev++;
   }
   const bump = () => { state.rev++; return state; };
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
@@ -205,6 +224,28 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       setTimeout(next, stepMs);
       return bump();
     },
+    holders({ scanId, id }) {
+      const item = items.find((i) => i.id === id);
+      if (scanId !== state.result?.scanId || item?.protected !== "正被占用") throw refuse(409, "scan_expired", "请重新扫描");
+      halt();
+      if (held[id].late) { held[id].then = held[id].late; held[id].holders = []; judge(id); throw refuse(409, "protected", "项目受保护"); }
+      if (!held[id].holders.length && !held[id].nameless) judge(id);
+      return { id, protected: items.find((i) => i.id === id).protected, holders: held[id].holders };
+    },
+    // Asks politely first. Force is only for those that were asked and stayed.
+    async stop({ id, holders, force }) {
+      const it = held[id], key = (p) => p.pid + " " + p.started, known = new Set(holders.map(key));
+      if (it.joins) { it.holders.push(it.joins); delete it.joins; }
+      if (it.holders.some((p) => !known.has(key(p)) || !p.canStop)) throw Object.assign(refuse(409, "holders_changed", "占用者有变化"), { more: { holders: it.holders } });
+      if (force && !it.holders.every((p) => requested.has(key(p)))) throw refuse(409, "not_asked", "请先正常停止");
+      await new Promise((done) => setTimeout(done, stopMs));
+      for (const p of it.holders) requested.add(key(p));
+      if (it.deaf && !force) return { status: "alive", alive: it.holders, holders: it.holders, protected: "正被占用" };
+      if (it.back) { it.holders = [it.back]; delete it.back; return { status: "taken", alive: [], holders: it.holders, protected: "正被占用" }; }
+      it.holders = [];
+      judge(id);
+      return { status: "free", alive: [], holders: [], protected: it.then || "" };
+    },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
     "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); return bump(); },
@@ -265,7 +306,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(200, await readFile(join(assets, file)), types[extname(file)] || "application/octet-stream");
     } catch (error) {
       if (error.code === "ENOENT") return send(404, "not found", "text/plain");
-      return send(error.status || 500, { error: error.message, code: error.code || "internal" });
+      return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
   return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, close: () => { server.closeAllConnections(); server.close(); } })));
