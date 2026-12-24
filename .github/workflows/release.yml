@@ -1,12 +1,12 @@
 name: Release
+# The macOS app is packaged and signed on a Mac by scripts/release-macos.sh, which
+# leaves it in a draft release before it pushes the tag. No macOS runner is needed.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
       - 'scripts/package.sh'
-      - 'scripts/package-macos.sh'
-      - 'packaging/macos/**'
       - 'scripts/install.sh'
       - 'scripts/test-install.sh'
       - 'internal/update/**'
@@ -36,33 +36,9 @@ jobs:
           name: cli
           path: dist/
           if-no-files-found: error
-  desktop:
-    runs-on: macos-latest
-    # Holds the signing certificate, for version tags and main only.
-    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Package the macOS app
-        env:
-          VERSION: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-preview' }}
-          AJK_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
-          AJK_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
-          AJK_SIGN_REQUIRED: ${{ github.event_name != 'pull_request' && '1' || '' }}
-        run: scripts/package-macos.sh "$VERSION" dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          path: dist/
-          if-no-files-found: error
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [package, desktop]
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -75,20 +51,19 @@ jobs:
         with:
           name: cli
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: macos
-          path: dist
       - uses: sigstore/cosign-installer@v4.1.4
       - name: Sign and publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=(--generate-notes)
-          if [[ -f "docs/releases/$GITHUB_REF_NAME.md" ]]; then notes=(--notes-file "$PWD/docs/releases/$GITHUB_REF_NAME.md"); fi
+          notes="$PWD/docs/releases/$GITHUB_REF_NAME.md"
+          test -s "$notes"
           cd dist
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern AJK-macos.zip
+          unzip -p AJK-macos.zip AJK.app/Contents/Info.plist | grep -F "<string>${GITHUB_REF_NAME#v}</string>"
           sha256sum ajk-darwin-amd64.tar.gz ajk-darwin-arm64.tar.gz | diff - SHA256SUMS
           sha256sum AJK-macos.zip >> SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
           cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "AJK $GITHUB_REF_NAME" --verify-tag "${notes[@]}" ajk-darwin-arm64.tar.gz ajk-darwin-amd64.tar.gz AJK-macos.zip SHA256SUMS SHA256SUMS.sigstore.json
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber ajk-darwin-arm64.tar.gz ajk-darwin-amd64.tar.gz SHA256SUMS SHA256SUMS.sigstore.json
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "AJK $GITHUB_REF_NAME" --notes-file "$notes" --verify-tag --draft=false --latest

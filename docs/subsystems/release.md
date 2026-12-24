@@ -1,18 +1,20 @@
 # 发布
 
-scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 默认构建 darwin 的 amd64 和 arm64 压缩包。输出目录后可显式指定一个或多个目标系统（darwin、linux、windows）。Ubuntu 单独构建 Linux 安装测试包，放在运行器临时目录，不上传。scripts/package-macos.sh 在 macOS 上构建通用的 AJK.app，未公证，得到 AJK-macos.zip。v 开头的标签只发布 macOS 版：ajk-darwin-arm64.tar.gz、ajk-darwin-amd64.tar.gz、AJK-macos.zip、覆盖这三个包的 SHA256SUMS 和 SHA256SUMS.sigstore.json。发布说明取自 docs/releases/版本号.md，没有时自动生成。Windows 用 windows-v 开头的标签单独发布，见 [Windows](windows.md)。因此 Makefile 取版本号时只看 v 开头的标签。PR 与手动触发只上传测试产物，不授予发布权限。工作流进入默认分支后可在 main 上手动试跑。
+scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 默认构建 darwin 的 amd64 和 arm64 压缩包。输出目录后可显式指定一个或多个目标系统（darwin、linux、windows）。Ubuntu 单独构建 Linux 安装测试包，放在运行器临时目录，不上传。scripts/package-macos.sh 在 macOS 上构建通用的 AJK.app，未公证，得到 AJK-macos.zip。v 开头的标签只发布 macOS 版：ajk-darwin-arm64.tar.gz、ajk-darwin-amd64.tar.gz、AJK-macos.zip、覆盖这三个包的 SHA256SUMS 和 SHA256SUMS.sigstore.json。发布说明取自 docs/releases/版本号.md，没有时自动生成。Windows 用 windows-v 开头的标签单独发布，见 [Windows](windows.md)。因此 Makefile 取版本号时只看 v 开头的标签。PR 与手动触发只上传测试产物，不授予发布权限。
+
+GitHub 的 macOS 机器经常分配不到，所以 AJK.app 在维护者的 Mac 上打包。在 main 的最新提交上运行 `scripts/release-macos.sh 版本号`：打包、签名，把 AJK-macos.zip 放进草稿发布，再推送标签。标签触发的工作流构建命令行包，核对应用的版本，给校验清单签名后公开发布。用 Go 1.26 打包，Go 1.27 不再支持 macOS 12。
 
 ## 应用签名
 
 发布的 AJK.app 用项目自己的证书签名。macOS 按“包标识加证书”识别应用，同一张证书签的新旧版本算同一个应用，更新后沿用已有的文件夹权限。临时签名每次构建都不同，更新后会重新询问。这张证书不是苹果签发的，不能替代公证，首次打开仍要手动放行。
 
-证书的 SHA-1 写在 package-macos.sh，签完会核对。私钥和密码是 GitHub release 环境的 MACOS_SIGN_P12（base64）与 MACOS_SIGN_PASSWORD，只有 v 开头的标签和 main 能用，PR 用临时签名。发布时缺少证书会失败。仓库的写权限等于能用这张证书签名。
+证书的 SHA-1 写在 package-macos.sh，签完会核对。私钥和密码在维护者的 Mac 上，默认读取 ~/.config/ajk-signing 里的 ajk.p12 和 password.txt，不进仓库。发布时缺少证书会失败，平时打包用临时签名。
 
 证书 2051 年到期。更换证书时改掉脚本里的 SHA-1，所有用户会被重新询问一次权限。从 v0.3.0 及更早版本升级也会问一次。
 
 ## 校验清单
 
-仅已有版本标签的 push 进入发布作业。用 GitHub OIDC 和 cosign keyless 对清单签名，验证后创建 GitHub Release。独立验证时将下列版本替换为实际标签，在下载目录运行：
+仅版本标签的 push 进入发布作业。清单的签名证明它出自本仓库的发布工作流。命令行包由工作流从源码构建，AJK.app 由维护者打包，工作流只核对版本。用 GitHub OIDC 和 cosign keyless 对清单签名，验证后创建 GitHub Release。独立验证时将下列版本替换为实际标签，在下载目录运行：
 
 ```sh
 version=v1.2.3
