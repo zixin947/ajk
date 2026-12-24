@@ -168,13 +168,13 @@ export function cleanView() {
       face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
       add(top, [h("div", { class: "lead" },
-        h("p", { class: "label" + (nothing ? "" : " good") }, passed ? "" : nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
-        passed ? h("p", { class: "headline" }, t("run.skippedAll", { n: skips.length })) : nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
+        !nothing && h("p", { class: "label good" }, onlyBranches ? "" : t("run.done")),
+        nothing ? h("p", { class: "headline" }, failures.length ? t("run.failedCount", { n: failures.length }) : passed ? t("run.skippedAll", { n: skips.length }) : t("run.failedAll")) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
         h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
-      failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
+      failures.length > 0 && h("div", { class: "failures" }, !nothing && h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
-      skips.length > 0 && h("div", { class: "skips" }, h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
+      skips.length > 0 && h("div", { class: "skips" }, !passed && h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
         h("ul", { class: "paths" }, skips.map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.error).join(" ")))))),
       ]);
       return;
@@ -462,6 +462,7 @@ export function cleanView() {
     for (const done of run.recent || []) {
       if (done.seq <= played) continue;
       played = done.seq;
+      if (done.skipped) continue; // it stays, and nothing went wrong
       if (done.error) { missed.add(done.id); continue; }
       const place = places.get(done.id);
       const spot = [place?.row, place?.group].find((e) => e?.isConnected && e.offsetParent && !e.closest("[inert]"));

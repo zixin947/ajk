@@ -123,6 +123,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(360%); } }
 .failures, .skips { grid-column: 1 / -1; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); }
 .failures h3, .skips h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.failures > .paths:first-child { margin-top: 0; }
 .skips { background: var(--card); }
 .skips .why { color: var(--ink-2); }
 .say { color: var(--ink-2); font-size: 12px; }

@@ -22,8 +22,10 @@ export function historyView() {
       box.replaceChildren();
       if (loose.length) add(box, [h("div", { class: "item still ask" }, h("div", { class: "what" }, h("span", { class: "name" }, t("his.pendingTitle", { n: loose.length })), h("p", { class: "say" }, t("his.pendingWhy")))), loose.map(unsure)]);
       add(box, items.length ? items.filter((i) => !loose.includes(i)).map((i) => {
-        const r = i.result || i, bad = r.error && !r.skipped && !i.pending;
-        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
+        // Cut short, but known by now. Its error only says that nobody knew then.
+        const known = { untouched: "his.untouched", gone: "his.gone" }[i.settled];
+        const r = i.result || i, bad = r.error && !r.skipped && !i.pending && !i.settled;
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), known && h("p", { class: "say" }, t(known)), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
     }, () => { failed(); box.replaceChildren(h("p", { class: "loading" }, t("err.http"))); });
   }
@@ -55,8 +57,9 @@ export function historyView() {
     for (const run of runs) {
       const inner = h("div", { class: "items" });
       const wrap = h("div", { class: "group" });
-      const facts = [t("his.items", { n: run.success })];
+      const facts = run.success || !run.skipped ? [t("his.items", { n: run.success })] : [];
       if (run.failed) facts.push(t("his.failed", { n: run.failed }));
+      if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
       if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },

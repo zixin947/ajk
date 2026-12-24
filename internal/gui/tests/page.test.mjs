@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, holding, interrupted, mock, richer, sourced, trend } from "./mock.mjs";
+import { branches, fixture, holding, interrupted, mock, richer, settled, sourced, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -1454,4 +1454,88 @@ test("long paths stay inside the page, wherever it says where files are", async 
       if (lang === "en") assert.doesNotMatch(await page.locator(".group.open").innerText(), /[一-鿿]/);
     } finally { await done(); }
   }
+});
+
+test("what was cut short but is known by now reads plainly, and asks nothing of anyone", async () => {
+  const { page, done } = await visit({ past: [settled()] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    assert.doesNotMatch(await run.innerText(), /需要核对|失败/);
+    await run.locator(".group-head").click();
+    const rows = run.locator(".item"), row = (text) => rows.filter({ hasText: text });
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 3);
+    assert.match(await row("~/code/storefront/node_modules").innerText(), /没有删，还在原来的位置$/);
+    assert.match(await row("~/code/older/node_modules").innerText(), /已经不在了/);
+    assert.match(await row("分支 codex/cart-rounding").innerText(), /没有删，还在原来的位置$/);
+    assert.equal(await run.locator(".why, .place, .bad, .check, .ask").count(), 0, "no failure, and nowhere to look");
+    assert.doesNotMatch(await run.innerText(), /中断了|核对|复制路径|0 B$/);
+  } finally { await done(); }
+  const other = await visit({ lang: "en", past: [settled()] }, { path: "#history" });
+  try {
+    await other.page.locator(".group-head").first().click();
+    await other.page.getByText("Not deleted. It is still where it was").first().waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await other.page.locator(".group").first().innerText(), /[一-鿿]/);
+  } finally { await other.done(); }
+});
+
+test("history says how many were skipped before a run is opened", async () => {
+  const run = (runId, extra) => ({ ...interrupted(), runId, pending: undefined, complete: true, bytes: 0, ...extra });
+  const { page, done } = await visit({ past: [run("a", { success: 0, failed: 0, skipped: 2 }), run("b", { success: 3, failed: 1, skipped: 1, bytes: 1e9 }), run("c", { success: 0, failed: 0, skipped: undefined })] }, { path: "#history" });
+  try {
+    const facts = (n) => page.locator(".group-head").nth(n).locator(".path");
+    await facts(0).waitFor();
+    assert.deepEqual([await facts(0).textContent(), await facts(1).textContent(), await facts(2).textContent()], ["2 项跳过", "3 项 · 1 项失败 · 1 项跳过", "0 项"]);
+    assert.equal(await page.locator(".group-head").nth(0).locator(".care").count(), 0, "skipped is no failure");
+  } finally { await done(); }
+});
+
+test("while cleaning, what is skipped does not look like a failure", async () => {
+  const { page, done } = await visit({ skip: ["id-1"], fail: ["id-7"], stepMs: 500 });
+  try {
+    for (const name of ["storefront", "forecast"]) await page.locator(".group-head", { hasText: name }).click();
+    await dock(page).locator(".btn.ink").click();
+    await sheet(page).locator(".danger:enabled").click();
+    await page.locator('[data-row="id-7"].missed').waitFor();
+    assert.equal(await page.locator(".summary.working").count(), 1);
+    assert.equal(await page.locator('[data-row="id-1"]').isVisible(), true);
+    assert.equal(await page.locator('[data-row="id-1"].missed').count(), 0);
+  } finally { await done(); }
+});
+
+test("when all of it failed, or stopped before it began, that is said once", async () => {
+  const { page, server, done } = await visit({ fail: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(page);
+    const summary = page.locator(".summary"), times = async (text) => (await summary.innerText()).split(text).length - 1;
+    assert.equal(await times("没有清理"), 1);
+    assert.equal(await summary.locator(".headline").textContent(), "8 项没有清理");
+    assert.equal(await summary.locator(".failures li", { hasText: "正被占用" }).count(), 8);
+    Object.assign(server.state.run, { status: "error", items: [], failed: 0, error: "清理中途停止: 历史写不进去" });
+    server.state.rev++;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await summary.getByText("历史写不进去").waitFor();
+    assert.equal(await summary.locator(".headline").textContent(), "没有清理成功");
+    assert.doesNotMatch(await summary.innerText(), /0 项/);
+  } finally { await done(); }
+  const skipped = await visit({ skip: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(skipped.page);
+    await skipped.page.locator(".skips").waitFor();
+    assert.equal((await skipped.page.locator(".summary").innerText()).split("跳过了").length - 1, 1);
+  } finally { await skipped.done(); }
+});
+
+test("once the half that is left has moved, the old entry is in no list, sum or choice", async () => {
+  const { page, done } = await visit({ stuck: { "id-4": { path: deep } } });
+  try {
+    await cleanAll(page);
+    await still(page); // the old list has faded away
+    assert.equal(await page.locator(".group-head", { hasText: "ledger-engine" }).count(), 0);
+    await dock(page).getByText("没有选中任何项").waitFor();
+    assert.equal(await dock(page).locator(".btn.ink").isDisabled(), true);
+    await page.getByRole("button", { name: "完成" }).click();
+    await still(page);
+    assert.match(await page.locator(".summary").innerText(), /共找到 12\.0 GB/); // 24.0 before, of which 5.7 went and 6.3 moved
+  } finally { await done(); }
 });

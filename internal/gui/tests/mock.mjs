@@ -113,7 +113,7 @@ export function trend(now = Date.now()) {
 export function interrupted(now = Date.now(), home = "/Users/sam") {
   const unsure = (id, kind, path, where = {}, extra = {}) => ({ type: "item", pending: true, id, kind, path, restoreCommand: "", result: { bytes: 0, mode: "permanent", error: "操作未确认完成，请核对原路径和目标位置", ...where }, ...extra });
   return {
-    runId: "R3", time: new Date(now - 3600e3).toISOString(), bytes: 1.2e9, success: 1, failed: 1, complete: false, undoable: false, trigger: "manual", pending: 5,
+    runId: "R3", time: new Date(now - 3600e3).toISOString(), bytes: 1.2e9, success: 1, failed: 1, skipped: 1, complete: false, undoable: false, trigger: "manual", pending: 5,
     items: [
       { type: "item", id: "p1", kind: "dependency", path: `${home}/code/older/node_modules`, restoreCommand: "yarn install", result: { bytes: 1.2e9, mode: "permanent" } },
       { type: "item", id: "p2", kind: "dependency", path: `${home}/code/site/node_modules`, restoreCommand: "npm ci", result: { bytes: 0, mode: "permanent", skipped: true, error: CHANGED } },
@@ -123,6 +123,19 @@ export function interrupted(now = Date.now(), home = "/Users/sam") {
       unsure("p6", "branch", `${home}/code/storefront`, { mode: "branch-delete" }, { repo: `${home}/code/storefront`, branch: "codex/cart-rounding" }),
       unsure("p7", "tool-cache", `${home}/Library/Caches/go-build`, { mode: "owner-command" }),
       unsure("p8", "build", `${home}/code/notes-app/dist`, { mode: "trash", trashPath: `${home}/.Trash/dist 2` }),
+    ],
+  };
+}
+// The same kind of run, later. What had no result can be told by now, though
+// what was written down at the time still reads like an error.
+export function settled(home = "/Users/sam") {
+  const known = (id, kind, path, settled, extra = {}) => ({ type: "item", id, kind, path, settled, restoreCommand: "npm ci", restoreDir: path.replace(/\/node_modules$/, ""), result: { bytes: 0, mode: "permanent", stagingPath: `${path}.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ`, error: "操作未确认完成，请核对原路径和目标位置" }, ...extra });
+  return {
+    runId: "R4", time: new Date(Date.now() - 7200e3).toISOString(), bytes: 0, success: 0, failed: 0, complete: false, undoable: false, trigger: "manual",
+    items: [
+      known("s1", "dependency", `${home}/code/storefront/node_modules`, "untouched"),
+      known("s2", "dependency", `${home}/code/older/node_modules`, "gone"),
+      known("s3", "branch", `${home}/code/storefront`, "untouched", { repo: `${home}/code/storefront`, branch: "codex/cart-rounding", restoreCommand: "", result: { bytes: 0, mode: "branch-delete" } }),
     ],
   };
 }
@@ -235,7 +248,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       const next = () => {
         const item = todo[state.run.done];
         if (!item) {
-          const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
+          // What stopped half way is no longer where the list says, so it leaves the list too.
+          const gone = new Set(state.run.items.filter((i) => !i.error || i.stagingPath).map((i) => i.id)), passed = state.run.items.filter((i) => i.skipped).length;
           const lost = items.filter((i) => gone.has(i.id));
           twigs = twigs.filter((b) => !gone.has(b.id));
           items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
@@ -247,7 +261,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           });
           state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
           state.run.status = "done";
-          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, complete: true, undoable: false });
+          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: false });
           state.rev++;
           return;
         }
@@ -256,7 +270,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         state.run.current = item.path || item.repo;
         state.run.done++;
         if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed }) }].slice(-12);
         state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
