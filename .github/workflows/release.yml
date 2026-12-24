@@ -38,6 +38,8 @@ jobs:
           if-no-files-found: error
   desktop:
     runs-on: macos-latest
+    # Holds the signing certificate, for version tags and main only.
+    environment: ${{ github.event_name != 'pull_request' && 'release' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +51,9 @@ jobs:
       - name: Package the macOS app
         env:
           VERSION: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-preview' }}
+          AJK_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          AJK_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          AJK_SIGN_REQUIRED: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: scripts/package-macos.sh "$VERSION" dist
       - uses: actions/upload-artifact@v4
         with:
