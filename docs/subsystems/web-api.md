@@ -71,3 +71,13 @@ state 和 progress 都含 `update`。网页、开发版、非 macOS 或应用包
 `POST /api/update` 接受 action 为 check 或 install，返回当前状态，后台执行。重复操作忽略，无新版请求下载返回 409。不打断扫描、清理或计划。设置 updates.auto 默认开启，只控制检查。桌面启动约 30 秒后检查，成功后间隔 24 小时，失败后约 6 小时重试，唤醒后按当前时间判断。
 
 桌面 POST /shell/update 显示主窗口并跳到 #update，/shell/notes 打开后端确定的发布页。/shell/restart 仅在 ready 且未清理时对换并重启，否则返回 409。已下载并验证的更新在正常退出时也会换上，不自动重启。详见 [应用更新](update.md)。
+
+## macOS 占用者
+
+仅当项目的唯一保护原因是「正被占用」时，清单项才附带 `holders`。每个进程一条，同一应用的多个进程也独立返回。身份是数字 pid 和字符串 started（启动时间的 Unix 微秒数），since 为 RFC3339。name、runtime、app、inside、orphan、startedBy 用于显示。canStop 为 false 时 why 是 system、self、terminal、editor、agent、other_user 或 unknown。
+
+- POST /api/holders 传 scanId、id，返回 id、protected、holders。每次从磁盘核对，已释放时刷新清单。
+- POST /api/stop 另传 holders（每个对象包括 pid 和 started）和 force。普通退出请求最多等待 10 秒。两分钟内只允许对同一扫描、同一项上一次普通请求核对过的整组占用者强制停止，包括仍在等待父进程退出的下级。新增进程或有任一进程不可停时返回 409 holders_changed 和最新 holders。未先请求退出返回 409 not_asked。
+- 成功响应包括 status、alive、holders、protected。free 表示占用已解除，alive 表示原进程仍在，taken 表示又有程序占用。程序退出时可能写入文件，应以重新核对的保护原因为准。即使已释放，也要用户选择并重新走 plan 和 clean。
+
+两项操作都可取消启动时的后台扫描。清理、核对或停止进行中返回 409 busy。断开请求不会中止已经开始的复核。其他平台不支持。

@@ -46,7 +46,22 @@ type Size struct {
 	Bytes    int64  `json:"bytes"`
 	Status   string `json:"status"`
 }
+type Holder struct {
+	PID       int    `json:"pid"`
+	Started   string `json:"started"`
+	Since     string `json:"since"`
+	Name      string `json:"name"`
+	Runtime   string `json:"runtime"`
+	App       bool   `json:"app"`
+	Inside    bool   `json:"inside"`
+	Orphan    bool   `json:"orphan"`
+	StartedBy string `json:"startedBy"`
+	CanStop   bool   `json:"canStop"`
+	Why       string `json:"why"`
+}
+
 type Item struct {
+	Holders                []Holder          `json:"holders,omitempty"`
 	MeasuredAt             time.Time         `json:"-"`
 	LinkedRoot, LinkedMain string            `json:"-"`
 	ActivityRoot           string            `json:"-"`

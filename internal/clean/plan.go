@@ -103,6 +103,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
 		}
+		inspector.Attach(&item)
 		if item.Protected != "" {
 			item.DefaultSelected = false
 			p.Protected = append(p.Protected, item)

@@ -34,32 +34,41 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
-	up              *updater
-	trend           *trend.Trend
-	space           *diskSpace
-	spaces          []*diskSpace
-	spacesOf        *scan.Result
-	diskAt          time.Time
-	check, scanning *operation
-	planSerial      uint64
-	projects        []scan.LiveProject
-	stale           bool
-	scannedAt       string
-	scopeKey        string
-	mu              sync.Mutex
-	opts            Options
-	token           string
-	rev             int
-	scan, run       object
-	result          *scan.Result
-	found           []scan.Root
-	scanID, planID  string
-	plan            *clean.Plan
-	expires         time.Time
-	planScope       string
-	cleaning        cleaningFlag
+	askedID, askedScan string
+	holding            bool
+	asked              map[holderKey]time.Time
+	up                 *updater
+	trend              *trend.Trend
+	space              *diskSpace
+	spaces             []*diskSpace
+	spacesOf           *scan.Result
+	diskAt             time.Time
+	check, scanning    *operation
+	planSerial         uint64
+	projects           []scan.LiveProject
+	stale              bool
+	scannedAt          string
+	scopeKey           string
+	mu                 sync.Mutex
+	opts               Options
+	token              string
+	rev                int
+	scan, run          object
+	result             *scan.Result
+	found              []scan.Root
+	scanID, planID     string
+	plan               *clean.Plan
+	expires            time.Time
+	planScope          string
+	cleaning           cleaningFlag
+}
+type holderKey struct {
+	PID     int    `json:"pid"`
+	Started string `json:"started"`
 }
 type request struct {
+	Holders                                                  []holderKey
+	Force                                                    bool
 	Full                                                     bool
 	ScanID, PlanID, RunID, Action, Path, ID, Language, Theme string
 	IDs, Branches                                            []string
@@ -174,6 +183,11 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	// Reading a past run, pinning a folder or changing how the page looks does
 	// not touch what a scan or a clean-up is working on.
+	isHolder := path == "/api/holders" || path == "/api/stop"
+	if a.holding && path != "/api/history/detail" && path != "/api/reveal" && path != "/api/update" {
+		problem(w, 409, "busy", "正在核对占用")
+		return
+	}
 	quiet := path == "/api/update" || path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
 	if a.check != nil && path != "/api/plan" && !quiet {
 		problem(w, 409, "busy", "正在核对")
@@ -183,13 +197,13 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		a.planSerial++
 	}
 	serial := a.planSerial
-	if fromLast && a.scan["status"] == "running" && a.scanning != nil && (path == "/api/clean" || path == "/api/plan") {
+	if fromLast && a.scan["status"] == "running" && a.scanning != nil && (isHolder || path == "/api/clean" || path == "/api/plan") {
 		job := a.scanning
 		job.cancel()
 		a.mu.Unlock()
 		select {
 		case <-job.done:
-		case <-time.After(time.Second):
+		case <-time.After(scanStopTimeout(isHolder)):
 		case <-r.Context().Done():
 		}
 		a.mu.Lock()
@@ -212,6 +226,9 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch path {
+	case "/api/holders", "/api/stop":
+		a.holders(w, q, path == "/api/stop", paths, cfg, home)
+		return
 	case "/api/update":
 		if status := a.beginUpdate(q.Action, false); status != 200 {
 			problem(w, status, "update", "当前无法更新")
@@ -362,7 +379,7 @@ func (a *api) begin(paths appdir.Paths, cfg appdir.Config, home string) {
 	a.beginScan(paths, cfg, home, false)
 }
 func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reuse bool) {
-	if a.scanning != nil || a.check != nil || a.scan["status"] == "running" || a.run["status"] == "running" {
+	if a.holding || a.scanning != nil || a.check != nil || a.scan["status"] == "running" || a.run["status"] == "running" {
 		return
 	}
 	release, e := clean.Lock(paths)
@@ -448,6 +465,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			reason = "AJK 配置或历史"
 		}
 		r.Items[n].Protected = reason
+		ins.Attach(&r.Items[n])
 		if reason != "" {
 			r.Items[n].DefaultSelected = false
 		} else if i.DefaultSelected {
@@ -576,7 +594,8 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 		next.Items = slices.Clone(next.Items)
 		next.ReclaimableBytes = 0
 		for n, i := range next.Items {
-			if i.Protected == "" && scan.Protected(cfg.Protect, i) {
+			if (i.Protected == "" || i.Protected == "正被占用") && scan.Protected(cfg.Protect, i) {
+				next.Items[n].Holders = nil
 				next.Items[n].Protected = "白名单"
 				next.Items[n].DefaultSelected = false
 			}
@@ -712,4 +731,11 @@ func settings(route string, q request, home string, c *appdir.Config) bool {
 		*list = append(*list, q.Path)
 	}
 	return true
+}
+
+func scanStopTimeout(holders bool) time.Duration {
+	if holders {
+		return 30 * time.Second
+	}
+	return time.Second
 }
