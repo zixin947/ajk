@@ -62,6 +62,25 @@ CMake 和 .NET 的目录在 Git 仓库内时必须被忽略，否则不列出。
 
 不默认勾选的产物，恢复依据记为 `none`，`notice` 写明原因。界面在列表和确认窗口显示这个原因，没有 `notice` 的才按缺少依赖清单提示。删除前重新判断一次，扫描后新增的文件会让清理停止。先删 `obj` 会失去清单，之后同一项目的 `bin` 只显示为受保护。Unreal 的 Intermediate、.vcxproj 的输出和 `pip --target` 安装的目录暂不识别。
 
+## 自己放入的文件
+
+- `.venv`、`venv` 和 `env` 里的每个文件都要能对上：由已安装包的 `*.dist-info\RECORD` 列出，或者是创建虚拟环境时产生的，或者是 `__pycache__` 里的 .pyc。有一个对不上就保护整个目录，因为有人把程序直接写在里面。用旧方式安装、没有 RECORD 的包也会因此受保护。
+- .NET 的编译清单也包含复制到 `bin` 的配置和数据库，程序运行时可能改过它们。除程序集等编译产物外，`bin` 里的文件必须能在项目里找到内容相同的一份，否则保护。
+- 询问 Git 是否跟踪了产物里的文件时不分大小写。文件夹只改过大小写时，索引里仍是旧名字，按原样比较会漏掉。Git 只会折叠英文字母，其他有大小写的字母按通配符处理，宁可多保护。
+- `iCloudDrive` 是 iCloud 在 Windows 上的文件夹名，按同步盘保护。
+
+已安装包和编译产物本身被改过时看不出来。
+
+## 工作区里的联接和忽略文件
+
+npm link、pnpm 和工作区会在 `node_modules` 里创建目录联接。永久删除只移除联接本身。移除工作区由 `git worktree remove` 完成：2.54 之前的 Git for Windows 会删掉联接指向的内容，之后的版本会留下联接却报告成功。因此：
+
+- 先检查所有联接。有一个不在可重建目录里，就不移除工作区，也不改动任何联接。
+- 再去掉可重建目录里的联接，只调用不递归的删除，不会动它指向的内容。
+- Git 结束后确认工作区已经不在，否则报告失败。
+
+工作区里被忽略的内容，只有扫描能找到、并且通过上面各项核对的产物才算可重建。隐藏目录、`vendor` 里的，以及没有被 Git 忽略的 `dist` 和 `build` 都不算，工作区会受保护。
+
 ## Git 设置
 
 AJK 运行 Git 时不读系统和用户的配置，以免执行其中的命令。Git for Windows 恰好把两项必需的设置放在那里，因此每次单独传入：
@@ -97,11 +116,26 @@ AJK 运行 Git 时不读系统和用户的配置，以免执行其中的命令�
 
 pip 报告的路径与磁盘上的大小写可能不同，例如 `pip\cache` 和 `pip\Cache`。比较时不分大小写，并确认是同一个目录，列表显示磁盘上的写法。
 
+## 桌面版与发布
+
+桌面版没有控制台，直接启动 git 会让 Windows 每次弹出一个窗口。[quiet](../../internal/quiet/quiet_windows.go) 让这些程序在后台运行，新增调用外部程序的地方也要经过它。
+
+`scripts/package-windows.sh 版本 输出目录` 在任何系统上都能构建，得到 `AJK-windows.zip`、两种架构的命令行压缩包和 SHA256SUMS。图标、清单和版本信息来自 `packaging/windows/winres.json`。
+
+Windows 使用单独的标签和[工作流](../../.github/workflows/release-windows.yml)，不影响 macOS 的发布：
+
+- 标签写作 `windows-v0.4.0`，程序的版本是 `v0.4.0-windows`。发布说明必须先写好，放在 `docs/releases/标签.md`。
+- 发布时不标记为最新版本。macOS 的应用内更新和安装脚本从最新版本下载，那里必须有它们的包。
+- 发布前在 Windows 上跑完全部测试，并启动一次打好的程序，有一项失败就不发布。清单用 cosign 签名，验证方法与[校验清单](release.md#校验清单)相同，证书身份换成 `release-windows.yml@refs/tags/标签`。
+
+目前没有代码签名，也没有应用内更新。
+
 ## 验证
 
 ```sh
 go test ./internal/scan -run 'TestWindows|Junction|TestFolders|TestWorkFolder|TestScanFollows|TestPacked|TestLoose'
 go test ./internal/safety -run 'TestBuildOutput|TestWindows'
+scripts/package-windows.sh v0.0.0-windows dist
 go test ./internal/gui ./internal/reminder ./internal/trend ./internal/volume -run TestWindows
 go test . -run 'TestLateAndPackedSessions|TestWindowsAgents'
 go test ./internal/sqlite

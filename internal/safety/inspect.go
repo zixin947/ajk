@@ -14,6 +14,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/crew"
+	"github.com/zixin947/ajk/internal/quiet"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 )
@@ -68,6 +69,10 @@ func mark(paths map[string]bool, path string) {
 	}
 }
 
+// trackedSpec writes a path for git ls-files, and says whether git is to take
+// it as it stands. Windows also asks for names that differ in case.
+var trackedSpec = func(rel string) (spec, literal string) { return rel, "1" }
+
 func gitStatus(ctx context.Context, path string) string {
 	const unknown = "Git 状态未知"
 	for repo := filepath.Dir(path); ; repo = filepath.Dir(repo) {
@@ -87,13 +92,14 @@ func gitStatus(ctx context.Context, path string) string {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "git", "-C", repo, "-c", "core.fsmonitor=false", "ls-files", "-z", "--", filepath.ToSlash(rel))
+		spec, literal := trackedSpec(filepath.ToSlash(rel))
+		cmd := quiet.Run(exec.CommandContext(ctx, "git", "-C", repo, "-c", "core.fsmonitor=false", "ls-files", "-z", "--", spec))
 		for _, v := range os.Environ() {
 			if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
 				cmd.Env = append(cmd.Env, v)
 			}
 		}
-		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_OPTIONAL_LOCKS=0")
+		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS="+literal, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_OPTIONAL_LOCKS=0")
 		var found anyOutput
 		cmd.Stdout = &found
 		cmd.WaitDelay = time.Second

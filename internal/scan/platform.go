@@ -30,4 +30,9 @@ var (
 	platformValid func(i Item) (valid, known bool)
 	// platformOwnership answers Ownership for the folders it knows.
 	platformOwnership func(ctx context.Context, i Item) (notice, block string, known bool)
+	// platformIgnored decides whether a path git ignores in a worktree is
+	// rebuildable, instead of ignoredArtifact.
+	platformIgnored func(ctx context.Context, root, name string) bool
+	// platformRemove is given the folder of a worktree and what has git remove it.
+	platformRemove func(ctx context.Context, root string, remove func() error) error
 )

@@ -30,15 +30,19 @@ AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又�
 
 ## 安装
 
-目前只支持 macOS 12 及以上，Intel 和 Apple 芯片通用。Windows 版正在开发。
+支持 macOS 12 及以上（Intel 和 Apple 芯片通用），以及 64 位 Windows 10 和 11。
 
-### 桌面应用
+### Windows
+
+从 [Windows 版发布页](https://github.com/zixin947/ajk/releases/tag/windows-v0.4.0)下载 `AJK-windows.zip`，解压后双击 `AJK.exe`，不用安装。程序没有代码签名，首次打开被拦下时点“更多信息 › 仍要运行”。命令行版和系统要求见发布页。
+
+### macOS 桌面应用
 
 1. 从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。
 2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。
 3. 首次扫描时，macOS 会询问能否访问“文稿”等文件夹。不允许的会被跳过。
 
-### 命令行
+### macOS 命令行
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.sh | bash
@@ -173,7 +177,7 @@ macOS 上多个文件可以共用同一份磁盘数据，pnpm 的依赖就常这
 <details>
 <summary><b>支持 Windows 和 Linux 吗？</b></summary>
 
-Windows 正在开发。Linux 暂时没有安装包，可以从源码构建，用 `ajk web` 打开界面。
+Windows 有[免安装版](https://github.com/zixin947/ajk/releases/tag/windows-v0.4.0)。Linux 暂时没有安装包，可以从源码构建，用 `ajk web` 打开界面。
 
 </details>
 

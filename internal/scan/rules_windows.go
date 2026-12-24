@@ -1,10 +1,13 @@
 package scan
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,6 +86,12 @@ func windowsValid(i Item) (valid, known bool) {
 // windowsOwnership replaces the shared answer where that one does not know the
 // folder, or compares names by case and takes satellite libraries for strangers.
 func windowsOwnership(_ context.Context, i Item) (notice, block string, known bool) {
+	if i.Kind == Dependency && rules[filepath.Base(i.Path)].inside {
+		return "", venvStranger(i.Path), true
+	}
+	if i.Kind != Build {
+		return "", "", false
+	}
 	parent := filepath.Dir(i.Path)
 	switch strings.ToLower(filepath.Base(i.Path)) {
 	case "bin":
@@ -121,7 +130,7 @@ func windowsArtifact(path string) (artifact, bool) {
 		return bytecode(path)
 	case name != "bin" && name != "obj" && cmakeTree(path):
 		inside, ignored := gitIgnores(path)
-		return artifact{manual: true, notice: "删除后需要按原来的参数重新运行 cmake"}, !inside || ignored
+		return artifact{manual: true, notice: "删除后需要按原来的参数重新运行 cmake，请先确认里面没有自己的文件"}, !inside || ignored
 	case strings.HasPrefix(name, "cmake-build-"):
 		return artifact{}, false
 	}
@@ -274,7 +283,99 @@ func unlisted(path string) string {
 		// %q would double the backslashes the user gets to see.
 		return "含非编译生成的文件 \"" + other + "\""
 	}
+	if other := changedCopy(path); other != "" {
+		return "含项目里没有同样内容的文件 \"" + other + "\""
+	}
 	return ""
+}
+
+// compiled says that a file is of a kind compilers and packages make, which no
+// program writes to while it runs.
+func compiled(path string) bool {
+	name := strings.ToLower(filepath.Base(path))
+	switch filepath.Ext(name) {
+	case ".dll", ".exe", ".pdb", ".xml", ".winmd", ".pri", ".lib", ".exp", ".so", ".dylib", ".a":
+		return true
+	}
+	for _, suffix := range []string{".deps.json", ".runtimeconfig.json", ".runtimeconfig.dev.json", ".staticwebassets.runtime.json", ".staticwebassets.endpoints.json"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return name == ".ds_store"
+}
+
+// changedCopy returns the first file the project no longer has a copy of. The
+// build lists settings and databases it copies here as well, and the program
+// or the user may have changed them since.
+func changedCopy(bin string) string {
+	var projects []string
+	for _, obj := range intermediates(filepath.Dir(bin)) {
+		projects = append(projects, filepath.Dir(obj))
+	}
+	other := ""
+	err := filepath.WalkDir(bin, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || compiled(path) {
+			return err
+		}
+		rel, err := filepath.Rel(bin, path)
+		if err != nil {
+			return err
+		}
+		// Below bin come the configuration, the framework and maybe more
+		// before the path the file has in the project.
+		for _, project := range projects {
+			// The launcher for other systems is called like its project.
+			if marker(project, d.Name()+".csproj", d.Name()+".fsproj", d.Name()+".vbproj") {
+				return nil
+			}
+			for rest, more := rel, true; more; {
+				if sameFile(path, filepath.Join(project, rest)) {
+					return nil
+				}
+				_, rest, more = strings.Cut(rest, `\`)
+			}
+		}
+		other = rel
+		return fs.SkipAll
+	})
+	if err != nil && other == "" {
+		return filepath.Base(bin)
+	}
+	return other
+}
+
+// sameFile says that two different files hold the same bytes.
+func sameFile(a, b string) bool {
+	x, err := os.Lstat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Lstat(b)
+	if err != nil || !x.Mode().IsRegular() || !y.Mode().IsRegular() || x.Size() != y.Size() || os.SameFile(x, y) {
+		return false
+	}
+	f, err := os.Open(a)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	g, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer g.Close()
+	p, q := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		n, err := io.ReadFull(f, p)
+		m, _ := io.ReadFull(g, q)
+		if n != m || !bytes.Equal(p[:n], q[:m]) {
+			return false
+		}
+		if err != nil {
+			return err == io.EOF || err == io.ErrUnexpectedEOF
+		}
+	}
 }
 
 // dotnetOutput completes the shared rule for bin and obj, which needs git and

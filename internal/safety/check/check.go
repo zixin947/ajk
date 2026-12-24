@@ -28,8 +28,14 @@ func Capture(path string) (Fingerprint, error) {
 	return Fingerprint{dev, ino, info.ModTime()}, nil
 }
 
+// platformSynced knows the names sync folders have only on this system.
+var platformSynced func(lower string) bool
+
 func Synced(name string) bool {
 	n := strings.ToLower(name)
+	if platformSynced != nil && platformSynced(n) {
+		return true
+	}
 	switch n {
 	case "icloud", "icloud drive", "mobile documents", "cloudstorage", "onedrive", "dropbox", "google drive", "googledrive":
 		return true

@@ -30,15 +30,19 @@ AJK finds them, lists them by project, and ticks only what has **been left alone
 
 ## Install
 
-AJK runs on macOS 12 or later, on Intel and Apple silicon. A Windows version is in the works.
+AJK runs on macOS 12 or later, on Intel and Apple silicon, and on 64-bit Windows 10 and 11.
 
-### Desktop app
+### Windows
+
+Download `AJK-windows.zip` from the [Windows release](https://github.com/zixin947/ajk/releases/tag/windows-v0.4.0), unzip it, and double-click `AJK.exe`. There is nothing to install. The app is not code-signed: if Windows blocks the first launch, click More info › Run anyway. The release page also has the command line version and the requirements.
+
+### macOS desktop app
 
 1. Download `AJK-macos.zip` from the [latest release](https://github.com/zixin947/ajk/releases/latest), unzip it, and drag `AJK.app` into Applications.
 2. macOS blocks the first launch, because the app is not notarized by Apple. Open System Settings › Privacy & Security, scroll down, and click Open Anyway.
 3. During the first scan, macOS asks whether AJK may read folders such as Documents. Folders you refuse are skipped.
 
-### Command line
+### macOS command line
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.sh | bash
@@ -169,7 +173,7 @@ Notarization needs a paid Apple developer account, which this project does not h
 <details>
 <summary><b>What about Windows and Linux?</b></summary>
 
-Windows is in the works. There are no Linux packages for now, but you can build from source and use `ajk web`.
+Windows has a [portable version](https://github.com/zixin947/ajk/releases/tag/windows-v0.4.0). There are no Linux packages for now, but you can build from source and use `ajk web`.
 
 </details>
 
