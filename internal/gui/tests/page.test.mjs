@@ -1388,7 +1388,7 @@ test("history says what was cut short, where to look, and promises nothing", asy
     await run.getByText("这 5 项不确定有没有删掉").waitFor();
     const rows = run.locator(".item.check"), row = (text) => rows.filter({ hasText: text });
     assert.equal(await rows.count(), 5);
-    for (const path of ["/Users/sam/code/storefront/node_modules", "/Users/sam/code/storefront/.node_modules.ajk-deleting-ZYXWVUTSRQPONMLKJIHGFEDCBA"]) assert.equal(await row("只在另一个位置").getByText(path, { exact: true }).count(), 1, path);
+    for (const path of ["/Users/sam/code/storefront/node_modules", "/Users/sam/code/storefront/.node_modules.ajk-deleting-ZYXWVUTSRQPONMLKJIHGFEDCBA"]) assert.equal(await row(".node_modules.ajk-deleting-").getByText(path, { exact: true }).count(), 1, path);
     assert.equal(await row("提交过的内容还在仓库里").getByText("/Users/sam/.codex/worktrees/a41f/storefront", { exact: true }).count(), 1);
     assert.equal(await row("分支 codex/cart-rounding").getByText("/Users/sam/code/storefront", { exact: true }).count(), 1);
     assert.equal(await row("缺了会重新下载").getByText("/Users/sam/Library/Caches/go-build", { exact: true }).count(), 1);
@@ -1570,4 +1570,19 @@ test("whoever went to look at the files comes back to a list that knows", async 
     await page.waitForTimeout(300);
     assert.equal(asked, before, "with nothing left to look into there is nothing to ask");
   } finally { await done(); }
+});
+
+test("what waits to be looked into is never said to be untouched because something is there", async () => {
+  // Someone may have installed it again while the rest of the old one still lies beside it.
+  for (const [lang, both, told] of [["zh", /两个位置都看一看[^]*后来新装的/, /没删|没有删|不用管/], ["en", /look in both places[^]*installed later/i, /not deleted|nothing to do/i]]) {
+    const { page, done } = await visit({ lang, past: [interrupted()] }, { path: "#history" });
+    try {
+      await page.locator(".group-head").first().click();
+      for (const path of [".node_modules.ajk-deleting-", "/.Trash/dist 2"]) {
+        const text = await page.locator(".item.check", { hasText: path }).innerText();
+        assert.match(text, both, `${lang} ${path}`);
+        assert.doesNotMatch(text, told, `${lang} ${path}`);
+      }
+    } finally { await done(); }
+  }
 });
