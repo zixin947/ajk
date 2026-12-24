@@ -67,9 +67,9 @@ type Origin struct {
 	What  string    `json:"what"`
 }
 type action struct {
-	At             time.Time
-	Dir, What      string
-	owner, session string
+	At        time.Time
+	Dir, What string
+	owner     string
 }
 
 var applyOrigins func(*scanner)

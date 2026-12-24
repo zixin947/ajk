@@ -170,6 +170,7 @@ func (s *scanner) owner(path string) string {
 
 // Progress is what a scan is doing now. Total is 0 while it is still looking.
 type Progress struct {
+	Phase              string
 	Projects           []LiveProject
 	Found, Done, Total int
 	Current            string

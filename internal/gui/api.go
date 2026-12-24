@@ -385,7 +385,7 @@ func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reus
 	}
 	release, e := clean.Lock(paths)
 	if e != nil {
-		a.scan = object{"status": "error", "error": "正在扫描或清理"}
+		a.scan = object{"status": "error", "phase": "", "error": "正在扫描或清理"}
 		return
 	}
 	a.stale = a.result != nil
@@ -393,7 +393,7 @@ func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reus
 		a.plan = nil
 	}
 	a.projects = nil
-	a.scan = object{"status": "running", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
+	a.scan = object{"status": "running", "phase": "", "startedAt": now(), "finishedAt": "", "current": "", "found": 0, "done": 0, "total": 0, "error": ""}
 	a.rev++
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &operation{cancel: cancel, done: make(chan struct{})}
@@ -413,7 +413,7 @@ func (a *api) beginScan(paths appdir.Paths, cfg appdir.Config, home string, reus
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if ctx.Err() != nil {
-				a.scan = object{"status": "idle", "error": "", "current": "", "done": 0, "total": 0, "found": 0}
+				a.scan = object{"status": "idle", "phase": "", "error": "", "current": "", "done": 0, "total": 0, "found": 0}
 				a.rev++
 			}
 			release()
@@ -432,6 +432,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			return
 		}
 		a.projects = p.Projects
+		a.scan["phase"] = p.Phase
 		a.scan["found"], a.scan["done"], a.scan["total"], a.scan["current"] = p.Found, p.Done, p.Total, p.Current
 		a.rev++
 	}
@@ -495,6 +496,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
 	a.scan["finishedAt"] = now()
+	a.scan["phase"] = ""
 	a.scan["current"] = ""
 	a.rev++
 }

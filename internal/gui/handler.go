@@ -47,7 +47,7 @@ func newHandler(o Options) (http.Handler, *api) {
 	if o.Shell == "" {
 		o.Shell = "web"
 	}
-	a := &api{opts: o, token: rand.Text(), scan: object{"status": "idle", "found": 0, "current": "", "error": "", "startedAt": "", "finishedAt": ""}}
+	a := &api{opts: o, token: rand.Text(), scan: object{"status": "idle", "phase": "", "found": 0, "current": "", "error": "", "startedAt": "", "finishedAt": ""}}
 	a.restore()
 	root, _ := fs.Sub(assets, "assets")
 	static := http.FileServerFS(root)

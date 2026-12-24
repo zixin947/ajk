@@ -151,7 +151,7 @@ func readPrefix(ctx context.Context, path string, remaining *int64, decode func(
 	defer func() { *remaining -= budget - r.N }()
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(nil, 512<<10)
-	for i := 0; i < 16 && scanner.Scan(); i++ {
+	for i := 0; i < 64 && scanner.Scan(); i++ {
 		if ctx.Err() != nil || r.N == 0 && !json.Valid(scanner.Bytes()) {
 			return "", io.ErrUnexpectedEOF
 		}

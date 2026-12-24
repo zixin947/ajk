@@ -232,6 +232,14 @@ func moreRoots(s *scanner, home string, c appdir.Config, candidates map[string][
 			x.memory[dir+"\x00"+id] = remembered{dir, id, now}
 		}
 	})
+	for path := range x.skipped {
+		for root := range candidates {
+			if contains(root, path) {
+				delete(x.skipped, path)
+				break
+			}
+		}
+	}
 	s.result.Skipped = len(x.skipped)
 	s.newSource = func(path string) bool {
 		for d := path; filepath.Dir(d) != d; d = filepath.Dir(d) {

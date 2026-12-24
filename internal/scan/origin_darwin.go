@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -24,10 +23,6 @@ func birth(path string) time.Time {
 	return time.Unix(ts.Sec, ts.Nsec).UTC()
 }
 
-// Accept one literal call only. Interpolated values and computed expressions
-// cannot establish the directory in which a command ran.
-var literal = regexp.MustCompile(`^\s*(?:await\s+)?tools\.exec_command\(\s*\{\s*"?cmd"?\s*:\s*("[^"\\]*"|'[^'\\]*')\s*(?:,\s*"?workdir"?\s*:\s*("[^"\\]*"|'[^'\\]*'))?\s*,?\s*\}\s*\)\s*;?\s*$`)
-
 func commands(owner string, line []byte) []action {
 	if !bytes.Contains(line, []byte("Bash")) && !bytes.Contains(line, []byte("exec_command")) {
 		return nil
@@ -43,9 +38,7 @@ func commands(owner string, line []byte) []action {
 	}
 	var out []action
 	add := func(cmd, dir string) {
-		if a := parseCommand(cmd, dir, e.Timestamp); a.What != "" {
-			out = append(out, a)
-		}
+		out = append(out, shellActions(cmd, dir, e.Timestamp)...)
 	}
 	if owner == "claudecode" {
 		var blocks []struct {
@@ -67,9 +60,7 @@ func commands(owner string, line []byte) []action {
 				add(a.Cmd, a.Workdir)
 			}
 		} else if p.Name == "exec" && p.Type == "custom_tool_call" {
-			if m := literal.FindStringSubmatch(p.Input); m != nil {
-				add(strings.Trim(m[1], "'\""), strings.Trim(m[2], "'\""))
-			}
+			toolCalls(p.Input, "exec_command", add)
 		}
 	}
 	return out
@@ -80,41 +71,20 @@ func resolveDir(d, v string) string {
 	}
 	return filepath.Join(d, v)
 }
-func parseCommand(cmd, d string, at time.Time) action {
-	if strings.ContainsAny(cmd, "$\x60;|<>\r\n#\\*?~(){}") {
-		return action{}
-	}
-	// Keep quoted paths together, refusing unfinished quoting.
-	var args []string
-	for rest := strings.TrimSpace(cmd); rest != ""; rest = strings.TrimSpace(rest) {
-		if rest[0] == '"' || rest[0] == '\'' {
-			v, r, ok := strings.Cut(rest[1:], rest[:1])
-			if !ok || v == "" || r != "" && !strings.HasPrefix(r, " ") {
-				return action{}
-			}
-			args = append(args, v)
-			rest = r
-		} else {
-			v, r, _ := strings.Cut(rest, " ")
-			if strings.ContainsAny(v, "\"'\t") {
-				return action{}
-			}
-			args = append(args, v)
-			rest = r
-		}
-	}
-	if len(args) >= 3 && args[0] == "cd" && args[2] == "&&" {
-		d = resolveDir(d, args[1])
-		args = args[3:]
-	}
+func classify(args []string, d string, at time.Time) action {
 	var words []string
 	for j := 0; j < len(args); j++ {
 		v := args[j]
-		if strings.Contains(v, "&") {
-			return action{}
-		}
+
 		k, val, inline := strings.Cut(v, "=")
 		switch k {
+		case "--silent", "-s", "--recursive", "-r", "--workspace-root", "-w", "--offline", "--quiet":
+			continue
+		case "--filter", "-F":
+			if !inline {
+				j++
+			}
+			continue
 		case "--prefix", "-C", "--dir", "--cwd", "--manifest-path":
 			if !inline {
 				j++
@@ -123,7 +93,7 @@ func parseCommand(cmd, d string, at time.Time) action {
 				}
 				val = args[j]
 			}
-			if val == "" || strings.HasPrefix(val, "-") {
+			if strings.ContainsAny(val, "\x00~*?") || val == "" || strings.HasPrefix(val, "-") {
 				return action{}
 			}
 			if k == "--manifest-path" {
@@ -145,25 +115,20 @@ func parseCommand(cmd, d string, at time.Time) action {
 		switch {
 		case verb == "i" || verb == "ci" || verb == "install" || verb == "add" || verb == "" && tool == "yarn":
 			a.What = "node"
-		case verb == "build" || verb == "run" && words[2] == "build":
-			a.What = "web"
-		case verb == "test" || verb == "run" && words[2] == "test":
-			a.What = "test"
+		case verb == "test" || verb == "build" || verb == "run" || verb == "exec" || verb == "start" || verb == "dev":
+			a.What = "script"
 		}
 	case "cargo":
-		if verb == "build" || verb == "test" || verb == "check" {
+		switch verb {
+		case "build", "test", "check", "run", "clippy", "bench", "doc":
 			a.What = "cargo"
 		}
 	case "gradle", "gradlew":
-		if verb == "build" || verb == "assemble" {
-			a.What = "gradle"
-		}
+		a.What = "gradle"
 	case "pytest", "vitest", "jest":
 		a.What = "test"
-	case "npx":
-		if verb == "playwright" && words[2] == "test" || verb == "vitest" || verb == "jest" {
-			a.What = "test"
-		}
+	case "npx", "bunx", "make", "just", "mvn", "mvnw", "next", "vite", "tauri", "tsc", "turbo":
+		a.What = "script"
 	case "uv":
 		if verb == "venv" || verb == "sync" {
 			a.What = "venv"
@@ -190,11 +155,8 @@ func collect(s *scanner, t writeTable, records []Item) {
 	for _, r := range records {
 		for _, a := range t.Records[r.Path].Commands {
 			a.Dir = resolveDir(r.Project.Root, a.Dir)
-			if !contains(r.Project.Root, a.Dir) {
-				continue
-			}
 			a.owner = r.Agent
-			a.session = r.Project.Root
+
 			s.actions = append(s.actions, a)
 		}
 	}
@@ -216,9 +178,6 @@ func what(i Item) string {
 func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 	var best *Origin
 	for _, a := range actions {
-		if a.session != "" && !contains(i.Project.Root, a.session) {
-			continue
-		}
 		if a.At.After(b) || b.Sub(a.At) > 15*time.Minute || !contains(i.Project.Root, a.Dir) {
 			continue
 		}
@@ -228,7 +187,11 @@ func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 				continue
 			}
 		} else {
-			if a.Dir != filepath.Dir(i.Path) {
+			parent := filepath.Dir(i.Path)
+			if a.Dir != parent && !(a.What == "node" && contains(a.Dir, parent) || a.What == "script" || a.What == "cargo" && contains(parent, a.Dir)) {
+				continue
+			}
+			if !sameProject(i.Project.Root, a.Dir) || !sameProject(i.Project.Root, parent) {
 				continue
 			}
 			switch a.What {
@@ -244,8 +207,8 @@ func matchOrigin(i Item, b time.Time, actions []action, owner string) *Origin {
 				if i.Kind != Build || name != "build" && name != ".gradle" {
 					continue
 				}
-			case "web":
-				if i.Kind != Build || name != "dist" && name != "build" && name != ".next" && name != ".nuxt" {
+			case "script":
+				if !i.Kind.BuildLike() {
 					continue
 				}
 			case "test":
@@ -319,4 +282,19 @@ func origins(s *scanner) {
 	if save := s.result.persist; save != nil {
 		s.result.persist = func() { save(); atomicState(paths.State, "origins.json", fresh) }
 	}
+}
+
+func sameProject(root, d string) bool {
+	if root == "" || !contains(root, d) {
+		return false
+	}
+	for ; d != root; d = filepath.Dir(d) {
+		if filepath.Dir(d) == d || !realDir(d) {
+			return false
+		}
+		if _, e := os.Lstat(filepath.Join(d, ".git")); !os.IsNotExist(e) {
+			return false
+		}
+	}
+	return true
 }

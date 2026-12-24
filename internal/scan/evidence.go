@@ -36,9 +36,15 @@ func (e evidence) writes(owner string) []string {
 			}
 		}
 	}
-	if owner == "codex" && e.Payload.Type == "custom_tool_call" && e.Payload.Name == "apply_patch" {
+	if owner == "codex" && e.Payload.Type == "custom_tool_call" && e.Payload.Name == "exec" {
+		toolCalls(e.Payload.Input, "apply_patch", func(p, _ string) {
+			e.Payload.Name = "apply_patch"
+			e.Payload.Input = p
+			out = append(out, e.writes(owner)...)
+		})
+	} else if owner == "codex" && e.Payload.Type == "custom_tool_call" && e.Payload.Name == "apply_patch" {
 		for _, line := range strings.Split(e.Payload.Input, "\n") {
-			if name, ok := strings.CutPrefix(line, "*** Add File: "); ok {
+			if name, ok := strings.CutPrefix(line, "*** Add File: "); ok && !strings.Contains(name, "${") {
 				out = append(out, name)
 			}
 		}
