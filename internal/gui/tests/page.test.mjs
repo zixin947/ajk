@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, holding, mock, richer, sourced, trend } from "./mock.mjs";
+import { branches, fixture, holding, interrupted, mock, richer, settled, sourced, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -655,6 +655,7 @@ test("a click meant for Cancel never lands on the button that deletes", async ()
     try {
       await dock(page).getByRole("button", { name: "清理…" }).click();
       await sheet(page).getByText(/正在重新检查/).waitFor();
+      await page.waitForFunction(() => !document.querySelector("dialog.sheet").getAnimations().length); // it has come to rest
       const hit = await page.evaluate(() => new Promise((found) => {
         const sheet = document.querySelector("dialog.sheet"), at = sheet.querySelector(".sheet-foot button").getBoundingClientRect();
         new MutationObserver(() => {
@@ -872,9 +873,9 @@ test("every agent has a name and a mark, and an unknown one gets its first lette
 });
 
 test("a new version is only fetched when asked for, and only opened when asked for", async () => {
-  const { page, server, done } = await visit({ shell: "app", update: {}, latest: "v0.4.1", loadMs: 1500 }, { path: "#settings" });
+  const { page, server, done } = await visit({ shell: "app", update: {}, latest: "v0.4.1", byHand: true }, { path: "#settings" });
   try {
-    const row = page.locator(".update");
+    const row = page.locator(".update"), update = server.state.update;
     await row.getByText("还没有检查过更新").waitFor();
     assert.equal(await page.locator(".news").isVisible(), false);
     await row.getByRole("button", { name: "检查更新" }).click();
@@ -883,19 +884,26 @@ test("a new version is only fetched when asked for, and only opened when asked f
     await page.waitForTimeout(600);
     assert.deepEqual(server.calls, [{ name: "update", body: { action: "check" } }], "knowing about it downloads nothing");
     await row.getByRole("button", { name: "看看更新了什么" }).click();
+    await arrived(server, ["update", "shell/notes"]);
     await row.getByRole("button", { name: "更新", exact: true }).click();
     await row.getByText("正在下载 v0.4.1").waitFor();
-    await page.waitForFunction(() => Number(document.querySelector(".load").getAttribute("aria-valuenow")) > 20);
-    assert.match(await row.locator(".path").textContent(), /^\d+(\.\d)? [KM]?B \/ 9\.8 MB$/);
+    update.done = 3e6;
+    await row.getByText("3.0 MB / 9.8 MB", { exact: true }).waitFor();
+    assert.equal(await row.locator(".load").getAttribute("aria-valuenow"), "30");
+    assert.equal(await row.locator(".name").textContent(), "正在下载 v0.4.1");
     assert.equal(await row.getByRole("button").count(), 0);
+    update.done = update.total; // all of it is here, but nobody has looked at it yet
     await row.getByText("正在核对 v0.4.1").waitFor();
+    assert.equal(await row.getByRole("button").count(), 0, "what is not checked cannot be opened");
+    assert.equal(await page.locator(".news").textContent(), "有新版本");
+    update.status = "ready";
+    server.state.rev++;
     await row.getByText("v0.4.1 已经下载好").waitFor();
     assert.equal(await page.locator(".news").textContent(), "新版已就绪");
     assert.ok(await row.getByRole("button", { name: "重新打开" }).evaluate((e) => e === document.activeElement || e.closest(".update") === document.activeElement), "the keyboard stays on this row");
     assert.equal(server.calls.some((c) => c.name === "shell/restart"), false);
     await row.getByRole("button", { name: "重新打开" }).click();
-    await page.waitForTimeout(200);
-    assert.deepEqual(server.calls.map((c) => c.name), ["update", "shell/notes", "update", "shell/restart"]);
+    await arrived(server, ["update", "shell/notes", "update", "shell/restart"]);
   } finally { await done(); }
 });
 
@@ -1178,4 +1186,644 @@ test("folders found by themselves say how, and a long list stays short until ask
     assert.doesNotMatch(await row(7).innerText(), /以前见过/);
     assert.equal(await page.getByRole("button", { name: /自动找到的/ }).count(), 0);
   } finally { await done(); }
+});
+
+// Long enough for the page to have drawn what is going on more than once.
+const progress = async (page, times = 3) => { for (let n = 0; n < times; n++) await page.waitForResponse((r) => r.url().endsWith("/api/progress")); };
+const panel = { path: "?mode=panel", viewport: { width: 360, height: 560 } };
+// A click is answered at once by the page, but its request takes a moment to arrive.
+const arrived = async (server, names) => {
+  const got = () => server.calls.map((c) => c.name);
+  for (let n = 0; n < 150 && got().length < names.length; n++) await new Promise((next) => setTimeout(next, 20));
+  assert.deepEqual(got(), names);
+};
+
+test("a press in the menu bar panel counts, however often it is drawn before the button is let go", async () => {
+  const hold = async (page, name) => {
+    const { x, y, width, height } = await page.getByRole("button", { name }).evaluate((e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await progress(page);
+    await page.mouse.up();
+  };
+  const { page, server, done } = await visit({ shell: "app", stale: true, scanMs: 60000, update: { version: "v0.4.1" } }, panel);
+  try {
+    await page.locator(".busy").waitFor();
+    for (const name of ["有新版本", "退出", "打开 AJK"]) await hold(page, name);
+    assert.equal(server.state.scan.status, "running");
+    await arrived(server, ["scan", "shell/update", "shell/quit", "shell/open"]);
+  } finally { await done(); }
+  const first = await visit({ shell: "app", scanned: false, scanMs: 60000, update: { version: "v0.4.1", status: "downloading", total: 9e6 } }, panel);
+  try {
+    await hold(first.page, "开始扫描");
+    await first.page.getByText("正在扫描").waitFor({ timeout: 3000 });
+    await arrived(first.server, ["scan"]);
+  } finally { await first.done(); }
+});
+
+test("the keyboard stays on a button of the panel while a scan goes on, and after it", async () => {
+  const { page, server, done } = await visit({ shell: "app", stale: true, scanMs: 2500 }, panel);
+  try {
+    const open = page.getByRole("button", { name: "打开 AJK" }), focused = () => page.evaluate(() => document.activeElement.textContent);
+    await page.locator(".busy").waitFor();
+    await open.focus();
+    await progress(page);
+    assert.equal(server.state.scan.status, "running");
+    assert.equal(await focused(), "打开 AJK");
+    await page.getByText("可以放心清理").waitFor();
+    assert.equal(await focused(), "打开 AJK");
+    await page.keyboard.press("Enter");
+    await arrived(server, ["scan", "shell/open"]);
+  } finally { await done(); }
+});
+
+test("a path being typed is left alone when the settings change meanwhile", async () => {
+  const { page, server, done } = await visit({}, { path: "#settings" });
+  try {
+    for (const id of ["add-root", "add-protect"]) {
+      const box = page.locator("#" + id);
+      await box.fill("/Users/sam/half typed");
+      await box.evaluate((e) => e.setSelectionRange(11, 15));
+      // A scan that ends brings the projects it found.
+      server.state.settings.roots.push({ path: `/Users/sam/IdeaProjects/${id}`, sources: ["codex"], removable: false });
+      server.state.rev++;
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // looks at once
+      await page.getByText(`~/IdeaProjects/${id}`).waitFor();
+      assert.deepEqual(await box.evaluate((e) => [e.value, document.activeElement === e, e.selectionStart, e.selectionEnd]), ["/Users/sam/half typed", true, 11, 15], id);
+    }
+    // What was added leaves its own box, and only that one.
+    await page.locator("#add-root").fill("/Volumes/new");
+    await page.keyboard.press("Enter");
+    await page.locator(".setting .name", { hasText: "/Volumes/new" }).waitFor();
+    await page.getByText("已保存").waitFor();
+    assert.equal(await page.locator("#add-root").inputValue(), "");
+    assert.equal(await page.locator("#add-protect").inputValue(), "/Users/sam/half typed");
+  } finally { await done(); }
+});
+
+test("a choice that could not be saved goes back to what it was", async () => {
+  const { page, server, done } = await visit({ autoClean: { enabled: true } }, { path: "#settings" });
+  try {
+    await page.route("**/api/settings", (route) => route.fulfill({ status: 500, json: { code: "config", error: "配置写不进去" } }));
+    const groups = page.locator("main .seg"), stuck = [];
+    assert.equal(await groups.count(), 6);
+    for (const group of await groups.all()) {
+      const chosen = () => group.locator("[aria-checked=true]").textContent(), was = await chosen();
+      const answer = page.waitForResponse("**/api/settings");
+      await group.locator("[aria-checked=false]").first().click();
+      await answer;
+      await page.waitForTimeout(100);
+      if (await chosen() !== was) stuck.push(await group.getAttribute("aria-label"));
+    }
+    assert.deepEqual(stuck, [], "these still show what was not saved");
+    await page.unroute("**/api/settings");
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.equal(server.state.settings.theme, "dark");
+  } finally { await done(); }
+});
+
+test("details of a run that did not load are asked for again, those that did are not", async () => {
+  const { page, server, done } = await visit({}, { path: "#history" });
+  try {
+    await page.route("**/api/history/detail", (route) => route.abort(), { times: 1 });
+    const run = page.locator(".group-head").first();
+    await run.click();
+    await page.getByText("操作没有成功，请重试。").waitFor();
+    await run.click();
+    await run.click();
+    await page.getByText("yarn install").waitFor({ timeout: 3000 });
+    await run.click();
+    await run.click();
+    await page.getByText("yarn install").waitFor();
+    assert.deepEqual(server.calls.map((c) => c.name), ["history/detail"]);
+  } finally { await done(); }
+});
+
+test("a clean-up that cannot start says why once, however often it is tried", async () => {
+  const { page, done } = await visit();
+  try {
+    let tries = 0;
+    await page.route("**/api/clean", (route) => route.fulfill({ status: 409, json: ++tries < 3 ? { code: "busy", error: "" } : { code: "config", error: "配置不可读" } }));
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    const go = sheet(page).locator(".danger:enabled");
+    for (let n = 0; n < 3; n++) {
+      const answer = page.waitForResponse("**/api/clean");
+      await go.click();
+      await answer;
+      await go.waitFor();
+    }
+    assert.deepEqual(await page.locator(".foot-error").allTextContents(), ["配置不可读"]);
+    await page.unroute("**/api/clean");
+    await go.click();
+    await page.getByText("清理了 8 项").waitFor();
+  } finally { await done(); }
+});
+
+// WebKit has no innerText for a row that is still unfolding, and a check for
+// what must not be there would pass on nothing at all. So wait until all is
+// still, and make sure there is something to read.
+const words = async (page, target) => {
+  await still(page);
+  const all = await target.allInnerTexts();
+  assert.ok(all.length > 0 && all.every((text) => text.trim()), "there is nothing to read");
+  return all.join();
+};
+
+// Cleans what is ticked, and waits for the page to say how it went.
+async function cleanAll(page) {
+  await dock(page).locator(".btn.ink").click();
+  await sheet(page).locator(".danger:enabled").click();
+  await page.locator(".summary.finished").waitFor();
+}
+const deep = "/Users/sam/code/" + "a-rather-long-folder-name/".repeat(9) + ".target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+// What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
+const watchCopies = (page, modern) => page.evaluate((modern) => {
+  window.copied = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: modern ? { writeText: async (text) => { window.copied.push(text); } } : undefined });
+  addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
+}, modern);
+
+test("what changed just before its turn is said to be skipped, not to have failed", async () => {
+  const { page, done } = await visit({ skip: ["id-1", "id-3"] });
+  try {
+    await cleanAll(page);
+    const skips = page.locator(".skips");
+    await skips.getByText("跳过了 2 项", { exact: true }).waitFor({ timeout: 3000 }); // and not the four that the plan's own count would make
+    assert.equal(await skips.getByText("还在原来的位置").count(), 1);
+    assert.equal(await skips.locator("li", { hasText: "~/code/storefront/node_modules" }).count(), 1);
+    assert.equal(await skips.locator("li", { hasText: "依赖清单或锁文件变了" }).count(), 2);
+    assert.equal(await page.locator(".failures").count(), 0);
+    assert.doesNotMatch(await page.locator(".summary").innerText(), /没有清理|失败|恢复依据/);
+    assert.match(await page.locator(".summary").innerText(), /清理了 6 项/);
+  } finally { await done(); }
+});
+
+test("when everything was skipped, nothing is said to have failed or to be gone", async () => {
+  const { page, done } = await visit({ skip: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(page);
+    const summary = page.locator(".summary");
+    await summary.getByText("跳过了 8 项，没有删除文件").waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await summary.innerText(), /没有清理成功|0 项|已腾出/);
+    assert.equal(await page.locator(".face.happy").count(), 0);
+  } finally { await done(); }
+});
+
+test("a deletion that stopped half way says where the rest is, and the path can be copied", async () => {
+  for (const modern of [true, false]) {
+    const { page, done } = await visit({ skip: ["id-1"], fail: ["id-7"], stuck: { "id-4": { path: deep } } });
+    try {
+      await cleanAll(page);
+      const failures = page.locator(".failures"), item = failures.locator("li", { hasText: "ledger-engine/target" });
+      await failures.getByText("2 项没有清理").waitFor();
+      await item.getByText(deep, { exact: true }).waitFor({ timeout: 3000 }); // all of it, not shortened
+      assert.match(await item.innerText(), /没有删完[^]*剩下的文件没有丢[^]*重新扫描[^]*重新安装或构建/);
+      assert.doesNotMatch(await item.innerText(), /unlinkat|暂存/);
+      assert.equal(await failures.locator("li", { hasText: "forecast/.venv" }).getByText("正被占用").count(), 1);
+      await watchCopies(page, modern);
+      await item.getByRole("button", { name: "复制路径" }).click();
+      await page.getByText("已复制").waitFor();
+      assert.deepEqual(await page.evaluate(() => window.copied), [deep]);
+    } finally { await done(); }
+  }
+});
+
+test("a worktree that kept its other name is whole, so the page says to name it back", async () => {
+  const items = fixture(), tree = items.find((i) => i.kind === "worktree" && !i.protected), away = tree.path.replace("storefront", ".ajk-probe-ABC");
+  const { page, done } = await visit({ platform: "windows", items: [{ ...tree, defaultSelected: true }], stuck: { [tree.id]: { path: away, error: `改回失败，工作树位于 "${away}": Access is denied.` } } });
+  try {
+    await cleanAll(page);
+    const said = page.locator(".failures li");
+    await said.getByText(away, { exact: true }).waitFor({ timeout: 3000 });
+    assert.match(await said.innerText(), /没能改回来[^]*里面的文件没有动[^]*改回 storefront/);
+    assert.doesNotMatch(await said.innerText(), /再清理一次|Access is denied/, "it may hold work, so nobody is told to clean it");
+  } finally { await done(); }
+});
+
+test("history says what was cut short, where to look, and promises nothing", async () => {
+  const { page, done } = await visit({ past: [interrupted()] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    await run.getByText("5 项需要核对").waitFor({ timeout: 3000 });
+    assert.equal(await run.getByRole("button", { name: "撤销" }).count(), 0);
+    await run.locator(".group-head").click();
+    await run.getByText("这 5 项不确定有没有删掉").waitFor();
+    const rows = run.locator(".item.check"), row = (text) => rows.filter({ hasText: text });
+    assert.equal(await rows.count(), 5);
+    for (const path of ["/Users/sam/code/storefront/node_modules", "/Users/sam/code/storefront/.node_modules.ajk-deleting-ZYXWVUTSRQPONMLKJIHGFEDCBA"]) assert.equal(await row(".node_modules.ajk-deleting-").getByText(path, { exact: true }).count(), 1, path);
+    assert.equal(await row("提交过的内容还在仓库里").getByText("/Users/sam/.codex/worktrees/a41f/storefront", { exact: true }).count(), 1);
+    assert.equal(await row("分支 codex/cart-rounding").getByText("/Users/sam/code/storefront", { exact: true }).count(), 1);
+    assert.equal(await row("缺了会重新下载").getByText("/Users/sam/Library/Caches/go-build", { exact: true }).count(), 1);
+    assert.equal(await row("自己移回来").getByText("/Users/sam/.Trash/dist 2", { exact: true }).count(), 1);
+    assert.doesNotMatch(await words(page, rows), /已删除|可还原|恢复用|操作未确认完成|撤销/);
+    // What has a result is told apart from what has none.
+    const others = run.locator(".item:not(.check)");
+    assert.equal(await others.filter({ hasText: "恢复用 yarn install" }).count(), 1);
+    assert.match(await words(page, others.filter({ hasText: "~/code/site/node_modules" })), /跳过了，没有删/);
+    assert.equal(await others.filter({ hasText: "~/code/site/node_modules" }).locator(".why").count(), 0, "skipped is no failure");
+    assert.equal(await others.filter({ hasText: "剩下的文件没有丢" }).getByText("/Users/sam/code/site/.dist.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ", { exact: true }).count(), 1);
+    await watchCopies(page, true);
+    await row("自己移回来").getByRole("button", { name: "复制路径" }).last().click();
+    await page.getByText("已复制").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.copied), ["/Users/sam/.Trash/dist 2"]);
+  } finally { await done(); }
+});
+
+test("undo is still offered for the rest of such a run, and says it leaves these alone", async () => {
+  const { page, done } = await visit({ past: [{ ...interrupted(), undoable: true }] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    assert.equal(await run.getByRole("button", { name: "撤销" }).count(), 1);
+    await run.locator(".group-head").click();
+    await run.getByText("“撤销”也不包括它们").waitFor({ timeout: 3000 });
+    assert.equal(await run.locator(".item.check").getByRole("button", { name: "撤销" }).count(), 0);
+  } finally { await done(); }
+});
+
+test("a clean-up still going on has nothing to look into yet", async () => {
+  const { page, server, done } = await visit({ stepMs: 60000, past: [{ ...interrupted(), runId: "live", pending: 1 }] });
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger:enabled").click();
+    await page.locator(".summary.working").waitFor();
+    server.state.run.runId = "live";
+    server.state.rev++;
+    await page.reload();
+    await page.locator(".summary.working").waitFor();
+    await page.evaluate(() => { location.hash = "history"; });
+    const run = page.locator(".group").first();
+    await run.getByText("中途中断").waitFor();
+    assert.doesNotMatch(await run.innerText(), /需要核对/);
+    server.state.run.status = "error";
+    server.state.rev++;
+    await run.getByText("1 项需要核对").waitFor({ timeout: 3000 });
+  } finally { await done(); }
+});
+
+test("long paths stay inside the page, wherever it says where files are", async () => {
+  for (const lang of ["zh", "en"]) for (const width of [1080, 460]) {
+    const wide = () => { const view = document.querySelector("main"), edge = view.getBoundingClientRect().right; return [view.scrollWidth - view.clientWidth, ...[...document.querySelectorAll(".place, .place *, .say")].map((e) => e.getBoundingClientRect().right - edge).filter((over) => over > 0)]; };
+    const { page, done } = await visit({ lang, skip: ["id-1"], stuck: { "id-4": { path: deep } }, past: [interrupted(undefined, "/Users/sam/" + "a-rather-long-folder-name/".repeat(9).slice(0, -1))] }, { viewport: { width, height: 740 } });
+    try {
+      await cleanAll(page);
+      await page.locator(".failures .place").waitFor({ timeout: 3000 });
+      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result`);
+      if (lang === "en") assert.doesNotMatch(await page.locator(".summary").innerText(), /[一-鿿]/);
+      await page.evaluate(() => { location.hash = "history"; });
+      await page.locator(".group-head").filter({ hasText: lang === "zh" ? "需要核对" : "to check" }).click();
+      await page.locator(".item.check .place").first().waitFor();
+      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history`);
+      if (lang === "en") assert.doesNotMatch(await words(page, page.locator(".group.open")), /[一-鿿]/);
+    } finally { await done(); }
+  }
+});
+
+test("what was cut short but is known by now reads plainly, and asks nothing of anyone", async () => {
+  const { page, done } = await visit({ past: [settled()] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    assert.doesNotMatch(await run.innerText(), /需要核对|失败/);
+    await run.locator(".group-head").click();
+    const rows = run.locator(".item"), row = (text) => rows.filter({ hasText: text });
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 6);
+    // It may have been named back by hand after part of it went, so being there is all that is said.
+    assert.match(await words(page, row("~/code/storefront/node_modules")), /node_modules\s+还在原来的位置$/);
+    assert.match(await words(page, row("~/code/older/node_modules")), /已经不在了/);
+    assert.match(await words(page, row("分支 codex/cart-rounding")), /storefront\s+还在原来的位置$/);
+    // One was installed again since. There is nothing to restore.
+    assert.match(await words(page, row("~/code/site/node_modules")), /原来的那份已经不在了，现在这里是新的，不用管$/);
+    assert.match(await words(page, row("~/Library/Caches/go-build")), /缺了会自动重新下载，不用管$/);
+    // A word this page does not know yet is no failure, and is not passed over in silence.
+    assert.match(await words(page, row("~/code/notes-app/dist")), /清理到这里时停下了，可以打开原来的位置看一看$/);
+    assert.equal(await rows.filter({ hasText: "恢复用" }).count(), 1, "only for what is gone");
+    assert.equal(await run.locator(".why, .place, .bad, .check, .ask").count(), 0, "no failure, and nowhere to look");
+    assert.doesNotMatch(await words(page, run), /中断了|核对|复制路径|0 B$/);
+  } finally { await done(); }
+  const other = await visit({ lang: "en", past: [settled()] }, { path: "#history" });
+  try {
+    await other.page.locator(".group-head").first().click();
+    await other.page.getByText("It is still where it was", { exact: true }).first().waitFor({ timeout: 3000 });
+    for (const said of ["What is here now is new", "is downloaded again", "You can open the place and look"]) assert.equal(await other.page.locator(".item .say", { hasText: said }).count(), 1, said);
+    assert.doesNotMatch(await words(other.page, other.page.locator(".group").first()), /[一-鿿]/);
+  } finally { await other.done(); }
+});
+
+test("history says how many were skipped before a run is opened", async () => {
+  const run = (runId, extra) => ({ ...interrupted(), runId, pending: undefined, complete: true, bytes: 0, ...extra });
+  const { page, done } = await visit({ past: [run("a", { success: 0, failed: 0, skipped: 2 }), run("b", { success: 3, failed: 1, skipped: 1, bytes: 1e9 }), run("c", { success: 0, failed: 0, skipped: undefined })] }, { path: "#history" });
+  try {
+    const facts = (n) => page.locator(".group-head").nth(n).locator(".path");
+    await facts(0).waitFor();
+    assert.deepEqual([await facts(0).textContent(), await facts(1).textContent(), await facts(2).textContent()], ["2 项跳过", "3 项 · 1 项失败 · 1 项跳过", "0 项"]);
+    assert.equal(await page.locator(".group-head").nth(0).locator(".care").count(), 0, "skipped is no failure");
+  } finally { await done(); }
+});
+
+test("while cleaning, what is skipped does not look like a failure", async () => {
+  const { page, done } = await visit({ skip: ["id-1"], fail: ["id-7"], stepMs: 500 });
+  try {
+    for (const name of ["storefront", "forecast"]) await page.locator(".group-head", { hasText: name }).click();
+    await dock(page).locator(".btn.ink").click();
+    await sheet(page).locator(".danger:enabled").click();
+    await page.locator('[data-row="id-7"].missed').waitFor();
+    assert.equal(await page.locator(".summary.working").count(), 1);
+    assert.equal(await page.locator('[data-row="id-1"]').isVisible(), true);
+    assert.equal(await page.locator('[data-row="id-1"].missed').count(), 0);
+  } finally { await done(); }
+});
+
+test("when all of it failed, or stopped before it began, that is said once", async () => {
+  const { page, server, done } = await visit({ fail: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(page);
+    const summary = page.locator(".summary"), times = async (text) => (await summary.innerText()).split(text).length - 1;
+    assert.equal(await times("没有清理"), 1);
+    assert.equal(await summary.locator(".headline").textContent(), "8 项没有清理");
+    assert.equal(await summary.locator(".failures li", { hasText: "正被占用" }).count(), 8);
+    Object.assign(server.state.run, { status: "error", items: [], failed: 0, error: "清理中途停止: 历史写不进去" });
+    server.state.rev++;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await summary.getByText("历史写不进去").waitFor();
+    assert.equal(await summary.locator(".headline").textContent(), "没有清理成功");
+    assert.doesNotMatch(await summary.innerText(), /0 项/);
+  } finally { await done(); }
+  const skipped = await visit({ skip: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(skipped.page);
+    await skipped.page.locator(".skips").waitFor();
+    assert.equal((await skipped.page.locator(".summary").innerText()).split("跳过了").length - 1, 1);
+  } finally { await skipped.done(); }
+});
+
+test("once the half that is left has moved, the old entry is in no list, sum or choice", async () => {
+  const { page, done } = await visit({ stuck: { "id-4": { path: deep } } });
+  try {
+    await cleanAll(page);
+    await still(page); // the old list has faded away
+    assert.equal(await page.locator(".group-head", { hasText: "ledger-engine" }).count(), 0);
+    await dock(page).getByText("没有选中任何项").waitFor();
+    assert.equal(await dock(page).locator(".btn.ink").isDisabled(), true);
+    await page.getByRole("button", { name: "完成" }).click();
+    await still(page);
+    assert.match(await page.locator(".summary").innerText(), /共找到 12\.0 GB/); // 24.0 before, of which 5.7 went and 6.3 moved
+  } finally { await done(); }
+});
+
+test("whoever went to look at the files comes back to a list that knows", async () => {
+  const late = interrupted(), { page, server, done } = await visit({ past: [late] });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" }), entry = server.state.history[0];
+    let asked = 0;
+    page.on("request", (r) => { if (r.url().endsWith("/api/state")) asked++; });
+    // Files that are moved or thrown away elsewhere are nothing the backend announces.
+    entry.pending = 2;
+    await page.evaluate(() => { location.hash = "history"; });
+    await run.getByText("2 项需要核对").waitFor({ timeout: 2000 });
+    await run.locator(".group-head").click();
+    await run.locator(".item.check").first().waitFor();
+    delete entry.pending;
+    late.items = settled().items;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await run.getByText("已经不在了", { exact: true }).waitFor({ timeout: 2000 });
+    assert.doesNotMatch(await words(page, run), /核对/);
+    const before = asked;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(300);
+    assert.equal(asked, before, "with nothing left to look into there is nothing to ask");
+  } finally { await done(); }
+});
+
+test("what waits to be looked into is never said to be untouched because something is there", async () => {
+  // Someone may have installed it again while the rest of the old one still lies beside it.
+  for (const [lang, both, told] of [["zh", /两个位置都看一看[^]*后来新装的/, /没删|没有删|不用管/], ["en", /look in both places[^]*installed later/i, /not deleted|nothing to do/i]]) {
+    const { page, done } = await visit({ lang, past: [interrupted()] }, { path: "#history" });
+    try {
+      await page.locator(".group-head").first().click();
+      for (const path of [".node_modules.ajk-deleting-", "/.Trash/dist 2"]) {
+        const text = await words(page, page.locator(".item.check", { hasText: path }));
+        assert.match(text, both, `${lang} ${path}`);
+        assert.doesNotMatch(text, told, `${lang} ${path}`);
+      }
+    } finally { await done(); }
+  }
+});
+
+test("coming back reads the open runs again, even when as many are left to look into", async () => {
+  const one = interrupted(), was = one.items.find((i) => i.id === "p4"), now = { ...structuredClone(was), id: "p9", path: "/Users/sam/code/notes-app/node_modules" };
+  Object.assign(one, { pending: 1, items: [was, { ...now, pending: undefined, settled: "untouched" }] });
+  const { page, server, done } = await visit({ past: [one] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "1 项需要核对" }), check = run.locator(".item.check"), back = () => page.evaluate(() => dispatchEvent(new Event("focus")));
+    const reads = () => server.calls.filter((c) => c.name === "history/detail").length;
+    await run.locator(".group-head").click();
+    await check.getByText(was.path, { exact: true }).waitFor();
+    // Nothing is different: it is read again, and not a single piece is drawn again.
+    await page.evaluate(() => { window.drawn = 0; new MutationObserver((all) => { window.drawn += all.length; }).observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true }); });
+    const copy = check.getByRole("button", { name: "复制路径" }).first();
+    await copy.focus();
+    const before = reads();
+    await back();
+    for (let n = 0; n < 100 && reads() === before; n++) await page.waitForTimeout(20);
+    assert.equal(reads(), before + 1, "it was read again");
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => window.drawn), 0);
+    assert.equal(await copy.evaluate((e) => document.activeElement === e), true);
+    // One was dealt with and another is not to be read just now. Still one, but not the same one.
+    one.items = [{ ...was, pending: undefined, settled: "gone" }, now];
+    await page.evaluate(() => { window.blank = false; new MutationObserver(() => { if (document.querySelector("main .loading")) window.blank = true; }).observe(document.querySelector("main"), { childList: true, subtree: true }); });
+    await back();
+    await check.getByText(now.path, { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await check.getByText(was.path, { exact: true }).count(), 0);
+    // And when the number does change, what was open does not go blank first.
+    one.items = [{ ...was, pending: undefined, settled: "gone" }, { ...now, pending: undefined, settled: "untouched" }];
+    delete server.state.history[0].pending;
+    await back();
+    await page.locator(".group.open").getByText("还在原来的位置").waitFor({ timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.blank), false);
+  } finally { await done(); }
+});
+
+test("in a very narrow window the bar at the foot folds, and its button stays inside", async () => {
+  for (const lang of ["en", "zh"]) for (const width of [320, 360]) {
+    const { page, done } = await visit({ lang, skip: ["id-1"], stuck: { "id-4": { path: deep } } }, { viewport: { width, height: 740 } });
+    const over = () => page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, Math.max(0, document.querySelector(".dock-in .btn.ink").getBoundingClientRect().right - innerWidth)]; });
+    try {
+      await dock(page).waitFor();
+      assert.deepEqual(await over(), [0, 0], `${lang} ${width}`);
+      await cleanAll(page);
+      assert.deepEqual(await over(), [0, 0], `${lang} ${width}, with a result`);
+    } finally { await done(); }
+  }
+});
+
+// Holds what moves a sheet at its start and in its middle, and notes where it
+// is. The page keeps the record, so nothing races a fifth of a second. stay
+// keeps a closing one on the page until it is let go.
+const watchSheets = (page, stay = false) => page.evaluate((stay) => {
+  window.moves = []; window.closing = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...how) {
+    const a = animate.apply(this, how), { duration } = a.effect.getComputedTiming();
+    if (!this.matches("dialog.sheet") || how[0].some((k) => "height" in k)) return a; // growing into its answer is another matter
+    a.pause();
+    const at = [0, 0.5, 0.999].map((k) => { a.currentTime = duration * k; const { left, top, right, bottom } = this.getBoundingClientRect(); return { left, top, right, bottom, x: (left + right) / 2, y: (top + bottom) / 2, opacity: Number(getComputedStyle(this).opacity) }; });
+    window.moves.push({ duration, at, open: this.open });
+    a.currentTime = 0;
+    if (stay && !this.open) window.closing.push(a); else a.play();
+    return a;
+  };
+}, stay);
+const middle = (target) => target.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+const inside = ({ left, top, right, bottom }, { width, height }) => left >= 0 && top >= 0 && right <= width && bottom <= height;
+
+test("a sheet comes out of the button that was pressed, and never leaves the window", async () => {
+  const held = holding(), plan = (kinds) => ({ enabled: true, preview: { at: new Date().toISOString(), runAfter: new Date(Date.now() + 864e5).toISOString(), bytes: 2e9, items: kinds.map((path) => ({ path, bytes: 1e9 })) } });
+  for (const viewport of [{ width: 1080, height: 740 }, { width: 640, height: 480 }]) for (const how of ["mouse", "keyboard"]) {
+    const { page, done } = await visit({ held, autoClean: plan(["/Users/sam/code/a/dist", "/Users/sam/code/b/dist"]) }, { viewport });
+    try {
+      await page.locator(".group-head", { hasText: "正被程序占用" }).click();
+      await still(page);
+      await watchSheets(page);
+      for (const [button, say] of [[dock(page).locator(".btn.ink"), "clean"], [page.getByRole("button", { name: "看看是哪些" }), "list"], [page.getByRole("button", { name: "停止占用…" }).first(), "stop"]]) {
+        await button.scrollIntoViewIfNeeded();
+        const from = await middle(button);
+        if (how === "mouse") await button.click(); else { await button.focus(); await page.keyboard.press("Enter"); }
+        await sheet(page).waitFor();
+        const { at: [first, half, last], duration } = await page.evaluate(() => window.moves.at(-1)), word = `${say} ${how} ${viewport.width}`;
+        const off = (p) => Math.hypot(p.x - from.x, p.y - from.y);
+        assert.ok(off(first) < 90 && off(first) < off(half) && off(half) < off(last), `${word}: starts ${off(first)} px from the button, then ${off(half)}, then ${off(last)}`);
+        assert.ok(first.right - first.left < (last.right - last.left) * 0.6, `${word}: starts small`);
+        assert.ok(first.opacity < 0.05 && last.opacity > 0.98, word);
+        assert.ok([first, half, last].every((p) => inside(p, viewport)), `${word}: ${JSON.stringify([first, half, last])}`);
+        assert.ok(Math.abs(last.x - viewport.width / 2) < 2 && Math.abs(last.y - viewport.height / 2) < 2, `${word}: ends in the middle`);
+        assert.ok(duration >= 180 && duration <= 260, `${word}: ${duration} ms`);
+        await page.keyboard.press("Escape");
+        await sheet(page).waitFor({ state: "detached" });
+        assert.equal(await button.evaluate((e) => document.activeElement === e), true, `${word}: the keyboard is back where it was`);
+        if (how === "keyboard") continue;
+        await button.dblclick(); // the second click falls on the sheet as it passes, and neither presses nor closes it
+        await page.waitForTimeout(300);
+        assert.equal(await page.locator("dialog[open]").count(), 1, `${word}: a double click opens it once`);
+        await page.keyboard.press("Escape");
+        await sheet(page).waitFor({ state: "detached" });
+      }
+    } finally { await done(); }
+  }
+});
+
+test("a sheet that closes is gone at once for everything but the eye", async () => {
+  const { page, server, done } = await visit({ stepMs: 400 });
+  const go = dock(page).locator(".btn.ink"), danger = sheet(page).locator(".danger");
+  const open = async () => { await go.click(); await danger.waitFor(); await still(page); await page.waitForTimeout(420); };
+  try {
+    await watchSheets(page, true);
+    for (const close of [() => page.keyboard.press("Escape"), () => sheet(page).getByRole("button", { name: "取消" }).click(), () => page.mouse.click(8, 400)]) {
+      await open();
+      const before = await sheet(page).evaluate((e) => e.getBoundingClientRect().toJSON()), at = await middle(danger);
+      await close();
+      await page.waitForFunction(() => window.closing.length === 1);
+      const { duration, at: [first] } = await page.evaluate(() => window.moves.at(-1));
+      assert.ok(duration >= 120 && duration <= 180, `${duration} ms`);
+      for (const side of ["left", "top", "right", "bottom"]) assert.ok(Math.abs(first[side] - before[side]) < 0.6, `it jumped: ${side} ${before[side]} to ${first[side]}`);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      assert.equal(await go.evaluate((e) => document.activeElement === e), true, "the keyboard is back where it was");
+      const under = () => page.evaluate(() => [document.querySelectorAll(".group.open").length, document.querySelector(".dock-label").textContent].join());
+      const was = await under();
+      await page.mouse.click(at.x, at.y); // where the button that deletes can still be seen
+      assert.deepEqual(server.calls.filter((c) => c.name === "clean"), []);
+      assert.equal(await under(), was, "nor does it reach the row behind");
+      // Open again before it has faded: there is one sheet, and it works.
+      await open();
+      assert.equal(await page.locator("dialog").count(), 1);
+      assert.equal(await page.locator(".veil").count(), 0);
+      await page.evaluate(() => { window.closing.length = 0; });
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => window.closing.length === 1);
+      await page.evaluate(() => window.closing.pop().finish());
+      await page.waitForFunction(() => !document.querySelector("dialog, .veil"));
+    }
+    // The clean-up does not wait for the sheet to fade: here it never does.
+    await open();
+    await danger.click();
+    await page.locator(".summary.working").waitFor();
+    await page.getByText("清理了 8 项").waitFor();
+    assert.equal(await page.evaluate(() => window.closing.length), 1);
+  } finally { await done(); }
+});
+
+test("without a button to come from a sheet still opens, and with reduced motion nothing moves", async () => {
+  const { page, done } = await visit({ held: holding(), planMs: 300 });
+  try {
+    await page.locator(".group-head", { hasText: "正被程序占用" }).click();
+    await still(page);
+    await watchSheets(page);
+    // The list is drawn again under the press, so its button is no longer there.
+    await page.getByRole("button", { name: "停止占用…" }).first().evaluate((e) => { e.addEventListener("click", () => e.remove(), { capture: true, once: true }); e.click(); });
+    await sheet(page).waitFor();
+    const { at: [first, , last] } = await page.evaluate(() => window.moves.at(-1));
+    assert.ok(Math.abs(first.x - last.x) < 2 && Math.abs(first.y - last.y) < 20, JSON.stringify([first, last]));
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+  } finally { await done(); }
+  const calm = await visit({ stale: true, scanMs: 700, planMs: 300 }, { reducedMotion: "reduce" });
+  try {
+    await watchSheets(calm.page);
+    for (let n = 0; n < 3; n++) {
+      await dock(calm.page).locator(".btn.ink").click();
+      await sheet(calm.page).waitFor();
+      await calm.page.keyboard.press("Escape");
+      assert.equal(await calm.page.evaluate(() => new Promise((next) => requestAnimationFrame(() => next(document.querySelectorAll("dialog, .veil").length)))), 0);
+    }
+    assert.deepEqual(await calm.page.evaluate(() => window.moves), []);
+    await calm.page.getByText("可以放心清理").waitFor(); // and the scan that had made way goes on
+  } finally { await calm.done(); }
+});
+
+test("icon buttons and choices give a little when pressed, and the press still counts at their very edge", async () => {
+  const { page, server, done } = await visit({}, { path: "#settings" });
+  const scale = (target) => target.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  try {
+    const add = page.getByRole("button", { name: "移除 /Volumes/work" }), dark = page.getByRole("radio", { name: "深色" });
+    for (const [button, to, call] of [[dark, 0.96, "settings"], [add, 0.92, "roots"]]) {
+      await button.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      const { left, top, height } = await button.evaluate((e) => e.getBoundingClientRect().toJSON());
+      const calls = server.calls.length;
+      await page.mouse.move(left + 0.4, top + height / 2);
+      assert.equal(await scale(button), 1);
+      await page.mouse.down();
+      await page.waitForFunction(([e, to]) => Math.abs(new DOMMatrix(getComputedStyle(e).transform).a - to) < 0.001, [await button.elementHandle(), to], { timeout: 2000 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.deepEqual(server.calls.slice(calls).map((c) => c.name), [call], `a press at the edge of ${call} was lost`);
+    }
+    const seconds = await page.locator(".tool, .seg button").evaluateAll((all) => [...new Set(all.map((e) => { const s = getComputedStyle(e), n = s.transitionProperty.split(", ").indexOf("transform"); return s.transitionDuration.split(", ")[n]; }))]);
+    assert.deepEqual(seconds, ["0.12s"]);
+  } finally { await done(); }
+  // One that is off does not answer, and with reduced motion none does.
+  const off = await visit({ scanned: false, scanMs: 60000 });
+  try {
+    const again = off.page.getByRole("button", { name: "重新扫描" });
+    await off.page.locator(".top.busy").waitFor();
+    const at = await middle(again);
+    await off.page.mouse.move(at.x, at.y);
+    await off.page.mouse.down();
+    await off.page.waitForTimeout(200);
+    assert.equal(await scale(again), 1);
+    await off.page.mouse.up();
+  } finally { await off.done(); }
+  const calm = await visit({}, { path: "#settings", reducedMotion: "reduce" });
+  try {
+    for (const button of [calm.page.getByRole("radio", { name: "深色" }), calm.page.getByRole("button", { name: "移除 /Volumes/work" })]) {
+      const at = await middle(button);
+      await calm.page.mouse.move(at.x, at.y);
+      await calm.page.mouse.down();
+      await calm.page.waitForTimeout(100);
+      assert.equal(await scale(button), 1);
+      await calm.page.mouse.move(4, 300);
+      await calm.page.mouse.up();
+    }
+  } finally { await calm.done(); }
 });

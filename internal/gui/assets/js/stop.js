@@ -16,20 +16,21 @@ export function heldBy(holders) {
 
 // Stops what keeps one folder in use. It deletes nothing: the folder is ticked
 // at the end, and the usual clean-up takes it from there.
-export function confirmStop(item) {
+export function confirmStop(item, from) {
   let gone = false;
   const asked = new AbortController(), release = hold();
-  const { title, body, foot, close, dialog } = sheet(() => { gone = true; asked.abort(); release(); });
+  const { title, body, foot, close, dialog } = sheet(() => { gone = true; asked.abort(); release(); }, from);
   const ask = (path, more) => send(path, { scanId: store.state.result?.scanId, id: item.id, ...more }, { quiet: true, signal: asked.signal });
   const same = (holders) => holders.map(({ pid, started }) => ({ pid, started }));
 
   // Return must not stop anything by accident, so the first button has the focus.
   const show = (name, parts, buttons) => {
-    grow(dialog, () => {
+    const change = () => {
       title.textContent = name;
       body.replaceChildren();
       add(body, parts);
-    }, body);
+    };
+    if (body.firstChild) grow(dialog, change, body); else change(); // the first words come with the sheet
     foot.replaceChildren(...buttons);
     buttons[0].focus();
   };

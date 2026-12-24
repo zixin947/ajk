@@ -1,8 +1,9 @@
 import { h, add, icon, mark, button, toast } from "../dom.js";
 import { t, reason } from "../i18n.js";
 import { size, sizeParts, clock, tilde } from "../format.js";
-import { store, send, busy } from "../store.js";
+import { store, send, load, busy } from "../store.js";
 import { growth } from "../trend.js";
+import { left, unsure } from "../place.js";
 
 export function historyView() {
   const column = h("div", { class: "column" });
@@ -10,16 +11,40 @@ export function historyView() {
   const open = new Set();
   let seen = "";
 
-  function detail(run, box) {
-    box.replaceChildren(h("p", { class: "loading" }, "…"));
-    send("history/detail", { runId: run.runId }, { quiet: true }).then((data) => {
+  // One that is still going on has an item without a result too, for a moment.
+  const live = (run) => store.state.run?.status === "running" && store.state.run.runId === run.runId;
+
+  // What was read last, so that a run drawn again is not blank first, and the
+  // open ones with how to read them again.
+  const read = new Map(), looks = new Map();
+  function detail(run, box, failed) {
+    let shown = null, turn = 0;
+    const show = (data) => {
       const items = (data.items || []).filter((i) => i.path || i.kind === "branch");
+      const loose = live(run) ? [] : items.filter((i) => i.pending);
       box.replaceChildren();
-      add(box, items.length ? items.map((i) => {
-        const r = i.result || i;
-        return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
+      if (loose.length) add(box, [h("div", { class: "item still ask" }, h("div", { class: "what" }, h("span", { class: "name" }, t("his.pendingTitle", { n: loose.length })), h("p", { class: "say" }, t("his.pendingWhy")))), loose.map(unsure)]);
+      add(box, items.length ? items.filter((i) => !loose.includes(i)).map((i) => {
+        // Cut short, but known by now. Its error only says that nobody knew then.
+        const known = i.settled && ({ untouched: "his.untouched", gone: "his.gone", replaced: "his.replaced", cache: "his.cache" }[i.settled] || "his.unclear");
+        const r = i.result || i, bad = r.error && !r.skipped && !i.pending && !i.settled;
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), known && h("p", { class: "say" }, t(known)), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
-    }, () => box.replaceChildren(h("p", { class: "loading" }, t("err.http"))));
+      shown = JSON.stringify(data.items);
+    };
+    return () => {
+      const mine = ++turn;
+      if (shown === null) { if (read.has(run.runId)) show(read.get(run.runId)); else box.replaceChildren(h("p", { class: "loading" }, "…")); }
+      send("history/detail", { runId: run.runId }, { quiet: true }).then((data) => {
+        if (mine !== turn) return;
+        if (!live(run)) read.set(run.runId, data);
+        if (JSON.stringify(data.items) !== shown) show(data); // the same again leaves the page, and the keyboard, alone
+      }, () => {
+        if (mine !== turn) return;
+        failed();
+        if (shown === null) box.replaceChildren(h("p", { class: "loading" }, t("err.http")));
+      });
+    };
   }
 
   function draw() {
@@ -28,6 +53,7 @@ export function historyView() {
     const key = JSON.stringify([runs, broken, trend, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
+    looks.clear();
     column.replaceChildren();
     // With something to compare, what grew comes first and the runs follow it.
     if (trend) column.append(...growth(trend));
@@ -49,16 +75,20 @@ export function historyView() {
     for (const run of runs) {
       const inner = h("div", { class: "items" });
       const wrap = h("div", { class: "group" });
-      const facts = [t("his.items", { n: run.success })];
+      const facts = run.success || !run.skipped ? [t("his.items", { n: run.success })] : [];
       if (run.failed) facts.push(t("his.failed", { n: run.failed }));
+      if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
+      if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
         h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, size(run.bytes)), icon("chevron", 16));
+      const look = detail(run, inner, () => { asked = false; });
+      let asked = false; // once is enough, unless it failed: then opening it again asks again
       const toggle = (now = head.getAttribute("aria-expanded") !== "true") => {
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-        if (now) { open.add(run.runId); if (!inner.childNodes.length) detail(run, inner); } else open.delete(run.runId);
+        if (now) { open.add(run.runId); looks.set(run.runId, look); if (!asked) { asked = true; look(); } } else { open.delete(run.runId); looks.delete(run.runId); }
       };
       const undo = run.undoable && button(t("act.undo"), async () => {
         undo.disabled = true;
@@ -72,5 +102,15 @@ export function historyView() {
     if (trend) column.append(block(t("his.sum", { size: size(freed), n: runs.length }), card));
     else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
   }
-  return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
+  // Where files are is looked up when asked, and nobody tells AJK when someone
+  // has dealt with them in another window. So it asks again on the way back. The
+  // number left may be the same and stand for others, so the open runs are read too.
+  const ask = async () => {
+    if (!el.isConnected || !store.state.history?.some((run) => run.pending)) return;
+    const was = seen;
+    await load();
+    if (seen === was) for (const look of [...looks.values()]) look(); // drawn again, they have just been read
+  };
+  addEventListener("focus", ask);
+  return { el, update: (change) => { if (change.full) draw(); }, shown() { draw(); ask(); } };
 }

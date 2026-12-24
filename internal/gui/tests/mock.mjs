@@ -108,12 +108,52 @@ export function trend(now = Date.now()) {
   };
 }
 
+// A clean-up that was cut short. What had been started has no result, so all
+// AJK knows is where to look. The rest went as far as it says.
+export function interrupted(now = Date.now(), home = "/Users/sam") {
+  const unsure = (id, kind, path, where = {}, extra = {}) => ({ type: "item", pending: true, id, kind, path, restoreCommand: "", result: { bytes: 0, mode: "permanent", error: "操作未确认完成，请核对原路径和目标位置", ...where }, ...extra });
+  return {
+    runId: "R3", time: new Date(now - 3600e3).toISOString(), bytes: 1.2e9, success: 1, failed: 1, skipped: 1, complete: false, undoable: false, trigger: "manual", pending: 5,
+    items: [
+      { type: "item", id: "p1", kind: "dependency", path: `${home}/code/older/node_modules`, restoreCommand: "yarn install", result: { bytes: 1.2e9, mode: "permanent" } },
+      { type: "item", id: "p2", kind: "dependency", path: `${home}/code/site/node_modules`, restoreCommand: "npm ci", result: { bytes: 0, mode: "permanent", skipped: true, error: CHANGED } },
+      { type: "item", id: "p3", kind: "build", path: `${home}/code/site/dist`, restoreCommand: "", result: { bytes: 0, mode: "permanent", stagingPath: `${home}/code/site/.dist.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ`, error: HALFWAY } },
+      unsure("p4", "dependency", `${home}/code/storefront/node_modules`, { stagingPath: `${home}/code/storefront/.node_modules.ajk-deleting-ZYXWVUTSRQPONMLKJIHGFEDCBA` }, { restoreCommand: "npm ci" }),
+      unsure("p5", "worktree", `${home}/.codex/worktrees/a41f/storefront`, { mode: "git-worktree-remove" }),
+      unsure("p6", "branch", `${home}/code/storefront`, { mode: "branch-delete" }, { repo: `${home}/code/storefront`, branch: "codex/cart-rounding" }),
+      unsure("p7", "tool-cache", `${home}/Library/Caches/go-build`, { mode: "owner-command" }),
+      unsure("p8", "build", `${home}/code/notes-app/dist`, { mode: "trash", trashPath: `${home}/.Trash/dist 2` }),
+    ],
+  };
+}
+// The same kind of run, later. What had no result can be told by now, though
+// what was written down at the time still reads like an error.
+export function settled(home = "/Users/sam") {
+  const known = (id, kind, path, settled, extra = {}) => ({ type: "item", id, kind, path, settled, restoreCommand: "npm ci", restoreDir: path.replace(/\/node_modules$/, ""), result: { bytes: 0, mode: "permanent", stagingPath: `${path}.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ`, error: "操作未确认完成，请核对原路径和目标位置" }, ...extra });
+  return {
+    runId: "R4", time: new Date(Date.now() - 7200e3).toISOString(), bytes: 0, success: 0, failed: 0, complete: false, undoable: false, trigger: "manual",
+    items: [
+      known("s1", "dependency", `${home}/code/storefront/node_modules`, "untouched"),
+      known("s2", "dependency", `${home}/code/older/node_modules`, "gone"),
+      known("s3", "branch", `${home}/code/storefront`, "untouched", { repo: `${home}/code/storefront`, branch: "codex/cart-rounding", restoreCommand: "", result: { bytes: 0, mode: "branch-delete" } }),
+      known("s4", "dependency", `${home}/code/site/node_modules`, "replaced"),
+      known("s5", "tool-cache", `${home}/Library/Caches/go-build`, "cache", { restoreCommand: "" }),
+      known("s6", "build", `${home}/code/notes-app/dist`, "something-newer"),
+    ],
+  };
+}
+// Why an item was left alone just before it was to go, and what stopped one half way.
+export const CHANGED = "恢复依据已变化或不可读，请重新扫描并重新确认";
+export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ/debug: permission denied";
+
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "", held = {}, stopMs = 50, personal = null, roots = [] } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], stuck = {}, past = [] } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
+  // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
+  const newer = skip.length > 0 || Object.keys(stuck).length > 0;
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
@@ -124,6 +164,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
+      ...past.map(({ items: _, ...run }) => run),
       { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
       { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false, trigger: "auto" },
     ],
@@ -176,7 +217,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       let n = 0;
       const steps = Math.max(8, Math.round(scanMs / 300));
       const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
+      step && step.unref(); // a test may be over before the scan is
       const end = setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
+      end.unref();
       halt = () => { clearInterval(step); clearTimeout(end); if (state.scan.status === "running") { state.scan = idle(); state.rev++; } };
       return bump();
     },
@@ -206,11 +249,12 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
       const todo = [...plan.items, ...plan.branches.map((b) => ({ ...b, kind: "branch", path: "", size: { bytes: 0 } }))];
       plan = null;
-      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, ...(drives && { disksBefore: drives.map((d) => ({ ...d })) }), strainBefore: state.disk?.strain || 0 };
+      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: newer ? 2 : 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, ...(drives && { disksBefore: drives.map((d) => ({ ...d })) }), strainBefore: state.disk?.strain || 0 };
       const next = () => {
         const item = todo[state.run.done];
         if (!item) {
-          const gone = new Set(state.run.items.filter((i) => !i.error).map((i) => i.id));
+          // What stopped half way is no longer where the list says, so it leaves the list too.
+          const gone = new Set(state.run.items.filter((i) => !i.error || i.stagingPath).map((i) => i.id)), passed = state.run.items.filter((i) => i.skipped).length;
           const lost = items.filter((i) => gone.has(i.id));
           twigs = twigs.filter((b) => !gone.has(b.id));
           items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
@@ -222,20 +266,21 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           });
           state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
           state.run.status = "done";
-          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, complete: true, undoable: false });
+          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: false });
           state.rev++;
           return;
         }
-        const error = fail.includes(item.id) ? "正被占用" : "";
+        const passed = skip.includes(item.id), half = stuck[item.id];
+        const error = passed ? CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path || item.repo;
         state.run.done++;
-        if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error });
+        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed }) }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
-        setTimeout(next, stepMs);
+        setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
       };
-      setTimeout(next, stepMs);
+      setTimeout(next, stepMs).unref();
       return bump();
     },
     holders({ scanId, id }) {
@@ -261,7 +306,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return { status: "free", alive: [], holders: [], protected: it.then || "" };
     },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
-    "history/detail": () => ({ items: [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
+    "history/detail": ({ runId }) => ({ items: past.find((run) => run.runId === runId)?.items || [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); elsewhere(); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
     settings(patch) { const { agents, autoClean: rules, personalFolders, ...rest } = patch; if (personalFolders !== undefined) { state.settings.personalFolders.enabled = personalFolders; elsewhere(); } if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
@@ -279,6 +324,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       }
       if (!u.version) throw refuse(409, "update", "没有新版本");
       Object.assign(u, { status: "downloading", done: 0, total: 9.8e6 });
+      // The page asks every 350 ms, so a stage shorter than that may never be seen.
+      // By hand, the test says when the next one comes.
+      if (byHand) return bump();
       let n = 0;
       const step = setInterval(() => {
         u.done = Math.min(u.total, (++n * u.total) / 8);

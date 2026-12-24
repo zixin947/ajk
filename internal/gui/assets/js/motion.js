@@ -169,6 +169,39 @@ export function glide(view, list, change) {
   layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: "ease-out", fill: "forwards" }).finished.then(gone, gone);
 }
 
+// A sheet comes out of the button that was pressed. Small as it starts, it is
+// kept inside the window, wherever that button was. Without one it rises a little.
+export function appear(box, from) {
+  if (calm() || document.hidden) return;
+  const to = box.getBoundingClientRect(), at = from?.isConnected && from.getBoundingClientRect();
+  let start = "translateY(8px) scale(.985)";
+  if (at?.width) {
+    const small = Math.max(0.2, Math.min(0.5, at.width / to.width));
+    const way = (a, long, b, wide, room) => { const half = (wide * small) / 2 + 8; return Math.max(half, Math.min(room - half, a + long / 2)) - b - wide / 2; };
+    start = `translate(${way(at.left, at.width, to.left, to.width, innerWidth)}px, ${way(at.top, at.height, to.top, to.height, innerHeight)}px) scale(${small})`;
+  }
+  // It passes under the pointer. The second half of a double click must not hit it.
+  box.style.pointerEvents = "none";
+  const still = () => { box.style.pointerEvents = ""; };
+  box.animate([{ transform: start, opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: "none", opacity: 1 }], { duration: 240, easing: "cubic-bezier(.32,.72,0,1)" }).finished.then(still, still);
+}
+
+// Closing is done at once: the page, the keyboard and what comes next do not
+// wait. What fades is only a picture. Its buttons are dead, and a late click on
+// it stops there, so it does not reach the row behind.
+export function fade(box, close) {
+  if (calm() || document.hidden) { close(); box.remove(); return; }
+  const { opacity, transform } = getComputedStyle(box), veil = h("div", { class: "veil", "aria-hidden": "true" });
+  for (const a of box.getAnimations()) a.cancel();
+  box.before(veil);
+  box.classList.add("leaving");
+  close();
+  for (const part of box.children) part.inert = true;
+  const gone = () => { veil.remove(); box.remove(); }, timing = { duration: 150, easing: "ease-out", fill: "forwards" };
+  veil.animate([{ opacity }, { opacity: 0 }], timing);
+  box.animate([{ transform, opacity }, { transform: "scale(.985)", opacity: 0 }], timing).finished.then(gone, gone);
+}
+
 // Changes what a box holds, and lets it grow or shrink to fit.
 export function grow(box, change, fresh) {
   const from = box.offsetHeight;

@@ -7,6 +7,7 @@ import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { confirmStop, heldBy } from "../stop.js";
+import { left } from "../place.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
@@ -158,19 +159,23 @@ export function cleanView() {
       return;
     }
     if (run && run.runId !== store.dismissed && (run.status === "done" || run.status === "error")) {
-      const failures = (run.items || []).filter((i) => i.error);
-      const nothing = !run.success, cleaned = (run.items || []).filter((i) => !i.error);
+      // Left alone because it had changed is no failure. run.skipped also counts
+      // what the plan never took in, so the items themselves are counted.
+      const failures = (run.items || []).filter((i) => i.error && !i.skipped), skips = (run.items || []).filter((i) => i.skipped);
+      const nothing = !run.success, passed = nothing && !failures.length && skips.length > 0, cleaned = (run.items || []).filter((i) => !i.error);
       const onlyBranches = cleaned.length > 0 && cleaned.every((i) => i.kind === "branch"), reinstall = cleaned.some((i) => i.kind === "dependency");
       top.classList.add("finished");
       face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
       add(top, [h("div", { class: "lead" },
-        h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
-        nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
+        !nothing && h("p", { class: "label good" }, onlyBranches ? "" : t("run.done")),
+        nothing ? h("p", { class: "headline" }, failures.length ? t("run.failedCount", { n: failures.length }) : passed ? t("run.skippedAll", { n: skips.length }) : t("run.failedAll")) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
         h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
-      failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
-        h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
+      failures.length > 0 && h("div", { class: "failures" }, !nothing && h("h3", {}, t("run.failedCount", { n: failures.length })),
+        h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
+      skips.length > 0 && h("div", { class: "skips" }, !passed && h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
+        h("ul", { class: "paths" }, skips.map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.error).join(" ")))))),
       ]);
       return;
     }
@@ -347,7 +352,7 @@ export function cleanView() {
   function pendingCard({ preview }) {
     const cancel = button(t("auto.cancel"), async () => { cancel.disabled = true; try { await send("auto-clean", { action: "cancel" }); toast(t("auto.cancelled")); } catch { cancel.disabled = false; } });
     return h("section", { class: "card pending", data: { row: "auto" } }, icon("clock", 18), h("div", { class: "what" }, h("span", { class: "name" }, t("auto.pending", { when: clock(preview.runAfter), n: preview.items.length, size: size(preview.bytes) })), h("span", { class: "path" }, t("auto.pendingSub"))),
-      button(t("auto.show"), () => showList(t("auto.list", { n: preview.items.length }), preview.items), { kind: "quiet" }), cancel);
+      button(t("auto.show"), (e) => showList(t("auto.list", { n: preview.items.length }), preview.items, e.currentTarget), { kind: "quiet" }), cancel);
   }
 
   const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, h("span", { class: "num" }, size(model.estimate(i))));
@@ -414,7 +419,7 @@ export function cleanView() {
     if (caches.length) parts.push(cacheCard(caches));
     if (!open.length && !used.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
-    if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), () => confirmStop(i))))));
+    if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, reason(i.protected).join(" · ")))));
     if (records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
@@ -431,10 +436,10 @@ export function cleanView() {
   }
 
   const label = h("span", { class: "dock-label" }), amount = h("strong", { class: "num" });
-  const go = button(t("bar.clean"), () => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) })), { kind: "ink" });
+  const go = button(t("bar.clean"), (e) => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) }), e.currentTarget), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
   const none = button(t("bar.clear"), () => pick([...items.filter(model.selectable), ...branches].map((i) => i.id), false), { kind: "quiet" });
-  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));
+  dock.append(h("div", { class: "dock-in" }, label, amount, h("div", { class: "dock-acts" }, reset, none, go)));
 
   function refresh() {
     for (const row of rows) row.update();
@@ -457,6 +462,7 @@ export function cleanView() {
     for (const done of run.recent || []) {
       if (done.seq <= played) continue;
       played = done.seq;
+      if (done.skipped) continue; // it stays, and nothing went wrong
       if (done.error) { missed.add(done.id); continue; }
       const place = places.get(done.id);
       const spot = [place?.row, place?.group].find((e) => e?.isConnected && e.offsetParent && !e.closest("[inert]"));

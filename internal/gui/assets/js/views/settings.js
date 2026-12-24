@@ -10,11 +10,10 @@ const GB = 1e9;
 const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays, idleDays });
 
 export function settingsView() {
-  const column = h("div", { class: "column settings" });
-  const el = h("main", { class: "view", id: "view" }, column);
   const fresh = updateRow();
   let seen = "";
-  const save = (patch, control, back) => send("settings", patch).catch(() => { if (control) control.checked = back; });
+  const save = (patch, control, back) => send("settings", patch).catch(() => { if (control.set) control.set(back); else control.checked = back; });
+  const choice = (options, value, patch, label) => { const seg = segmented(options, value, (v) => save(patch(v), seg, value), label); return seg; };
 
   const section = (title, sub, ...rows) => h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, title), sub && h("p", {}, sub)), h("div", { class: "card" }, rows));
   const row = (name, sub, ...controls) => h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, name), sub && h("span", { class: "path", title: sub }, sub)), controls);
@@ -25,13 +24,21 @@ export function settingsView() {
       e.preventDefault();
       const value = input.value.trim();
       if (!value) return;
-      try { await send(path, { action: "add", path: value }); toast(t("saved")); } catch { input.focus(); }
+      try { await send(path, { action: "add", path: value }); toast(t("saved")); if (input.value.trim() === value) input.value = ""; } catch { input.focus(); }
     } }, inApp ? h("button", { type: "button", class: "btn plain", onclick: async () => {
       const { path: picked } = await shell("folder").catch(() => ({}));
       if (picked) { input.value = picked; form.requestSubmit(); }
     } }, icon("folder", 15), h("span", {}, t("set.pick"))) : icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
     return form;
   }
+  // Where a path is typed stays on the page while everything around it is drawn
+  // again: taking the box off would lose the text, the caret and the focus.
+  const scope = section(t("set.roots"), t("set.rootsSub"), adder("add-root", "roots"));
+  const kept = section(t("set.protect"), t("set.protectSub"), adder("add-protect", "protect"));
+  const column = h("div", { class: "column settings" }, scope, kept);
+  const el = h("main", { class: "view", id: "view" }, column);
+  const parts = (list) => add(document.createDocumentFragment(), list);
+  const fill = (block, rows) => { const card = block.lastChild, form = card.lastChild; while (card.firstChild !== form) card.firstChild.remove(); form.before(parts(rows)); };
   const remove = (path, value) => h("button", { type: "button", class: "tool", title: t("act.remove"), "aria-label": `${t("act.remove")} ${value}`, onclick: () => send(path, { action: "remove", path: value }).catch(() => {}) }, icon("close", 15));
 
   function sources(list) {
@@ -76,32 +83,30 @@ export function settingsView() {
     const at = el.scrollTop;
     const roots = s.roots || [], agents = s.agents || [], remind = s.reminder, auto = s.autoClean;
     const guarded = [...(s.protect?.projects || []), ...(s.protect?.paths || [])];
-    column.replaceChildren();
-    add(column, [
-      section(t("set.look"), "",
-        row(t("set.theme"), "", segmented([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => save({ theme }), t("set.theme"))),
-        row(t("set.lang"), "", segmented([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => save({ language }), t("set.lang")))),
-      section(t("set.roots"), t("set.rootsSub"),
-        rootRows(roots), s.personalFolders && personalRow(s.personalFolders), adder("add-root", "roots")),
-      section(t("set.protect"), t("set.protectSub"),
-        guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone")), adder("add-protect", "protect")),
+    for (const node of [...column.childNodes]) if (node !== scope && node !== kept) node.remove();
+    scope.before(section(t("set.look"), "",
+      row(t("set.theme"), "", choice([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => ({ theme }), t("set.theme"))),
+      row(t("set.lang"), "", choice([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => ({ language }), t("set.lang")))));
+    fill(scope, [rootRows(roots), s.personalFolders && personalRow(s.personalFolders)]);
+    fill(kept, [guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone"))]);
+    kept.after(parts([
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
         agents.map((a) => row([logo(a.id, 15), agentName(a.id)], "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
       remind && section(t("set.remind"), t("set.remindSub"),
         row(t("set.remind"), "", toggle(remind.enabled, (enabled, input) => save({ reminder: { ...remind, enabled } }, input, remind.enabled), t("set.remind"))),
-        remind.enabled && row(t("set.interval"), "", segmented([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => save({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
-        remind.enabled && row(t("set.threshold"), "", segmented([5, 10, 20, 50].map((n) => [String(n), `${n} GB`]), String(Math.round(remind.thresholdBytes / GB)), (v) => save({ reminder: { ...remind, thresholdBytes: Number(v) * GB } }), t("set.threshold"))),
+        remind.enabled && row(t("set.interval"), "", choice([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => ({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
+        remind.enabled && row(t("set.threshold"), "", choice([5, 10, 20, 50].map((n) => [String(n), `${n} GB`]), String(Math.round(remind.thresholdBytes / GB)), (v) => ({ reminder: { ...remind, thresholdBytes: Number(v) * GB } }), t("set.threshold"))),
         inApp && remind.enabled && remind.lowDisk !== undefined && row(t("set.lowDisk"), t("set.lowDiskSub"), toggle(remind.lowDisk, (lowDisk, input) => save({ reminder: { ...remind, lowDisk } }, input, remind.lowDisk), t("set.lowDisk")))),
       auto && section(t("auto.title"), t("auto.sub"),
         row(t("auto.title"), inApp ? "" : t("auto.web"), toggle(auto.enabled, (enabled, input) => save({ autoClean: { ...rules(auto), enabled } }, input, auto.enabled), t("auto.title"))),
-        auto.enabled && row(t("auto.interval"), "", segmented([["7", t("unit.week")], ["14", t("unit.twoWeeks")], ["30", t("unit.month")]], String(auto.intervalDays), (v) => save({ autoClean: { ...rules(auto), intervalDays: Number(v) } }), t("auto.interval"))),
-        auto.enabled && row(t("auto.idle"), "", segmented([7, 14, 30].map((n) => [String(n), t("unit.days", { n })]), String(auto.idleDays), (v) => save({ autoClean: { ...rules(auto), idleDays: Number(v) } }), t("auto.idle"))),
+        auto.enabled && row(t("auto.interval"), "", choice([["7", t("unit.week")], ["14", t("unit.twoWeeks")], ["30", t("unit.month")]], String(auto.intervalDays), (v) => ({ autoClean: { ...rules(auto), intervalDays: Number(v) } }), t("auto.interval"))),
+        auto.enabled && row(t("auto.idle"), "", choice([7, 14, 30].map((n) => [String(n), t("unit.days", { n })]), String(auto.idleDays), (v) => ({ autoClean: { ...rules(auto), idleDays: Number(v) } }), t("auto.idle"))),
         auto.enabled && auto.preview ? row(t("auto.pending", { when: clock(auto.preview.runAfter), n: auto.preview.items.length, size: size(auto.preview.bytes) }), t("auto.pendingSub")) : auto.enabled && auto.nextRunAt && row(t("auto.next"), "", h("span", { class: "num" }, clock(auto.nextRunAt))),
         auto.enabled && auto.skipped ? row(t("auto.skipped"), skipped(auto.skipped)) : auto.enabled && auto.lastRunAt && row(t("auto.last"), "", h("span", { class: "num" }, clock(auto.lastRunAt)))),
       section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version)),
         updates && fresh.el,
         updates && row(t("up.auto"), t("up.autoSub"), toggle(updates.auto, (auto, input) => save({ updates: { auto } }, input, updates.auto), t("up.auto")))),
-    ]);
+    ]));
     el.scrollTop = at;
   }
   return {

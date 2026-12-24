@@ -12,6 +12,11 @@ const zh = {
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
   "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
   "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
+  "run.skipped": "跳过了 {n} 项", "run.skippedAll": "跳过了 {n} 项，没有删除文件", "run.skippedWhy": "文件没有删，还在原来的位置。想清理的话，重新扫描后再选一次。",
+  "left.files": "剩下的文件没有丢，现在放在这里，但可能已经不完整：", "left.filesNext": "不用了的话，重新扫描后它会出现在列表里，可以再清理一次。还要用的话，请重新安装或构建。",
+  "left.tree": "里面的文件没有动，现在放在这里：", "left.treeNext": "把文件夹名改回 {name}，就能接着用。",
+  "place.copy": "复制路径", "place.copied": "已复制", "place.copiedMac": "已复制。在访达里按 ⇧⌘G，粘贴就能打开", "place.copiedWindows": "已复制。粘贴到文件资源管理器的地址栏就能打开", "place.notCopied": "没能复制。路径已经选中，请手动复制",
+  "place.before": "原来的位置", "place.maybe": "也可能在", "place.repo": "所在的仓库", "place.bin": "系统回收站",
 
   "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.test": "测试产物", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件",
   "kind.tool-cache": "工具缓存",
@@ -58,7 +63,13 @@ const zh = {
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
   "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理",
   "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.chart": "占用变化",
-  "his.noDetail": "这次没有逐项记录", "his.auto": "自动", "his.branch": "分支 {name}", "his.broken": "历史记录读不出来", "his.brokenSub": "清理功能不受影响，但暂时看不到以前的记录，也不能撤销。",
+  "his.noDetail": "这次没有逐项记录", "his.skipped": "跳过了，没有删。{why}", "his.skips": "{n} 项跳过", "his.untouched": "还在原来的位置", "his.gone": "已经不在了", "his.replaced": "原来的那份已经不在了，现在这里是新的，不用管", "his.cache": "清理到一半停下了。缺了会自动重新下载，不用管", "his.unclear": "清理到这里时停下了，可以打开原来的位置看一看",
+  "his.pending": "{n} 项需要核对", "his.pendingTitle": "这 {n} 项不确定有没有删掉", "his.pendingWhy": "清理到这里时中断了，AJK 没有等到结果。请打开下面的位置看一看。AJK 不会自动移动它们，“撤销”也不包括它们。",
+  "check.files": "两个位置都看一看。原来的位置如果有东西，可能是后来新装的。另一个位置里是剩下的文件，可能已经不完整：不用了就重新扫描，再清理一次；还要用就重新安装或构建。", "check.plain": "看看原来的位置。里面的文件可能已经不完整，也可能是后来新装的。还要用的话，重新安装或构建最稳妥。",
+  "check.trash": "两个位置都看一看。原来的位置如果有东西，可能是后来新装的。另一个位置里是原来那份，想留着就自己移回来。移之前，先确认原来的位置没有同名的文件夹。",
+  "check.tree": "打开看看文件齐不齐。提交过的内容还在仓库里。", "check.treeMoved": "两个位置都看一看，文件齐不齐。原来的位置没有的话，把另一个位置的文件夹名改回 {name} 就行。提交过的内容还在仓库里。",
+  "check.branch": "看看这个仓库里还有没有这个分支。没有也不要紧，它的改动已经在默认分支里。", "check.cache": "这是工具自己的缓存，缺了会重新下载，不用管。",
+  "his.auto": "自动", "his.branch": "分支 {name}", "his.broken": "历史记录读不出来", "his.brokenSub": "清理功能不受影响，但暂时看不到以前的记录，也不能撤销。",
 
   "set.look": "外观", "set.theme": "主题", "set.lang": "语言", "opt.system": "跟随系统", "opt.light": "浅色", "opt.dark": "深色",
   "set.roots": "扫描范围", "set.rootsSub": "AJK 只在这些文件夹里找。Agent 工作过的、编辑器打开过的项目会自动加进来。", "set.rootPath": "文件夹路径", "set.pick": "选择…",
@@ -99,6 +110,11 @@ const en = {
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
   "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
   "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
+  "run.skipped": "{n} items were skipped", "run.skippedAll": "{n} items were skipped. No files were deleted", "run.skippedWhy": "The files were not deleted and are where they were. To clean them, scan again and pick them again.",
+  "left.files": "The rest is not lost. It is here now, but may be incomplete:", "left.filesNext": "If you do not need it, scan again: it will be in the list, and you can clean it once more. If you do, install or build it again.",
+  "left.tree": "The files in it were not touched. They are here now:", "left.treeNext": "Name the folder {name} again, and you can carry on.",
+  "place.copy": "Copy path", "place.copied": "Copied", "place.copiedMac": "Copied. In Finder, press ⇧⌘G and paste to open it", "place.copiedWindows": "Copied. Paste it into the address bar of File Explorer to open it", "place.notCopied": "Could not copy. The path is selected, so you can copy it yourself",
+  "place.before": "Where it was", "place.maybe": "It may be in", "place.repo": "Its repository", "place.bin": "the Recycle Bin",
 
   "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.test": "Test output", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents",
   "kind.tool-cache": "Tool cache",
@@ -145,7 +161,13 @@ const en = {
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
   "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups",
   "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.chart": "Space taken over time",
-  "his.noDetail": "No item records for this run", "his.auto": "automatic", "his.branch": "branch {name}", "his.broken": "History could not be read", "his.brokenSub": "Cleaning still works, but past runs cannot be shown or undone for now.",
+  "his.noDetail": "No item records for this run", "his.skipped": "Skipped, not deleted. {why}", "his.skips": "{n} skipped", "his.untouched": "It is still where it was", "his.gone": "It is gone", "his.replaced": "The old one is gone. What is here now is new, so there is nothing to do", "his.cache": "The clean-up stopped part way. What is missing is downloaded again, so there is nothing to do", "his.unclear": "The clean-up stopped here. You can open the place and look",
+  "his.pending": "{n} items to check", "his.pendingTitle": "AJK cannot tell whether these {n} items were deleted", "his.pendingWhy": "The clean-up was cut short here, and AJK never got an answer. Please open the places below and look. AJK does not move anything by itself, and Undo leaves these alone.",
+  "check.files": "Please look in both places. If there is something where it was, it may have been installed later. The other place holds what is left, which may be incomplete: scan again and clean it once more, or install or build it again if you need it.", "check.plain": "Please look where it was. The files there may be incomplete, or may have been installed later. If you need them, it is safest to install or build them again.",
+  "check.trash": "Please look in both places. If there is something where it was, it may have been installed later. The other place holds the old one. To keep it, move it back yourself. First make sure there is no folder of the same name where it was.",
+  "check.tree": "Open it and see whether the files are all there. What was committed is still in the repository.", "check.treeMoved": "Please look in both places and see whether the files are all there. If there is nothing where it was, name the folder in the other place {name} again. What was committed is still in the repository.",
+  "check.branch": "See whether the repository still has this branch. If not, nothing is lost: its changes are in the default branch.", "check.cache": "This is a tool's own cache. What is missing is downloaded again, so there is nothing to do.",
+  "his.auto": "automatic", "his.branch": "branch {name}", "his.broken": "History could not be read", "his.brokenSub": "Cleaning still works, but past runs cannot be shown or undone for now.",
 
   "set.look": "Appearance", "set.theme": "Theme", "set.lang": "Language", "opt.system": "System", "opt.light": "Light", "opt.dark": "Dark",
   "set.roots": "Folders to scan", "set.rootsSub": "AJK only looks in these folders. Projects your agents worked in or your editor opened are added for you.", "set.rootPath": "Folder path", "set.pick": "Choose…",
@@ -174,7 +196,7 @@ const en = {
 
 // English needs a second form for one thing.
 const one = {
-  "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned",
+  "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned", "run.skipped": "1 item was skipped", "run.skippedAll": "1 item was skipped. No files were deleted", "his.pending": "1 item to check", "his.pendingTitle": "AJK cannot tell whether this item was deleted",
   "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
@@ -193,6 +215,22 @@ const reasons = [
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
+// Said too much like a program, so both languages have their own words for
+// these. $1 is the file the backend names.
+const plain = [
+  [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
+  [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
+  [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
+  [/^改回失败[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
+  [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
+  [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 超过 64 MiB$/, "$1 太大，超过 64 MiB，没法检查，不确定删了能不能装回来", "$1 is over 64 MiB, too large to check, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 不可读或读取期间发生变化$/, "$1 读不出来，或者正在被改动，不确定删了能不能装回来", "$1 could not be read or was being changed, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
+];
+const plainly = (part) => { const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
+
 let current = "zh";
 export const lang = () => current;
 export function setLang(choice) {
@@ -206,8 +244,10 @@ export function t(key, vars = {}) {
 }
 export function reason(text) {
   const parts = text.split("；").filter(Boolean);
-  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
+  if (current === "zh") return parts.map((p) => plainly(p) || (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
   return parts.map((p) => {
+    const own = plainly(p);
+    if (own) return own;
     const known = reasons.find(([pattern]) => pattern.test(p));
     const name = p.match(/"(.*)"/);
     return known ? known[1] + (known[1].endsWith(":") && name ? " " + name[1] : "") : p;
