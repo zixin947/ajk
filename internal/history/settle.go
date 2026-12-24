@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -9,6 +10,22 @@ import (
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 )
+
+func parentID(path string) (ParentID, error) {
+	dir := filepath.Dir(path)
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return ParentID{}, err
+	}
+	if !info.IsDir() {
+		return ParentID{}, errors.New("上级路径不是目录")
+	}
+	fp, err := check.Capture(dir)
+	if err != nil {
+		return ParentID{}, err
+	}
+	return ParentID{Device: fp.Device, Inode: fp.Inode}, nil
+}
 
 // Only unmatched intents reach this check. A location is evidence, never
 // authorization to move a file. Failed lookups leave the intent pending.
@@ -30,7 +47,11 @@ func (e Event) settlement(ctx context.Context) string {
 	default:
 		return ""
 	}
-	if !filepath.IsAbs(e.Path) {
+	if !filepath.IsAbs(e.Path) || e.Parent == nil {
+		return ""
+	}
+	parent, err := parentID(e.Path)
+	if err != nil || parent != *e.Parent {
 		return ""
 	}
 	dst := r.StagingPath
@@ -48,10 +69,6 @@ func (e Event) settlement(ctx context.Context) string {
 	}
 	fp, err := check.Capture(e.Path)
 	if os.IsNotExist(err) && !recycle {
-		// A missing parent may be an offline volume.
-		if parent, e := os.Lstat(filepath.Dir(e.Path)); e != nil || !parent.IsDir() {
-			return ""
-		}
 		return "gone"
 	}
 	if err != nil {

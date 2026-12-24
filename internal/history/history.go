@@ -17,7 +17,14 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 )
 
+// A directory changes mtime on every rename. Its identity does not.
+type ParentID struct {
+	Device uint64 `json:"device"`
+	Inode  uint64 `json:"inode"`
+}
+
 type Event struct {
+	Parent         *ParentID          `json:"parent,omitempty"`
 	Settled        string             `json:"settled,omitempty"`
 	Pending        bool               `json:"pending,omitempty"`
 	ProjectRoot    string             `json:"projectRoot,omitempty"`
@@ -105,6 +112,13 @@ func (j *Journal) Close() error { return j.f.Close() }
 
 func (j *Journal) Write(e Event) error {
 	e.Settled = ""
+	if e.Pending && e.Result != nil && (e.Result.Mode == scan.Permanent || e.Result.Mode == scan.Trash) {
+		parent, err := parentID(e.Path)
+		if err != nil {
+			return fmt.Errorf("无法记录原位置上级目录身份：%w", err)
+		}
+		e.Parent = &parent
+	}
 	e.RunID = j.id
 	e.Time = time.Now()
 	if err := json.NewEncoder(j.f).Encode(e); err != nil {

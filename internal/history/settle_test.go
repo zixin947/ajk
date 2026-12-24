@@ -60,7 +60,6 @@ func TestResolveIntent(t *testing.T) {
 				event.Path = filepath.Join(h, "offline", "target")
 				mustHistory(t, os.Mkdir(filepath.Dir(event.Path), 0700))
 				mustHistory(t, os.Rename(src, event.Path))
-				mustHistory(t, os.Rename(filepath.Dir(event.Path), filepath.Join(h, "unmounted")))
 			case "replacement":
 				mustHistory(t, os.Rename(src, src+".old"))
 				mustHistory(t, os.Mkdir(src, 0700))
@@ -107,6 +106,9 @@ func TestResolveIntent(t *testing.T) {
 			j, e := Start(file, "run")
 			mustHistory(t, e)
 			mustHistory(t, j.Write(event))
+			if tc.mode == "missingParent" {
+				mustHistory(t, os.Rename(filepath.Dir(event.Path), filepath.Join(h, "unmounted")))
+			}
 			mustHistory(t, j.Close())
 			before, e := os.ReadFile(file)
 			mustHistory(t, e)
@@ -180,5 +182,43 @@ func TestPendingRefresh(t *testing.T) {
 	verify("gone")
 	if e = os.Symlink("missing", src); e == nil {
 		verify("replaced")
+	}
+}
+
+func TestParentIdentity(t *testing.T) {
+	for _, mode := range []string{"swapped", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustHistory(t, e)
+			parent := filepath.Join(h, "project")
+			path := filepath.Join(parent, "node_modules")
+			stage := filepath.Join(parent, ".stage")
+			mustHistory(t, os.MkdirAll(path, 0700))
+			fp, e := check.Capture(path)
+			mustHistory(t, e)
+			mustHistory(t, os.Rename(path, stage))
+			file := filepath.Join(h, "history.jsonl")
+			j, e := Start(file, "run")
+			mustHistory(t, e)
+			event := Event{Type: "item", ID: "x", Pending: true, Path: path, Fingerprint: &fp, Result: &safety.Result{Mode: scan.Permanent, StagingPath: stage, Error: "待核对"}}
+			if mode == "swapped" {
+				mustHistory(t, j.Write(event))
+				mustHistory(t, os.Rename(parent, filepath.Join(h, "previous")))
+				mustHistory(t, os.Mkdir(parent, 0700))
+			} else {
+				event.RunID = "run"
+				event.Time = time.Now()
+				mustHistory(t, json.NewEncoder(j.f).Encode(event))
+				mustHistory(t, os.Remove(stage))
+			}
+			mustHistory(t, j.Close())
+			runs, e := Read(file)
+			mustHistory(t, e)
+			events, e := Detail(file, "run")
+			mustHistory(t, e)
+			if runs[0].Pending != 1 || !events[0].Pending || historyJSON(t, events[0])["settled"] != nil {
+				t.Fatal("错误取消待核对", runs, events)
+			}
+		})
 	}
 }
