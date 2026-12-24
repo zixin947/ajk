@@ -1695,3 +1695,50 @@ test("without a button to come from a sheet still opens, and with reduced motion
     await calm.page.getByText("可以放心清理").waitFor(); // and the scan that had made way goes on
   } finally { await calm.done(); }
 });
+
+test("icon buttons and choices give a little when pressed, and the press still counts at their very edge", async () => {
+  const { page, server, done } = await visit({}, { path: "#settings" });
+  const scale = (target) => target.evaluate((e) => new DOMMatrix(getComputedStyle(e).transform).a);
+  try {
+    const add = page.getByRole("button", { name: "移除 /Volumes/work" }), dark = page.getByRole("radio", { name: "深色" });
+    for (const [button, to, call] of [[dark, 0.96, "settings"], [add, 0.92, "roots"]]) {
+      await button.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      const { left, top, height } = await button.evaluate((e) => e.getBoundingClientRect().toJSON());
+      const calls = server.calls.length;
+      await page.mouse.move(left + 0.4, top + height / 2);
+      assert.equal(await scale(button), 1);
+      await page.mouse.down();
+      await page.waitForFunction(([e, to]) => Math.abs(new DOMMatrix(getComputedStyle(e).transform).a - to) < 0.001, [await button.elementHandle(), to], { timeout: 2000 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.deepEqual(server.calls.slice(calls).map((c) => c.name), [call], `a press at the edge of ${call} was lost`);
+    }
+    const seconds = await page.locator(".tool, .seg button").evaluateAll((all) => [...new Set(all.map((e) => { const s = getComputedStyle(e), n = s.transitionProperty.split(", ").indexOf("transform"); return s.transitionDuration.split(", ")[n]; }))]);
+    assert.deepEqual(seconds, ["0.12s"]);
+  } finally { await done(); }
+  // One that is off does not answer, and with reduced motion none does.
+  const off = await visit({ scanned: false, scanMs: 60000 });
+  try {
+    const again = off.page.getByRole("button", { name: "重新扫描" });
+    await off.page.locator(".top.busy").waitFor();
+    const at = await middle(again);
+    await off.page.mouse.move(at.x, at.y);
+    await off.page.mouse.down();
+    await off.page.waitForTimeout(200);
+    assert.equal(await scale(again), 1);
+    await off.page.mouse.up();
+  } finally { await off.done(); }
+  const calm = await visit({}, { path: "#settings", reducedMotion: "reduce" });
+  try {
+    for (const button of [calm.page.getByRole("radio", { name: "深色" }), calm.page.getByRole("button", { name: "移除 /Volumes/work" })]) {
+      const at = await middle(button);
+      await calm.page.mouse.move(at.x, at.y);
+      await calm.page.mouse.down();
+      await calm.page.waitForTimeout(100);
+      assert.equal(await scale(button), 1);
+      await calm.page.mouse.move(4, 300);
+      await calm.page.mouse.up();
+    }
+  } finally { await calm.done(); }
+});
