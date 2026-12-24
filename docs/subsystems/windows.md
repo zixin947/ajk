@@ -126,7 +126,7 @@ Windows 使用单独的标签和[工作流](../../.github/workflows/release-wind
 
 - 标签写作 `windows-v0.4.0`，程序的版本是 `v0.4.0-windows`。发布说明必须先写好，放在 `docs/releases/标签.md`。
 - 发布时不标记为最新版本。macOS 的应用内更新和安装脚本从最新版本下载，那里必须有它们的包。
-- 发布前在 Windows 上启动一次打好的程序。清单用 cosign 签名，验证方法与[校验清单](release.md#校验清单)相同，证书身份换成 `release-windows.yml@refs/tags/标签`。
+- 发布前在 Windows 上跑完全部测试，并启动一次打好的程序，有一项失败就不发布。清单用 cosign 签名，验证方法与[校验清单](release.md#校验清单)相同，证书身份换成 `release-windows.yml@refs/tags/标签`。
 
 目前没有代码签名，也没有应用内更新。
 
