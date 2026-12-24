@@ -10,8 +10,6 @@ const GB = 1e9;
 const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays, idleDays });
 
 export function settingsView() {
-  const column = h("div", { class: "column settings" });
-  const el = h("main", { class: "view", id: "view" }, column);
   const fresh = updateRow();
   let seen = "";
   const save = (patch, control, back) => send("settings", patch).catch(() => { if (control) control.checked = back; });
@@ -25,13 +23,21 @@ export function settingsView() {
       e.preventDefault();
       const value = input.value.trim();
       if (!value) return;
-      try { await send(path, { action: "add", path: value }); toast(t("saved")); } catch { input.focus(); }
+      try { await send(path, { action: "add", path: value }); toast(t("saved")); if (input.value.trim() === value) input.value = ""; } catch { input.focus(); }
     } }, inApp ? h("button", { type: "button", class: "btn plain", onclick: async () => {
       const { path: picked } = await shell("folder").catch(() => ({}));
       if (picked) { input.value = picked; form.requestSubmit(); }
     } }, icon("folder", 15), h("span", {}, t("set.pick"))) : icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
     return form;
   }
+  // Where a path is typed stays on the page while everything around it is drawn
+  // again: taking the box off would lose the text, the caret and the focus.
+  const scope = section(t("set.roots"), t("set.rootsSub"), adder("add-root", "roots"));
+  const kept = section(t("set.protect"), t("set.protectSub"), adder("add-protect", "protect"));
+  const column = h("div", { class: "column settings" }, scope, kept);
+  const el = h("main", { class: "view", id: "view" }, column);
+  const parts = (list) => add(document.createDocumentFragment(), list);
+  const fill = (block, rows) => { const card = block.lastChild, form = card.lastChild; while (card.firstChild !== form) card.firstChild.remove(); form.before(parts(rows)); };
   const remove = (path, value) => h("button", { type: "button", class: "tool", title: t("act.remove"), "aria-label": `${t("act.remove")} ${value}`, onclick: () => send(path, { action: "remove", path: value }).catch(() => {}) }, icon("close", 15));
 
   function sources(list) {
@@ -76,15 +82,13 @@ export function settingsView() {
     const at = el.scrollTop;
     const roots = s.roots || [], agents = s.agents || [], remind = s.reminder, auto = s.autoClean;
     const guarded = [...(s.protect?.projects || []), ...(s.protect?.paths || [])];
-    column.replaceChildren();
-    add(column, [
-      section(t("set.look"), "",
-        row(t("set.theme"), "", segmented([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => save({ theme }), t("set.theme"))),
-        row(t("set.lang"), "", segmented([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => save({ language }), t("set.lang")))),
-      section(t("set.roots"), t("set.rootsSub"),
-        rootRows(roots), s.personalFolders && personalRow(s.personalFolders), adder("add-root", "roots")),
-      section(t("set.protect"), t("set.protectSub"),
-        guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone")), adder("add-protect", "protect")),
+    for (const node of [...column.childNodes]) if (node !== scope && node !== kept) node.remove();
+    scope.before(section(t("set.look"), "",
+      row(t("set.theme"), "", segmented([["system", t("opt.system")], ["light", t("opt.light")], ["dark", t("opt.dark")]], s.theme || "system", (theme) => save({ theme }), t("set.theme"))),
+      row(t("set.lang"), "", segmented([["system", t("opt.system")], ["zh", "中文"], ["en", "English"]], s.language || "system", (language) => save({ language }), t("set.lang")))));
+    fill(scope, [rootRows(roots), s.personalFolders && personalRow(s.personalFolders)]);
+    fill(kept, [guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone"))]);
+    kept.after(parts([
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
         agents.map((a) => row([logo(a.id, 15), agentName(a.id)], "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
       remind && section(t("set.remind"), t("set.remindSub"),
@@ -101,7 +105,7 @@ export function settingsView() {
       section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version)),
         updates && fresh.el,
         updates && row(t("up.auto"), t("up.autoSub"), toggle(updates.auto, (auto, input) => save({ updates: { auto } }, input, updates.auto), t("up.auto")))),
-    ]);
+    ]));
     el.scrollTop = at;
   }
   return {

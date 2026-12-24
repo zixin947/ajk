@@ -1223,3 +1223,27 @@ test("the keyboard stays on a button of the panel while a scan goes on, and afte
     assert.equal(server.calls.at(-1).name, "shell/open");
   } finally { await done(); }
 });
+
+test("a path being typed is left alone when the settings change meanwhile", async () => {
+  const { page, server, done } = await visit({}, { path: "#settings" });
+  try {
+    for (const id of ["add-root", "add-protect"]) {
+      const box = page.locator("#" + id);
+      await box.fill("/Users/sam/half typed");
+      await box.evaluate((e) => e.setSelectionRange(11, 15));
+      // A scan that ends brings the projects it found.
+      server.state.settings.roots.push({ path: `/Users/sam/IdeaProjects/${id}`, sources: ["codex"], removable: false });
+      server.state.rev++;
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // looks at once
+      await page.getByText(`~/IdeaProjects/${id}`).waitFor();
+      assert.deepEqual(await box.evaluate((e) => [e.value, document.activeElement === e, e.selectionStart, e.selectionEnd]), ["/Users/sam/half typed", true, 11, 15], id);
+    }
+    // What was added leaves its own box, and only that one.
+    await page.locator("#add-root").fill("/Volumes/new");
+    await page.keyboard.press("Enter");
+    await page.locator(".setting .name", { hasText: "/Volumes/new" }).waitFor();
+    await page.getByText("已保存").waitFor();
+    assert.equal(await page.locator("#add-root").inputValue(), "");
+    assert.equal(await page.locator("#add-protect").inputValue(), "/Users/sam/half typed");
+  } finally { await done(); }
+});
