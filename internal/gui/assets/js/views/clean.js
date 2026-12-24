@@ -7,6 +7,7 @@ import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { confirmStop, heldBy } from "../stop.js";
+import { left } from "../place.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
@@ -158,19 +159,23 @@ export function cleanView() {
       return;
     }
     if (run && run.runId !== store.dismissed && (run.status === "done" || run.status === "error")) {
-      const failures = (run.items || []).filter((i) => i.error);
-      const nothing = !run.success, cleaned = (run.items || []).filter((i) => !i.error);
+      // Left alone because it had changed is no failure. run.skipped also counts
+      // what the plan never took in, so the items themselves are counted.
+      const failures = (run.items || []).filter((i) => i.error && !i.skipped), skips = (run.items || []).filter((i) => i.skipped);
+      const nothing = !run.success, passed = nothing && !failures.length && skips.length > 0, cleaned = (run.items || []).filter((i) => !i.error);
       const onlyBranches = cleaned.length > 0 && cleaned.every((i) => i.kind === "branch"), reinstall = cleaned.some((i) => i.kind === "dependency");
       top.classList.add("finished");
       face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
       add(top, [h("div", { class: "lead" },
-        h("p", { class: "label" + (nothing ? "" : " good") }, nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
-        nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
+        h("p", { class: "label" + (nothing ? "" : " good") }, passed ? "" : nothing ? t("run.failedAll") : onlyBranches ? "" : t("run.done")),
+        passed ? h("p", { class: "headline" }, t("run.skippedAll", { n: skips.length })) : nothing ? h("p", { class: "headline" }, t("run.failedCount", { n: run.failed })) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
         h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, h("h3", {}, t("run.failedCount", { n: failures.length })),
-        h("ul", { class: "paths" }, failures.map((f) => h("li", {}, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why" }, reason(f.error).join(" ")))))),
+        h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
+      skips.length > 0 && h("div", { class: "skips" }, h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
+        h("ul", { class: "paths" }, skips.map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.error).join(" ")))))),
       ]);
       return;
     }

@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import * as playwright from "playwright";
-import { branches, fixture, holding, mock, richer, sourced, trend } from "./mock.mjs";
+import { branches, fixture, holding, interrupted, mock, richer, sourced, trend } from "./mock.mjs";
 
 // The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
 const engine = process.env.AJK_ENGINE || "chromium";
@@ -1305,4 +1305,153 @@ test("a clean-up that cannot start says why once, however often it is tried", as
     await go.click();
     await page.getByText("清理了 8 项").waitFor();
   } finally { await done(); }
+});
+
+// Cleans what is ticked, and waits for the page to say how it went.
+async function cleanAll(page) {
+  await dock(page).locator(".btn.ink").click();
+  await sheet(page).locator(".danger:enabled").click();
+  await page.locator(".summary.finished").waitFor();
+}
+const deep = "/Users/sam/code/" + "a-rather-long-folder-name/".repeat(9) + ".target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+// What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
+const watchCopies = (page, modern) => page.evaluate((modern) => {
+  window.copied = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: modern ? { writeText: async (text) => { window.copied.push(text); } } : undefined });
+  addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
+}, modern);
+
+test("what changed just before its turn is said to be skipped, not to have failed", async () => {
+  const { page, done } = await visit({ skip: ["id-1", "id-3"] });
+  try {
+    await cleanAll(page);
+    const skips = page.locator(".skips");
+    await skips.getByText("跳过了 2 项", { exact: true }).waitFor({ timeout: 3000 }); // and not the four that the plan's own count would make
+    assert.equal(await skips.getByText("还在原来的位置").count(), 1);
+    assert.equal(await skips.locator("li", { hasText: "~/code/storefront/node_modules" }).count(), 1);
+    assert.equal(await skips.locator("li", { hasText: "依赖清单或锁文件变了" }).count(), 2);
+    assert.equal(await page.locator(".failures").count(), 0);
+    assert.doesNotMatch(await page.locator(".summary").innerText(), /没有清理|失败|恢复依据/);
+    assert.match(await page.locator(".summary").innerText(), /清理了 6 项/);
+  } finally { await done(); }
+});
+
+test("when everything was skipped, nothing is said to have failed or to be gone", async () => {
+  const { page, done } = await visit({ skip: fixture().map((i) => i.id) });
+  try {
+    await cleanAll(page);
+    const summary = page.locator(".summary");
+    await summary.getByText("跳过了 8 项，没有删除文件").waitFor({ timeout: 3000 });
+    assert.doesNotMatch(await summary.innerText(), /没有清理成功|0 项|已腾出/);
+    assert.equal(await page.locator(".face.happy").count(), 0);
+  } finally { await done(); }
+});
+
+test("a deletion that stopped half way says where the rest is, and the path can be copied", async () => {
+  for (const modern of [true, false]) {
+    const { page, done } = await visit({ skip: ["id-1"], fail: ["id-7"], stuck: { "id-4": { path: deep } } });
+    try {
+      await cleanAll(page);
+      const failures = page.locator(".failures"), item = failures.locator("li", { hasText: "ledger-engine/target" });
+      await failures.getByText("2 项没有清理").waitFor();
+      await item.getByText(deep, { exact: true }).waitFor({ timeout: 3000 }); // all of it, not shortened
+      assert.match(await item.innerText(), /没有删完[^]*剩下的文件没有丢[^]*重新扫描[^]*重新安装或构建/);
+      assert.doesNotMatch(await item.innerText(), /unlinkat|暂存/);
+      assert.equal(await failures.locator("li", { hasText: "forecast/.venv" }).getByText("正被占用").count(), 1);
+      await watchCopies(page, modern);
+      await item.getByRole("button", { name: "复制路径" }).click();
+      await page.getByText("已复制").waitFor();
+      assert.deepEqual(await page.evaluate(() => window.copied), [deep]);
+    } finally { await done(); }
+  }
+});
+
+test("a worktree that kept its other name is whole, so the page says to name it back", async () => {
+  const items = fixture(), tree = items.find((i) => i.kind === "worktree" && !i.protected), away = tree.path.replace("storefront", ".ajk-probe-ABC");
+  const { page, done } = await visit({ platform: "windows", items: [{ ...tree, defaultSelected: true }], stuck: { [tree.id]: { path: away, error: `改回失败，工作树位于 "${away}": Access is denied.` } } });
+  try {
+    await cleanAll(page);
+    const said = page.locator(".failures li");
+    await said.getByText(away, { exact: true }).waitFor({ timeout: 3000 });
+    assert.match(await said.innerText(), /没能改回来[^]*里面的文件没有动[^]*改回 storefront/);
+    assert.doesNotMatch(await said.innerText(), /再清理一次|Access is denied/, "it may hold work, so nobody is told to clean it");
+  } finally { await done(); }
+});
+
+test("history says what was cut short, where to look, and promises nothing", async () => {
+  const { page, done } = await visit({ past: [interrupted()] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    await run.getByText("5 项需要核对").waitFor({ timeout: 3000 });
+    assert.equal(await run.getByRole("button", { name: "撤销" }).count(), 0);
+    await run.locator(".group-head").click();
+    await run.getByText("这 5 项不确定有没有删掉").waitFor();
+    const rows = run.locator(".item.check"), row = (text) => rows.filter({ hasText: text });
+    assert.equal(await rows.count(), 5);
+    for (const path of ["/Users/sam/code/storefront/node_modules", "/Users/sam/code/storefront/.node_modules.ajk-deleting-ZYXWVUTSRQPONMLKJIHGFEDCBA"]) assert.equal(await row("只在另一个位置").getByText(path, { exact: true }).count(), 1, path);
+    assert.equal(await row("提交过的内容还在仓库里").getByText("/Users/sam/.codex/worktrees/a41f/storefront", { exact: true }).count(), 1);
+    assert.equal(await row("分支 codex/cart-rounding").getByText("/Users/sam/code/storefront", { exact: true }).count(), 1);
+    assert.equal(await row("缺了会重新下载").getByText("/Users/sam/Library/Caches/go-build", { exact: true }).count(), 1);
+    assert.equal(await row("自己移回来").getByText("/Users/sam/.Trash/dist 2", { exact: true }).count(), 1);
+    assert.doesNotMatch((await rows.allInnerTexts()).join(), /已删除|可还原|恢复用|操作未确认完成|撤销/);
+    // What has a result is told apart from what has none.
+    const others = run.locator(".item:not(.check)");
+    assert.equal(await others.filter({ hasText: "恢复用 yarn install" }).count(), 1);
+    assert.match(await others.filter({ hasText: "~/code/site/node_modules" }).innerText(), /跳过了，没有删/);
+    assert.equal(await others.filter({ hasText: "~/code/site/node_modules" }).locator(".why").count(), 0, "skipped is no failure");
+    assert.equal(await others.filter({ hasText: "剩下的文件没有丢" }).getByText("/Users/sam/code/site/.dist.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ", { exact: true }).count(), 1);
+    await watchCopies(page, true);
+    await row("自己移回来").getByRole("button", { name: "复制路径" }).last().click();
+    await page.getByText("已复制").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.copied), ["/Users/sam/.Trash/dist 2"]);
+  } finally { await done(); }
+});
+
+test("undo is still offered for the rest of such a run, and says it leaves these alone", async () => {
+  const { page, done } = await visit({ past: [{ ...interrupted(), undoable: true }] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "中途中断" });
+    assert.equal(await run.getByRole("button", { name: "撤销" }).count(), 1);
+    await run.locator(".group-head").click();
+    await run.getByText("“撤销”也不包括它们").waitFor({ timeout: 3000 });
+    assert.equal(await run.locator(".item.check").getByRole("button", { name: "撤销" }).count(), 0);
+  } finally { await done(); }
+});
+
+test("a clean-up still going on has nothing to look into yet", async () => {
+  const { page, server, done } = await visit({ stepMs: 60000, past: [{ ...interrupted(), runId: "live", pending: 1 }] });
+  try {
+    await dock(page).getByRole("button", { name: "清理…" }).click();
+    await sheet(page).locator(".danger:enabled").click();
+    await page.locator(".summary.working").waitFor();
+    server.state.run.runId = "live";
+    server.state.rev++;
+    await page.reload();
+    await page.locator(".summary.working").waitFor();
+    await page.evaluate(() => { location.hash = "history"; });
+    const run = page.locator(".group").first();
+    await run.getByText("中途中断").waitFor();
+    assert.doesNotMatch(await run.innerText(), /需要核对/);
+    server.state.run.status = "error";
+    server.state.rev++;
+    await run.getByText("1 项需要核对").waitFor({ timeout: 3000 });
+  } finally { await done(); }
+});
+
+test("long paths stay inside the page, wherever it says where files are", async () => {
+  for (const lang of ["zh", "en"]) for (const width of [1080, 460]) {
+    const wide = () => { const view = document.querySelector("main"), edge = view.getBoundingClientRect().right; return [view.scrollWidth - view.clientWidth, ...[...document.querySelectorAll(".place, .place *, .say")].map((e) => e.getBoundingClientRect().right - edge).filter((over) => over > 0)]; };
+    const { page, done } = await visit({ lang, skip: ["id-1"], stuck: { "id-4": { path: deep } }, past: [interrupted(undefined, "/Users/sam/" + "a-rather-long-folder-name/".repeat(9).slice(0, -1))] }, { viewport: { width, height: 740 } });
+    try {
+      await cleanAll(page);
+      await page.locator(".failures .place").waitFor({ timeout: 3000 });
+      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result`);
+      if (lang === "en") assert.doesNotMatch(await page.locator(".summary").innerText(), /[一-鿿]/);
+      await page.evaluate(() => { location.hash = "history"; });
+      await page.locator(".group-head").filter({ hasText: lang === "zh" ? "需要核对" : "to check" }).click();
+      await page.locator(".item.check .place").first().waitFor();
+      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history`);
+      if (lang === "en") assert.doesNotMatch(await page.locator(".group.open").innerText(), /[一-鿿]/);
+    } finally { await done(); }
+  }
 });

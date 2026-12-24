@@ -3,6 +3,7 @@ import { t, reason } from "../i18n.js";
 import { size, sizeParts, clock, tilde } from "../format.js";
 import { store, send, busy } from "../store.js";
 import { growth } from "../trend.js";
+import { left, unsure } from "../place.js";
 
 export function historyView() {
   const column = h("div", { class: "column" });
@@ -10,14 +11,19 @@ export function historyView() {
   const open = new Set();
   let seen = "";
 
+  // One that is still going on has an item without a result too, for a moment.
+  const live = (run) => store.state.run?.status === "running" && store.state.run.runId === run.runId;
+
   function detail(run, box, failed) {
     box.replaceChildren(h("p", { class: "loading" }, "…"));
     send("history/detail", { runId: run.runId }, { quiet: true }).then((data) => {
       const items = (data.items || []).filter((i) => i.path || i.kind === "branch");
+      const loose = live(run) ? [] : items.filter((i) => i.pending);
       box.replaceChildren();
-      add(box, items.length ? items.map((i) => {
-        const r = i.result || i;
-        return h("div", { class: "item still" + (r.error ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), r.error && h("span", { class: "why" }, reason(r.error).join(" "))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
+      if (loose.length) add(box, [h("div", { class: "item still ask" }, h("div", { class: "what" }, h("span", { class: "name" }, t("his.pendingTitle", { n: loose.length })), h("p", { class: "say" }, t("his.pendingWhy")))), loose.map(unsure)]);
+      add(box, items.length ? items.filter((i) => !loose.includes(i)).map((i) => {
+        const r = i.result || i, bad = r.error && !r.skipped && !i.pending;
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : tilde(i.path)), !r.error && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
     }, () => { failed(); box.replaceChildren(h("p", { class: "loading" }, t("err.http"))); });
   }
@@ -52,6 +58,7 @@ export function historyView() {
       const facts = [t("his.items", { n: run.success })];
       if (run.failed) facts.push(t("his.failed", { n: run.failed }));
       if (!run.complete) facts.push(t("his.incomplete"));
+      if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
         h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, size(run.bytes)), icon("chevron", 16));
       let asked = false; // once is enough, unless it failed: then opening it again asks again
