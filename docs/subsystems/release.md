@@ -15,3 +15,5 @@ sha256sum --ignore-missing -c SHA256SUMS
 安装脚本和 update 使用 GitHub HTTPS 与 SHA256SUMS 校验传输完整性，不自动验证签名。若发布源和校验清单同时被篡改，仅校验哈希不足以保证来源。安装脚本根据最新版本的校验清单判断是否提供当前平台的包。缺包时安装和更新都会停止，原程序保留。update 只更新安装脚本登记的 ~/.local/bin/ajk，校验后在同目录临时写入、同步、重命名。其他安装渠道请原渠道升级。packaging/ajk.rb.in 是未发布的公式模板，填入版本和两种 Mac 架构的校验值后再使用。
 
 在 macOS 上验证用 scripts/package.sh v0.0.0-preview dist、scripts/test-install.sh dist 和 go test ./internal/update。测试安装在临时 HOME，使用本地模拟下载，验证首次安装、覆盖安装、缺包和校验失败时保留旧版。Ubuntu 用 scripts/package.sh v0.0.0-preview fixture linux 和 scripts/test-install.sh fixture 验证。
+
+桌面更新见 [macOS 应用更新](update.md)。命令行也先检查正式标签，再按标签下载，已是最新时不下载。

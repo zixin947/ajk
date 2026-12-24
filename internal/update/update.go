@@ -1,4 +1,4 @@
-// Package update updates only binaries enrolled by the user-local installer.
+// Package update handles managed CLI and macOS app updates.
 package update
 
 import (
@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+
 	"os"
 	"path/filepath"
 	"runtime"
@@ -18,8 +18,6 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 )
-
-const base = "https://github.com/zixin947/ajk/releases/latest/download/"
 
 func managed(exe, home string) bool {
 	expected := appdir.LocalCLI(home)
@@ -30,28 +28,7 @@ func managed(exe, home string) bool {
 	marker, e := os.ReadFile(exe + ".install")
 	return e == nil && string(marker) == "ajk-local-v1\n"
 }
-func download(name string, limit int64) ([]byte, error) {
-	client := http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(r *http.Request, via []*http.Request) error {
-		if len(via) > 8 || r.URL.Scheme != "https" || !(r.URL.Hostname() == "github.com" || strings.HasSuffix(r.URL.Hostname(), ".githubusercontent.com")) {
-			return errors.New("拒绝下载重定向")
-		}
-		return nil
-	}}
-	resp, e := client.Get(base + name)
-	if e != nil {
-		return nil, e
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("下载失败 %d", resp.StatusCode)
-	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if int64(len(b)) > limit {
-		return nil, errors.New("更新文件过大")
-	}
-	return b, e
-}
-func Run() error {
+func Run(current string, out io.Writer) error {
 	exe, e := os.Executable()
 	if e != nil {
 		return e
@@ -67,7 +44,19 @@ func Run() error {
 	if !managed(exe, home) {
 		return errors.New("非安装脚本管理的程序，请使用原包管理器或安装渠道更新")
 	}
-	return update(exe, download)
+	var tag string
+	_, e = fetch(origin+releases+"latest", &tag, 0, nil, 30*time.Second)
+	if e != nil {
+		return e
+	}
+	if tag == "" || version.MatchString(current) && !newer(tag, current) {
+		fmt.Fprintln(out, "已经是最新版", current)
+		return nil
+	}
+	if e = update(exe, files(tag, nil)); e == nil {
+		fmt.Fprintln(out, "已更新到", tag)
+	}
+	return e
 }
 
 func update(exe string, download func(string, int64) ([]byte, error)) error {
@@ -76,27 +65,34 @@ func update(exe string, download func(string, int64) ([]byte, error)) error {
 	if e != nil {
 		return e
 	}
-	digest := ""
-	for _, line := range strings.Split(string(sums), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[1] == name {
-			if digest != "" {
-				return errors.New("校验记录重复")
-			}
-			digest = fields[0]
-		}
-	}
-	if digest == "" {
-		return errors.New("最新版本没有这个平台的安装包")
-	}
-	if len(digest) != 64 {
-		return errors.New("平台校验值格式错误")
+	hash, e := digest(sums, name)
+	if e != nil {
+		return e
 	}
 	data, e := download(name, 128<<20)
 	if e != nil {
 		return e
 	}
-	return replace(exe, data, digest)
+	return replace(exe, data, hash)
+}
+func digest(sums []byte, name string) (string, error) {
+	digest := ""
+	for _, line := range strings.Split(string(sums), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == name {
+			if digest != "" {
+				return "", errors.New("校验记录重复")
+			}
+			digest = fields[0]
+		}
+	}
+	if digest == "" {
+		return "", errors.New("最新版本没有这个平台的安装包")
+	}
+	if len(digest) != 64 {
+		return "", errors.New("平台校验值格式错误")
+	}
+	return digest, nil
 }
 func replace(exe string, data []byte, digest string) error {
 	if fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
