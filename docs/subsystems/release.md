@@ -1,6 +1,6 @@
 # 发布
 
-scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 默认构建 darwin 的 amd64 和 arm64 压缩包。输出目录后可显式指定一个或多个目标系统（darwin、linux、windows）。Ubuntu 单独构建 Linux 安装测试包，放在运行器临时目录，不上传。scripts/package-macos.sh 在 macOS 上构建通用的 AJK.app，未公证，得到 AJK-macos.zip。v0.3.0 只发布 ajk-darwin-arm64.tar.gz、ajk-darwin-amd64.tar.gz、AJK-macos.zip、覆盖这三个包的 SHA256SUMS 和 SHA256SUMS.sigstore.json。发布说明取自 docs/releases/版本号.md，没有时自动生成。PR 与手动触发只上传测试产物，不授予发布权限。工作流进入默认分支后可在 main 上手动试跑。
+scripts/package.sh 接收版本和不存在的输出目录，使用 nogui 和 CGO_ENABLED=0 默认构建 darwin 的 amd64 和 arm64 压缩包。输出目录后可显式指定一个或多个目标系统（darwin、linux、windows）。Ubuntu 单独构建 Linux 安装测试包，放在运行器临时目录，不上传。scripts/package-macos.sh 在 macOS 上构建通用的 AJK.app，未公证，得到 AJK-macos.zip。v 开头的标签只发布 macOS 版：ajk-darwin-arm64.tar.gz、ajk-darwin-amd64.tar.gz、AJK-macos.zip、覆盖这三个包的 SHA256SUMS 和 SHA256SUMS.sigstore.json。发布说明取自 docs/releases/版本号.md，没有时自动生成。Windows 用 windows-v 开头的标签单独发布，见 [Windows](windows.md)。因此 Makefile 取版本号时只看 v 开头的标签。PR 与手动触发只上传测试产物，不授予发布权限。工作流进入默认分支后可在 main 上手动试跑。
 
 ## 应用签名
 

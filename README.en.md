@@ -22,11 +22,11 @@ Working with coding agents means new projects and worktrees every day, each with
 
 AJK finds them, lists them by project, and ticks only what has **been left alone and can be made again**. You look, you confirm, and the space is back.
 
-- **It knows who left it.** AJK reads the local records of Claude Code, Codex and T3 Code to show who worked in which project.
+- **It knows who left it.** AJK reads the local records of 26 agents, among them Claude Code, Codex and Cursor, to show who worked in which project.
 - **It stays out of your way.** Projects changed in the last 7 days are not ticked. Before cleaning, you are told what will need installing again, and with which command.
 - **It leaves your sessions alone.** Conversations, logs, settings and sign-ins are never cleaned. AJK only shows how big sessions and logs are.
 - **When in doubt, it keeps the file.** Anything tracked by Git, holding keys, in use, or that looks like your own stays.
-- **Everything happens on your Mac.** No account and no uploads. Only `ajk update` goes online.
+- **Everything happens on your computer.** No account and no uploads. AJK goes online only to look for and download new versions, and you can turn off the daily check in the app.
 
 ## Install
 
@@ -41,6 +41,8 @@ Download `AJK-windows.zip` from the [Windows release](https://github.com/zixin94
 1. Download `AJK-macos.zip` from the [latest release](https://github.com/zixin947/ajk/releases/latest), unzip it, and drag `AJK.app` into Applications.
 2. macOS blocks the first launch, because the app is not notarized by Apple. Open System Settings › Privacy & Security, scroll down, and click Open Anyway.
 3. During the first scan, macOS asks whether AJK may read folders such as Documents. Folders you refuse are skipped.
+
+When there is a new version, the app says so at the top right. Click Update to download it, then Reopen to switch. v0.3.0 cannot do this yet, so download the new version yourself once.
 
 ### macOS command line
 
@@ -79,7 +81,13 @@ Group by project, agent or kind. Sort by size or by how long things have been id
 
 AJK checks every item again before you confirm. What has changed since the scan is unticked, and projects you are still working on are called out.
 
-The fox shows how full your disk is. The less room is left, the more it frowns.
+The fox shows how full your disk is. The less room is left, the more it frowns. When the disk is nearly full and there is something to clean, the app sends you a notice.
+
+### 4. See what is growing
+
+History shows how much was added and cleaned in the last few days, and which projects grew most.
+
+<img src="docs/images/growth.en.png" alt="11.4 GB added in 7 days and 8.9 GB cleaned, with the projects that grew most listed below">
 
 ### Or let it run on its own
 
@@ -110,12 +118,14 @@ ajk web                  # the same interface in your browser
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
 | Tool caches | npm, pnpm, Yarn, Bun, pip, Go | Never | With each tool's own command |
-| Sessions and logs | Claude Code, Codex, T3 Code | Cannot be ticked | Size only |
+| Sessions and logs | Claude Code, Codex, Cursor | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
 Idle means that neither the project nor the item has changed. The full rules are in the [scan notes](docs/subsystems/scan.md) (in Chinese).
 
-Dependencies and build output left by other agents are found as well, only without a name on them. Support for more agents is in the works.
+The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
+
+Dependencies and build output left by other agents are found as well, only without a name on them.
 
 ## Safety
 
