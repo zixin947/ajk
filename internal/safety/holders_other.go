@@ -12,3 +12,5 @@ func snapshotPaths(ctx context.Context, _ map[string][]int) (map[string]bool, in
 }
 func (*Inspector) Attach(*scan.Item)    {}
 func (*Inspector) Occupied(string) bool { return false }
+
+type holderCache struct{}

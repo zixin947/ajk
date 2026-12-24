@@ -16,8 +16,10 @@ def exercise(home, start):
     (directory.parent / "package.json").write_text("{}")
     script = home / "vite.py"
     script.write_text("""
-import signal, sys, time
+import signal, sys, time, subprocess
 if 'ignore' in sys.argv:
+    child = subprocess.Popen(['/bin/sleep', '90'])
+    print(child.pid, flush=True)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if 'write' in sys.argv:
     def finish(*args):
@@ -49,6 +51,9 @@ time.sleep(120)
 
     def fixture(mode):
         proc = start([sys.executable, str(script), mode, "--token=FAKE_SECRET"], directory)
+        expected = {proc.pid}
+        if mode == "ignore":
+            expected.add(int(proc.stdout.readline()))
         assert proc.stdout.readline().strip() == "ready"
         call("scan", {})
         while call("progress")["scan"]["status"] == "running":
@@ -57,7 +62,7 @@ time.sleep(120)
         item = next(i for i in result["items"] if i["path"] == str(directory))
         q = dict(scanId=result["scanId"], id=item["id"])
         holders = call("holders", q)["holders"]
-        assert [h["pid"] for h in holders] == [proc.pid]
+        assert {h["pid"] for h in holders} == expected
         assert holders[0]["canStop"]
         return proc, dict(q, holders=holders)
 
@@ -67,7 +72,9 @@ time.sleep(120)
     assert call("stop", dict(q, force=True), 409)["code"] == "not_asked"
     for bad in (dict(h, started="0"), dict(h, pid=other.pid)):
         assert call("stop", dict(q, holders=[bad]), 409)["code"] == "holders_changed"
-    assert call("stop", q)["status"] == "alive"
+    pending = call("stop", q)
+    assert pending["status"] == "alive"
+    assert len(pending["alive"]) == 2, "child stopped before its parent"
     assert call("stop", dict(q, force=True))["status"] == "free"
     proc.wait(timeout=5)
     assert other.poll() is None and directory.exists()

@@ -21,6 +21,7 @@ import (
 
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
+	holderCache
 	owners  map[string][]int
 	Items   []scan.Item
 	Policy  Policy

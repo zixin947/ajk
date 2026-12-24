@@ -3,7 +3,7 @@ package gui
 import (
 	"context"
 	"net/http"
-	"slices"
+
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -111,27 +111,44 @@ func (a *api) holders(w http.ResponseWriter, q request, stop bool, p appdir.Path
 			}
 		}
 	}
-	depth := map[int]int{}
-	for _, h := range current {
-		depth[h.PID] = safety.Depth(h)
-	}
-	slices.SortStableFunc(current, func(x, y scan.Holder) int { return depth[x.PID] - depth[y.PID] })
-	asked := map[holderKey]time.Time{}
-	for _, h := range current {
-		if safety.Signal(item.Path, h, q.Force) && !q.Force {
-			asked[key(h)] = time.Now().Add(2 * time.Minute)
-		}
+	blockers, ok := safety.Blockers(current)
+	if !ok {
+		problem(w, 409, "unknown", "无法确认进程关系")
+		return
 	}
 	a.askedID, a.askedScan = q.ID, q.ScanID
-	a.asked = asked
+	a.asked = map[holderKey]time.Time{}
 	deadline := time.Now().Add(10 * time.Second)
+	pending := map[int]bool{}
+	for _, h := range current {
+		pending[h.PID] = true
+		if !q.Force {
+			a.asked[key(h)] = time.Now().Add(2 * time.Minute)
+		}
+	}
 	alive := []scan.Holder{}
 	for {
 		alive = alive[:0]
 		for _, h := range current {
-			if safety.Alive(h) {
-				alive = append(alive, h)
+			if !safety.Alive(h) {
+				continue
 			}
+			alive = append(alive, h)
+			if !pending[h.PID] || time.Now().After(deadline) {
+				continue
+			}
+			blocked := false
+			for _, parent := range blockers[h.PID] {
+				if safety.Alive(parent) {
+					blocked = true
+					break
+				}
+			}
+			if !q.Force && blocked {
+				continue
+			}
+			delete(pending, h.PID)
+			safety.Signal(item.Path, h, q.Force, len(blockers[h.PID]) > 0)
 		}
 		if len(alive) == 0 || time.Now().After(deadline) {
 			break
