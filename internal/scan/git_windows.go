@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/zixin947/ajk/internal/quiet"
 )
 
 func init() { platformGit = windowsGit }
@@ -36,7 +38,7 @@ func windowsGit(ctx context.Context, dir string, args []string) []string {
 func lineEndings(ctx context.Context, dir string) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.autocrlf")
+	cmd := quiet.Run(exec.CommandContext(ctx, "git", "-C", dir, "config", "--get", "core.autocrlf"))
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
 			cmd.Env = append(cmd.Env, v)

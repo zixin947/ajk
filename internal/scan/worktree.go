@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/quiet"
 	"github.com/zixin947/ajk/internal/safety/check"
 )
 
@@ -35,7 +36,7 @@ func gitInput(ctx context.Context, dir, input string, args ...string) (string, e
 	if platformGit != nil {
 		options = append(options, platformGit(ctx, dir, args)...)
 	}
-	cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
+	cmd := quiet.Run(exec.CommandContext(ctx, "git", append(options, args...)...))
 	for _, v := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
 			cmd.Env = append(cmd.Env, v)
@@ -287,6 +288,11 @@ func RemoveWorktree(ctx context.Context, home string, item Item) error {
 	}
 	if fp, err := check.Capture(item.Path); err != nil || fp != item.Fingerprint {
 		return fmt.Errorf("扫描后有改动")
+	}
+	if platformUnlink != nil {
+		if err := platformUnlink(ctx, item.Path); err != nil {
+			return err
+		}
 	}
 	_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
 	if err != nil {

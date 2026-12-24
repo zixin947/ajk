@@ -30,4 +30,6 @@ var (
 	platformValid func(i Item) (valid, known bool)
 	// platformOwnership answers Ownership for the folders it knows.
 	platformOwnership func(ctx context.Context, i Item) (notice, block string, known bool)
+	// platformUnlink takes the links out of a worktree git is about to remove.
+	platformUnlink func(ctx context.Context, root string) error
 )

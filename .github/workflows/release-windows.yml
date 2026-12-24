@@ -1,0 +1,82 @@
+name: Release Windows
+# Windows has its own tags, so that neither system waits for the other.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release-windows.yml'
+      - 'scripts/package.sh'
+      - 'scripts/package-windows.sh'
+      - 'packaging/windows/**'
+  push:
+    tags: ['windows-v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Package
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || 'windows-v0.0.0' }}
+        run: scripts/package-windows.sh "${TAG#windows-}-windows" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/
+          if-no-files-found: error
+  start:
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: Start the packaged programs
+        shell: pwsh
+        run: |
+          Expand-Archive dist/AJK-windows.zip app
+          New-Item -ItemType Directory cli | Out-Null
+          tar -xzf dist/ajk-windows-amd64.tar.gz -C cli
+          ./cli/ajk.exe version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $app = Start-Process app/AJK.exe -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw "AJK.exe stopped with $($app.ExitCode)" }
+          Stop-Process $app
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/windows-v')
+    needs: [package, start]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$PWD/docs/releases/$GITHUB_REF_NAME.md"
+          cd dist
+          sha256sum -c SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release-windows.yml@$GITHUB_REF" --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+          # The macOS app and the installer read the latest release, which has to
+          # stay one with their files in it.
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --latest=false --title "AJK Windows ${GITHUB_REF_NAME#windows-}" --verify-tag --notes-file "$notes" AJK-windows.zip ajk-windows-amd64.tar.gz ajk-windows-arm64.tar.gz SHA256SUMS SHA256SUMS.sigstore.json

@@ -83,6 +83,12 @@ func windowsValid(i Item) (valid, known bool) {
 // windowsOwnership replaces the shared answer where that one does not know the
 // folder, or compares names by case and takes satellite libraries for strangers.
 func windowsOwnership(_ context.Context, i Item) (notice, block string, known bool) {
+	if i.Kind == Dependency && rules[filepath.Base(i.Path)].inside {
+		return "", besideVenv(i.Path), true
+	}
+	if i.Kind != Build {
+		return "", "", false
+	}
 	parent := filepath.Dir(i.Path)
 	switch strings.ToLower(filepath.Base(i.Path)) {
 	case "bin":
@@ -101,6 +107,28 @@ func windowsOwnership(_ context.Context, i Item) (notice, block string, known bo
 		return a.notice, a.protected, ok
 	}
 	return "", "", false
+}
+
+// venvNames is what venv, virtualenv, uv and installed packages put at the top
+// of a virtual environment.
+var venvNames = []string{
+	"pyvenv.cfg", ".gitignore", ".lock", "cachedir.tag", "pip-selfcheck.json",
+	"include", "lib", "lib64", "scripts", "bin", "share", "etc", "man", "doc", "tcl", "library", "libs",
+}
+
+// besideVenv says why a virtual environment may hold the user's own work. Some
+// write their program right into it.
+func besideVenv(path string) string {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return "产物依据已变化"
+	}
+	for _, e := range entries {
+		if !slices.Contains(venvNames, strings.ToLower(e.Name())) {
+			return "虚拟环境里有其他文件 \"" + e.Name() + "\""
+		}
+	}
+	return ""
 }
 
 func named(name string) bool {

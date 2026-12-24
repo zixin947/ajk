@@ -13,13 +13,13 @@ import (
 
 // Ownership separates a manual-only choice from a hard refusal.
 func (i Item) Ownership(ctx context.Context) (notice, block string) {
-	if i.Kind != Build {
-		return
-	}
 	if platformOwnership != nil {
 		if notice, block, known := platformOwnership(ctx, i); known {
 			return notice, block
 		}
+	}
+	if i.Kind != Build {
+		return
 	}
 	parent, name := filepath.Dir(i.Path), filepath.Base(i.Path)
 	switch name {
