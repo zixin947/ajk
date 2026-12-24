@@ -873,9 +873,9 @@ test("every agent has a name and a mark, and an unknown one gets its first lette
 });
 
 test("a new version is only fetched when asked for, and only opened when asked for", async () => {
-  const { page, server, done } = await visit({ shell: "app", update: {}, latest: "v0.4.1", loadMs: 1500 }, { path: "#settings" });
+  const { page, server, done } = await visit({ shell: "app", update: {}, latest: "v0.4.1", byHand: true }, { path: "#settings" });
   try {
-    const row = page.locator(".update");
+    const row = page.locator(".update"), update = server.state.update;
     await row.getByText("还没有检查过更新").waitFor();
     assert.equal(await page.locator(".news").isVisible(), false);
     await row.getByRole("button", { name: "检查更新" }).click();
@@ -884,19 +884,26 @@ test("a new version is only fetched when asked for, and only opened when asked f
     await page.waitForTimeout(600);
     assert.deepEqual(server.calls, [{ name: "update", body: { action: "check" } }], "knowing about it downloads nothing");
     await row.getByRole("button", { name: "看看更新了什么" }).click();
+    await arrived(server, ["update", "shell/notes"]);
     await row.getByRole("button", { name: "更新", exact: true }).click();
     await row.getByText("正在下载 v0.4.1").waitFor();
-    await page.waitForFunction(() => Number(document.querySelector(".load").getAttribute("aria-valuenow")) > 20);
-    assert.match(await row.locator(".path").textContent(), /^\d+(\.\d)? [KM]?B \/ 9\.8 MB$/);
+    update.done = 3e6;
+    await row.getByText("3.0 MB / 9.8 MB", { exact: true }).waitFor();
+    assert.equal(await row.locator(".load").getAttribute("aria-valuenow"), "30");
+    assert.equal(await row.locator(".name").textContent(), "正在下载 v0.4.1");
     assert.equal(await row.getByRole("button").count(), 0);
+    update.done = update.total; // all of it is here, but nobody has looked at it yet
     await row.getByText("正在核对 v0.4.1").waitFor();
+    assert.equal(await row.getByRole("button").count(), 0, "what is not checked cannot be opened");
+    assert.equal(await page.locator(".news").textContent(), "有新版本");
+    update.status = "ready";
+    server.state.rev++;
     await row.getByText("v0.4.1 已经下载好").waitFor();
     assert.equal(await page.locator(".news").textContent(), "新版已就绪");
     assert.ok(await row.getByRole("button", { name: "重新打开" }).evaluate((e) => e === document.activeElement || e.closest(".update") === document.activeElement), "the keyboard stays on this row");
     assert.equal(server.calls.some((c) => c.name === "shell/restart"), false);
     await row.getByRole("button", { name: "重新打开" }).click();
-    await page.waitForTimeout(200);
-    assert.deepEqual(server.calls.map((c) => c.name), ["update", "shell/notes", "update", "shell/restart"]);
+    await arrived(server, ["update", "shell/notes", "update", "shell/restart"]);
   } finally { await done(); }
 });
 
