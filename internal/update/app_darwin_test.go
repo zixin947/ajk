@@ -136,14 +136,37 @@ func TestSwap(t *testing.T) {
 	old := origin
 	origin = server.URL
 	defer func() { origin = old }()
+	left := func() (names []string) {
+		entries, e := os.ReadDir(h)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), ".") {
+				names = append(names, entry.Name())
+			}
+		}
+		return names
+	}
+	good := data
+	for name, bad := range map[string][]byte{"cut short": data[:len(data)/2], "not an archive": []byte("x")} {
+		data = bad
+		if e := a.Prepare("v2.0.0", nil); Code(e) != "damaged" || !identity(a.Path, "v1.0.0") || len(left()) != 0 {
+			t.Fatal(name, e, left())
+		}
+	}
+	data = good
 	var done int64
 	if e := a.Prepare("v2.0.0", func(n, total int64) { done = n }); e != nil || done != int64(len(data)) {
 		t.Fatal(e, done)
 	}
+	if names := left(); len(names) != 1 || names[0] != filepath.Base(a.stage()) {
+		t.Fatal(names)
+	}
 	if e := a.Swap("v2.0.0"); e != nil {
 		t.Fatal(e)
 	}
-	if !identity(a.Path, "v2.0.0") {
-		t.Fatal("swap")
+	if !identity(a.Path, "v2.0.0") || len(left()) != 0 {
+		t.Fatal("swap", left())
 	}
 }

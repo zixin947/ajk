@@ -34,7 +34,6 @@ func run(version string, args []string, out, errs io.Writer) int {
 			fmt.Fprintln(errs, e)
 			return 1
 		}
-
 	case "app":
 		if len(args) != 1 {
 			return 2

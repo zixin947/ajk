@@ -41,8 +41,38 @@ func TestRelease(t *testing.T) {
 			t.Fatal(v)
 		}
 	}
+	dest = strings.Replace(Notes("v2.0.0"), "zixin947", "renamed", 1)
+	if v, e := Check("v1.0.0"); v != "v2.0.0" || e != nil {
+		t.Fatal("renamed", v, e)
+	}
 	if !newer("v1.0.0", "v1.0.0-rc.1") {
 		t.Fatal("prerelease")
+	}
+}
+func TestAnswers(t *testing.T) {
+	old := origin
+	defer func() { origin = old }()
+	status := 200
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/latest") && status == 200 {
+			http.Redirect(w, r, "/zixin947/ajk/releases", 302)
+			return
+		}
+		w.WriteHeader(status)
+	}))
+	defer s.Close()
+	origin = s.URL
+	for code, want := range map[int]string{200: "", 404: "", 429: "offline", 503: "offline"} {
+		status = code
+		if v, e := Check("v1.0.0"); v != "" || Code(e) != want {
+			t.Error(code, v, e)
+		}
+	}
+	for code, want := range map[int]string{404: "failed", 503: "offline"} {
+		status = code
+		if _, e := files("v2.0.0", nil)(archive, 10); Code(e) != want {
+			t.Error(code, e)
+		}
 	}
 }
 func TestInterrupted(t *testing.T) {
