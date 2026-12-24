@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	newSource         func(string) bool
 	sessionContainers map[string]bool
 
 	linkedDirs     map[string]string
@@ -238,6 +239,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 		s.mu.Unlock()
 	}
 	entries, err := sourceContext(s.ctx, dir)
+	if s.newSource != nil && (skipSDK(dir) || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() && e.Name() == "conda-meta" })) && s.newSource(dir) {
+		return
+	}
 	if depth == 0 && err == nil {
 		s.mu.Lock()
 		s.result.ReadableRoot = true
@@ -589,6 +593,10 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.result.Branches = append(s.result.Branches, group...)
 	}
 
+	if s.result.finishSources != nil {
+		s.result.finishSources(&s.result)
+		s.result.finishSources = nil
+	}
 	if sel != nil {
 		s.result.Items = slices.DeleteFunc(items, IsRecord)
 		s.result.Recount()

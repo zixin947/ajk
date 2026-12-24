@@ -61,6 +61,7 @@ type Holder struct {
 }
 
 type Item struct {
+	NoRecord               bool              `json:"noRecord,omitempty"`
 	Holders                []Holder          `json:"holders,omitempty"`
 	MeasuredAt             time.Time         `json:"-"`
 	LinkedRoot, LinkedMain string            `json:"-"`
@@ -91,7 +92,18 @@ type Item struct {
 	Protected              string            `json:"protected"`
 	DeleteMode             DeleteMode        `json:"deleteMode"`
 }
+
+func (r Result) Remember() {
+	if r.persist != nil {
+		r.persist()
+	}
+}
+
 type Result struct {
+	persist          func()
+	finishSources    func(*Result)
+	Skipped          int      `json:"-"`
+	Denied           []string `json:"-"`
 	Unread           []string `json:"-"`
 	Found            []Root   `json:"-"`
 	ReadableRoot     bool     `json:"-"`

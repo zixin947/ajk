@@ -31,12 +31,13 @@ type Updates struct {
 	Auto bool `json:"auto"`
 }
 type Preferences struct {
-	Updates   Updates         `json:"updates"`
-	AutoClean AutoClean       `json:"autoClean"`
-	Language  string          `json:"language"`
-	Theme     string          `json:"theme"`
-	Agents    map[string]bool `json:"agents"`
-	Reminder  Reminder        `json:"reminder"`
+	PersonalFolders bool            `json:"personalFolders,omitempty"`
+	Updates         Updates         `json:"updates"`
+	AutoClean       AutoClean       `json:"autoClean"`
+	Language        string          `json:"language"`
+	Theme           string          `json:"theme"`
+	Agents          map[string]bool `json:"agents"`
+	Reminder        Reminder        `json:"reminder"`
 }
 type Reminder struct {
 	LowDisk   bool  `json:"lowDisk"`
@@ -46,7 +47,7 @@ type Reminder struct {
 }
 
 func Defaults() Preferences {
-	return Preferences{Updates{true}, AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
+	return Preferences{false, Updates{true}, AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
 }
 
 type Config struct {
@@ -164,6 +165,9 @@ func (p Paths) SaveConfig(c Config) error {
 
 func (c Config) Scope() string {
 	b, _ := json.Marshal([]any{c.Preferences.AutoClean, c.Preferences.Agents, append([]string{}, c.Roots...), append([]string{}, c.Protect.Paths...), append([]string{}, c.Protect.Projects...)})
+	if c.Preferences.PersonalFolders {
+		return "personal:" + string(b)
+	}
 	return string(b)
 }
 func ScanRoots(home string) []string {

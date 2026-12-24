@@ -24,18 +24,18 @@ func TestSessionDiscovery(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put("work/app/.git/HEAD", "")
-	put("work/app/package.json", "{}")
-	put("work/app/node_modules/a", "a")
-	put("work/app/sub/file", "")
+	put("nested/deep/app/.git/HEAD", "")
+	put("nested/deep/app/package.json", "{}")
+	put("nested/deep/app/node_modules/a", "a")
+	put("nested/deep/app/sub/file", "")
 	put("Dropbox/app/package.json", "{}")
-	put("outside/package.json", "{}")
-	put("outside/dist/file", "")
+	put("outside/deep/app/package.json", "{}")
+	put("outside/deep/app/dist/file", "")
 	claude := func(name, path string) {
 		data, _ := json.Marshal(map[string]string{"cwd": path})
 		put(".claude/projects/"+name+"/"+name+".jsonl", "{}\n"+string(data))
 	}
-	root := filepath.Join(home, "work", "app")
+	root := filepath.Join(home, "nested", "deep", "app")
 	claude("good", root)
 	claude("home", home)
 	claude("parent", filepath.Dir(home))

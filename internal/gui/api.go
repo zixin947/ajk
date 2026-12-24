@@ -67,6 +67,7 @@ type holderKey struct {
 	Started string `json:"started"`
 }
 type request struct {
+	PersonalFolders                                          *bool
 	Holders                                                  []holderKey
 	Force                                                    bool
 	Full                                                     bool
@@ -188,7 +189,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		problem(w, 409, "busy", "正在核对占用")
 		return
 	}
-	quiet := path == "/api/update" || path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && len(q.Agents) == 0
+	quiet := path == "/api/update" || path == "/api/history/detail" || path == "/api/reveal" || path == "/api/protect" && q.Action == "add" || path == "/api/settings" && q.PersonalFolders == nil && len(q.Agents) == 0
 	if a.check != nil && path != "/api/plan" && !quiet {
 		problem(w, 409, "busy", "正在核对")
 		return
@@ -480,6 +481,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	}
 	a.plan = nil
 	a.stale = false
+	r.Remember()
 	a.scannedAt = now()
 	a.scopeKey = scope(cfg)
 	a.result = &r
@@ -582,7 +584,7 @@ func (a *api) forget(p *clean.Plan) {
 
 // settled keeps the scan when a saved setting cannot change what it found.
 func (a *api) settled(path string, q request, cfg appdir.Config) {
-	if path == "/api/settings" && len(q.Agents) == 0 {
+	if path == "/api/settings" && q.PersonalFolders == nil && len(q.Agents) == 0 {
 		return
 	}
 	a.plan = nil
@@ -653,12 +655,24 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	}
 	prefs := c.Preferences
 	state := object{"update": a.updateView(), "trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "updates": prefs.Updates, "reminder": prefs.Reminder}}
+	if runtime.GOOS == "darwin" {
+		skipped := 0
+		denied := []string{}
+		if a.result != nil {
+			skipped = a.result.Skipped
+			denied = append(denied, a.result.Denied...)
+		}
+		state["settings"].(object)["personalFolders"] = object{"enabled": prefs.PersonalFolders, "skipped": skipped, "denied": denied}
+	}
 	a.addDisks(state, "disks")
 	reply(w, 200, state)
 }
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {
 		p := &c.Preferences
+		if runtime.GOOS == "darwin" && q.PersonalFolders != nil {
+			p.PersonalFolders = *q.PersonalFolders
+		}
 		if q.Language != "" {
 			p.Language = q.Language
 		}
