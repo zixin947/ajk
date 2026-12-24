@@ -1621,3 +1621,16 @@ test("coming back reads the open runs again, even when as many are left to look 
     assert.equal(await page.evaluate(() => window.blank), false);
   } finally { await done(); }
 });
+
+test("in a very narrow window the bar at the foot folds, and its button stays inside", async () => {
+  for (const lang of ["en", "zh"]) for (const width of [320, 360]) {
+    const { page, done } = await visit({ lang, skip: ["id-1"], stuck: { "id-4": { path: deep } } }, { viewport: { width, height: 740 } });
+    const over = () => page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, Math.max(0, document.querySelector(".dock-in .btn.ink").getBoundingClientRect().right - innerWidth)]; });
+    try {
+      await dock(page).waitFor();
+      assert.deepEqual(await over(), [0, 0], `${lang} ${width}`);
+      await cleanAll(page);
+      assert.deepEqual(await over(), [0, 0], `${lang} ${width}, with a result`);
+    } finally { await done(); }
+  }
+});

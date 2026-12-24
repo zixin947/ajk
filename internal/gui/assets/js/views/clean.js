@@ -439,7 +439,7 @@ export function cleanView() {
   const go = button(t("bar.clean"), () => confirmClean(() => ({ scanId: store.state.result?.scanId, ids: [...chosen].filter((id) => !model.included(items.find((i) => i.id === id), chosen, idx)), branches: twigs().map((b) => b.id) })), { kind: "ink" });
   const reset = button(t("bar.reset"), () => { store.overrides.clear(); chosen = model.selection(items, store.overrides); refresh(); }, { kind: "quiet" });
   const none = button(t("bar.clear"), () => pick([...items.filter(model.selectable), ...branches].map((i) => i.id), false), { kind: "quiet" });
-  dock.append(h("div", { class: "dock-in" }, label, amount, h("span", { class: "gap" }), reset, none, go));
+  dock.append(h("div", { class: "dock-in" }, label, amount, h("div", { class: "dock-acts" }, reset, none, go)));
 
   function refresh() {
     for (const row of rows) row.update();
