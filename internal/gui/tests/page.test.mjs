@@ -1247,3 +1247,25 @@ test("a path being typed is left alone when the settings change meanwhile", asyn
     assert.equal(await page.locator("#add-protect").inputValue(), "/Users/sam/half typed");
   } finally { await done(); }
 });
+
+test("a choice that could not be saved goes back to what it was", async () => {
+  const { page, server, done } = await visit({ autoClean: { enabled: true } }, { path: "#settings" });
+  try {
+    await page.route("**/api/settings", (route) => route.fulfill({ status: 500, json: { code: "config", error: "配置写不进去" } }));
+    const groups = page.locator("main .seg"), stuck = [];
+    assert.equal(await groups.count(), 6);
+    for (const group of await groups.all()) {
+      const chosen = () => group.locator("[aria-checked=true]").textContent(), was = await chosen();
+      const answer = page.waitForResponse("**/api/settings");
+      await group.locator("[aria-checked=false]").first().click();
+      await answer;
+      await page.waitForTimeout(100);
+      if (await chosen() !== was) stuck.push(await group.getAttribute("aria-label"));
+    }
+    assert.deepEqual(stuck, [], "these still show what was not saved");
+    await page.unroute("**/api/settings");
+    await page.getByRole("radio", { name: "深色" }).click();
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    assert.equal(server.state.settings.theme, "dark");
+  } finally { await done(); }
+});
