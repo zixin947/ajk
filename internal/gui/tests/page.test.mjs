@@ -1586,3 +1586,38 @@ test("what waits to be looked into is never said to be untouched because somethi
     } finally { await done(); }
   }
 });
+
+test("coming back reads the open runs again, even when as many are left to look into", async () => {
+  const one = interrupted(), was = one.items.find((i) => i.id === "p4"), now = { ...structuredClone(was), id: "p9", path: "/Users/sam/code/notes-app/node_modules" };
+  Object.assign(one, { pending: 1, items: [was, { ...now, pending: undefined, settled: "untouched" }] });
+  const { page, server, done } = await visit({ past: [one] }, { path: "#history" });
+  try {
+    const run = page.locator(".group", { hasText: "1 项需要核对" }), check = run.locator(".item.check"), back = () => page.evaluate(() => dispatchEvent(new Event("focus")));
+    const reads = () => server.calls.filter((c) => c.name === "history/detail").length;
+    await run.locator(".group-head").click();
+    await check.getByText(was.path, { exact: true }).waitFor();
+    // Nothing is different: it is read again, and not a single piece is drawn again.
+    await page.evaluate(() => { window.drawn = 0; new MutationObserver((all) => { window.drawn += all.length; }).observe(document.querySelector("main"), { childList: true, subtree: true, characterData: true }); });
+    const copy = check.getByRole("button", { name: "复制路径" }).first();
+    await copy.focus();
+    const before = reads();
+    await back();
+    for (let n = 0; n < 100 && reads() === before; n++) await page.waitForTimeout(20);
+    assert.equal(reads(), before + 1, "it was read again");
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => window.drawn), 0);
+    assert.equal(await copy.evaluate((e) => document.activeElement === e), true);
+    // One was dealt with and another is not to be read just now. Still one, but not the same one.
+    one.items = [{ ...was, pending: undefined, settled: "gone" }, now];
+    await page.evaluate(() => { window.blank = false; new MutationObserver(() => { if (document.querySelector("main .loading")) window.blank = true; }).observe(document.querySelector("main"), { childList: true, subtree: true }); });
+    await back();
+    await check.getByText(now.path, { exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(await check.getByText(was.path, { exact: true }).count(), 0);
+    // And when the number does change, what was open does not go blank first.
+    one.items = [{ ...was, pending: undefined, settled: "gone" }, { ...now, pending: undefined, settled: "untouched" }];
+    delete server.state.history[0].pending;
+    await back();
+    await page.locator(".group.open").getByText("还在原来的位置").waitFor({ timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.blank), false);
+  } finally { await done(); }
+});
