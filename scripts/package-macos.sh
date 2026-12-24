@@ -32,14 +32,22 @@ number=${version#v}
 sed "s/@VERSION@/${number%%-*}/g" packaging/macos/Info.plist > "$app/Info.plist"
 plutil -lint "$app/Info.plist"
 if [[ -n ${AJK_SIGN_P12:-} ]]; then
-  # A keychain of its own, which never joins the user's list.
+  # A keychain of its own. Up to macOS 26 codesign only finds it on the search
+  # list; deleting it takes it off again.
   pass=$(uuidgen)
   security create-keychain -p "$pass" "$chain"
   security unlock-keychain -p "$pass" "$chain"
   (umask 077 && base64 -D <<< "$AJK_SIGN_P12" > "$tmp/sign.p12")
   security import "$tmp/sign.p12" -k "$chain" -P "${AJK_SIGN_PASSWORD:?}" -T /usr/bin/codesign > /dev/null
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$chain" > /dev/null
+  list=()
+  while IFS= read -r line; do
+    line=${line#*\"}
+    list+=("${line%\"}")
+  done < <(security list-keychains -d user)
+  security list-keychains -d user -s "$chain" ${list[@]+"${list[@]}"}
   codesign --force --timestamp=none --keychain "$chain" --sign "$signer" "$tmp/AJK.app"
+  security delete-keychain "$chain"
   codesign --verify --strict -R="identifier \"io.github.zixin947.ajk\" and certificate leaf = H\"$signer\"" "$tmp/AJK.app"
 else
   codesign --force --sign - "$tmp/AJK.app"
