@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/update"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,7 +23,7 @@ type updater struct {
 	prepare   func(string, update.Progress) error
 	next      time.Time
 	exiting   bool
-	switching bool
+	switching atomic.Bool // read by the main thread, which never waits for mu
 }
 
 func (a *api) updateView() *updateState {
@@ -42,7 +43,7 @@ func (a *api) beginUpdate(action string, auto bool) int {
 	if action != "check" && action != "install" {
 		return 400
 	}
-	if u.Status != "idle" || u.switching || u.exiting {
+	if u.Status != "idle" || u.switching.Load() || u.exiting {
 		return 200
 	}
 	if action == "install" && u.Version == "" {

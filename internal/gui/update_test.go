@@ -41,6 +41,10 @@ func TestUpdateAPI(t *testing.T) {
 	block := make(chan struct{})
 	started := make(chan struct{})
 	a.up = &updater{updateState: updateState{Status: "idle"}, check: func(string) (string, error) { requests.Add(1); return "v2.0.0", nil }, prepare: func(_ string, cb update.Progress) error { cb(5, 10); close(started); <-block; return nil }}
+	call("/api/settings", `{"updates":{}}`, 200)
+	if c, e = p.ReadConfig(); e != nil || !c.Preferences.Updates.Auto {
+		t.Fatal("an empty change turned it off", e)
+	}
 	call("/api/settings", `{"updates":{"auto":false}}`, 200)
 	data, _ := os.ReadFile(p.ConfigFile())
 	if !strings.Contains(string(data), "future") {

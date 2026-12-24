@@ -68,7 +68,7 @@ type request struct {
 		Enabled bool
 	}
 	AutoClean json.RawMessage
-	Updates   *appdir.Updates
+	Updates   json.RawMessage
 	Reminder  json.RawMessage
 }
 
@@ -255,7 +255,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, object{"changed": reviewed.changed, "branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
 		return
 	case "/api/clean":
-		if a.up != nil && (a.up.switching || a.up.exiting) {
+		if a.up != nil && (a.up.switching.Load() || a.up.exiting) {
 			problem(w, 409, "busy", "正在更新")
 			return
 		}
@@ -662,8 +662,8 @@ func settings(route string, q request, home string, c *appdir.Config) bool {
 				return false
 			}
 		}
-		if q.Updates != nil {
-			p.Updates = *q.Updates
+		if q.Updates != nil && json.Unmarshal(q.Updates, &p.Updates) != nil {
+			return false
 		}
 		if q.Reminder != nil && json.Unmarshal(q.Reminder, &p.Reminder) != nil {
 			return false
