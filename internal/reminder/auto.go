@@ -16,6 +16,7 @@ import (
 	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -30,6 +31,16 @@ type Auto struct {
 }
 
 var running atomic.Bool
+var execution sync.Mutex
+
+// PauseExecution excludes destructive work during an application exchange.
+// Scanning and preview generation can continue.
+func PauseExecution() (resume func(), ok bool) {
+	if !execution.TryLock() {
+		return nil, false
+	}
+	return execution.Unlock, true
+}
 
 func AutoRunning() bool { return running.Load() }
 
@@ -328,6 +339,10 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 		skip("预告项目已变化")
 		return
 	}
+	if !execution.TryLock() {
+		return
+	}
+	defer execution.Unlock()
 	// Consume the preview before any destructive action, even if interrupted.
 	s.Preview = nil
 	s.Identity = nil

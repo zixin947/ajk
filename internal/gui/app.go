@@ -21,6 +21,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/reminder"
+	"github.com/zixin947/ajk/internal/update"
 )
 
 // Desktop says whether this build has the window and the menu bar icon.
@@ -70,6 +71,32 @@ func (h *host) handler(core http.Handler) http.Handler {
 
 func (h *host) shell(w http.ResponseWriter, action string) {
 	switch action {
+	case "update":
+		h.showUpdate()
+	case "notes":
+		h.api.mu.Lock()
+		u := h.api.updateView()
+		h.api.mu.Unlock()
+		if u == nil || u.Version == "" {
+			problem(w, 409, "update", "没有新版")
+			return
+		}
+		if e := h.app.Browser.OpenURL(update.Notes(u.Version)); e != nil {
+			problem(w, 500, update.Code(e), "无法打开")
+			return
+		}
+	case "restart":
+		if code := h.install(true); code != "" {
+			status := 500
+			if code == "busy" || code == "notReady" {
+				status = 409
+			}
+			problem(w, status, code, "无法重新打开")
+			return
+		}
+		reply(w, 200, object{})
+		go h.app.Quit()
+		return
 	case "open":
 		h.panel.Hide()
 		h.show()
@@ -129,6 +156,9 @@ func RunApp(version string) error {
 	h := &host{notify: notifications.New()}
 	core, state := newHandler(Options{Version: version, Shell: "app"})
 	h.api = state
+	if app := update.Desktop(version); app != nil {
+		state.up = &updater{app: app, updateState: updateState{Status: "idle"}, check: update.Check, prepare: app.Prepare}
+	}
 	h.app = application.New(application.Options{
 		Name:        "AJK",
 		Description: "Agent Junk Killer",
@@ -141,7 +171,7 @@ func RunApp(version string) error {
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { h.show() },
 		},
 		ShouldQuit: func() bool {
-			if h.cleaning() {
+			if h.cleaning() || h.swapping() {
 				go h.show()
 				return false
 			}
@@ -151,12 +181,17 @@ func RunApp(version string) error {
 	if bundled() {
 		h.app.RegisterService(application.NewService(h.notify))
 	}
+	h.app.OnShutdown(func() { h.install(false) })
 	h.windows()
 	menu := h.menus()
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	h.app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		if state.up != nil {
+			update.Code(state.up.app.Cleanup())
+			go state.autoUpdates(ctx)
+		}
 		go h.watch(ctx, menu)
 		go reminder.Run(ctx, h.remind)
 	})
@@ -195,7 +230,7 @@ func (h *host) windows() {
 	})
 }
 
-type trayMenu struct{ size, open, scan, quit *application.MenuItem }
+type trayMenu struct{ size, open, scan, upgrade, quit *application.MenuItem }
 
 func (h *host) menus() trayMenu {
 	if runtime.GOOS == "darwin" {
@@ -217,6 +252,7 @@ func (h *host) menus() trayMenu {
 	m.open = menu.Add(h.words("打开 AJK", "Open AJK")).OnClick(func(*application.Context) { h.show() })
 	m.scan = menu.Add(h.words("立即扫描", "Scan now")).OnClick(func(*application.Context) { h.rescan() })
 	menu.AddSeparator()
+	m.upgrade = menu.Add("Update").SetHidden(true).OnClick(func(*application.Context) { h.showUpdate() })
 	m.quit = menu.Add(h.words("退出 AJK", "Quit AJK")).OnClick(func(*application.Context) { h.app.Quit() })
 	h.tray.SetMenu(menu)
 	h.tray.AttachWindow(h.panel).WindowOffset(6)
@@ -245,7 +281,7 @@ func (h *host) rescan() {
 func (h *host) watch(ctx context.Context, m trayMenu) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	last, plans := "", ""
+	last, plans, previous := "", "", ""
 	for {
 		// Automatic clean-up works on its own clock. The page asks for the full
 		// state only when told that something moved.
@@ -256,11 +292,23 @@ func (h *host) watch(ctx context.Context, m trayMenu) {
 			h.api.mu.Unlock()
 		}
 		h.api.mu.Lock()
+		u := h.api.updateView()
 		scanning, known, bytes := h.api.scan["status"] == "running", h.api.result != nil, int64(0)
 		if known {
 			bytes = h.api.result.ReclaimableBytes
 		}
 		h.api.mu.Unlock()
+		label := ""
+		if u != nil && u.Version != "" {
+			label = fmt.Sprintf(h.words("更新到 %s…", "Update to %s…"), u.Version)
+			if u.Status == "ready" {
+				label = h.words("重新打开以更新", "Reopen to update")
+			}
+		}
+		if previous != label {
+			previous = label
+			m.upgrade.SetLabel(label).SetHidden(label == "")
+		}
 		text := h.words("还没有扫描", "Not scanned yet")
 		if scanning {
 			text = h.words("正在扫描…", "Scanning…")

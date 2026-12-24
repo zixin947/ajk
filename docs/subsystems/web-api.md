@@ -63,3 +63,11 @@ disk.strain 取容量比例与剩余字节两项压力的较小值，限制在 0
 依赖项和清理历史明细新增可选字符串 `restoreDir`，表示适用于该依赖的锁文件或清单所在的绝对目录。Node 仅在确认工作区包含子包时使用上层目录，Python 只使用虚拟环境所在目录。执行 `restoreCommand` 时以此为工作目录。旧历史可能没有该字段。
 
 占用记录通过独立的 `usage.lock` 串行读写，最多等待约两秒。超时时仅比较，不写入。较早完成采样的进程不能覆盖较新记录。读取不完整时记录受影响的目录，保留当天已有的完整记录。增减对比排除任一端没有读全的项目，折线只比较展示期间都能读取的项目。
+
+## 桌面更新
+
+state 和 progress 都含 `update`。网页、开发版、非 macOS 或应用包外为 null。对象含 status（idle、checking、downloading、ready）、version（仅新版）、checkedAt（最近成功检查的 RFC3339 时间）、done 和 total（字节，未知总量为 0）、error（手动操作的 offline、damaged、readonly、moved、system、failed）。空字符串表示没有值。字节变化不增加 rev。
+
+`POST /api/update` 接受 action 为 check 或 install，返回当前状态，后台执行。重复操作忽略，无新版请求下载返回 409。不打断扫描、清理或计划。设置 updates.auto 默认开启，只控制检查。桌面启动约 30 秒后检查，成功后间隔 24 小时，失败后约 6 小时重试，唤醒后按当前时间判断。
+
+桌面 POST /shell/update 显示主窗口并跳到 #update，/shell/notes 打开后端确定的发布页。/shell/restart 仅在 ready 且未清理时对换并重启，否则返回 409。已下载并验证的更新在正常退出时也会换上，不自动重启。详见 [应用更新](update.md)。
