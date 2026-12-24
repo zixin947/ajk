@@ -136,6 +136,9 @@ export function settled(home = "/Users/sam") {
       known("s1", "dependency", `${home}/code/storefront/node_modules`, "untouched"),
       known("s2", "dependency", `${home}/code/older/node_modules`, "gone"),
       known("s3", "branch", `${home}/code/storefront`, "untouched", { repo: `${home}/code/storefront`, branch: "codex/cart-rounding", restoreCommand: "", result: { bytes: 0, mode: "branch-delete" } }),
+      known("s4", "dependency", `${home}/code/site/node_modules`, "replaced"),
+      known("s5", "tool-cache", `${home}/Library/Caches/go-build`, "cache", { restoreCommand: "" }),
+      known("s6", "build", `${home}/code/notes-app/dist`, "something-newer"),
     ],
   };
 }

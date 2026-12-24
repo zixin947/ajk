@@ -1464,10 +1464,16 @@ test("what was cut short but is known by now reads plainly, and asks nothing of 
     await run.locator(".group-head").click();
     const rows = run.locator(".item"), row = (text) => rows.filter({ hasText: text });
     await rows.first().waitFor();
-    assert.equal(await rows.count(), 3);
+    assert.equal(await rows.count(), 6);
     assert.match(await row("~/code/storefront/node_modules").innerText(), /没有删，还在原来的位置$/);
     assert.match(await row("~/code/older/node_modules").innerText(), /已经不在了/);
     assert.match(await row("分支 codex/cart-rounding").innerText(), /没有删，还在原来的位置$/);
+    // One was installed again since. There is nothing to restore.
+    assert.match(await row("~/code/site/node_modules").innerText(), /原来的那份已经不在了，现在这里是新的，不用管$/);
+    assert.match(await row("~/Library/Caches/go-build").innerText(), /缺了会自动重新下载，不用管$/);
+    // A word this page does not know yet is no failure, and is not passed over in silence.
+    assert.match(await row("~/code/notes-app/dist").innerText(), /清理到这里时停下了，可以打开原来的位置看一看$/);
+    assert.equal(await rows.filter({ hasText: "恢复用" }).count(), 1, "only for what is gone");
     assert.equal(await run.locator(".why, .place, .bad, .check, .ask").count(), 0, "no failure, and nowhere to look");
     assert.doesNotMatch(await run.innerText(), /中断了|核对|复制路径|0 B$/);
   } finally { await done(); }
@@ -1475,6 +1481,7 @@ test("what was cut short but is known by now reads plainly, and asks nothing of 
   try {
     await other.page.locator(".group-head").first().click();
     await other.page.getByText("Not deleted. It is still where it was").first().waitFor({ timeout: 3000 });
+    for (const said of ["What is here now is new", "is downloaded again", "You can open the place and look"]) assert.equal(await other.page.locator(".item .say", { hasText: said }).count(), 1, said);
     assert.doesNotMatch(await other.page.locator(".group").first().innerText(), /[一-鿿]/);
   } finally { await other.done(); }
 });
@@ -1555,7 +1562,7 @@ test("whoever went to look at the files comes back to a list that knows", async 
     delete entry.pending;
     late.items = settled().items;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
-    await run.getByText("已经不在了").waitFor({ timeout: 2000 });
+    await run.getByText("已经不在了", { exact: true }).waitFor({ timeout: 2000 });
     assert.doesNotMatch(await run.innerText(), /核对/);
     const before = asked;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
