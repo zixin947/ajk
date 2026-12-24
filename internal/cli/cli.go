@@ -30,11 +30,10 @@ func run(version string, args []string, out, errs io.Writer) int {
 		if len(args) != 1 {
 			return 2
 		}
-		if e := update.Run(); e != nil {
+		if e := update.Run(version, out); e != nil {
 			fmt.Fprintln(errs, e)
 			return 1
 		}
-		fmt.Fprintln(out, "已更新")
 	case "app":
 		if len(args) != 1 {
 			return 2
