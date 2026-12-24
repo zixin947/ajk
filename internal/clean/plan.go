@@ -271,6 +271,10 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		done++
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", done, p.Planned, c.Path, status)
+		if r.Unresolved {
+			// The synced intent retains the last known location for inspection.
+			return errors.New(r.Error)
+		}
 		if err := j.Write(event); err != nil {
 			return err
 		}

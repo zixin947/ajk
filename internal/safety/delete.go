@@ -18,6 +18,7 @@ import (
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
 type Result struct {
+	Unresolved  bool            `json:"-"`
 	Skipped     bool            `json:"skipped,omitempty"`
 	Warning     string          `json:"warning,omitempty"`
 	Bytes       int64           `json:"bytes"`
@@ -235,16 +236,26 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		result.StagingPath = filepath.Join(parent, stage)
 		staged := item
 		staged.Path = result.StagingPath
+		// Keep the original intent open if its path no longer identifies
+		// the staged directory. Never present an unrelated path as recoverable.
+		stageFailure := func(cause error) Result {
+			if err := sameStage(root, stage, staged); err != nil {
+				result.Unresolved = true
+				result.StagingPath = ""
+				return fail(errors.New("暂存位置无法核实，原路径可能已失效，请检查项目目录是否已移动"))
+			}
+			return fail(cause)
+		}
 		if item.Kind == scan.Dependency {
 			if err := sameStage(root, stage, staged); err != nil {
-				return fail(err)
+				return stageFailure(err)
 			}
 			if !item.RecoveryMatches(staged.Path) {
 				if err := sameStage(root, stage, staged); err != nil {
-					return fail(err)
+					return stageFailure(err)
 				}
 				if err := restoreStage(root, stage, name); err != nil {
-					return fail(fmt.Errorf("%s，暂存目录无法改回原名：%w", RecoveryChanged, err))
+					return stageFailure(fmt.Errorf("%s，暂存目录无法改回原名：%w", RecoveryChanged, err))
 				}
 				result.StagingPath = ""
 				result.Skipped = true
@@ -252,10 +263,10 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			}
 		}
 		if err := verify(staged); err != nil {
-			return fail(err)
+			return stageFailure(err)
 		}
 		if err := remove(root, stage); err != nil {
-			return fail(fmt.Errorf("暂存目录清理不完整: %w", err))
+			return stageFailure(fmt.Errorf("暂存目录清理不完整: %w", err))
 		}
 		result.StagingPath = ""
 	}

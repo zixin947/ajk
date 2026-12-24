@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -12,7 +13,7 @@ import (
 )
 
 func TestLateEvidence(t *testing.T) {
-	for _, mode := range []string{"intent", "trash", "staged", "collision", "none", "unreadable", "venv"} {
+	for _, mode := range []string{"parent", "intent", "trash", "staged", "collision", "none", "unreadable", "venv"} {
 		t.Run(mode, func(t *testing.T) {
 			h, e := filepath.EvalSymlinks(testenv.Home(t))
 			must(t, e)
@@ -55,6 +56,10 @@ func TestLateEvidence(t *testing.T) {
 				must(t, root.Rename(src, dst))
 				renamed = true
 				switch mode {
+				case "parent":
+					must(t, os.Remove(manifest))
+					must(t, os.Rename(project, project+".old"))
+					must(t, os.Mkdir(project, 0700))
 				case "collision":
 					must(t, os.Mkdir(target, 0700))
 					must(t, os.WriteFile(filepath.Join(target, "keep"), nil, 0600))
@@ -85,7 +90,17 @@ func TestLateEvidence(t *testing.T) {
 			if !recorded || renamed != (mode != "intent" && mode != "trash") || got.Error == "" || got.Bytes != 0 {
 				t.Fatalf("recorded=%v renamed=%v result=%+v", recorded, renamed, got)
 			}
-			if mode == "collision" {
+			if mode == "parent" {
+				if !got.Unresolved || got.StagingPath != "" || !strings.Contains(got.Error, "暂存位置无法核实") {
+					t.Fatal("仍报告失效位置", got)
+				}
+				matches, err := filepath.Glob(filepath.Join(project+".old", ".node_modules.ajk-deleting-*"))
+				must(t, err)
+				if len(matches) != 1 {
+					t.Fatal(matches)
+				}
+				target = matches[0]
+			} else if mode == "collision" {
 				if got.StagingPath == "" || got.Skipped {
 					t.Fatal(got)
 				}

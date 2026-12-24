@@ -545,7 +545,7 @@ func (a *api) forget(p *clean.Plan) {
 	gone := map[string]bool{}
 	var trees []string
 	for _, c := range p.Items {
-		if c.Result != nil && (c.Result.Error == "" || c.Result.StagingPath != "") {
+		if c.Result != nil && (c.Result.Error == "" || c.Result.StagingPath != "" || c.Result.Unresolved) {
 			gone[c.ID] = true
 			if c.Kind == scan.Worktree {
 				trees = append(trees, c.Path)
