@@ -48,7 +48,7 @@ func Run(current string, out io.Writer) error {
 	if e != nil {
 		return e
 	}
-	if tag == "" || version.MatchString(current) && !newer(tag, current) {
+	if version.MatchString(current) && !newer(tag, current) {
 		fmt.Fprintln(out, "已经是最新版", current)
 		return nil
 	}

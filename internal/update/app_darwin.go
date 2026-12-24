@@ -79,11 +79,25 @@ func (a App) preflight() error {
 	if !version.MatchString(a.Current) || !strings.HasSuffix(a.Path, ".app") || strings.Contains(a.Path, "/AppTranslocation/") {
 		return fail("moved", errors.New("application location"))
 	}
-	for _, d := range []string{filepath.Dir(a.Path), a.Path} {
-		s, e := os.Lstat(d)
+	writable := func(d string, s os.FileInfo, e error) error {
 		if e != nil || !s.IsDir() || s.Mode().Perm()&0222 == 0 || unix.Access(d, unix.W_OK) != nil {
 			return fail("readonly", fmt.Errorf("not writable: %s", d))
 		}
+		return nil
+	}
+	dir := filepath.Dir(a.Path)
+	s, e := os.Lstat(dir)
+	if e = writable(dir, s, e); e != nil {
+		return e
+	}
+	// Every folder inside too, or the old version could not be removed afterwards.
+	if e = filepath.Walk(a.Path, func(p string, s os.FileInfo, e error) error {
+		if e == nil && !s.IsDir() && p != a.Path {
+			return nil
+		}
+		return writable(p, s, e)
+	}); e != nil {
+		return e
 	}
 	for _, n := range []string{"data", ".portable"} {
 		if _, e := os.Lstat(filepath.Join(a.Path, "Contents/MacOS", n)); !os.IsNotExist(e) {

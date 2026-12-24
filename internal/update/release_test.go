@@ -32,7 +32,7 @@ func TestRelease(t *testing.T) {
 			dest = Notes(v)
 		}
 		got, e := Check("v1.2.3")
-		if e != nil || (got != "") != (v == "v1.10.0") {
+		if (e != nil) != (v == "") || (got != "") != (v == "v1.10.0") {
 			t.Fatal(v, got, e)
 		}
 	}
@@ -50,6 +50,11 @@ func TestRelease(t *testing.T) {
 	}
 }
 func TestSourceBuild(t *testing.T) {
+	for v, want := range map[[2]string]bool{{"v0.3.0", "v0.3.0-45-g0a95642"}: false, {"v0.3.0", "v0.3.0-dirty"}: false, {"v0.4.0", "v0.3.0-45-g0a95642"}: true, {"v0.3.0", "v0.3.0-rc.1"}: true} {
+		if newer(v[0], v[1]) != want {
+			t.Error(v)
+		}
+	}
 	for v, want := range map[string]bool{"v0.3.0-45-g0a95642": true, "v0.3.0-45-g0a95642-dirty": true, "v0.3.0-dirty": true, "v0.3.0": false, "v0.4.0-dev": false, "v0.4.0-rc.1": false, "v0.4.0-rc-2": false} {
 		if source.MatchString(v) != want {
 			t.Error(v)
@@ -69,7 +74,7 @@ func TestAnswers(t *testing.T) {
 	}))
 	defer s.Close()
 	origin = s.URL
-	for code, want := range map[int]string{200: "", 404: "", 429: "offline", 503: "offline"} {
+	for code, want := range map[int]string{200: "failed", 404: "failed", 429: "offline", 503: "offline"} {
 		status = code
 		if v, e := Check("v1.0.0"); v != "" || Code(e) != want {
 			t.Error(code, v, e)
