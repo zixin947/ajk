@@ -41,7 +41,7 @@ func TestLooseAuto(t *testing.T) {
 func TestUnrelatedPythonManifest(t *testing.T) {
 	h := testenv.Home(t)
 	d := filepath.Join(h, "code/demo")
-	for _, n := range []string{"requirements.txt", "tools/.venv/pyvenv.cfg", "api/requirements.txt", "api/.venv/pyvenv.cfg"} {
+	for _, n := range []string{"requirements.txt", "tools/.venv/pyvenv.cfg", "tools/.venv/bin/activate", "tools/.venv/bin/python", "api/.venv/bin/activate", "api/.venv/bin/python", "api/requirements.txt", "api/.venv/pyvenv.cfg"} {
 		p := filepath.Join(d, n)
 		if e := os.MkdirAll(filepath.Dir(p), 0700); e != nil {
 			t.Fatal(e)
