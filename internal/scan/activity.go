@@ -2,6 +2,10 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"hash"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,7 +133,7 @@ func (s *scanner) activity() {
 	}
 	s.result.Recount()
 }
-func restore(path, root string) (string, string, string) {
+func restoreFiles(path string) ([][2]string, map[string]string, bool) {
 	locks := [][2]string{{"package-lock.json", "npm ci"}, {"npm-shrinkwrap.json", "npm ci"}, {"pnpm-lock.yaml", "pnpm install --frozen-lockfile"}, {"yarn.lock", "yarn install --frozen-lockfile"}, {"bun.lock", "bun install --frozen-lockfile"}, {"bun.lockb", "bun install --frozen-lockfile"}}
 	manifests := map[string]string{"package.json": "npm install"}
 	r, _ := lookupRule(filepath.Base(path))
@@ -138,6 +142,10 @@ func restore(path, root string) (string, string, string) {
 		locks = [][2]string{{"uv.lock", "uv sync"}, {"poetry.lock", "poetry install"}, {"pdm.lock", "pdm sync"}, {"Pipfile.lock", "pipenv sync"}}
 		manifests = map[string]string{"pyproject.toml": "", "Pipfile": "pipenv install", "setup.py": "pip install .", "environment.yml": "conda env create -f environment.yml", "requirements.txt": "pip install -r requirements.txt"}
 	}
+	return locks, manifests, py
+}
+func restore(path, root string) (string, string, string) {
+	locks, manifests, py := restoreFiles(path)
 	state, cmd, base := "none", "", ""
 	local := filepath.Dir(path)
 	rel, err := filepath.Rel(root, local)
@@ -189,4 +197,167 @@ func restore(path, root string) (string, string, string) {
 		}
 	}
 	return state, cmd, base
+}
+
+// RecoveryProof binds a choice to the files used to decide how to reinstall.
+// Empty means the evidence cannot be trusted.
+func (i Item) RecoveryProof() string {
+	proof, _ := i.RecoveryEvidence()
+	return proof
+}
+
+// RecoveryEvidence also explains why an item cannot be offered for confirmation.
+func (i Item) RecoveryEvidence() (string, string) {
+	return i.recoveryEvidence(i.Path, sha256.New())
+}
+
+// RecoveryMatches always uses the original project and environment name.
+// Only files inside a renamed dependency move with the staged directory.
+func (i Item) RecoveryMatches(current string) bool {
+	if i.Kind != Dependency {
+		return true
+	}
+	proof, _ := i.recoveryEvidence(current, sha256.New())
+	return i.RestoreProof != "" && proof == i.RestoreProof
+}
+
+func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
+	state, cmd, base := restore(i.Path, i.ActivityRoot)
+	if state != i.Restore || cmd != i.RestoreCommand || base != i.RestoreDir {
+		return "", "无法核对恢复依据：清单或锁文件与扫描结果不一致"
+	}
+	// A manual choice may have no reinstall command. Still bind it to the
+	// local evidence so a later change requires a new confirmation.
+	if state == "none" {
+		base = filepath.Dir(i.Path)
+	}
+	locks, names, py := restoreFiles(i.Path)
+	for _, l := range locks {
+		names[l[0]] = ""
+	}
+	folded := map[string]bool{}
+	for name := range names {
+		folded[strings.ToLower(name)] = true
+	}
+	var group evidenceGroup
+	for dir := filepath.Dir(i.Path); ; dir = filepath.Dir(dir) {
+		if !group.directory(dir) {
+			return "", "无法核对恢复依据：上级目录不可读或已变化"
+		}
+		entries, e := os.ReadDir(dir)
+		if e != nil {
+			return "", "无法核对恢复依据：目录不可读或范围异常"
+		}
+		for _, entry := range entries {
+			n := entry.Name()
+			known := folded[strings.ToLower(n)]
+			req, _ := filepath.Match("requirements*.txt", strings.ToLower(n))
+			if !known && !(py && req) {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return "", "无法核对恢复依据：无法读取 " + n
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if info.Size() > evidenceLimit {
+				return "", "无法核对恢复依据：" + n + " 超过 64 MiB"
+			}
+			path := filepath.Join(dir, n)
+			if !group.hashFile(h, path, path) {
+				return "", "无法核对恢复依据：" + n + " 不可读或读取期间发生变化"
+			}
+		}
+		if dir == base {
+			break
+		}
+		if dir == filepath.Dir(dir) {
+			return "", "无法核对恢复依据：目录不可读或范围异常"
+		}
+	}
+	if py && (!group.directory(current) || !group.hashFile(h, filepath.Join(current, "pyvenv.cfg"), filepath.Join(i.Path, "pyvenv.cfg"))) {
+		return "", "无法核对恢复依据：pyvenv.cfg 不可读或已变化"
+	}
+	proof := fmt.Sprintf("%x", h.Sum(nil))
+	if !group.unchanged() {
+		return "", "无法核对恢复依据：文件或上级目录在读取期间发生变化"
+	}
+	return proof, ""
+}
+
+const evidenceLimit = 64 << 20
+
+// Keep the identity from the opened handle, not a second lookup of its name.
+type evidenceEntry struct {
+	path string
+	info os.FileInfo
+}
+type evidenceGroup []evidenceEntry
+
+func (e evidenceEntry) matches(now os.FileInfo) bool {
+	return e.info.Mode() == now.Mode() && e.info.Size() == now.Size() && e.info.ModTime().Equal(now.ModTime()) && os.SameFile(e.info, now)
+}
+
+func (g evidenceGroup) unchanged() bool {
+	for _, entry := range g {
+		now, err := os.Lstat(entry.path)
+		if err != nil || !entry.matches(now) {
+			return false
+		}
+	}
+	return true
+}
+
+func (g *evidenceGroup) directory(path string) bool {
+	st, err := os.Lstat(path)
+	if err != nil || !st.IsDir() {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	info, err := f.Stat()
+	if f.Close() != nil || err != nil || !info.IsDir() || !os.SameFile(st, info) {
+		return false
+	}
+	*g = append(*g, evidenceEntry{path, info})
+	return true
+}
+
+func (g *evidenceGroup) hashFile(h io.Writer, path, original string) bool {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > evidenceLimit {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	entry := evidenceEntry{path, opened}
+	if !entry.matches(st) {
+		return false
+	}
+	fmt.Fprintf(h, "%q:%d:", original, opened.Size())
+	n, err := io.Copy(h, io.LimitReader(f, evidenceLimit+1))
+	if err != nil || n != opened.Size() {
+		return false
+	}
+	after, err := f.Stat()
+	if err != nil || !entry.matches(after) {
+		return false
+	}
+	atPath, err := os.Lstat(path)
+	if err != nil || !entry.matches(atPath) {
+		return false
+	}
+	*g = append(*g, entry)
+	return true
 }

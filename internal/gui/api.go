@@ -147,7 +147,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			recent := []object{}
 			for i := max(0, len(items)-12); i < len(items); i++ {
 				v := items[i]
-				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "bytes": v["bytes"], "error": v["error"]})
+				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "bytes": v["bytes"], "error": v["error"], "skipped": v["skipped"] == true})
 			}
 			run["recent"] = recent
 		}
@@ -505,12 +505,13 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	err := p.ExecuteLocked(context.Background(), paths, policy, func(c clean.Choice) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		a.run["done"] = p.Success + p.Failed
+		a.run["done"] = len(a.run["items"].([]object)) + 1
+		a.run["skipped"] = p.Skipped
 		a.run["current"] = c.Path
 		a.run["bytes"] = p.Bytes
 		a.run["success"] = p.Success
 		a.run["failed"] = p.Failed
-		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
+		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
 	a.mu.Lock()
@@ -544,7 +545,7 @@ func (a *api) forget(p *clean.Plan) {
 	gone := map[string]bool{}
 	var trees []string
 	for _, c := range p.Items {
-		if c.Result != nil && c.Result.Error == "" {
+		if c.Result != nil && (c.Result.Error == "" || c.Result.StagingPath != "" || c.Result.Unresolved) {
 			gone[c.ID] = true
 			if c.Kind == scan.Worktree {
 				trees = append(trees, c.Path)

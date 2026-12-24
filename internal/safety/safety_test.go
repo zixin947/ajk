@@ -131,7 +131,11 @@ func TestUnknownUsage(t *testing.T) {
 	p, item := fixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if reason := NewInspector(ctx, p).Inspect(ctx, item); reason != "占用状态未知" {
+	inspector := NewInspector(ctx, p)
+	if reason := inspector.Inspect(t.Context(), item); reason != "占用状态未知" {
+		t.Fatal("未完成的进程快照不能授权清理", reason)
+	}
+	if reason := inspector.Inspect(ctx, item); reason != "占用状态未知" {
 		t.Fatal(reason)
 	}
 }

@@ -1,0 +1,224 @@
+package history
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+)
+
+func mustHistory(t *testing.T, e error) {
+	t.Helper()
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+func historyJSON(t *testing.T, v any) map[string]any {
+	b, e := json.Marshal(v)
+	mustHistory(t, e)
+	var out map[string]any
+	mustHistory(t, json.Unmarshal(b, &out))
+	return out
+}
+func TestResolveIntent(t *testing.T) {
+	for _, tc := range []struct{ mode, want string }{
+		{"stage", ""}, {"original", "untouched"}, {"gone", "gone"}, {"modified", "untouched"}, {"replacement", "replaced"}, {"missingParent", ""}, {"unreadable", ""}, {"trash", ""}, {"recycle", ""}, {"recycleOriginal", "untouched"}, {"worktree", ""}, {"owner", "cache"}, {"branch", "untouched"}, {"absent", "gone"}, {"unknown", ""},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustHistory(t, e)
+			src := filepath.Join(h, "target")
+			dst := filepath.Join(h, "stage")
+			mustHistory(t, os.Mkdir(src, 0700))
+			fp, e := check.Capture(src)
+			mustHistory(t, e)
+			r := &safety.Result{Mode: scan.Permanent, StagingPath: dst, Error: "待核对"}
+			event := Event{Type: "item", ID: "x", Path: src, Pending: true, Result: r, Fingerprint: &fp}
+			switch tc.mode {
+			case "stage", "trash":
+				mustHistory(t, os.Rename(src, dst))
+				if tc.mode == "trash" {
+					r.Mode = scan.Trash
+					r.TrashPath = dst
+					r.StagingPath = ""
+				}
+			case "gone":
+				mustHistory(t, os.Remove(src))
+			case "modified":
+				mustHistory(t, os.WriteFile(filepath.Join(src, "package"), nil, 0600))
+				later := fp.Modified.Add(time.Hour)
+				mustHistory(t, os.Chtimes(src, later, later))
+			case "missingParent":
+				event.Path = filepath.Join(h, "offline", "target")
+				mustHistory(t, os.Mkdir(filepath.Dir(event.Path), 0700))
+				mustHistory(t, os.Rename(src, event.Path))
+			case "replacement":
+				mustHistory(t, os.Rename(src, src+".old"))
+				mustHistory(t, os.Mkdir(src, 0700))
+			case "unreadable":
+				mustHistory(t, os.Mkdir(dst, 0700))
+				mustHistory(t, os.Chmod(dst, 0))
+				defer os.Chmod(dst, 0700)
+				r.StagingPath = filepath.Join(dst, "item")
+				if _, e = os.Lstat(r.StagingPath); !os.IsPermission(e) {
+					t.Skip("目录权限未生效")
+				}
+			case "recycle", "recycleOriginal":
+				r.Mode = scan.Trash
+				r.StagingPath = ""
+				r.TrashPath = "recycle-bin"
+				if tc.mode == "recycle" {
+					mustHistory(t, os.Remove(src))
+				}
+			case "worktree":
+				r.Mode = scan.GitWorktreeRemove
+			case "owner":
+				r.Mode = scan.OwnerCommand
+				r.StagingPath = ""
+			case "branch", "absent", "unknown":
+				r.Mode = scan.BranchDelete
+				r.StagingPath = ""
+				event.Repo = src
+				event.Branch = "topic"
+				if tc.mode != "unknown" {
+					git := func(args ...string) {
+						t.Helper()
+						cmd := exec.Command("git", append([]string{"-C", src}, args...)...)
+						if out, e := cmd.CombinedOutput(); e != nil {
+							t.Fatal(e, string(out))
+						}
+					}
+					git("init", "-b", "topic")
+					if tc.mode == "branch" {
+						git("-c", "user.name=Tester", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "test")
+					}
+				}
+			}
+			file := filepath.Join(h, "history.jsonl")
+			j, e := Start(file, "run")
+			mustHistory(t, e)
+			mustHistory(t, j.Write(event))
+			if tc.mode == "missingParent" {
+				mustHistory(t, os.Rename(filepath.Dir(event.Path), filepath.Join(h, "unmounted")))
+			}
+			mustHistory(t, j.Close())
+			before, e := os.ReadFile(file)
+			mustHistory(t, e)
+			runs, e := Read(file)
+			mustHistory(t, e)
+			events, e := Detail(file, "run")
+			mustHistory(t, e)
+			if len(runs) != 1 || len(events) != 1 {
+				t.Fatal(runs, events)
+			}
+			entry := historyJSON(t, events[0])
+			settled, _ := entry["settled"].(string)
+			wantPending := 0
+			if tc.want == "" {
+				wantPending = 1
+			}
+			if runs[0].Pending != wantPending || events[0].Pending != (wantPending == 1) || settled != tc.want {
+				t.Fatalf("pending=%d, detail=%v, settled=%q want %q", runs[0].Pending, events[0].Pending, settled, tc.want)
+			}
+			after, e := os.ReadFile(file)
+			mustHistory(t, e)
+			if !bytes.Equal(before, after) || bytes.Contains(after, []byte("settled")) {
+				t.Fatal("历史被改写")
+			}
+		})
+	}
+}
+func TestSkippedSummary(t *testing.T) {
+	f := filepath.Join(testenv.Home(t), "history.jsonl")
+	j, e := Start(f, "run")
+	mustHistory(t, e)
+	mustHistory(t, j.Write(Event{Type: "item", ID: "x", Path: "x", Result: &safety.Result{Skipped: true, Error: "跳过"}}))
+	mustHistory(t, j.Write(Event{Type: "run-end"}))
+	mustHistory(t, j.Close())
+	runs, e := Read(f)
+	mustHistory(t, e)
+	if historyJSON(t, runs[0])["skipped"] != float64(1) || runs[0].Success != 0 || runs[0].Failed != 0 || historyJSON(t, Summary{})["skipped"] != nil {
+		t.Fatal(runs)
+	}
+}
+
+func TestPendingRefresh(t *testing.T) {
+	home, e := filepath.EvalSymlinks(testenv.Home(t))
+	mustHistory(t, e)
+	src := filepath.Join(home, "dep")
+	dst := filepath.Join(home, "moved")
+	file := filepath.Join(home, "history.jsonl")
+	mustHistory(t, os.Mkdir(src, 0700))
+	fp, e := check.Capture(src)
+	mustHistory(t, e)
+	mustHistory(t, os.Rename(src, dst))
+	j, e := Start(file, "run")
+	mustHistory(t, e)
+	mustHistory(t, j.Write(Event{Type: "item", ID: "a", Path: src, Pending: true, Fingerprint: &fp, Result: &safety.Result{Mode: scan.Trash, TrashPath: dst, Error: "未完成"}}))
+	mustHistory(t, j.Close())
+	verify := func(want string) {
+		t.Helper()
+		list, e := Detail(file, "run")
+		mustHistory(t, e)
+		got, _ := historyJSON(t, list[0])["settled"].(string)
+		if got != want || list[0].Pending != (want == "") {
+			t.Fatal(got, want)
+		}
+	}
+	verify("")
+	mustHistory(t, os.Rename(dst, src))
+	verify("untouched")
+	mustHistory(t, os.Rename(src, dst))
+	verify("")
+	mustHistory(t, os.Remove(dst))
+	verify("gone")
+	if e = os.Symlink("missing", src); e == nil {
+		verify("replaced")
+	}
+}
+
+func TestParentIdentity(t *testing.T) {
+	for _, mode := range []string{"swapped", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			mustHistory(t, e)
+			parent := filepath.Join(h, "project")
+			path := filepath.Join(parent, "node_modules")
+			stage := filepath.Join(parent, ".stage")
+			mustHistory(t, os.MkdirAll(path, 0700))
+			fp, e := check.Capture(path)
+			mustHistory(t, e)
+			mustHistory(t, os.Rename(path, stage))
+			file := filepath.Join(h, "history.jsonl")
+			j, e := Start(file, "run")
+			mustHistory(t, e)
+			event := Event{Type: "item", ID: "x", Pending: true, Path: path, Fingerprint: &fp, Result: &safety.Result{Mode: scan.Permanent, StagingPath: stage, Error: "待核对"}}
+			if mode == "swapped" {
+				mustHistory(t, j.Write(event))
+				mustHistory(t, os.Rename(parent, filepath.Join(h, "previous")))
+				mustHistory(t, os.Mkdir(parent, 0700))
+			} else {
+				event.RunID = "run"
+				event.Time = time.Now()
+				mustHistory(t, json.NewEncoder(j.f).Encode(event))
+				mustHistory(t, os.Remove(stage))
+			}
+			mustHistory(t, j.Close())
+			runs, e := Read(file)
+			mustHistory(t, e)
+			events, e := Detail(file, "run")
+			mustHistory(t, e)
+			if runs[0].Pending != 1 || !events[0].Pending || historyJSON(t, events[0])["settled"] != nil {
+				t.Fatal("错误取消待核对", runs, events)
+			}
+		})
+	}
+}

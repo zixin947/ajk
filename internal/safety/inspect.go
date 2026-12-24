@@ -30,8 +30,10 @@ type Inspector struct {
 	Warning string
 }
 
+var occupancyTimeout = 5 * time.Second
+
 func NewInspector(ctx context.Context, p Policy) *Inspector {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
 	defer cancel()
 	owners := map[string][]int{}
 	paths, denied, err := snapshotPaths(ctx, owners)

@@ -2,6 +2,7 @@ package clean
 
 import (
 	"context"
+	"errors"
 
 	"fmt"
 	"io"
@@ -103,6 +104,14 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
 		}
+		if item.Kind == scan.Dependency && item.Protected == "" {
+			if item.Restore == "none" {
+				item.DefaultSelected = false
+			}
+			if !safe || item.DefaultSelected {
+				item.RestoreProof, item.Protected = item.RecoveryEvidence()
+			}
+		}
 		inspector.Attach(&item)
 		if item.Protected != "" {
 			item.DefaultSelected = false
@@ -160,7 +169,7 @@ func (p *Plan) orderOutputs() {
 	}
 }
 
-func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) error {
+func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) (retErr error) {
 	p.Trigger = "manual"
 	if scope != "" {
 		p.Trigger = "auto"
@@ -169,9 +178,10 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	if err != nil {
 		return err
 	}
-	defer j.Close()
+	defer func() { retErr = errors.Join(retErr, j.Close()) }()
 	p.orderOutputs()
 	batch := policy.NewBatch()
+	done := 0
 	for i := range p.Items {
 		c := &p.Items[i]
 		if !c.Selected || c.Included != "" {
@@ -186,15 +196,42 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		if scope != "" {
 			c.StrictOccupancy = true
-			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && !c.Kind.BuildLike()) {
+			eligible := c.Kind.BuildLike() || c.Kind == scan.Dependency && (c.Restore == "listed" || c.Restore == "locked")
+			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || !eligible {
 				return fmt.Errorf("自动清理条件已变化")
 			}
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
+		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.Kind == "branch" {
+			event.Repo = c.Path
+			event.Branch = c.Branch
+			event.Head = c.Head
+		}
+		if c.Kind != "branch" {
+			event.Fingerprint = &c.Fingerprint
+		}
+		if c.Kind == scan.Worktree {
+			event.Main = c.Project.Root
+			event.Head = c.Head
+			event.Branch = c.Branch
+		}
+		var writeErr error
+		before := func(next safety.Result) error {
+			intent := event
+			intent.Pending = true
+			next.Error = "操作未确认完成，请核对原路径和目标位置"
+			intent.Result = &next
+			writeErr = j.Write(intent)
+			return writeErr
+		}
 		if c.Kind == "branch" {
 			r.Error = "分支不在计划中"
 			for _, b := range p.Branches {
 				if b.ID == c.ID {
+					if e := before(safety.Result{Mode: c.DeleteMode}); e != nil {
+						return e
+					}
 					if e := b.Delete(ctx, cfg); e != nil {
 						r.Error = e.Error()
 					} else {
@@ -204,7 +241,18 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				}
 			}
 		} else if !scan.Protected(cfg.Protect, c.Item) {
-			r = batch.Delete(ctx, c.Item)
+			if !c.RecoveryMatches(c.Path) {
+				r.Skipped = true
+				r.Error = safety.RecoveryChanged
+			} else {
+				r = batch.DeleteRecorded(ctx, c.Item, before)
+				if writeErr != nil {
+					return writeErr
+				}
+			}
+		}
+		if r.Skipped {
+			p.Skipped++
 		}
 		c.Result = &r
 		p.Count(r)
@@ -213,23 +261,19 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		p.warn(r.Warning)
 		status := "成功 " + formatSize(r.Bytes)
-		if r.Error != "" {
+		if r.Skipped {
+			status = "跳过 " + r.Error
+		} else if r.Error != "" {
 			status = "失败 " + r.Error
 		}
-		fmt.Fprintf(out, "(%d/%d) %q %s\n", p.Success+p.Failed, p.Planned, c.Path, status)
-		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
-		if c.Kind == "branch" {
-			event.Repo = c.Path
-			event.Branch = c.Branch
-			event.Head = c.Head
+		if r.StagingPath != "" {
+			status += fmt.Sprintf("，暂存路径 %q", r.StagingPath)
 		}
-		if c.DeleteMode == scan.Trash {
-			event.Fingerprint = &c.Fingerprint
-		}
-		if c.Kind == scan.Worktree {
-			event.Main = c.Project.Root
-			event.Head = c.Head
-			event.Branch = c.Branch
+		done++
+		fmt.Fprintf(out, "(%d/%d) %q %s\n", done, p.Planned, c.Path, status)
+		if r.Unresolved {
+			// The synced intent retains the last known location for inspection.
+			return errors.New(r.Error)
 		}
 		if err := j.Write(event); err != nil {
 			return err

@@ -8,7 +8,10 @@ import (
 )
 
 // Move is a low-level operation. The caller must authorize the target first.
-func Move(path string) (string, error) {
+func Move(path string) (string, error) { return MoveRecorded(path, func(string) error { return nil }) }
+
+// MoveRecorded publishes the actual destination before moving the source.
+func MoveRecorded(path string, before func(string) error) (string, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Dir(path) == path || strings.ContainsAny(path, "\x00*?") {
 		return "", errors.New("invalid trash source")
 	}
@@ -30,5 +33,5 @@ func Move(path string) (string, error) {
 	if !os.SameFile(info, current) {
 		return "", errors.New("trash source changed")
 	}
-	return move(real)
+	return move(real, before)
 }

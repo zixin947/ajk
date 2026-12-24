@@ -100,13 +100,13 @@ func TestCleanSafe(t *testing.T) {
 	data, err := os.ReadFile(f.paths.HistoryFile())
 	mustClean(t, err)
 	lines := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
-	if len(lines) != 3 {
+	if len(lines) != 4 {
 		t.Fatal(string(data))
 	}
-	for i, kind := range []string{"run-start", "item", "run-end"} {
+	for i, kind := range []string{"run-start", "item", "item", "run-end"} {
 		var e history.Event
 		mustClean(t, json.Unmarshal(lines[i], &e))
-		if e.Type != kind {
+		if e.Type != kind || e.Pending != (i == 1) || i == 1 && (e.Result == nil || e.Result.StagingPath == "" || e.Result.Error == "") {
 			t.Fatal(e)
 		}
 	}

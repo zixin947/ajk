@@ -25,6 +25,10 @@ func Undo(path, id string) ([]string, error) {
 	var lines []string
 	restored, failed := 0, 0
 	for _, v := range events {
+		if v.Pending {
+			lines = append(lines, fmt.Sprintf("操作未确认，未自动移动：%q 暂存 %q 回收站 %q", v.Path, v.Result.StagingPath, v.Result.TrashPath))
+			continue
+		}
 		if v.Result.Error != "" {
 			continue
 		}
@@ -46,13 +50,16 @@ func Undo(path, id string) ([]string, error) {
 					lines = append(lines, "已还原或回收站文件不存在")
 					continue
 				}
-				if v.Fingerprint != nil {
-					fp, err := check.Capture(src)
-					if err != nil || fp.Device != v.Fingerprint.Device || fp.Inode != v.Fingerprint.Inode || !fp.Modified.Equal(v.Fingerprint.Modified) {
-						failed++
-						lines = append(lines, "回收站文件已变化")
-						continue
-					}
+				if v.Fingerprint == nil {
+					failed++
+					lines = append(lines, "缺少回收站文件指纹，无法核实身份")
+					continue
+				}
+				fp, err := check.Capture(src)
+				if err != nil || fp.Device != v.Fingerprint.Device || fp.Inode != v.Fingerprint.Inode || !fp.Modified.Equal(v.Fingerprint.Modified) {
+					failed++
+					lines = append(lines, "回收站文件已变化")
+					continue
 				}
 			}
 			if err := trash.Restore(src, v.Path); err != nil {

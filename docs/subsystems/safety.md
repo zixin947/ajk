@@ -34,6 +34,8 @@ go test ./internal/safety -fuzz=FuzzValidate -fuzztime=5s
 go test -v ./internal/safety ./internal/trash
 ```
 
+macOS 的竞态检测测试二进制给真实 lsof 和快照解析共 15 秒，避免多个测试包并发时过早超时。普通测试和应用（含以 -race 构建的应用）仍为 5 秒。超时或取消后仍判为占用状态未知并拒绝清理。
+
 危险路径语料位于 `internal/safety/testdata/dangerous_paths.txt`，只用于拒绝测试。跨设备失败由测试注入，不对真实外接盘操作。
 
 ## 旧列表的信任边界

@@ -17,7 +17,16 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 )
 
+// A directory changes mtime on every rename. Its identity does not.
+type ParentID struct {
+	Device uint64 `json:"device"`
+	Inode  uint64 `json:"inode"`
+}
+
 type Event struct {
+	Parent         *ParentID          `json:"parent,omitempty"`
+	Settled        string             `json:"settled,omitempty"`
+	Pending        bool               `json:"pending,omitempty"`
 	ProjectRoot    string             `json:"projectRoot,omitempty"`
 	Trigger        string             `json:"trigger,omitempty"`
 	Kind           scan.Kind          `json:"kind,omitempty"`
@@ -37,6 +46,8 @@ type Event struct {
 }
 
 type Summary struct {
+	Skipped  int       `json:"skipped,omitempty"`
+	Pending  int       `json:"pending,omitempty"`
 	Trigger  string    `json:"trigger"`
 	Undoable bool      `json:"undoable"`
 	RunID    string    `json:"runId"`
@@ -48,6 +59,10 @@ type Summary struct {
 }
 
 func (s *Summary) Count(r safety.Result) {
+	if r.Skipped {
+		s.Skipped++
+		return
+	}
 	if r.Error != "" {
 		s.Failed++
 	} else {
@@ -88,8 +103,7 @@ func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 		err = j.Write(Event{Type: "run-start", Trigger: trigger})
 	}
 	if err != nil {
-		f.Close()
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 	return j, nil
 }
@@ -97,6 +111,14 @@ func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 func (j *Journal) Close() error { return j.f.Close() }
 
 func (j *Journal) Write(e Event) error {
+	e.Settled = ""
+	if e.Pending && e.Result != nil && (e.Result.Mode == scan.Permanent || e.Result.Mode == scan.Trash) {
+		parent, err := parentID(e.Path)
+		if err != nil {
+			return fmt.Errorf("无法记录原位置上级目录身份：%w", err)
+		}
+		e.Parent = &parent
+	}
 	e.RunID = j.id
 	e.Time = time.Now()
 	if err := json.NewEncoder(j.f).Encode(e); err != nil {
@@ -108,11 +130,29 @@ func (j *Journal) Write(e Event) error {
 func Read(path string) ([]Summary, error) { return read(path, nil) }
 func Detail(path, id string) ([]Event, error) {
 	events := []Event{}
+	pending := map[string]int{}
 	_, err := read(path, func(e Event) {
 		if e.RunID == id && e.Type == "item" {
+			if n, ok := pending[e.ID]; ok && !e.Pending {
+				events[n] = e
+				delete(pending, e.ID)
+				return
+			}
+			if e.Pending {
+				pending[e.ID] = len(events)
+			}
 			events = append(events, e)
 		}
 	})
+	if err == nil && len(pending) > 0 {
+		ctx, cancel := settlementContext()
+		defer cancel()
+		for _, n := range pending {
+			e := &events[n]
+			e.Settled = e.settlement(ctx)
+			e.Pending = e.Settled == ""
+		}
+	}
 	return events, err
 }
 func read(path string, visit func(Event)) ([]Summary, error) {
@@ -127,6 +167,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 	reader := bufio.NewReader(f)
 	runs := []Summary{}
 	index := map[string]int{}
+	pending := map[[2]string]Event{}
 	for n := 1; ; n++ {
 		line, err := reader.ReadBytes('\n')
 		if err == io.EOF {
@@ -143,6 +184,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 		if json.Unmarshal(line, &e) != nil || e.RunID == "" || e.Time.IsZero() {
 			return nil, invalid
 		}
+		e.Settled = ""
 		if visit != nil {
 			visit(e)
 		}
@@ -166,19 +208,45 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			if e.Result == nil || e.Path == "" || e.ID == "" {
 				return nil, invalid
 			}
+			key := [2]string{e.RunID, e.ID}
+			if e.Pending {
+				if e.Result.Error == "" || pending[key].Pending {
+					return nil, invalid
+				}
+				pending[key] = e
+				runs[i].Pending++
+				continue
+			}
+			if pending[key].Pending {
+				delete(pending, key)
+				runs[i].Pending--
+			}
 			runs[i].Count(*e.Result)
 			if e.Result.Error == "" && e.Result.Mode == scan.BranchDelete {
 				runs[i].Undoable = true
 			}
-			if e.Result.Error == "" && e.Result.TrashPath != "" {
+			if e.Result.Error == "" && e.Fingerprint != nil && e.Result.TrashPath != "" {
 				if info, err := os.Lstat(e.Result.TrashPath); err == nil && (info.Mode().IsRegular() || info.IsDir()) {
 					runs[i].Undoable = true
 				}
 			}
 		case "run-end":
+			if runs[i].Pending != 0 {
+				return nil, invalid
+			}
 			runs[i].Complete = true
 		default:
 			return nil, invalid
+		}
+	}
+	// Detail resolves only its requested run. Raw visitors need no disk probes.
+	if visit == nil && len(pending) > 0 {
+		ctx, cancel := settlementContext()
+		defer cancel()
+		for _, e := range pending {
+			if e.settlement(ctx) != "" {
+				runs[index[e.RunID]].Pending--
+			}
 		}
 	}
 	slices.Reverse(runs)

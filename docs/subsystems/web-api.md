@@ -21,7 +21,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
 
 - 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
-- 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error。seq 从 1 开始，对应当时的 done。
+- 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error、skipped。skipped 为布尔值，与 run.items 中同名字段相同。seq 从 1 开始，对应当时的 done。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
 
 硬链接的内容按全局顺序去重，可释放量按当前项是否包含全部链接判断。工作区与子项分别估算，汇总时避免重复。macOS 对可能共享且小于 32 KiB 的文件按零估算，更大的文件按私有大小估算，查询失败按内容大小回退。
@@ -89,3 +89,5 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 在 macOS 上，扫描条目可带 `madeBy`。其中 `agent` 为插件 ID，`at` 为 RFC3339 时间，`how` 为 `command` 或 `worktree`，`what` 为 `install`、`build`、`test` 或 `venv`。缺少证据时省略。此字段不授权清理。
 
 扫描进度的 `scan.phase` 在读取记录时为 `records`，其余阶段为空。各阶段的 done 和 total 独立计数。
+
+清理时 /api/state 的 run.items 每项带 stagingPath，改名后清理失败且仍能确认位置时为暂存绝对路径，其他时候为空。暂存位置无法核实时，run.error 和该项 error 会提示原路径可能失效。此时历史意图内的暂存路径仅是最后已知位置。skipped 为 true 时显示 error 中的跳过原因，计入 run.done、run.skipped，不计入 run.failed。改名后原位置已移走的条目（含工作树和其内部条目）从 result.items 移除并重算合计，失败仍保留在 run.items。历史摘要 skipped 是执行时实际跳过的项数，零时省略，不含计划阶段未入选项，不计入成功和失败。历史摘要 pending 只统计读取时仍待核对的意图，详情 items[].pending=true 时仅提示核对原路径和 result.stagingPath、result.trashPath，不可当作已完成或自动恢复。明细的 settled 与 pending=true 互斥，不算清理成功。目录设备号和文件编号相同为 untouched，不比较修改时间；原位置换成其他对象为 replaced；原位置不存在且父目录身份一致为 gone。永久清理与回收站意图须先核对 parent.device 和 parent.inode，身份不符、目录缺失、读取出错或旧意图没有 parent 均保留待核对。中断的工具缓存命令返回 cache，不计入 pending。工作树仍待核对。判定条件见 [撤销](undo.md)。CLI 同样在失败行打印独立的暂存路径。
