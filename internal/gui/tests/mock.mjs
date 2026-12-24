@@ -148,7 +148,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], stuck = {}, past = [] } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], stuck = {}, past = [] } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -324,6 +324,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       }
       if (!u.version) throw refuse(409, "update", "没有新版本");
       Object.assign(u, { status: "downloading", done: 0, total: 9.8e6 });
+      // The page asks every 350 ms, so a stage shorter than that may never be seen.
+      // By hand, the test says when the next one comes.
+      if (byHand) return bump();
       let n = 0;
       const step = setInterval(() => {
         u.done = Math.min(u.total, (++n * u.total) / 8);
