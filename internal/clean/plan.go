@@ -104,6 +104,14 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
 			item.Protected = "AJK 配置或历史"
 		}
+		if item.Kind == scan.Dependency && item.Protected == "" {
+			if item.Restore == "none" {
+				item.DefaultSelected = false
+			}
+			if !safe || item.DefaultSelected {
+				item.RestoreProof, item.Protected = item.RecoveryEvidence()
+			}
+		}
 		inspector.Attach(&item)
 		if item.Protected != "" {
 			item.DefaultSelected = false
@@ -112,9 +120,6 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		}
 		if safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {
 			continue
-		}
-		if item.Kind == scan.Dependency {
-			item.RestoreProof = item.RecoveryProof()
 		}
 		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
 	}
@@ -191,7 +196,8 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		if scope != "" {
 			c.StrictOccupancy = true
-			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || (c.Kind != scan.Dependency && !c.Kind.BuildLike()) {
+			eligible := c.Kind.BuildLike() || c.Kind == scan.Dependency && (c.Restore == "listed" || c.Restore == "locked")
+			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || !eligible {
 				return fmt.Errorf("自动清理条件已变化")
 			}
 		}

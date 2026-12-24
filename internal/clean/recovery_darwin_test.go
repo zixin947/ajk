@@ -127,3 +127,31 @@ func TestStageOutput(t *testing.T) {
 		t.Fatal(events)
 	}
 }
+
+func TestManualVenv(t *testing.T) {
+	home, e := filepath.EvalSymlinks(testenv.Home(t))
+	checked(t, e)
+	paths, e := appdir.Resolve()
+	checked(t, e)
+	root := filepath.Join(home, "code")
+	v := filepath.Join(root, "demo", ".venv")
+	checked(t, os.MkdirAll(filepath.Join(v, "bin"), 0700))
+	for _, n := range []string{"pyvenv.cfg", "bin/activate", "bin/python"} {
+		checked(t, os.WriteFile(filepath.Join(v, n), nil, 0600))
+	}
+	r := scan.RunWithDiscovery(home, appdir.Config{}, []string{root}, false)
+	if len(r.Items) != 1 || r.Items[0].Restore != "none" || r.Items[0].DefaultSelected {
+		t.Fatal(r)
+	}
+	var auto Plan
+	checked(t, auto.Prepare(t.Context(), paths, home, r, nil, true))
+	if len(auto.Items) != 0 || auto.Planned != 0 {
+		t.Fatal(auto)
+	}
+	p := Plan{Summary: history.Summary{RunID: "manual"}}
+	checked(t, p.Prepare(t.Context(), paths, home, r, map[string]bool{r.Items[0].ID: true}, false))
+	checked(t, p.ExecuteLocked(t.Context(), paths, safety.Policy{Home: home, Roots: r.Roots}, nil))
+	if _, e = os.Stat(v); !os.IsNotExist(e) || p.Success != 1 {
+		t.Fatal("手动确认未生效", e, p)
+	}
+}

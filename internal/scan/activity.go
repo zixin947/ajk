@@ -201,9 +201,20 @@ func restore(path, root string) (string, string, string) {
 // RecoveryProof binds a choice to the files used to decide how to reinstall.
 // Empty means the evidence cannot be trusted.
 func (i Item) RecoveryProof() string {
+	proof, _ := i.RecoveryEvidence()
+	return proof
+}
+
+// RecoveryEvidence also explains why an item cannot be offered for confirmation.
+func (i Item) RecoveryEvidence() (string, string) {
 	state, cmd, base := restore(i.Path, i.ActivityRoot)
-	if base == "" || state != i.Restore || cmd != i.RestoreCommand || base != i.RestoreDir {
-		return ""
+	if state != i.Restore || cmd != i.RestoreCommand || base != i.RestoreDir {
+		return "", "无法核对恢复依据：清单或锁文件与扫描结果不一致"
+	}
+	// A manual choice may have no reinstall command. Still bind it to the
+	// local evidence so a later change requires a new confirmation.
+	if state == "none" {
+		base = filepath.Dir(i.Path)
 	}
 	locks, names, py := restoreFiles(i.Path)
 	for _, l := range locks {
@@ -217,7 +228,7 @@ func (i Item) RecoveryProof() string {
 	for dir := filepath.Dir(i.Path); ; dir = filepath.Dir(dir) {
 		entries, e := os.ReadDir(dir)
 		if e != nil {
-			return ""
+			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
 		for _, entry := range entries {
 			n := entry.Name()
@@ -226,26 +237,38 @@ func (i Item) RecoveryProof() string {
 			if !known && !(py && req) {
 				continue
 			}
+			info, err := entry.Info()
+			if err != nil {
+				return "", "无法核对恢复依据：无法读取 " + n
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if info.Size() > evidenceLimit {
+				return "", "无法核对恢复依据：" + n + " 超过 64 MiB"
+			}
 			if !hashEvidence(h, filepath.Join(dir, n)) {
-				return ""
+				return "", "无法核对恢复依据：" + n + " 不可读或读取期间发生变化"
 			}
 		}
 		if dir == base {
 			break
 		}
 		if dir == filepath.Dir(dir) {
-			return ""
+			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
 	}
 	if py && !hashEvidence(h, filepath.Join(i.Path, "pyvenv.cfg")) {
-		return ""
+		return "", "无法核对恢复依据：pyvenv.cfg 不可读或已变化"
 	}
-	return fmt.Sprintf("%x", h.Sum(nil))
+	return fmt.Sprintf("%x", h.Sum(nil)), ""
 }
+
+const evidenceLimit = 64 << 20
+
 func hashEvidence(h io.Writer, path string) bool {
-	const limit = 64 << 20
 	st, e := os.Lstat(path)
-	if e != nil || !st.Mode().IsRegular() || st.Size() > limit {
+	if e != nil || !st.Mode().IsRegular() || st.Size() > evidenceLimit {
 		return false
 	}
 	f, e := os.Open(path)
@@ -258,7 +281,7 @@ func hashEvidence(h io.Writer, path string) bool {
 		return false
 	}
 	fmt.Fprintf(h, "%q:%d:", path, st.Size())
-	n, e := io.Copy(h, io.LimitReader(f, limit+1))
+	n, e := io.Copy(h, io.LimitReader(f, evidenceLimit+1))
 	if e != nil || n != st.Size() {
 		return false
 	}
