@@ -193,6 +193,22 @@ const reasons = [
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
 ];
 
+// Said too much like a program, so both languages have their own words for
+// these. $1 is the file the backend names.
+const plain = [
+  [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
+  [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
+  [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
+  [/^改回失败[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
+  [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
+  [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 超过 64 MiB$/, "$1 太大，超过 64 MiB，没法检查，不确定删了能不能装回来", "$1 is over 64 MiB, too large to check, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 不可读或读取期间发生变化$/, "$1 读不出来，或者正在被改动，不确定删了能不能装回来", "$1 could not be read or was being changed, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
+];
+const plainly = (part) => { const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
+
 let current = "zh";
 export const lang = () => current;
 export function setLang(choice) {
@@ -206,8 +222,10 @@ export function t(key, vars = {}) {
 }
 export function reason(text) {
   const parts = text.split("；").filter(Boolean);
-  if (current === "zh") return parts.map((p) => (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
+  if (current === "zh") return parts.map((p) => plainly(p) || (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
   return parts.map((p) => {
+    const own = plainly(p);
+    if (own) return own;
     const known = reasons.find(([pattern]) => pattern.test(p));
     const name = p.match(/"(.*)"/);
     return known ? known[1] + (known[1].endsWith(":") && name ? " " + name[1] : "") : p;

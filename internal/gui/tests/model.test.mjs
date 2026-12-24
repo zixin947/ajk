@@ -68,6 +68,18 @@ test("both languages say the same things", () => {
   for (const why of ["没有被 Git 忽略，可能有你自己放的文件", "含打包资源", "没有编译清单，无法核对文件", "虚拟环境内容未知", "含用户脚本", "含源码文件", "含录像或登录状态", "产物依据已变化"]) assert.doesNotMatch(reason(why).join(), /[一-鿿]/);
   for (const why of ["不在 Git 仓库里，删前请确认能重新编译，也没有别的项目引用它", "删除后需要按原来的参数重新运行 cmake", "部分字节码找不到源文件"]) assert.doesNotMatch(reason(why).join(), /[一-鿿]/);
   assert.deepEqual(reason("以后新增的原因"), ["以后新增的原因"]);
+  const checks = ["恢复依据已变化或不可读，请重新扫描并重新确认", "操作未确认完成，请核对原路径和目标位置", "无法核对恢复依据：清单或锁文件与扫描结果不一致", "无法核对恢复依据：目录不可读或范围异常", "暂存目录清理不完整: unlinkat .dist.ajk-deleting-A/x: no such file or directory", '改回失败，工作树位于 "/a/.ajk-probe-A": rename: permission denied'];
+  const named = [["无法核对恢复依据：无法读取 package.json", "package.json"], ["无法核对恢复依据：requirements dev.txt 超过 64 MiB", "requirements dev.txt"], ["无法核对恢复依据：pnpm-lock.yaml 不可读或读取期间发生变化", "pnpm-lock.yaml"], ["无法核对恢复依据：pyvenv.cfg 不可读或已变化", "pyvenv.cfg"]];
+  for (const lang of ["en", "zh"]) {
+    setLang(lang);
+    for (const why of [...checks, ...named.map(([why]) => why)]) {
+      const [said] = reason(why);
+      assert.doesNotMatch(said, lang === "en" ? /[一-鿿]/ : /恢复依据|暂存|范围异常|unlinkat|rename|已经不在了/, why);
+      assert.notEqual(said, why);
+    }
+    for (const [why, file] of named) assert.ok(reason(why)[0].startsWith(file + " "), why);
+    assert.equal(new Set([...checks, ...named.map(([why]) => why)].map((why) => reason(why)[0])).size, 10, "each says something of its own");
+  }
   setLang("zh");
   assert.equal(toolName("pnpm-v10"), "pnpm 存储 v10");
   assert.equal(toolName("some-new-tool"), "some-new-tool");
