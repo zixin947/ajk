@@ -15,6 +15,8 @@ import (
 func (e Event) settlement(ctx context.Context) string {
 	r := e.Result
 	switch r.Mode {
+	case scan.OwnerCommand:
+		return "cache"
 	case scan.BranchDelete:
 		present, known := scan.BranchPresent(ctx, e.Repo, e.Branch)
 		if !known {
@@ -46,13 +48,17 @@ func (e Event) settlement(ctx context.Context) string {
 	}
 	fp, err := check.Capture(e.Path)
 	if os.IsNotExist(err) && !recycle {
+		// A missing parent may be an offline volume.
+		if parent, e := os.Lstat(filepath.Dir(e.Path)); e != nil || !parent.IsDir() {
+			return ""
+		}
 		return "gone"
 	}
 	if err != nil {
 		// Capture rejects links and special files. An intent for a directory
 		// cannot refer to either. Never follow a replacement link.
 		if st, e := os.Lstat(e.Path); e == nil && !st.IsDir() && !st.Mode().IsRegular() {
-			return "gone"
+			return "replaced"
 		}
 		return ""
 	}
@@ -60,10 +66,11 @@ func (e Event) settlement(ctx context.Context) string {
 		return ""
 	}
 	old := e.Fingerprint
-	if fp.Device == old.Device && fp.Inode == old.Inode && fp.Modified.Equal(old.Modified) {
+	// Display identity only. Undo still verifies the modification time.
+	if fp.Device == old.Device && fp.Inode == old.Inode {
 		return "untouched"
 	}
-	return "gone"
+	return "replaced"
 }
 
 // Bound the combined Git wait for a single history response.

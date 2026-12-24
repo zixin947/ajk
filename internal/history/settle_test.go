@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/safety/check"
@@ -29,7 +30,7 @@ func historyJSON(t *testing.T, v any) map[string]any {
 }
 func TestResolveIntent(t *testing.T) {
 	for _, tc := range []struct{ mode, want string }{
-		{"stage", ""}, {"original", "untouched"}, {"gone", "gone"}, {"replacement", "gone"}, {"unreadable", ""}, {"trash", ""}, {"recycle", ""}, {"recycleOriginal", "untouched"}, {"worktree", ""}, {"owner", ""}, {"branch", "untouched"}, {"absent", "gone"}, {"unknown", ""},
+		{"stage", ""}, {"original", "untouched"}, {"gone", "gone"}, {"modified", "untouched"}, {"replacement", "replaced"}, {"missingParent", ""}, {"unreadable", ""}, {"trash", ""}, {"recycle", ""}, {"recycleOriginal", "untouched"}, {"worktree", ""}, {"owner", "cache"}, {"branch", "untouched"}, {"absent", "gone"}, {"unknown", ""},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			h, e := filepath.EvalSymlinks(testenv.Home(t))
@@ -51,6 +52,15 @@ func TestResolveIntent(t *testing.T) {
 				}
 			case "gone":
 				mustHistory(t, os.Remove(src))
+			case "modified":
+				mustHistory(t, os.WriteFile(filepath.Join(src, "package"), nil, 0600))
+				later := fp.Modified.Add(time.Hour)
+				mustHistory(t, os.Chtimes(src, later, later))
+			case "missingParent":
+				event.Path = filepath.Join(h, "offline", "target")
+				mustHistory(t, os.Mkdir(filepath.Dir(event.Path), 0700))
+				mustHistory(t, os.Rename(src, event.Path))
+				mustHistory(t, os.Rename(filepath.Dir(event.Path), filepath.Join(h, "unmounted")))
 			case "replacement":
 				mustHistory(t, os.Rename(src, src+".old"))
 				mustHistory(t, os.Mkdir(src, 0700))
@@ -169,6 +179,6 @@ func TestPendingRefresh(t *testing.T) {
 	mustHistory(t, os.Remove(dst))
 	verify("gone")
 	if e = os.Symlink("missing", src); e == nil {
-		verify("gone")
+		verify("replaced")
 	}
 }
