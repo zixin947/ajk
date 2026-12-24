@@ -22,7 +22,7 @@
 
 AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又能重新生成**的。你看一眼，确认，空间就回来了。
 
-- **知道是谁留下的。** 认识 Claude Code、Codex、Cursor 等 26 种 Agent，对照它们的本机记录，标出谁在哪个项目里工作过。
+- **知道是谁留下的。** 认识 Claude Code、Codex、Cursor 等 26 种 Agent，对照它们的本机记录，标出谁在哪个项目里工作过。查得到记录的，还会写明这个文件夹是谁装的、谁构建的。
 - **不打断你干活。** 7 天内有改动的项目不勾选，清理前还会告诉你哪些要重新安装，用什么命令。
 - **不碰会话。** 聊天记录、日志、配置和登录凭证只看大小，从不清理。
 - **宁可漏掉，不删错。** 被 Git 跟踪的、含密钥的、正在使用的、看着像你自己放的，都会留下。
@@ -40,7 +40,7 @@ AJK 把这些东西找出来，按项目列好，只勾选**放着没动、又�
 
 1. 从[最新版本](https://github.com/zixin947/ajk/releases/latest)下载 `AJK-macos.zip`，解压后把 `AJK.app` 拖进“应用程序”。
 2. 第一次打开会被 macOS 拦下，因为应用没有经过苹果公证。到“系统设置 › 隐私与安全性”，在页面下方点“仍要打开”。
-3. 首次扫描时，macOS 会询问能否访问“文稿”等文件夹。不允许的会被跳过。
+3. Agent 在桌面、文稿或下载里工作过的话，首次扫描时 macOS 会询问能否访问。不允许的会被跳过。
 
 以后有新版，窗口右上角会提示，点“更新”下载，再点“重新打开”就换好了。v0.3.0 还没有这个功能，要手动下载一次。
 
@@ -76,6 +76,10 @@ curl -fsSL https://raw.githubusercontent.com/zixin947/ajk/main/scripts/install.s
 按项目、Agent 或类型分组，按大小或闲置时间排序。展开项目，能看到每一项多大、多久没动、怎么恢复，没勾选的也会写明原因。
 
 <img src="docs/images/demo-browse.webp" alt="切换分组和排序，展开项目查看恢复命令和没有勾选的原因">
+
+macOS 上，正被占用的文件夹会写明是哪个程序。不用它了，就点“停止占用…”，停下后再决定清不清。
+
+<img src="docs/images/stop.png" width="560" alt="停止占用：写明是哪个程序、什么时候启动的，提醒先保存，停止后也不会自动删除">
 
 ### 3. 确认，清理
 
@@ -129,7 +133,7 @@ ajk web                  # 在浏览器里用同样的界面
 
 认识的 26 种 Agent：Claude Code、Codex、Cursor、T3 Code、Orca、Antigravity、OpenCode、Copilot CLI、Droid、Devin、Cline、Kimi Code、Qoder、Grok Build、Kiro、Gemini CLI、DeepSeek Harness、Hermes、Pi、oh-my-pi、OpenClaw、ZCode、WorkBuddy、MiniMax Code、Step Code、CatPaw。在 macOS 上，Kiro 和 Gemini CLI 只能看到会话占多大，看不出在哪个项目里工作过。
 
-别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。
+别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。完全没有 Agent 记录的项目也会列出来，但不替你勾选。
 
 ## 安全
 
@@ -166,7 +170,11 @@ macOS 上多个文件可以共用同一份磁盘数据，pnpm 的依赖就常这
 <details>
 <summary><b>有些项目没扫到怎么办？</b></summary>
 
-默认扫描 `~/code`、`~/Projects` 等常见目录，加上 Agent 工作过的项目。其他位置用 `ajk roots add` 或在设置里添加。
+默认会看 `~/code`、`~/Projects` 等常见目录，加上 Agent 工作过的项目。macOS 上还会看家目录下两层内的项目，以及 VS Code、Cursor、JetBrains 等编辑器最近打开过的项目。
+
+桌面、文稿和下载默认不看，除非 Agent 在里面工作过。要一起看，在设置里打开。其他位置点列表下面的“添加文件夹…”，或者用 `ajk roots add`。
+
+<img src="docs/images/origin.png" alt="展开的项目写明依赖是 Claude Code 安装的，列表下面可以添加没找到的文件夹">
 
 </details>
 
@@ -213,4 +221,4 @@ make app       # macOS 桌面应用，得到 bin/AJK.app
 
 ## 许可证
 
-[MIT](LICENSE)。Agent 图标的来源和许可见[第三方素材](docs/third-party.md)。
+[MIT](LICENSE)。用到的开源代码和 Agent 图标见[第三方素材](docs/third-party.md)。
