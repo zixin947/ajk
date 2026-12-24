@@ -2,6 +2,7 @@ package clean
 
 import (
 	"context"
+	"errors"
 
 	"fmt"
 	"io"
@@ -163,7 +164,7 @@ func (p *Plan) orderOutputs() {
 	}
 }
 
-func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) error {
+func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice), scope string) (retErr error) {
 	p.Trigger = "manual"
 	if scope != "" {
 		p.Trigger = "auto"
@@ -172,7 +173,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 	if err != nil {
 		return err
 	}
-	defer j.Close()
+	defer func() { retErr = errors.Join(retErr, j.Close()) }()
 	p.orderOutputs()
 	batch := policy.NewBatch()
 	done := 0
@@ -195,10 +196,36 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			}
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
+		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if c.Kind == "branch" {
+			event.Repo = c.Path
+			event.Branch = c.Branch
+			event.Head = c.Head
+		}
+		if c.Kind != "branch" {
+			event.Fingerprint = &c.Fingerprint
+		}
+		if c.Kind == scan.Worktree {
+			event.Main = c.Project.Root
+			event.Head = c.Head
+			event.Branch = c.Branch
+		}
+		var writeErr error
+		before := func(next safety.Result) error {
+			intent := event
+			intent.Pending = true
+			next.Error = "操作未确认完成，请核对原路径和目标位置"
+			intent.Result = &next
+			writeErr = j.Write(intent)
+			return writeErr
+		}
 		if c.Kind == "branch" {
 			r.Error = "分支不在计划中"
 			for _, b := range p.Branches {
 				if b.ID == c.ID {
+					if e := before(safety.Result{Mode: c.DeleteMode}); e != nil {
+						return e
+					}
 					if e := b.Delete(ctx, cfg); e != nil {
 						r.Error = e.Error()
 					} else {
@@ -213,7 +240,10 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				r.Error = "恢复依据已变化或不可读，请重新扫描并重新确认"
 				p.Skipped++
 			} else {
-				r = batch.Delete(ctx, c.Item)
+				r = batch.DeleteRecorded(ctx, c.Item, before)
+				if writeErr != nil {
+					return writeErr
+				}
 			}
 		}
 		c.Result = &r
@@ -230,20 +260,6 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		done++
 		fmt.Fprintf(out, "(%d/%d) %q %s\n", done, p.Planned, c.Path, status)
-		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
-		if c.Kind == "branch" {
-			event.Repo = c.Path
-			event.Branch = c.Branch
-			event.Head = c.Head
-		}
-		if c.DeleteMode == scan.Trash {
-			event.Fingerprint = &c.Fingerprint
-		}
-		if c.Kind == scan.Worktree {
-			event.Main = c.Project.Root
-			event.Head = c.Head
-			event.Branch = c.Branch
-		}
 		if err := j.Write(event); err != nil {
 			return err
 		}

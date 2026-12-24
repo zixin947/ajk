@@ -18,6 +18,7 @@ import (
 )
 
 type Event struct {
+	Pending        bool               `json:"pending,omitempty"`
 	ProjectRoot    string             `json:"projectRoot,omitempty"`
 	Trigger        string             `json:"trigger,omitempty"`
 	Kind           scan.Kind          `json:"kind,omitempty"`
@@ -37,6 +38,7 @@ type Event struct {
 }
 
 type Summary struct {
+	Pending  int       `json:"pending,omitempty"`
 	Trigger  string    `json:"trigger"`
 	Undoable bool      `json:"undoable"`
 	RunID    string    `json:"runId"`
@@ -91,8 +93,7 @@ func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 		err = j.Write(Event{Type: "run-start", Trigger: trigger})
 	}
 	if err != nil {
-		f.Close()
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 	return j, nil
 }
@@ -111,8 +112,17 @@ func (j *Journal) Write(e Event) error {
 func Read(path string) ([]Summary, error) { return read(path, nil) }
 func Detail(path, id string) ([]Event, error) {
 	events := []Event{}
+	pending := map[string]int{}
 	_, err := read(path, func(e Event) {
 		if e.RunID == id && e.Type == "item" {
+			if n, ok := pending[e.ID]; ok && !e.Pending {
+				events[n] = e
+				delete(pending, e.ID)
+				return
+			}
+			if e.Pending {
+				pending[e.ID] = len(events)
+			}
 			events = append(events, e)
 		}
 	})
@@ -130,6 +140,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 	reader := bufio.NewReader(f)
 	runs := []Summary{}
 	index := map[string]int{}
+	pending := map[[2]string]bool{}
 	for n := 1; ; n++ {
 		line, err := reader.ReadBytes('\n')
 		if err == io.EOF {
@@ -169,16 +180,32 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			if e.Result == nil || e.Path == "" || e.ID == "" {
 				return nil, invalid
 			}
+			key := [2]string{e.RunID, e.ID}
+			if e.Pending {
+				if e.Result.Error == "" || pending[key] {
+					return nil, invalid
+				}
+				pending[key] = true
+				runs[i].Pending++
+				continue
+			}
+			if pending[key] {
+				delete(pending, key)
+				runs[i].Pending--
+			}
 			runs[i].Count(*e.Result)
 			if e.Result.Error == "" && e.Result.Mode == scan.BranchDelete {
 				runs[i].Undoable = true
 			}
-			if e.Result.Error == "" && e.Result.TrashPath != "" {
+			if e.Result.Error == "" && e.Fingerprint != nil && e.Result.TrashPath != "" {
 				if info, err := os.Lstat(e.Result.TrashPath); err == nil && (info.Mode().IsRegular() || info.IsDir()) {
 					runs[i].Undoable = true
 				}
 			}
 		case "run-end":
+			if runs[i].Pending != 0 {
+				return nil, invalid
+			}
 			runs[i].Complete = true
 		default:
 			return nil, invalid

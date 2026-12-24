@@ -45,6 +45,9 @@ func runHistory(args []string, out, errs io.Writer) int {
 			if !r.Complete {
 				status = "未完成"
 			}
+			if r.Pending > 0 {
+				status += fmt.Sprintf("（%d 项待核对）", r.Pending)
+			}
 			fmt.Fprintf(out, "%s %s %s 预计释放 %s 成功 %d 失败 %d\n", r.Time.Format(time.RFC3339), r.RunID, status, formatSize(r.Bytes), r.Success, r.Failed)
 		}
 	}

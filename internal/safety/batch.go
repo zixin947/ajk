@@ -21,10 +21,15 @@ type Batch struct {
 func (p Policy) NewBatch() *Batch { return &Batch{policy: p, read: NewInspector} }
 
 func (b *Batch) Delete(ctx context.Context, item scan.Item) Result {
+	return b.DeleteRecorded(ctx, item, func(Result) error { return nil })
+}
+
+// DeleteRecorded stops before the first mutation if the journal cannot sync.
+func (b *Batch) DeleteRecorded(ctx context.Context, item scan.Item, before func(Result) error) Result {
 	if runtime.GOOS != "darwin" || item.DeleteMode != scan.Permanent || !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency) {
-		return b.policy.Delete(ctx, item)
+		return b.policy.applyBatch(ctx, item, (*os.Root).RemoveAll, nil, before)
 	}
-	return b.policy.applyBatch(ctx, item, (*os.Root).RemoveAll, b)
+	return b.policy.applyBatch(ctx, item, (*os.Root).RemoveAll, b, before)
 }
 
 func (b *Batch) expired() bool {

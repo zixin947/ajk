@@ -20,7 +20,7 @@ type fileOp struct {
 
 var shellOperation = syscall.NewLazyDLL("shell32.dll").NewProc("SHFileOperationW")
 
-func move(path string) (string, error) {
+func move(path string, before func(string) error) (string, error) {
 	const (
 		foDelete       = 3
 		silent         = 0x4
@@ -46,6 +46,9 @@ func move(path string) (string, error) {
 	}
 	from = append(from, 0)
 	op := fileOp{function: foDelete, from: &from[0], flags: allowUndo | noConfirmation | noErrorUI | silent}
+	if err := before("recycle-bin"); err != nil {
+		return "", err
+	}
 	code, _, _ := shellOperation.Call(uintptr(unsafe.Pointer(&op)))
 	runtime.KeepAlive(from)
 	if code != 0 || op.aborted != 0 {

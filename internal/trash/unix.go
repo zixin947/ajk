@@ -89,8 +89,13 @@ func privateDir(dir string) error {
 	return nil
 }
 
-func move(path string) (string, error) {
-	return moveWithRename(path, os.Rename)
+func move(path string, before func(string) error) (string, error) {
+	return moveWithRename(path, func(src, dst string) error {
+		if e := before(dst); e != nil {
+			return e
+		}
+		return os.Rename(src, dst)
+	})
 }
 
 func moveWithRename(path string, rename func(string, string) error) (string, error) {

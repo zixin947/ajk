@@ -29,9 +29,9 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 }
 
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
-	return p.applyBatch(ctx, item, remove, nil)
+	return p.applyBatch(ctx, item, remove, nil, func(Result) error { return nil })
 }
-func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch) Result {
+func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
 	if item.Kind == scan.ToolCache {
@@ -42,6 +42,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		if err := inspectTree(ctx, item); err != nil {
 			return fail(err)
+		}
+		if e := before(result); e != nil {
+			return fail(e)
 		}
 		n, err := owner(ctx, p.Home, item)
 		if err != nil {
@@ -94,9 +97,23 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		if runtime.GOOS == "windows" {
 			var err error
-			result.StagingPath, err = probeRename(item.Path, os.Rename)
+			result.StagingPath, err = probeRename(item.Path, func(src, dst string) error {
+				if src == item.Path {
+					pending := result
+					pending.StagingPath = dst
+					if e := before(pending); e != nil {
+						return e
+					}
+				}
+				return os.Rename(src, dst)
+			})
 			if err != nil {
 				return fail(err)
+			}
+		}
+		if runtime.GOOS != "windows" {
+			if e := before(result); e != nil {
+				return fail(e)
 			}
 		}
 		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
@@ -152,7 +169,14 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err := checkCurrent(); err != nil {
 			return fail(err)
 		}
-		dest, err := trash.Move(item.Path)
+		dest, err := trash.MoveRecorded(item.Path, func(dest string) error {
+			pending := result
+			pending.TrashPath = dest
+			if e := before(pending); e != nil {
+				return e
+			}
+			return checkCurrent()
+		})
 		if err != nil {
 			return fail(err)
 		}
@@ -168,6 +192,11 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		stage := "." + name + ".ajk-deleting-" + rand.Text()
 		if err := ctx.Err(); err != nil {
 			return fail(err)
+		}
+		pending := result
+		pending.StagingPath = filepath.Join(parent, stage)
+		if e := before(pending); e != nil {
+			return fail(e)
 		}
 		if err := checkCurrent(); err != nil {
 			return fail(err)
