@@ -860,3 +860,89 @@ test("every agent has a name and a mark, and an unknown one gets its first lette
     assert.deepEqual(letters, ["H", "O", "C", "N"]);
   } finally { await done(); }
 });
+
+test("a new version is only fetched when asked for, and only opened when asked for", async () => {
+  const { page, server, done } = await visit({ shell: "app", update: {}, latest: "v0.4.1", loadMs: 1500 }, { path: "#settings" });
+  try {
+    const row = page.locator(".update");
+    await row.getByText("还没有检查过更新").waitFor();
+    assert.equal(await page.locator(".news").isVisible(), false);
+    await row.getByRole("button", { name: "检查更新" }).click();
+    await row.getByText("新版本 v0.4.1").waitFor();
+    assert.equal(await page.locator(".news").textContent(), "有新版本");
+    await page.waitForTimeout(600);
+    assert.deepEqual(server.calls, [{ name: "update", body: { action: "check" } }], "knowing about it downloads nothing");
+    await row.getByRole("button", { name: "看看更新了什么" }).click();
+    await row.getByRole("button", { name: "更新", exact: true }).click();
+    await row.getByText("正在下载 v0.4.1").waitFor();
+    await page.waitForFunction(() => Number(document.querySelector(".load").getAttribute("aria-valuenow")) > 20);
+    assert.match(await row.locator(".path").textContent(), /^\d+(\.\d)? [KM]?B \/ 9\.8 MB$/);
+    assert.equal(await row.getByRole("button").count(), 0);
+    await row.getByText("正在核对 v0.4.1").waitFor();
+    await row.getByText("v0.4.1 已经下载好").waitFor();
+    assert.equal(await page.locator(".news").textContent(), "新版已就绪");
+    assert.ok(await row.getByRole("button", { name: "重新打开" }).evaluate((e) => e === document.activeElement || e.closest(".update") === document.activeElement), "the keyboard stays on this row");
+    assert.equal(server.calls.some((c) => c.name === "shell/restart"), false);
+    await row.getByRole("button", { name: "重新打开" }).click();
+    await page.waitForTimeout(200);
+    assert.deepEqual(server.calls.map((c) => c.name), ["update", "shell/notes", "update", "shell/restart"]);
+  } finally { await done(); }
+});
+
+test("the word about a new version leads to its row, from here or from the menu bar", async () => {
+  const { page, server, done } = await visit({ shell: "app", update: { version: "v0.4.1" } });
+  try {
+    const seen = () => page.locator(".update").evaluate((e) => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; });
+    await page.getByRole("button", { name: "有新版本" }).click();
+    await page.locator(".update").waitFor();
+    assert.equal(await seen(), true);
+    await page.locator("main").evaluate((e) => { e.scrollTop = 0; });
+    assert.equal(await seen(), false);
+    await page.evaluate(() => { location.hash = "update"; });
+    await page.waitForFunction(() => location.hash === "#settings");
+    assert.equal(await seen(), true);
+    const bar = await browser.newPage();
+    await bar.goto(server.url + "?mode=panel");
+    await bar.getByRole("button", { name: "有新版本" }).click();
+    await bar.waitForTimeout(100);
+    await bar.close();
+    assert.equal(server.calls.at(-1).name, "shell/update");
+  } finally { await done(); }
+});
+
+test("an update that fails says why, and leaves a way on", async () => {
+  for (const [refusal, words, way] of [["offline", "连不上 GitHub", "看看更新了什么"], ["damaged", "旧版没动", "看看更新了什么"], ["readonly", "手动换新版", "打开下载页"], ["moved", "拖到“应用程序”", "看看更新了什么"], ["system", "更高版本的 macOS", "看看更新了什么"], ["failed", "旧版照常能用", "打开下载页"]]) {
+    const { page, done } = await visit({ shell: "app", update: { version: "v0.4.1" }, refusal }, { path: "#settings" });
+    try {
+      const row = page.locator(".update");
+      await row.getByRole("button", { name: "更新", exact: true }).click();
+      await row.getByText(words).waitFor();
+      assert.equal(await row.getByRole("button", { name: way }).count(), 1, refusal);
+      assert.equal(await row.getByRole("button", { name: "更新", exact: true }).isEnabled(), true);
+      const text = row.locator(".path");
+      assert.ok(await text.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${refusal}: the reason is cut off`);
+    } finally { await done(); }
+  }
+  const { page, done } = await visit({ shell: "app", update: { version: "v0.4.1", status: "ready" }, refusal: "busy" }, { path: "#settings" });
+  try {
+    await page.getByRole("button", { name: "重新打开" }).click();
+    await page.locator(".toast.bad", { hasText: "正在扫描或清理" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "重新打开" }).isVisible(), true);
+  } finally { await done(); }
+});
+
+test("updates are the desktop app's own, and looking for them can be turned off", async () => {
+  const web = await visit({}, { path: "#settings" });
+  try { assert.equal(await web.page.getByText("自动检查更新").count() + await web.page.locator(".update").count(), 0); } finally { await web.done(); }
+  const { page, server, done } = await visit({ shell: "app", update: { checkedAt: new Date(Date.now() - 3 * 3600e3).toISOString() } }, { path: "#settings" });
+  try {
+    await page.locator(".update").getByText("已经是最新版").waitFor();
+    await page.locator(".update").getByText("3 小时前查过").waitFor();
+    const auto = page.getByRole("switch", { name: "自动检查更新" }).or(page.getByRole("checkbox", { name: "自动检查更新" }));
+    assert.equal(await auto.isChecked(), true);
+    await auto.click();
+    await auto.and(page.locator(":not(:checked)")).waitFor();
+    assert.deepEqual(server.calls, [{ name: "settings", body: { updates: { auto: false } } }]);
+    assert.equal(await page.locator(".update").getByRole("button", { name: "检查更新" }).isEnabled(), true, "asking by hand still works");
+  } finally { await done(); }
+});

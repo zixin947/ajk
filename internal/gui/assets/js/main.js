@@ -6,6 +6,7 @@ import { historyView } from "./views/history.js";
 import { settingsView } from "./views/settings.js";
 import { panelView } from "./panel.js";
 import { inApp } from "./api.js";
+import { news } from "./update.js";
 
 // Moves the window by its top bar. Only the desktop shell serves it.
 if (inApp) import("/wails/runtime.js").catch(() => {});
@@ -14,7 +15,7 @@ setLang(window.AJK?.lang);
 const app = document.getElementById("app");
 const panel = document.documentElement.dataset.mode === "panel";
 const makers = { clean: cleanView, history: historyView, settings: settingsView };
-let views = {}, current = "clean", language = "", nav, rescan, banner;
+let views = {}, current = "clean", language = "", nav, rescan, banner, fresh;
 
 function open(name, focus) {
   current = name;
@@ -35,6 +36,9 @@ function wake() {
   if (s && !store.checking && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
 }
 
+// The word about a new version leads to the row that installs it.
+function toUpdate() { open("settings"); views.settings.reveal(); }
+
 // Asked for by hand. The scan goes first, or opening the page would start its own.
 function again() { scan(true); open("clean"); }
 
@@ -50,8 +54,9 @@ function build() {
   nav = segmented(["clean", "history", "settings"].map((key) => [key, t("nav." + key)]), current, (key) => open(key), t("nav.label"));
   nav.classList.add("nav");
   rescan = h("button", { type: "button", class: "tool", title: t("act.rescan"), "aria-label": t("act.rescan"), onclick: again }, icon("rescan", 18));
+  fresh = h("button", { type: "button", class: "btn plain news", hidden: true, onclick: toUpdate });
   banner = h("div", { class: "banner", role: "alert", hidden: true });
-  app.replaceChildren(h("header", { class: "top" }, h("div", { class: "brand" }, mark(22), h("strong", {}, "AJK")), nav, h("div", { class: "top-end" }, rescan)), banner);
+  app.replaceChildren(h("header", { class: "top" }, h("div", { class: "brand" }, mark(22), h("strong", {}, "AJK")), nav, h("div", { class: "top-end" }, fresh, rescan)), banner);
   open(current);
   chrome();
 }
@@ -59,6 +64,8 @@ function build() {
 function chrome() {
   if (!rescan) return;
   rescan.disabled = busy();
+  fresh.textContent = news();
+  fresh.hidden = !news();
   document.querySelector(".top").classList.toggle("busy", busy());
 }
 
@@ -84,7 +91,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy()) again(); }
   else if ((mod && e.key === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) { e.preventDefault(); if (current !== "clean") open("clean"); views.clean.find(); }
 });
-addEventListener("hashchange", () => { const name = location.hash.slice(1); if (makers[name] && name !== current) open(name); });
+addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name === "update" && !panel && store.state) toUpdate(); else if (makers[name] && name !== current) open(name); });
 
 const wanted = location.hash.slice(1);
 if (makers[wanted]) current = wanted;

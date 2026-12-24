@@ -4,6 +4,7 @@ import { clock, size, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { logo } from "../logos.js";
 import { store, send } from "../store.js";
+import { updateRow } from "../update.js";
 
 const GB = 1e9;
 const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays, idleDays });
@@ -11,6 +12,7 @@ const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays,
 export function settingsView() {
   const column = h("div", { class: "column settings" });
   const el = h("main", { class: "view", id: "view" }, column);
+  const fresh = updateRow();
   let seen = "";
   const save = (patch, control, back) => send("settings", patch).catch(() => { if (control) control.checked = back; });
 
@@ -42,8 +44,8 @@ export function settingsView() {
   }
 
   function draw() {
-    const s = store.state.settings || {};
-    const key = JSON.stringify([s, store.state.version, document.documentElement.lang]);
+    const s = store.state.settings || {}, updates = store.state.update && s.updates;
+    const key = JSON.stringify([s, store.state.version, Boolean(updates), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     const at = el.scrollTop;
@@ -71,9 +73,17 @@ export function settingsView() {
         auto.enabled && row(t("auto.idle"), "", segmented([7, 14, 30].map((n) => [String(n), t("unit.days", { n })]), String(auto.idleDays), (v) => save({ autoClean: { ...rules(auto), idleDays: Number(v) } }), t("auto.idle"))),
         auto.enabled && auto.preview ? row(t("auto.pending", { when: clock(auto.preview.runAfter), n: auto.preview.items.length, size: size(auto.preview.bytes) }), t("auto.pendingSub")) : auto.enabled && auto.nextRunAt && row(t("auto.next"), "", h("span", { class: "num" }, clock(auto.nextRunAt))),
         auto.enabled && auto.skipped ? row(t("auto.skipped"), skipped(auto.skipped)) : auto.enabled && auto.lastRunAt && row(t("auto.last"), "", h("span", { class: "num" }, clock(auto.lastRunAt)))),
-      section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version))),
+      section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version)),
+        updates && fresh.el,
+        updates && row(t("up.auto"), t("up.autoSub"), toggle(updates.auto, (auto, input) => save({ updates: { auto } }, input, updates.auto), t("up.auto")))),
     ]);
     el.scrollTop = at;
   }
-  return { el, update: (change) => { if (change.full) draw(); }, shown: draw };
+  return {
+    el,
+    update(change) { if (change.full) draw(); fresh.draw(); },
+    shown() { draw(); fresh.draw(); },
+    // Where a click on "new version" leads.
+    reveal() { fresh.el.scrollIntoView({ block: "center" }); fresh.el.focus({ preventScroll: true }); },
+  };
 }
