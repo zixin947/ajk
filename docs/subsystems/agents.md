@@ -146,3 +146,5 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 - **Codex**。[官方 npm 包 0.180.0](https://registry.npmjs.org/@openai/codex/-/codex-0.180.0.tgz) 的 bin/codex.js 解析平台包及 vendor，升级或降级由包管理器选择版本。没有从中确认独立可删的旧版本树或纯缓存目录，不列。
 - **Copilot CLI**。[官方安装与更新](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli)及[官方 npm 包 1.0.129](https://registry.npmjs.org/@github/copilot/-/copilot-1.0.129.tgz)的 npm-loader.js 指向平台包。未确认自更新后回退版本的完整选择规则或可单独删除的纯缓存目录，不列。
 - **Gemini CLI**。[安装方式](https://geminicli.com/docs/get-started/installation/)包括 npm、npx 等。可通过安装器选择发布版本，不能把包管理器的全局数据当作独立旧版本。其 [tmp 包含会话](https://geminicli.com/docs/cli/session-management/)，不列为可清缓存。
+
+缓存和旧版本按实际敏感文件名、数据库及其旁文件、JSONL、环境变量和密钥后缀保护。包名或源码名含 auth、token、session 等普通词不构成拦截依据。与依赖项一样识别嵌套 Git 仓库和同步目录，清理前和暂存后都再查一次。

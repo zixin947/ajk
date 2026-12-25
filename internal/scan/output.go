@@ -197,12 +197,13 @@ func (i Item) OutputValidContext(ctx context.Context) bool {
 func (i *Item) EntryReason(name string) string {
 	if i.AgentCleanup() {
 		n := strings.ToLower(name)
-		for _, v := range []string{"auth", "credential", "keychain", "login", "secret", "token", "session", "snapshot", "memory", "settings", "history", "database", "chat", "cookie", "password", "config.json", "config.toml", "config.yaml", "config.yml", ".sqlite", ".db-", ".db.", ".log", "logs"} {
-			if strings.Contains(n, v) {
-				return "含可能的用户数据"
-			}
+		switch n {
+		case "auth.json", "credentials.json", "credentials.toml", "login.json", "settings.json", "config.toml", "cookies", "cookies-journal", "local storage", "session storage", "indexeddb", "memory.md", "history.json", "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa":
+			return "含可能的用户数据"
 		}
-		if strings.HasSuffix(n, ".db") || strings.HasSuffix(n, ".jsonl") || strings.HasSuffix(n, ".sqlite3") {
+		base := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(n, "-wal"), "-shm"), "-journal")
+		switch filepath.Ext(base) {
+		case ".db", ".sqlite", ".sqlite3", ".db3", ".jsonl", ".log", ".mdb", ".kdbx", ".pfx", ".der", ".gpg", ".asc", ".env":
 			return "含可能的用户数据"
 		}
 		return check.Entry(name, true)
