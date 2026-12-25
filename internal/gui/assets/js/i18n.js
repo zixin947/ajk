@@ -63,7 +63,7 @@ const zh = {
   "cmd.copy": "复制命令", "cmd.copied": "已复制。在终端里进入那个文件夹，粘贴后按回车", "cmd.notCopied": "没能复制。命令已经选中，请手动复制",
   "records.title": "Agent 的会话和日志", "records.sub": "共 {size}。以后可能还要用，AJK 只显示占用，不清理", "records.files": "{n} 个文件",
   "store.title": "Agent 自己的数据", "store.view": "只看不删", "store.sub": "{takes}，不算在可清理的里面。以后可能还要用，AJK 只显示，不会删", "store.takes": "占用 {size}", "store.least": "至少占用 {size}", "store.blank": "大小未知",
-  "store.session": "会话", "store.log": "日志", "store.snapshot": "快照", "store.vm": "虚拟机", "store.database": "数据库", "store.other": "其他",
+  "store.session": "会话", "store.log": "日志", "store.snapshot": "快照", "store.vm": "虚拟机", "store.database": "数据库", "store.other": "其他", "store.rest": "其他数据",
   "store.note.session": "以前的对话。接着聊，或者回头查内容，都要用到", "store.note.log": "运行时记下的细节，出问题时用来查原因", "store.note.snapshot": "改文件之前留的副本，用来退回到以前的样子", "store.note.vm": "它干活用的虚拟电脑，里面可能有别处没有的文件", "store.note.database": "它保存自己数据的地方", "store.note.other": "它留着自己用的其他数据",
   "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
@@ -84,7 +84,7 @@ const zh = {
 
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
   "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理", "his.none": "还没有腾出空间", "his.records": "{n} 条记录", "his.sumNone": "还没有腾出空间，{n} 条记录", "his.idle": "没有清理",
-  "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.chart": "占用变化",
+  "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.agentsSub": "会话、日志、快照这类数据的变化。只给你看，AJK 不会删，也不算在可清理的里面。", "grow.now": "现在 {size}", "grow.mostly": "涨的主要是{kind}", "grow.up": "{n} 天涨了 {size}", "grow.down": "{n} 天少了 {size}", "grow.spike": "涨得很快", "grow.chart": "占用变化",
   "his.noDetail": "这次没有逐项记录", "his.skipped": "跳过了，没有删。{why}", "his.skips": "{n} 项跳过", "his.untouched": "还在原来的位置", "his.gone": "已经不在了", "his.replaced": "原来的那份已经不在了，现在这里是新的，不用管", "his.cache": "清理到一半停下了。缺了会自动重新下载，不用管", "his.unclear": "清理到这里时停下了，可以打开原来的位置看一看",
   "his.pending": "{n} 项需要核对", "his.pendingTitle": "这 {n} 项不确定有没有删掉", "his.pendingWhy": "清理到这里时中断了，AJK 没有等到结果。请打开下面的位置看一看。AJK 不会自动移动它们，“撤销”也不包括它们。",
   "check.files": "两个位置都看一看。原来的位置如果有东西，可能是后来新装的。另一个位置里是剩下的文件，可能已经不完整：不用了就重新扫描，再清理一次；还要用就重新安装或构建。", "check.plain": "看看原来的位置。里面的文件可能已经不完整，也可能是后来新装的。还要用的话，重新安装或构建最稳妥。",
@@ -99,7 +99,7 @@ const zh = {
   "set.more": "另外 {n} 个自动找到的", "set.personal": "桌面、文稿和下载", "set.personalSub": "默认不看。打开后，macOS 会问你是否允许。", "set.personalSkipped": "最近打开过的文件夹里，有 {n} 个在这里，还没有看。打开后，macOS 会问你是否允许。", "set.personalDenied": "macOS 没有允许 AJK 看{names}。可以在“系统设置 › 隐私与安全性 › 文件与文件夹”里打开。", "place.Desktop": "桌面", "place.Documents": "文稿", "place.Downloads": "下载",
   "set.protect": "永不清理", "set.protectSub": "这些项目和文件夹，无论如何都不会动。", "set.protectNone": "还没有添加。在清理列表里也可以直接把项目加进来。",
   "set.agents": "Agent", "set.agentsSub": "关掉后，不再查找它留下的东西。",
-  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
+  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.remindAgents": "某个 Agent 自己的数据一天里突然变大时，也会提醒。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
   "unit.hours": "每 {n} 小时", "unit.day": "每天", "unit.week": "每周", "unit.twoWeeks": "每两周", "unit.month": "每月", "unit.days": "{n} 天",
   "auto.title": "自动清理", "auto.sub": "只清能重新生成的依赖、构建产物和测试产物，不碰工作区、分支和工具缓存。先通知你，至少一天后才清理，只清通知过的。", "auto.web": "只在桌面应用开着时运行。",
   "auto.interval": "多久一次", "auto.idle": "项目多久没动才清理", "auto.next": "下次检查", "auto.last": "上次清理", "auto.skipped": "上次没有清理",
@@ -183,7 +183,7 @@ const en = {
   "cmd.copy": "Copy command", "cmd.copied": "Copied. In Terminal, go to that folder, paste and press Return", "cmd.notCopied": "Could not copy. The command is selected, so you can copy it yourself",
   "records.title": "Agent sessions and logs", "records.sub": "{size} in total. You may need them later, so AJK only shows the size and never cleans them", "records.files": "{n} files",
   "store.title": "Agents’ own data", "store.view": "view only", "store.sub": "{takes}, not counted as cleanable. You may need it later, so AJK only shows it and never deletes it", "store.takes": "Takes {size}", "store.least": "Takes at least {size}", "store.blank": "Size unknown",
-  "store.session": "Sessions", "store.log": "Logs", "store.snapshot": "Snapshots", "store.vm": "Virtual machine", "store.database": "Database", "store.other": "Other",
+  "store.session": "Sessions", "store.log": "Logs", "store.snapshot": "Snapshots", "store.vm": "Virtual machine", "store.database": "Database", "store.other": "Other", "store.rest": "other data",
   "store.note.session": "Past conversations, needed to pick one up again or look something up", "store.note.log": "Details written down while it ran, for finding out what went wrong", "store.note.snapshot": "Copies kept before files were changed, so you can go back", "store.note.vm": "The virtual computer it works in. It may hold files that are nowhere else", "store.note.database": "Where it keeps its own data", "store.note.other": "Other data it keeps for itself",
   "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
@@ -204,7 +204,7 @@ const en = {
 
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
   "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups", "his.none": "No space freed yet", "his.records": "{n} records", "his.sumNone": "No space freed yet, {n} records", "his.idle": "Not cleaned",
-  "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.chart": "Space taken over time",
+  "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.agentsSub": "How sessions, logs, snapshots and the like have changed. This is for your information: AJK never deletes them, and they do not count as cleanable.", "grow.now": "now {size}", "grow.mostly": "growth mostly from {kind}", "grow.up": "up {size} in {n} days", "grow.down": "down {size} in {n} days", "grow.spike": "growing fast", "grow.chart": "Space taken over time",
   "his.noDetail": "No item records for this run", "his.skipped": "Skipped, not deleted. {why}", "his.skips": "{n} skipped", "his.untouched": "It is still where it was", "his.gone": "It is gone", "his.replaced": "The old one is gone. What is here now is new, so there is nothing to do", "his.cache": "The clean-up stopped part way. What is missing is downloaded again, so there is nothing to do", "his.unclear": "The clean-up stopped here. You can open the place and look",
   "his.pending": "{n} items to check", "his.pendingTitle": "AJK cannot tell whether these {n} items were deleted", "his.pendingWhy": "The clean-up was cut short here, and AJK never got an answer. Please open the places below and look. AJK does not move anything by itself, and Undo leaves these alone.",
   "check.files": "Please look in both places. If there is something where it was, it may have been installed later. The other place holds what is left, which may be incomplete: scan again and clean it once more, or install or build it again if you need it.", "check.plain": "Please look where it was. The files there may be incomplete, or may have been installed later. If you need them, it is safest to install or build them again.",
@@ -219,7 +219,7 @@ const en = {
   "set.more": "{n} more found automatically", "set.personal": "Desktop, Documents and Downloads", "set.personalSub": "Not scanned by default. macOS will ask for your permission.", "set.personalSkipped": "{n} folders you opened recently are in there and have not been scanned. macOS will ask for your permission.", "set.personalDenied": "macOS does not let AJK read {names}. You can allow it in System Settings › Privacy & Security › Files and Folders.", "place.Desktop": "Desktop", "place.Documents": "Documents", "place.Downloads": "Downloads",
   "set.protect": "Never clean", "set.protectSub": "These projects and folders are never touched.", "set.protectNone": "Nothing here yet. You can also add a project from the clean-up list.",
   "set.agents": "Agents", "set.agentsSub": "Turn one off to stop looking for what it leaves behind.",
-  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
+  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.remindAgents": "You are also told when an agent’s own data suddenly grows within a day.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
   "unit.hours": "Every {n} hours", "unit.day": "Every day", "unit.week": "Every week", "unit.twoWeeks": "Every 2 weeks", "unit.month": "Every month", "unit.days": "{n} days",
   "auto.title": "Automatic clean-up", "auto.sub": "Only dependencies, build output and test output that can be made again. Never worktrees, branches or tool caches. You are told first, nothing is removed for at least a day, and only what you were told about goes.", "auto.web": "Runs only while the desktop app is open.",
   "auto.interval": "How often", "auto.idle": "Project untouched for", "auto.next": "Next check", "auto.last": "Last clean-up", "auto.skipped": "Last time nothing was cleaned",
@@ -247,7 +247,7 @@ const one = {
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
   "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
-  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
+  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "grow.up": "up {size} in 1 day", "grow.down": "down {size} in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 
 // The backend explains protection in Chinese. Known reasons have an English form.
@@ -324,6 +324,8 @@ const places = [
   [/桌面版虚拟机/, "Claude 桌面版干活用的虚拟电脑，里面可能有别处没有的文件。这里写的是实际占用", "The virtual computer Claude Desktop works in. It may hold files that are nowhere else. This is the space it really takes"],
   [/^Gemini CLI 项目临时数据/, "每个项目的临时文件，对话也在里面", "Temporary files for each project, conversations included"],
 ];
+// The kind of data in the middle of a sentence.
+export const storeName = (kind) => { const known = ["session", "log", "snapshot", "vm", "database"].includes(kind); return known ? (current === "zh" ? t("store." + kind) : t("store." + kind).toLowerCase()) : t("store.rest"); };
 const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库)$/; // says no more than its heading
 export function storeNote(kind, notice = "") {
   const known = places.find(([pattern]) => pattern.test(notice));

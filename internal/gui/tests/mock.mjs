@@ -190,6 +190,17 @@ export function trend(now = Date.now()) {
   };
 }
 
+// How what agents keep for themselves has changed. It is compared within a day,
+// so there may be this and nothing about projects yet: alone, with days at 0.
+export const agentTrend = () => [
+  { agent: "codex", bytes: 139586437120, net: 32212254720, days: 1, spike: true, storageKind: "log" },
+  { agent: "claudecode", bytes: 6442450944, net: 2147483648, days: 1, spike: true, storageKind: "vm" },
+  { agent: "gemini", bytes: 7516192768, net: 1073741824, days: 3, spike: false, storageKind: "other" },
+  { agent: "opencode", bytes: 310e6, net: 0, days: 1, spike: false },
+  { agent: "cursor", bytes: 7516192768, net: -1073741824, days: 2, spike: false },
+];
+export const onlyAgents = (agents = agentTrend()) => ({ agents, since: "0001-01-01T00:00:00Z", days: 0, added: 0, cleaned: 0, net: 0, projects: [], points: [] });
+
 // A clean-up that was cut short. What had been started has no result, so all
 // AJK knows is where to look. The rest went as far as it says.
 export function interrupted(now = Date.now(), home = "/Users/sam") {

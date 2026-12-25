@@ -85,11 +85,11 @@ On macOS, a folder that is in use says which program has it open. If you no long
 
 AJK checks every item again before you confirm. What has changed since the scan is unticked, and projects you are still working on are called out.
 
-The fox shows how full your disk is. The less room is left, the more it frowns. When the disk is nearly full and there is something to clean, the app sends you a notice.
+The fox shows how full your disk is. The less room is left, the more it frowns. When the disk is nearly full and there is something to clean, the app sends you a notice. On macOS you are also told when an agent’s own data suddenly grows within a day.
 
 ### 4. See what is growing
 
-History shows how much was added and cleaned in the last few days, and which projects grew most.
+History shows how much was added and cleaned in the last few days, and which projects grew most. On macOS it also says how much each agent’s own data grew, and which kind grew most. That part is only shown, never deleted.
 
 <img src="docs/images/growth.en.png" alt="11.4 GB added in 7 days and 8.9 GB cleaned, with the projects that grew most listed below">
 

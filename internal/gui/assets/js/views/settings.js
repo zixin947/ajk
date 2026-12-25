@@ -1,5 +1,5 @@
 import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
-import { t, agentName, listing, skipped } from "../i18n.js";
+import { t, agentName, listing, sentences, skipped } from "../i18n.js";
 import { clock, size, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { logo } from "../logos.js";
@@ -92,7 +92,7 @@ export function settingsView() {
     kept.after(parts([
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
         agents.map((a) => row([logo(a.id, 15), agentName(a.id)], "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
-      remind && section(t("set.remind"), t("set.remindSub"),
+      remind && section(t("set.remind"), sentences(t("set.remindSub"), store.state.platform === "darwin" && t("set.remindAgents")),
         row(t("set.remind"), "", toggle(remind.enabled, (enabled, input) => save({ reminder: { ...remind, enabled } }, input, remind.enabled), t("set.remind"))),
         remind.enabled && row(t("set.interval"), "", choice([["6", t("unit.hours", { n: 6 })], ["24", t("unit.day")], ["168", t("unit.week")]], String(remind.intervalHours), (v) => ({ reminder: { ...remind, intervalHours: Number(v) } }), t("set.interval"))),
         remind.enabled && row(t("set.threshold"), "", choice([5, 10, 20, 50].map((n) => [String(n), `${n} GB`]), String(Math.round(remind.thresholdBytes / GB)), (v) => ({ reminder: { ...remind, thresholdBytes: Number(v) * GB } }), t("set.threshold"))),
