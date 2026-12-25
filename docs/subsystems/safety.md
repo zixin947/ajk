@@ -21,7 +21,7 @@
 
 - macOS 优先使用 `~/.Trash`，其他卷使用卷根的 `.Trashes/<uid>`。不调用 Finder 或 AppleScript，避免触发自动化权限弹窗。Finder 没有“放回原处”信息，原路径和实际位置需由后续历史与 undo 功能关联。
 - Linux 按 [freedesktop 回收站规范](https://specifications.freedesktop.org/trash/latest/) 使用 `$XDG_DATA_HOME/Trash`，默认在 `~/.local/share` 下。其他挂载点使用 `.Trash-<uid>`。先在 info 中发布带 URL 编码路径和本地删除时间的 .trashinfo，再移到 files。其他卷记录相对挂载根的路径。
-- Windows 使用 [SHFileOperationW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shfileoperationw) 和 [FOF_ALLOWUNDO](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw)，仅接受本地固定盘的常规长度路径。使用双 NUL 终止，检查返回码和中止标志。成功只返回 recycle-bin 标记，无法定位具体条目。系统策略和容量会影响能否还原，不能把这个标记当作可恢复的证明。
+- Windows 使用 [SHFileOperationW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shfileoperationw) 和 [FOF_ALLOWUNDO](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw)，仅接受本地固定盘的常规长度路径。使用双 NUL 终止，检查返回码和中止标志。成功只返回 recycle-bin 标记，无法定位具体条目。系统策略和容量会影响能否还原，不能把这个标记当作可恢复的证明。路径过长、回收站停用或容量不足时会先拒绝，见 [Windows](windows.md#回收站)。
 
 ## 验证
 

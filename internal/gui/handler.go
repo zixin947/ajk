@@ -38,6 +38,10 @@ type Options struct {
 	AllowedOrigins, AllowedHosts []string
 }
 
+// platformAPI answers /api/deep and /api/left where a platform has them. nil
+// elsewhere.
+var platformAPI func(*api) http.HandlerFunc
+
 func Handler(o Options) http.Handler {
 	h, _ := newHandler(o)
 	return h
@@ -51,6 +55,10 @@ func newHandler(o Options) (http.Handler, *api) {
 	a.restore()
 	root, _ := fs.Sub(assets, "assets")
 	static := http.FileServerFS(root)
+	var own http.HandlerFunc
+	if platformAPI != nil {
+		own = platformAPI(a)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
@@ -93,6 +101,10 @@ func newHandler(o Options) (http.Handler, *api) {
 			}
 		} else if r.Method != "GET" {
 			problem(w, 405, "method", "方法不允许")
+			return
+		}
+		if own != nil && (strings.HasPrefix(r.URL.Path+"/", "/api/deep/") || strings.HasPrefix(r.URL.Path+"/", "/api/left/")) {
+			own(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {

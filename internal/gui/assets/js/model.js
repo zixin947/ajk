@@ -201,15 +201,34 @@ export function groupBy(items, by) {
   return [...groups.values()];
 }
 
+// What agents left behind in a project stands with the rest of it, also where
+// the scan found nothing else to clean. items are all of the scan, since they
+// tell what a project is called and who works there.
+export function join(groups, units, items) {
+  const low = (path) => path.toLowerCase(), by = new Map(groups.filter((g) => g.path).map((g) => [low(g.path), g]));
+  for (const unit of units) {
+    let group = by.get(low(unit.root));
+    if (!group) {
+      const known = items.filter((i) => low(i.project.root || "") === low(unit.root)), { root, name } = known[0]?.project || { root: unit.root };
+      group = { key: root, name: name || root.split(/[\\/]/).filter(Boolean).pop() || root, path: root, items: [], agents: known.flatMap((i) => i.project.agents || []), touched: Math.max(...known.map((i) => Date.parse(i.lastActivity) || 0), 0) || Infinity };
+      by.set(low(unit.root), group);
+      groups.push(group);
+    }
+    (group.left ||= []).push(unit);
+    if (!unit.gone) group.extra = (group.extra || 0) + unit.bytes;
+  }
+  return groups;
+}
+
 export function sortGroups(groups, sort, idx) {
-  const bytes = (g) => g.items.reduce((sum, i) => sum + takes(i, idx.own.get(i.id)), 0);
-  const newest = (g) => Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0));
+  const bytes = (g) => g.items.reduce((sum, i) => sum + takes(i, idx.own.get(i.id)), g.extra || 0);
+  const newest = (g) => (g.items.length ? Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0)) : g.touched);
   for (const g of groups) {
     g.bytes = bytes(g);
     g.newest = newest(g);
     g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : takes(b) - takes(a)));
   }
-  return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
+  return groups.sort((a, b) => (sort === "idle" ? (a.newest === b.newest ? 0 : a.newest - b.newest) : b.bytes - a.bytes));
 }
 
 // Someone is still working in this project, so what is cleaned here has to be
@@ -221,6 +240,32 @@ export const active = (item, now = Date.now()) => ["dependency", "build"].includ
 // can be picked, and never by default.
 export const branchFree = (branch) => branch.merged === "yes" && !branch.protected;
 export const pickedBranches = (branches, overrides) => branches.filter((b) => branchFree(b) && overrides.get(b.id));
+
+// A deep check names two places for each thing. A side is one of them, with what
+// goes when it is chosen.
+export const other = (which) => (which === "path" ? "keep" : "path");
+export function side(unit, which) {
+  if (which === "path") return { path: unit.path, bytes: unit.bytes, files: unit.files, kind: unit.kind, mentions: unit.mentions || [], mentioned: unit.mentioned || 0 };
+  const mixed = ["unpacked", "packed", "equal", "inside"].includes(unit.why);
+  return { path: unit.keep, bytes: unit.altBytes || 0, files: 0, kind: !mixed ? unit.kind : unit.kind === "dir" ? "archive" : "dir", mentions: unit.altMentions || [], mentioned: unit.altMentioned || 0 };
+}
+// What the recycle bin really has, and what the system deleted for good instead.
+export function binned(units) {
+  const gone = units.filter((u) => u.gone), kept = gone.filter((u) => !u.warning);
+  return { count: kept.length, bytes: kept.reduce((sum, u) => sum + side(u, u.gone).bytes, 0), lost: gone.filter((u) => u.warning) };
+}
+export const inside = (root, path) => (within(root, path) ? path.slice(root.length).replace(/^[\\/]/, "") : path);
+
+// Two choices may each be right and still leave nothing: what one keeps, the
+// other removes. Says which unit stands in the way.
+export function clash(units, picks, unit, which) {
+  const takes = (a, b) => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x === y || within(x, y); };
+  const goes = side(unit, which).path, stays = side(unit, other(which)).path;
+  return units.find((u) => {
+    const on = u.id !== unit.id && !u.gone && picks.get(u.id);
+    return on && (takes(goes, side(u, other(on)).path) || takes(side(u, on).path, stays));
+  });
+}
 
 // Round amounts for the side of a chart: zero and one to four above it.
 export function ticks(high) {

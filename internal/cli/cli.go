@@ -14,6 +14,12 @@ import (
 	"github.com/zixin947/ajk/internal/update"
 )
 
+// platformCommand runs what only one system has. nil elsewhere.
+var platformCommand func(name string, args []string, out, errs io.Writer) (code int, known bool)
+
+// platformHelp lists it.
+var platformHelp string
+
 func Main(version string) int { return run(version, os.Args[1:], os.Stdout, os.Stderr) }
 
 func run(version string, args []string, out, errs io.Writer) int {
@@ -25,7 +31,7 @@ func run(version string, args []string, out, errs io.Writer) int {
 	}
 	switch args[0] {
 	case "help":
-		fmt.Fprintln(out, "Usage: ajk help | app | version | update | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]")
+		fmt.Fprintln(out, "Usage: ajk help | app | version | update | clean | protect | history | undo [--run ID] | roots add|remove|list | scan [--no-agent-roots] [--json] [--root PATH]... | web [--addr 127.0.0.1:8080]"+platformHelp)
 	case "update":
 		if len(args) != 1 {
 			return 2
@@ -87,6 +93,11 @@ func run(version string, args []string, out, errs io.Writer) int {
 			return 1
 		}
 	default:
+		if platformCommand != nil {
+			if code, known := platformCommand(args[0], args[1:], out, errs); known {
+				return code
+			}
+		}
 		fmt.Fprintf(errs, "unknown command: %s\n", args[0])
 		return 2
 	}

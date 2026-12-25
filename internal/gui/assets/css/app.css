@@ -335,6 +335,68 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .name em.care { background: var(--warn-soft); color: var(--warn); }
 .grew .num { min-width: 78px; text-align: right; font-weight: 500; }
 
+/* Deep check, on Windows only. Paths are never cut: their end tells two copies apart. */
+.deep { outline: none; }
+.full { white-space: normal; overflow-wrap: anywhere; }
+.lists .tail { min-height: 40px; }
+.tail .btn { margin-left: -9px; }
+.deepbar { display: flex; flex-wrap: wrap; align-items: center; margin: -4px -7px -10px; }
+.back .icon { transform: rotate(180deg); }
+.deep .actions { display: flex; align-items: center; gap: 18px; }
+.deep .working .headline { min-height: 32px; }
+.deep .summary .sub { flex-wrap: wrap; gap: 0 10px; }
+.item.twin { align-items: flex-start; min-height: 0; padding: 11px 16px; background: var(--card); }
+.item.twin:not(.still):hover { background: var(--well); }
+.item.twin.all { padding-block: 10px; background: var(--well); }
+.twin .what { gap: 2px; }
+.twin .name em { white-space: nowrap; }
+.twin .path em, .pairs em { margin-right: 6px; color: var(--accent); font-style: normal; font-weight: 500; }
+.pairs .path:first-child em { color: var(--danger); }
+.twin.item small { color: var(--ink-3); }
+.twin .why:empty, .duo-why .why:empty { display: none; }
+.twin .why > span { display: block; user-select: text; -webkit-user-select: text; }
+.twin .cover.why { color: var(--warn); }
+.slot { flex: none; display: grid; width: 16px; padding-top: 2px; color: var(--ok); }
+.slot .icon { margin-top: -1px; }
+.twin.over :is(.name, .num) { color: var(--ink-3); }
+.duo + .duo { border-top: 1px solid var(--line-soft); }
+.duo-why { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 11px 16px 0; color: var(--ink-3); font-size: 12px; }
+.duo .item + .item { border-top: 0; }
+.duo .item.twin { padding-block: 7px; }
+.duo .item:last-child { padding-bottom: 12px; }
+.tall li { flex-direction: column; gap: 0; padding: 5px 0; }
+/* What agents left behind: in the project it is in, in line with the rest... */
+.left-head { display: flex; align-items: center; padding-left: 30px; transition: background .12s; }
+.left-head:hover { background: var(--control); }
+.left-head > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 14px 6px 11px; text-align: left; }
+.left-head > button:focus-visible { outline-offset: -3px; border-radius: 10px; }
+.left-head .dot { margin-inline: 13px; }
+.left-head .num { min-width: 66px; text-align: right; }
+.left-head .icon { margin-left: 3px; color: var(--ink-3); transition: transform .2s var(--ease); }
+.left-part.open > .left-head .icon { transform: rotate(90deg); }
+.left-part.open > .fold { grid-template-rows: 1fr; }
+.left-part .lines { min-height: 0; overflow: hidden; }
+.left-part + .item { border-top: 1px solid var(--line-soft); }
+.lists .left-part .item.twin { padding: 9px 44px 9px 30px; border-top: 1px solid var(--line-soft); }
+.lists .left-part .item.still.left-more { padding-left: 102px; }
+.left-part .left-note { padding: 4px 44px 8px 102px; }
+.left-part .twin > .dot { margin-top: 6px; }
+.group:has(.left-part) { scroll-margin-top: 12px; }
+/* ...or in a card for all: a note, then a block for each project. */
+.lists .item.twin.still { padding-left: 16px; }
+.group-row > .btn { margin-right: 16px; }
+.left-note { padding: 10px 16px; color: var(--ink-3); font-size: 12px; }
+.left-note.why { color: var(--warn); }
+.left-note + .left-note { padding-top: 0; }
+.card[data-row="left"] { scroll-margin-top: 12px; }
+.lists .item.still.left-root, .lists .item.still.left-more { min-height: 34px; padding: 6px 16px; border-top: 1px solid var(--line-soft); }
+.left-root .name { flex: 1; overflow-wrap: anywhere; white-space: normal; font-weight: 500; }
+.left-root .num { color: var(--ink-3); }
+.twin .tools { margin-top: -5px; }
+.tall .why { max-width: none; text-align: left; }
+.pairs li + li { border-top: 1px solid var(--line-soft); }
+.pair { display: flex; justify-content: space-between; gap: 14px; }
+
 /* Settings */
 .settings { gap: 26px; max-width: 760px; }
 .block { display: flex; flex-direction: column; gap: 9px; }
@@ -397,6 +459,11 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .items > .group > .group-row:has(> .box) { padding-left: 20px; }
   .items > .group > .fold > .items > :is(.item:has(> .box), .item.hint) { padding-left: 32px; }
   .item > .dot { margin-inline: 2px; }
+  .left-head { padding-left: 20px; }
+  .left-head .dot { margin-inline: 2px; }
+  .lists .left-part .item.twin { padding-inline: 20px 16px; }
+  .lists .left-part .item.still.left-more { padding-left: 70px; }
+  .left-part .left-note { padding-inline: 70px 16px; }
   .item .age { display: none; }
   .item .name, .agents .name, .items .group-head .name, .card:is([data-row="caches"], [data-row="own"], .shared) .name { white-space: normal; overflow-wrap: anywhere; }
   :is(.name:has(+ .path.whole), .item .name:has(em)) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; white-space: normal; overflow-wrap: anywhere; } /* where all is said in full, so is what stands beside the name */

@@ -1,0 +1,505 @@
+package dupes
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/leftover"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trash"
+)
+
+// Pick is what the user chose of a unit: "path" goes, or "keep" does.
+type Pick struct {
+	ID   string `json:"id"`
+	Side string `json:"side"`
+}
+
+var (
+	errChanged = errors.New("检查后有改动")
+	errStays   = errors.New("要留下的那份变了或不在了")
+	errBusy    = errors.New("要留下的那份正被占用")
+	errKnown   = errors.New("要留下的那份在可清理的目录里")
+	errUsed    = errors.New("现在看来可能还有用")
+	errSaid    = errors.New("对话里说过要留下")
+	errUnsure  = errors.New("没能重新判断它还有没有用")
+)
+
+var recycle = trash.Move
+
+func (r *Report) unit(p Pick) *Unit {
+	for _, u := range r.Units {
+		if u.ID == p.ID && (p.Side == "path" || p.Side == "keep" && u.Alt) {
+			return u
+		}
+	}
+	return nil
+}
+
+// Check says whether every pick is on the list, and no unit is there twice.
+func (r *Report) Check(picks []Pick) error {
+	seen := map[string]bool{}
+	for _, p := range picks {
+		if r.unit(p) == nil || seen[p.ID] {
+			return errors.New("所选项不在这次检查结果里")
+		}
+		seen[p.ID] = true
+	}
+	return nil
+}
+
+// Clean moves the chosen copies to the recycle bin, one after the other. The
+// caller holds clean.Lock. Nothing that was read before is trusted: both sides
+// are read again, while the one that stays is held.
+func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pick, step func(u *Unit, side string, done *safety.Result)) (history.Summary, error) {
+	sum := history.Summary{Trigger: "manual", RunID: runID, Time: time.Now()}
+	if err := r.Check(picks); err != nil {
+		return sum, err
+	}
+	// Several projects may have a part in it. Each is looked at again first.
+	type place struct {
+		known map[string]bool
+		base  string
+		idle  []leftover.Leaf
+	}
+	places := map[*finder]place{}
+	for _, p := range picks {
+		f := r.unit(p).f
+		if _, ok := places[f]; ok {
+			continue
+		}
+		f.ctx = ctx
+		known, _, err := others(o.Home, o.Config, f.root)
+		if o.given {
+			known, err = paths(o.known), nil
+		}
+		if err != nil {
+			return sum, err
+		}
+		base, err := finalPath(f.root)
+		if err != nil {
+			return sum, err
+		}
+		places[f] = place{known: known, base: base}
+	}
+	// What nobody needed when it was listed may be in use by now, and somebody
+	// may have said that a copy is to stay.
+	var seen Seen
+	left := slices.ContainsFunc(picks, func(p Pick) bool { return r.unit(p).Why == Left })
+	unsure, deaf := left && r.again == nil, false
+	if r.again != nil {
+		s, err := r.again(ctx)
+		if e := ctx.Err(); e != nil {
+			return sum, e
+		}
+		if deaf = err != nil; !deaf {
+			seen = s
+		}
+		if unsure = deaf; left && !unsure {
+			for f, at := range places {
+				if at.idle, err = f.idle(seen); err != nil {
+					unsure = true
+				}
+				places[f] = at
+			}
+		}
+	}
+	// Leftovers go while that is fresh. Copies are read in full, which takes long.
+	picks = slices.Clone(picks)
+	slices.SortStableFunc(picks, func(a, b Pick) int { return cmp.Compare(rank(r.unit(a)), rank(r.unit(b))) })
+	var stays []promise
+	for _, p := range picks {
+		u := r.unit(p)
+		path := u.Keep
+		if p.Side == "keep" {
+			path = u.Path
+		}
+		if path != "" {
+			stays = append(stays, u.f.promise(path))
+		}
+	}
+	if len(stays) > 0 {
+		if err := keepPromises(o.Paths, stays); err != nil {
+			return sum, err
+		}
+	}
+	j, err := history.Start(o.Paths.HistoryFile(), runID)
+	if err != nil {
+		return sum, err
+	}
+	defer j.Close()
+	for _, p := range picks {
+		if err := ctx.Err(); err != nil {
+			return sum, err
+		}
+		if o.Config, err = o.Paths.ReadConfig(); err != nil {
+			return sum, err
+		}
+		u := r.unit(p)
+		step(u, p.Side, nil)
+		c := &cleaning{ctx: ctx, f: u.f, o: o, known: places[u.f].known, base: places[u.f].base, idle: places[u.f].idle, unsure: unsure}
+		res := safety.Result{Mode: scan.Trash}
+		path, stays, kind := u.Path, u.Keep, Kind
+		if u.Why == Left {
+			kind = KindLeft
+		}
+		if p.Side == "keep" {
+			path, stays = u.Keep, u.Path
+		}
+		var n int64
+		switch {
+		case deaf: // what was not read may say that it is to stay
+			err = errUnsure
+		case u.Why != Left && seen != nil && wanted(seen, path, stays):
+			err = errSaid
+		default:
+			n, err = c.remove(u, p.Side == "keep")
+		}
+		switch {
+		case err == nil:
+			res.Bytes, res.TrashPath = n, "recycle-bin"
+		case errors.Is(err, trash.ErrDestroyed):
+			res.Bytes, res.Mode, res.Warning = n, scan.Permanent, err.Error()
+		default:
+			res.Error = err.Error()
+		}
+		c.release()
+		sum.Count(res)
+		// First of all: what is gone is gone, even if it cannot be noted.
+		step(u, p.Side, &res)
+		// Without a project: the usage of one never counted its copies, so what
+		// went would pass for something that was added before.
+		if err := j.Write(history.Event{Type: "item", Kind: kind, ID: u.ID, Path: path, Result: &res}); err != nil {
+			return sum, fmt.Errorf("历史记录写不进去: %w", err)
+		}
+	}
+	if err := j.Write(history.Event{Type: "run-end"}); err != nil {
+		return sum, err
+	}
+	sum.Complete = true
+	return sum, nil
+}
+
+func rank(u *Unit) int {
+	if u.Why == Left {
+		return 0
+	}
+	return 1
+}
+
+type cleaning struct {
+	ctx   context.Context
+	f     *finder
+	o     Options
+	known map[string]bool
+	base  string // where the root really is
+	open  []*os.File
+
+	idle   []leftover.Leaf // what is still taken for a leftover
+	unsure bool            // nobody could tell
+}
+
+func (c *cleaning) release() {
+	for _, o := range c.open {
+		o.Close()
+	}
+	c.open = nil
+}
+
+// keep reads a file that stays and holds on to it until the other copy is gone.
+func (c *cleaning) keep(x *file) (string, error) {
+	r := c.known[x.low]
+	c.f.up(x.low, func(d string) bool { r = r || c.known[d]; return !r })
+	if r {
+		return "", errKnown
+	}
+	o, err := hold(x.path)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return "", errBusy
+		}
+		return "", errStays
+	}
+	c.open = append(c.open, o)
+	if i, err := stateOf(o); err != nil || i.links != 1 || i.size != x.size {
+		return "", errStays
+	}
+	// A link on the way there could make it the very copy that goes.
+	if p, err := finalOf(windows.Handle(o.Fd())); err != nil || !strings.EqualFold(p, c.base+strings.TrimPrefix(x.path, c.f.root)) {
+		return "", errStays
+	}
+	h, err := sum(c.ctx, o, nil)
+	if err != nil {
+		return "", errStays
+	}
+	return h, nil
+}
+
+// contents reads every member of an archive again.
+func (c *cleaning) contents(a *archive, goes bool) (map[string]string, error) {
+	m, strict, err := members(c.ctx, a.f.path, func(int64) bool { return true })
+	if err != nil || goes && !strict || len(m) != len(a.m) {
+		return nil, errChanged
+	}
+	out := map[string]string{}
+	for i, x := range m {
+		if x.name != a.m[i].name || x.size != a.m[i].size || a.m[i].h != "" && a.m[i].h != x.h {
+			return nil, errChanged
+		}
+		if x.size > 0 {
+			out[entry(x.name)] = x.h
+		}
+	}
+	return out, nil
+}
+
+// listing is what is in a place now. All of it has to have been there before.
+func (c *cleaning) listing(low string) (map[string]state, error) {
+	out := map[string]state{}
+	add := func(x *file) error {
+		i, err := look(x.path)
+		if err != nil || i.links != 1 || i.size != x.size || hidden(x.path) {
+			return errChanged
+		}
+		out[x.low] = i
+		return nil
+	}
+	if x := c.f.byLow[low]; x != nil {
+		return out, add(x)
+	}
+	err := filepath.WalkDir(c.f.real[low], func(p string, d fs.DirEntry, err error) error {
+		if e := c.ctx.Err(); e != nil {
+			return e
+		}
+		l := strings.ToLower(p)
+		if err != nil || c.f.real[l] != p {
+			return errChanged
+		}
+		if d.IsDir() {
+			if hidden(p) {
+				return errChanged
+			}
+			return nil
+		}
+		if x := c.f.byLow[l]; x != nil && d.Type().IsRegular() {
+			return add(x)
+		}
+		return errChanged
+	})
+	if err == nil && len(out) != len(c.f.inDir(low)) {
+		err = errChanged
+	}
+	return out, err
+}
+
+func (c *cleaning) allowed(low string) error {
+	path := c.f.real[low]
+	if kept(c.o, c.f.root, path) {
+		return errors.New("白名单")
+	}
+	if agent.Private(c.o.Home, path) || agent.Holds(c.o.Home, path) {
+		return errors.New("Agent 数据目录")
+	}
+	if err := (safety.Policy{Home: c.o.Home, Roots: []string{c.f.root}}).Validate(path); err != nil {
+		return err
+	}
+	for d := filepath.Dir(path); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); !os.IsNotExist(err) {
+			names, ok := listed(c.ctx, d)
+			if !ok {
+				return errors.New("Git 状态未知")
+			}
+			if slices.ContainsFunc(names, func(n string) bool {
+				return n != "" && under(low, strings.ToLower(filepath.Join(d, filepath.FromSlash(n))))
+			}) {
+				return errors.New("Git 跟踪文件")
+			}
+			break
+		}
+		if filepath.Dir(d) == d {
+			break
+		}
+	}
+	return nil
+}
+
+func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
+	goes, stays := u.low, u.keepLow
+	if other {
+		goes, stays = stays, goes
+	}
+	if err := c.allowed(goes); err != nil {
+		return 0, err
+	}
+	before, err := c.listing(goes)
+	if err != nil {
+		return 0, err
+	}
+	switch {
+	case u.Why == Left:
+		// No copy stays, so it has to be just what was judged, and be judged the
+		// same now.
+		if err := c.untouched(goes, before); err != nil {
+			return 0, err
+		}
+		if c.unsure {
+			return 0, errUnsure
+		}
+		if !slices.ContainsFunc(c.idle, func(l leftover.Leaf) bool { return under(strings.ToLower(l.Path), goes) }) {
+			return 0, errUsed
+		}
+	case u.pack == nil:
+		// Each file has its twin at the same place on the other side.
+		twin := map[*file]*file{}
+		for _, p := range u.pairs {
+			if other {
+				twin[p.in] = p.out
+			} else {
+				twin[p.out] = p.in
+			}
+		}
+		for _, x := range c.f.at(goes) {
+			if x.empty() {
+				continue
+			}
+			t := twin[x]
+			if t == nil {
+				return 0, errChanged
+			}
+			if err := c.same(x, t); err != nil {
+				return 0, err
+			}
+		}
+	case goes == u.pack.f.low:
+		inside, err := c.contents(u.pack, true)
+		if err != nil {
+			return 0, err
+		}
+		// Where the members lie unpacked.
+		at := map[string]*file{}
+		if u.packGoes {
+			i := 0
+			for _, m := range u.pack.m {
+				if m.size > 0 {
+					at[entry(m.name)] = u.pairs[i].in
+					i++
+				}
+			}
+		} else {
+			for _, x := range c.f.inDir(stays) {
+				at[u.prefix+strings.TrimPrefix(x.low, stays+`\`)] = x
+			}
+		}
+		for name, h := range inside {
+			x := at[name]
+			if x == nil {
+				return 0, errStays
+			}
+			if got, err := c.keep(x); err != nil {
+				return 0, err
+			} else if got != h {
+				return 0, errStays
+			}
+		}
+	default:
+		if _, err := c.keep(u.pack.f); err != nil {
+			return 0, err
+		}
+		inside, err := c.contents(u.pack, false)
+		if err != nil {
+			return 0, errStays
+		}
+		for _, x := range c.f.inDir(goes) {
+			if x.empty() {
+				continue
+			}
+			if h, err := c.f.digest(x, 0, nil); err != nil || h != inside[u.prefix+strings.TrimPrefix(x.low, goes+`\`)] {
+				return 0, errChanged
+			}
+		}
+	}
+	bytes := int64(0)
+	for _, i := range before {
+		bytes += i.size
+	}
+	path := c.f.real[goes]
+	// Reading takes time. Whoever wrote something meanwhile keeps it.
+	after, err := c.listing(goes)
+	if err != nil {
+		return 0, err
+	}
+	for low, i := range before {
+		if after[low] != i {
+			return 0, errChanged
+		}
+	}
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	was, err := check.Capture(path)
+	if err != nil {
+		return 0, errChanged
+	}
+	if _, err := recycle(path); errors.Is(err, trash.ErrDestroyed) {
+		return bytes, err
+	} else if err != nil {
+		return 0, fmt.Errorf("没有移入回收站: %w", err)
+	}
+	// A program may have made a new one of that name at once.
+	if now, err := check.Capture(path); err == nil && now.Device == was.Device && now.Inode == was.Inode {
+		return 0, errors.New("没有完全移入回收站")
+	}
+	return bytes, nil
+}
+
+// untouched says that no file was written since the listing, that no other rule
+// has taken the place over meanwhile, and that no link leads there.
+func (c *cleaning) untouched(low string, now map[string]state) error {
+	path := c.f.real[low]
+	if p, err := finalPath(path); err != nil || !strings.EqualFold(p, c.base+strings.TrimPrefix(path, c.f.root)) {
+		return errChanged
+	}
+	r := c.known[low]
+	c.f.up(low, func(d string) bool { r = r || c.known[d]; return !r })
+	for k := range c.known {
+		r = r || under(low, k)
+	}
+	if r {
+		return errors.New("已在普通清理列表里")
+	}
+	for l := range now {
+		x := c.f.byLow[l]
+		if i, err := os.Lstat(x.path); err != nil || i.ModTime().UnixNano() != x.mod {
+			return errChanged
+		}
+		if hidden(x.path) {
+			return errChanged
+		}
+	}
+	return nil
+}
+
+func (c *cleaning) same(x, t *file) error {
+	stay, err := c.keep(t)
+	if err != nil {
+		return err
+	}
+	if h, err := c.f.digest(x, 0, nil); err != nil || h != stay {
+		return errChanged
+	}
+	return nil
+}

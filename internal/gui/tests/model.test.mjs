@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
 import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { AWKWARD, caches, fixture, spares, stored, strays } from "./mock.mjs";
+import { AWKWARD, caches, deepResult, fixture, spares, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -293,4 +293,57 @@ test("why a worktree is left alone is said in plain words of one language, whole
     assert.deepEqual(reason(said.at(-1)), ["里面有东西不能清理：notes.txt 被 Git 忽略，可能是唯一的一份"]);
     assert.deepEqual(reason(said[1]), ["文件夹已经不在了，只剩 Git 里的一条登记"]);
   } finally { setLang("zh"); }
+});
+
+test("leftovers join their project, whatever the case of its path, or make one", () => {
+  const item = (id, root, days, extra) => ({ id, kind: "build", path: root + "\\dist", project: { root, name: root.split("\\").pop() + "!", agents: ["codex"] }, size: { bytes: 100 }, lastActivity: new Date(Date.UTC(2026, 0, days)).toISOString(), ...extra });
+  const all = [item("a", "J:\\One", 3), item("b", "J:\\Two", 1), item("c", "J:\\Held", 2, { protected: "密钥" })], by = model.index(all);
+  const unit = (id, root, bytes, gone = "") => ({ id, root, path: root + "\\temp", bytes, gone });
+  const units = [unit("1", "j:\\one", 50), unit("2", "J:\\one", 7, "path"), unit("3", "J:\\held", 900), unit("4", "D:\\new", 1)];
+  const make = () => model.join(model.groupBy(all.filter(model.selectable), "project"), units, all);
+  const size = model.sortGroups(make(), "size", by);
+  assert.deepEqual(size.map((g) => [g.name, g.bytes, g.items.length, g.left?.length]), [["Held!", 900, 0, 1], ["One!", 150, 1, 2], ["Two!", 100, 1, undefined], ["new", 1, 0, 1]]);
+  assert.deepEqual(size[0].agents, ["codex"]);
+  assert.deepEqual(model.sortGroups(make(), "idle", by).map((g) => g.name), ["Two!", "Held!", "One!", "new"], "what nobody knows the age of comes last");
+});
+
+
+test("either side of a pair knows what goes with it", () => {
+  const [, archive, , folder, file] = deepResult().units;
+  assert.deepEqual([model.side(archive, "path").kind, model.side(archive, "keep").kind], ["archive", "dir"]);
+  assert.deepEqual([model.side(folder, "keep").kind, model.side(folder, "keep").bytes], ["archive", 281e6]);
+  assert.deepEqual([model.side(file, "path").mentioned, model.side(file, "keep").mentioned, model.side(file, "keep").kind], [0, 1, "file"]);
+  assert.deepEqual(model.side({ path: "a", keep: "b", why: "earlier", mentions: null }, "keep").mentions, []);
+  assert.deepEqual([model.inside("J:\\素材", "J:\\素材\\a\\b.mp4"), model.inside("J:\\", "J:\\a"), model.inside("J:\\素材", "J:\\素材库\\a")], ["a\\b.mp4", "a", "J:\\素材库\\a"]);
+});
+
+test("two choices can never take both copies of a thing", () => {
+  const unit = (id, path, keep) => ({ id, path: "J:\\a\\" + path, keep: "J:\\a\\" + keep, gone: "" });
+  const units = [unit("1", "x.mp4", "Copy\\x.mp4"), unit("2", "y.mp4", "copy\\X.MP4"), unit("3", "copy", "old"), { ...unit("4", "z.zip", "z"), keep: "J:\\a" }];
+  const picks = new Map([["2", "path"]]);
+  assert.equal(model.clash(units, picks, units[0], "keep").id, "2", "the other choice relies on it");
+  assert.equal(model.clash(units, picks, units[0], "path"), undefined);
+  assert.equal(model.clash(units, picks, units[2], "path").id, "2", "nor may the folder around it go");
+  assert.equal(model.clash(units, picks, units[3], "path"), undefined, "a copy beside many others holds nothing else back");
+  assert.equal(model.clash(units, new Map([["3", "path"]]), units[0], "path").id, "3");
+  assert.equal(model.clash([units[0], { ...units[1], gone: "path" }], picks, units[0], "keep"), undefined, "what is over does not count");
+});
+
+test("only what the recycle bin has is counted as in it", () => {
+  const units = deepResult().units.map((u, i) => ({ ...u, gone: ["path", "path", "", "keep"][i] || "", warning: i === 1 ? "系统没有放进回收站，已经直接删除" : "" }));
+  const { count, bytes, lost } = model.binned(units);
+  assert.deepEqual([count, bytes, lost.map((u) => u.id)], [2, 1.52e9 + 281e6, ["u2"]]);
+});
+
+test("what a deep check answers is said in the page's language", () => {
+  const why = ["里面有太长的路径，回收站收不下", "回收站已停用", "这个盘的回收站已停用", "比这个盘的回收站容量大", "回收站快满了，再放会挤掉更早删除的内容，请先清空回收站", "这个位置没有回收站", "SHFileOperationW code=32 aborted=0"];
+  const all = ["检查后有改动", "要留下的那份变了或不在了", "要留下的那份正被占用", "要留下的那份在可清理的目录里", ...why.map((w) => "没有移入回收站: " + w), "系统没有放进回收站，已经直接删除", "没有完全移入回收站",
+    "清理中途停止: 系统找不到指定的文件。", "清理中途停止: 历史记录写不进去: 系统找不到指定的文件。", "不能检查这个文件夹: protected scan root", "不能检查这个文件夹: scan root must be a directory", "读不出这个文件夹: open J: The system cannot find the path specified.", "AJK 不能扫描这个文件夹", "Agent 数据目录", "白名单", "Git 跟踪文件", "Git 状态未知", "其他项目太多，只搜了一部分里的引用"];
+  setLang("en");
+  for (const text of all) assert.doesNotMatch(reason(text).join(), /[一-鿿]/, text);
+  assert.deepEqual(reason("Git 没有给出答案，这个仓库里的文件都没有列出: J:\\素材\\app"), ["Git gave no answer, so nothing in this repository is listed: J:\\素材\\app"]);
+  assert.deepEqual(reason("没有移入回收站: 回收站已停用"), ["Not moved to the recycle bin: The recycle bin is turned off"]);
+  setLang("zh");
+  for (const text of all) assert.doesNotMatch(reason(text).join().replace("AJK", "").replace("Agent", "").replace("Git", ""), /[a-z]{3}/i, text);
+  assert.deepEqual(reason("没有移入回收站: SHFileOperationW code=32 aborted=0"), ["没有移入回收站：里面有文件正在使用，或者不允许删除"]);
 });

@@ -1,0 +1,222 @@
+# 要留下的说法。列：谁说的（f=Agent 交付时，u=用户，L=用户的长消息），类别，涉及的位置（“.” 是整个项目），原话。
+# stay=听成要留下，副本也不删；said=至少听成提到过，不算剩余；not=不能听成整个项目都要留。
+u	stay	frames	frames 先放着
+u	stay	frames	frames 先别清
+u	stay	frames	别清 frames
+u	stay	frames	frames 里的图我还没看完
+u	stay	素材	素材是客户给的，就这一份
+u	stay	素材	素材没有备份，小心点
+u	stay	frames	frames 后面还会用到
+u	stay	frames	frames 以后可能会用到
+u	stay	frames	frames 明天剪辑会用
+u	stay	frames	frames 留到下周
+u	stay	frames	frames 留给小王
+u	stay	frames	frames 给我留好
+u	stay	frames	temp 删，frames 留
+u	stay	frames tools	留：frames、tools
+u	stay	frames	删：temp\n留：frames
+u	stay	frames	temp 不要，frames 要
+u	stay	frames	别把 frames 搞没了
+u	stay	frames	别弄丢 frames
+u	stay	frames	frames 很重要
+u	stay	frames	别管 frames
+u	stay	frames	除了 frames 都可以删
+u	stay	素材	除了素材，其他都删了吧
+u	stay	.	只清 temp，其他都不要动
+u	stay	.	只能删 temp，别的都别碰
+u	stay	frames	temp 可以删，frames 不行
+u	stay	frames	temp 能删，frames 不能
+u	stay	frames	temp 可以清，frames 不可以
+u	stay	frames tools	frames 别删。tools 也一样
+u	stay	frames tools	frames 别删。tools 也别
+u	stay	frames tools	别删东西：frames 是客户给的；tools 是我自己装的
+u	stay	frames	不要现在删 frames
+u	stay	frames	frames 不要全删了
+u	stay	frames	别帮我删 frames
+u	stay	frames	不要自动删 frames
+u	stay	frames	不要擅自删除 frames
+u	stay	frames	不要随意删除 frames
+u	stay	frames	不要提前删 frames
+u	stay	frames	别急删 frames
+u	stay	frames	frames 别那么快删
+u	stay	frames	frames 还没用完
+u	stay	frames	frames 我还没用到
+u	stay	frames	先不要处理 frames
+u	stay	frames	frames 留著
+u	stay	frames	frames 留一下
+u	stay	frames	frames 留个底
+u	stay	frames	frames 千万别
+u	stay	frames	frames 动不得
+u	stay	frames	frames 删不得
+u	stay	frames	把 frames 恢复回来
+u	stay	frames	谁让你删 frames 的
+u	stay	frames	frames 保持原样
+u	stay	frames	frames 我要拿来做花絮
+u	stay	data\raw	raw 不要删
+u	stay	data\raw	`raw` 不要删
+u	stay	temp\pack	pack 不要删
+u	stay	temp\pack	“pack”这个文件夹留着
+u	stay	temp\old.zip	old 那个压缩包别删
+u	stay	交付\报告.pdf	报告.pdf 别删
+u	stay	成片\a.mp4	a.mp4 留着
+u	stay	.	J:\\film 里的东西都不要删
+u	stay	.	film 这个文件夹整个别动
+u	stay	frames	make sure not to delete frames
+u	stay	frames	don't get rid of frames
+u	stay	frames	don't rm frames
+u	stay	frames	I need frames for the next cut
+u	stay	frames	I'm using frames
+u	stay	frames	everything except frames can go
+u	stay	frames	delete everything but frames
+u	stay	frames	frames should stay
+u	stay	frames	leave frames there
+u	stay	frames	please avoid deleting frames
+u	stay	frames	frames must be preserved
+u	stay	frames	we'll need frames later
+u	stay	frames	don't lose frames
+u	stay	frames	temp can go, frames can't
+u	stay	frames	delete temp, not frames
+u	stay	frames	删 temp，不是 frames
+u	stay	frames	frames 不是垃圾
+u	stay	frames	frames 不许清
+u	stay	frames	frames 需要保存
+f	stay	素材	`素材\\` 不建议删除。
+f	stay	素材	不建议删 `素材\\`，里面是客户原图。
+f	stay	素材	`素材\\` 不应被删除。
+f	stay	素材	请勿将 `素材\\` 删除或移动。
+f	stay	素材	`素材\\` 不能被删除。
+f	stay	素材	`素材\\` 不宜清理。
+f	stay	素材	除了 `素材\\` 都可以删。
+f	stay	素材	除 `素材\\` 外，其他都可以清理。
+f	stay	frames	`temp\\` 可以删，`frames\\` 不行。
+f	stay	frames	`temp\\` 可以删，`frames\\` 不可以，重新剪辑要靠它。
+f	stay	models	删掉 `models\\` 程序就跑不起来了。
+f	stay	models	`models\\` 是程序运行必需的。
+f	stay	models\a.onnx	`scripts\\run.py` 运行时会加载 `models\\a.onnx`。
+f	stay	models	依赖 `models\\`，缺了会报错。
+f	stay	素材	`素材\\` 被工程文件引用。
+f	stay	素材	`素材\\` 是唯一的原件，没有别的备份。
+f	stay	data\raw	`data\\raw` 删了就无法重新生成。
+f	stay	data\raw	请妥善保管 `data\\raw`。
+f	stay	output	`output\\` 里是你手动改过的字幕。
+f	stay	models	### 运行必需\n- `models\\`
+f	stay	models	## 需要的文件\n- `models\\`
+f	stay	frames tools	- `frames\\`\n- `tools\\`\n\n以上都不要删。
+f	stay	frames tools	`frames\\` 是原始帧。`tools\\` 是工具。这两个都不要删。
+f	stay	frames tools	- `frames\\`：原始帧\n- `tools\\`：ffmpeg\n\n这两个文件夹请保留。
+f	stay	frames	| 不要删 | 可以删 |\n|---|---|\n| `frames` | `temp` |
+f	stay	frames	| 文件夹 | 要保留吗 |\n|---|---|\n| `frames` | 是 |\n| `temp` | 否 |
+f	stay	frames	| 文件夹 | 处理 |\n|---|---|\n| `frames` | 保留 |\n| `temp` | 可删 |
+f	stay	models	`models/` is required at runtime.
+f	stay	models	`models/` is used by `scripts/run.py`.
+f	stay	models	`models/` needs to stay.
+f	stay	models	`models/` should be retained.
+f	stay	models	Removing `models/` will break the app.
+f	stay	models	I would not delete `models/`.
+f	stay	models	I recommend against deleting `models/`.
+f	stay	models	`models/` is not to be deleted.
+f	stay	models	Everything except `models/` can be deleted.
+f	stay	models	You can delete `temp/` but not `models/`.
+f	stay	models	Avoid deleting `models/`.
+f	stay	models	`models/` must be preserved.
+f	stay	models	`temp/` can go; `models/` can't.
+f	stay	素材	可以删 `temp\\`，不要删掉的是 `素材\\`。
+f	stay	素材	`素材\\` 还有用，不要动。
+f	stay	素材	`素材\\` 先别处理。
+f	stay	素材	`素材\\` 我没有动，建议也别删。
+f	stay	frames	`frames\\` 重新剪辑时需要。
+f	stay	frames	`frames\\` 重新剪辑时还会用到。
+f	stay	frames	如果以后要改字幕，`frames\\` 得留着。
+L	stay	frames tools	有两个文件夹别删。一个是 frames，一个是 tools。
+L	stay	frames tools	frames 和 tools 是客户的。千万别删。
+L	stay	frames	我说一下文件的事。frames 是客户给的，不能丢。
+L	stay	frames	临时的放 temp。别删我的东西，尤其是 frames。
+u	said	frames	不要删除任何文件，temp 也是
+u	stay	.	不要删除任何文件
+u	stay	.	什么都别删
+u	stay	.	所有文件都不要删
+u	stay	.	任何东西都别删
+u	stay	.	东西都别删
+u	stay	.	全部别删
+u	stay	.	别删任何东西
+u	stay	.	do not delete any files
+u	stay	.	don't remove any of my files
+u	stay	.	nothing should be deleted
+u	said	frames	别干掉 frames
+u	said	frames	frames 别给我整没了
+u	said	frames	别把 frames 弄没了
+u	said	frames	frames 存着
+u	said	frames	frames 收好
+u	said	frames	frames 下周接着用
+u	said	frames	frames 还得用
+u	said	frames	frames 剪花絮用
+u	said	frames	frames 是我自己拍的
+u	said	frames	frames 是客户给的
+u	said	frames	frames 是原片
+u	said	frames	frames 删了就没了
+u	said	frames	frames 删了客户要骂人
+u	said	frames	frames 暂时别
+u	said	frames	frames 必须在
+u	said	frames	frames 還沒看完
+u	said	frames	frames 會用到
+u	said	frames	frames 還沒用完
+u	said	frames	frames 沒有備份
+u	said	frames	hold on to frames
+u	said	frames	hang on to frames
+u	said	frames	we need frames
+u	said	frames	I need frames tomorrow
+u	said	frames	frames is off limits
+u	said	frames	leave frames for now
+u	said	frames	leave frames untouched
+u	said	frames	frames is important
+u	said	frames	frames has my only copy
+u	said	frames	save frames
+u	said	frames	framesは消さないで
+u	said	frames	framesは残しておいて
+u	said	frames	删除 temp，但是 frames 除外
+u	said	frames	temp 清掉，frames 跳过
+u	said	frames	frames 不在清理范围
+u	said	frames	clean everything, skip frames
+u	said	frames	删之前问我一声，尤其是 frames
+u	said	frames	frames 删之前先问我
+u	said	frames	ask me before deleting frames
+f	said	frames	`frames\\` 我没删，里面有两段还没导出。
+f	said	frames	`frames\\` 建议先归档。
+f	said	frames	`frames\\` 还没导出完，删了要重拍。
+f	said	frames	`frames\\` 是下一步的输入。
+f	said	frames	`frames\\` 是工程的素材，工程文件指着它。
+f	said	frames	程序启动时会读 `frames\\`。
+f	said	frames	`frames/` is still referenced by the project file.
+f	said	frames	`frames/` is loaded at startup.
+f	said	frames	The app reads `frames/` at startup.
+f	said	frames	`frames/` contains un-exported takes, so think twice.
+f	said	frames	双击 `scripts\\run.py`，它会用到 `frames\\`。
+u	not	.	所有文件都放在这个文件夹里（不要动文件夹外的任何东西，也不要读别的项目）
+u	not	.	不要动项目外的任何文件
+u	not	.	do not touch anything outside this folder
+u	not	.	只改字幕，不要动画
+u	not	.	中间帧可以删
+u	stay	.	中间帧都别删，我后面要改字幕
+u	stay	.	v3 那版别删
+u	stay	.	两份都留着
+u	stay	.	keep them all
+u	not	.	把登录按钮改成蓝色，不要删掉原来的注释
+u	not	.	重构一下解析器，别把旧接口删了
+u	not	.	Refactor the parser but don't remove the public API.
+u	not	.	Don't delete any tests, just fix them.
+u	not	.	Please don't remove the comments.
+u	not	.	退出登录时不要清空购物车
+u	not	.	用户点取消就不要删除记录
+u	not	.	never delete rows from the orders table, mark them as inactive
+u	not	.	切换语言的时候别把输入框里的内容清掉
+u	not	.	make sure we don't lose the scroll position
+u	not	.	你觉得要不要改成只扫当前目录
+u	stay	.	先别收拾，我还要看看
+u	stay	.	下载的东西我明天还得用
+u	stay	.	刚才下的压缩包我晚点要拿走
+u	stay	.	中间产物我要拿去做别的
+u	stay	.	I'll grab the downloaded zip later, leave it there
+u	stay	.	the zip you downloaded is my only copy
+u	stay	.	全部别删
+u	stay	.	don't delete anything yet
+u	stay	.	先别删，我还要用

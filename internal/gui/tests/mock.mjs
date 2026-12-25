@@ -190,6 +190,38 @@ export function trend(now = Date.now()) {
   };
 }
 
+// What a deep check of one folder answers, on Windows only.
+export function deepResult(root = "J:\\素材整理") {
+  const unit = (id, path, keep, kind, why, bytes, extra = {}) => ({ id, path: `${root}\\${path}`, keep: keep ? `${root}\\${keep}` : root, kind, why, bytes, files: 1, choice: false, alt: false, altBytes: 0, mentions: [], mentioned: 0, altMentions: [], altMentioned: 0, gone: "", error: "", warning: "", ...extra });
+  return {
+    status: "done", id: "D1", root, name: root.split("\\").filter(Boolean).pop(), phase: "mentions", done: 0, total: 0, error: "", bytes: 24.6e9, files: 46235, warnings: [], run: null,
+    units: [
+      unit("u1", "旧工作区\\安装包副本", "原始安装包／海岸篇：灯塔与姐妹\\第一部与第二部\\灯塔与姐妹 Ver. 1.1.1\\灯塔与姐妹", "dir", "earlier", 1.52e9, { files: 8120, mentioned: 8, mentions: ["旧工作区\\logs\\r1\\README.txt:9", "旧工作区\\scripts\\build.py:31", "旧工作区\\notes.md:4"] }),
+      unit("u2", "录像清单-第二版-60帧.rar", "录像清单-第二版-60帧", "archive", "unpacked", 549e6),
+      unit("u3", "转场练习：推近，拉远，横移，淡入，淡出停顿.mp4", "参考\\转场练习：推近，拉远，横移，淡入，淡出停顿.mp4", "file", "earlier", 121e6),
+      unit("u4", "旧工作区\\资料包-第三版", "资料包第三版.zip", "dir", "equal", 390e6, { files: 214, choice: true, alt: true, altBytes: 281e6, mentioned: 4, mentions: ["旧工作区\\scripts\\assemble.py:12"] }),
+      unit("u5", "temp\\60fps\\35-04-trial.mp4", "temp\\60fps\\35-04.mp4", "file", "renamed", 34.2e6, { choice: true, alt: true, altBytes: 34.2e6, altMentioned: 1, altMentions: ["temp\\60fps\\35.txt:4"] }),
+      unit("u6", "history\\full-export", "交付\\全部导出.rar", "dir", "inside", 14e6, { files: 96, choice: true }),
+    ],
+    places: [{ path: `${root}\\旧工作区\\export`, bytes: 3.83e9, type: ".unity", share: 0.88 }, { path: `${root}\\temp\\60fps`, bytes: 3.43e9, type: ".mp4", share: 1 }],
+  };
+}
+// What a look at the projects of the last scan answers: things nobody needs any
+// more, and copies.
+export function leftResult(roots = ["J:\\素材整理", "D:\\film"]) {
+  const unit = (id, root, path, kind, bytes, signs, extra = {}) => ({ id, root, path: `${root}\\${path}`, keep: "", kind, why: "left", signs: ["made", ...signs], bytes, files: 1, choice: false, alt: false, gone: "", error: "", warning: "", ...extra });
+  return {
+    status: "done", id: "L1", root: "", name: "", phase: "", done: 0, total: 0, error: "", bytes: 70.6e9, files: 157435, places: [], warnings: [], run: null,
+    units: [
+      unit("l1", roots[1], "static-analysis\\downloads", "dir", 1.52e9, ["download", "untold", "unused"], { files: 12 }),
+      unit("l2", roots[0], "temp\\edge-profile", "dir", 298e6, ["trial", "temp", "untold"], { files: 840, mentioned: 2, mentions: ["make.py", "tools\\cut.py"] }),
+      unit("l3", roots[0], "frames", "dir", 1.43e9, ["build", "unused"], { files: 2400 }),
+      unit("l4", roots[0], "downloads\\cmake.zip", "archive", 56e6, [], { why: "unpacked", keep: `${roots[0]}\\tools\\cmake-4.5.0`, signs: undefined }),
+    ],
+  };
+}
+const noDeep = { status: "idle", id: "", root: "", name: "", phase: "", done: 0, total: 0, error: "", bytes: 0, files: 0, units: [], places: [], warnings: [], run: null };
+
 // How what agents keep for themselves has changed. It is compared within a day,
 // so there may be this and nothing about projects yet: alone, with days at 0.
 export const agentTrend = () => [
@@ -241,7 +273,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {} } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -459,6 +491,69 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     },
   };
 
+  // deep: state is what is there already, found what a check will find, refused
+  // the units that have changed since, by id, and lost those the bin did not keep.
+  let whole = deep.state || noDeep, work = 0;
+  const { found = deepResult, readMs = 300, moveMs = 60, refused = {}, lost = [] } = deep;
+  // left: the same for what follows each scan. Without found there is nothing.
+  let rest = left.state || noDeep, looked = left.state ? state.result?.scanId : "", watch = 0;
+  const follow = (again) => {
+    const { result, scan } = state;
+    if (again && rest.status === "error") looked = "";
+    if (platform !== "windows" || !result || result.stale || scan?.status === "running" || rest.status === "cleaning" || looked === result.scanId) return rest;
+    looked = result.scanId;
+    const next = { ...(left.found?.() || { ...noDeep, status: "done" }), id: "L" + looked };
+    rest = { ...noDeep, id: next.id, status: "reading" };
+    clearTimeout(watch);
+    watch = setTimeout(() => { rest = next; }, left.readMs ?? 100);
+    return rest;
+  };
+  Object.assign(routes, {
+    // The other list takes out what went.
+    "left/clean"({ id, picks }) {
+      whole = { ...whole, units: whole.units.filter((u) => !left.takes?.includes(u.id)) };
+      if (id !== rest.id || rest.status !== "done") throw refuse(409, "gone", "请重新扫描");
+      const mine = rest = { ...rest, status: "cleaning", units: rest.units.map((u) => ({ ...u, error: "" })), run: { done: 0, total: picks.length, bytes: 0, current: "", failed: 0 } };
+      watch = setInterval(() => {
+        const u = mine.units.find((x) => x.id === picks[mine.run.done]?.id);
+        if (!u || left.breaks === mine.run.done) { clearInterval(watch); mine.status = u ? "error" : "done"; if (u) mine.error = "清理中途停止: 配置不可读"; return; }
+        mine.run.done++;
+        if (left.refused?.[u.id]) { u.error = left.refused[u.id]; mine.run.failed++; } else { u.gone = "path"; if (left.lost?.includes(u.id)) u.warning = "系统没有放进回收站，已经直接删除"; }
+      }, left.moveMs ?? 60);
+      return rest;
+    },
+    "deep/start"({ path }) {
+      if (["reading", "cleaning"].includes(whole.status) || running()) throw refuse(409, "busy", "正在扫描、清理或检查");
+      if (!/^[A-Z]:\\./.test(path)) throw refuse(400, "root", "请输入完整的文件夹路径");
+      const next = { ...found(path), id: "D" + Date.now() }, phases = ["walk", "archives", "read", "read", "read", "compare", "mentions"];
+      whole = { ...noDeep, id: next.id, root: path, name: next.name, status: "reading", phase: "walk" };
+      let n = 0;
+      work = setInterval(() => {
+        whole.phase = phases[++n];
+        Object.assign(whole, whole.phase === "read" ? { total: next.bytes, done: (next.bytes * (n - 1)) / 4 } : { total: 0, done: 0 });
+        if (n < phases.length) return;
+        clearInterval(work);
+        whole = next;
+      }, readMs / phases.length);
+      return whole;
+    },
+    "deep/cancel"() { clearInterval(work); if (whole.status === "reading") whole = noDeep; return whole; },
+    "deep/clean"({ id, picks }) {
+      if (id !== whole.id || whole.status !== "done") throw refuse(409, "gone", "检查结果已经过期");
+      if (!picks.length) throw refuse(400, "empty", "没有选中任何项");
+      rest = { ...rest, units: rest.units.filter((u) => !deep.takes?.includes(u.id)) };
+      const mine = whole = { ...whole, status: "cleaning", units: whole.units.map((u) => ({ ...u, error: "" })), run: { done: 0, total: picks.length, bytes: 0, current: "", failed: 0 } };
+      work = setInterval(() => {
+        const pick = picks[mine.run.done], u = mine.units.find((x) => x.id === pick?.id);
+        if (!pick) { clearInterval(work); mine.status = "done"; return; }
+        mine.run.current = u[pick.side];
+        mine.run.done++;
+        if (refused[u.id]) { u.error = refused[u.id]; mine.run.failed++; } else { u.gone = pick.side; if (lost.includes(u.id)) u.warning = "系统没有放进回收站，已经直接删除"; mine.run.bytes += pick.side === "path" ? u.bytes : u.altBytes; }
+      }, moveMs);
+      return whole;
+    },
+  });
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://x");
     const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -466,6 +561,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
       if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
       if (url.pathname === "/api/progress") return send(200, { rev: state.rev, update: state.update, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk, disks: drives }), run: state.run && { ...state.run, items: undefined } });
+      if (url.pathname === "/api/left") { calls.push({ name: "left" }); return send(200, follow(url.searchParams.has("again"))); }
+      if (url.pathname === "/api/deep") { calls.push({ name: "deep" }); return send(200, whole); }
       if (url.pathname.startsWith("/shell/")) {
         if (req.headers["x-ajk-token"] !== token) throw refuse(403, "token", "请求未授权");
         calls.push({ name: url.pathname.slice(1) });
@@ -491,7 +588,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, finish: () => finish(), close: () => { server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, finish: () => finish(), close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

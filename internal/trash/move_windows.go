@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -35,7 +36,7 @@ func move(path string, before func(string) error) (string, error) {
 	if len(from) > 260 || len(filepath.VolumeName(path)) != 2 {
 		return "", fmt.Errorf("unsupported recycle path")
 	}
-	drive, err := syscall.UTF16PtrFromString(filepath.VolumeName(path) + `\`)
+	drive, err := syscall.UTF16PtrFromString(mount(path))
 	if err != nil {
 		return "", err
 	}
@@ -44,6 +45,11 @@ func move(path string, before func(string) error) (string, error) {
 	if driveType != 3 {
 		return "", fmt.Errorf("recycle requires a local fixed drive")
 	}
+	if err := fits(path); err != nil {
+		return "", err
+	}
+	_, was := noted(path)
+	since := time.Now()
 	from = append(from, 0)
 	op := fileOp{function: foDelete, from: &from[0], flags: allowUndo | noConfirmation | noErrorUI | silent}
 	if err := before("recycle-bin"); err != nil {
@@ -53,6 +59,9 @@ func move(path string, before func(string) error) (string, error) {
 	runtime.KeepAlive(from)
 	if code != 0 || op.aborted != 0 {
 		return "", fmt.Errorf("SHFileOperationW code=%d aborted=%d", code, op.aborted)
+	}
+	if destroyed(path, was, since) {
+		return "", ErrDestroyed
 	}
 	return "recycle-bin", nil
 }
