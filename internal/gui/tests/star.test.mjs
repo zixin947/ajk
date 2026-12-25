@@ -2,7 +2,7 @@
 // be had in the settings. Nothing goes online before somebody presses it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, dock, everywhere, sheet, still, visit, widen } from "./browser.mjs";
+import { card, dock, everywhere, narrow, sheet, still, visit, widen } from "./browser.mjs";
 import { branches, fixture } from "./mock.mjs";
 
 const LINE = ".star-ask", line = (page) => page.locator(`${LINE}.open`), row = (page) => page.locator(".setting.star");
@@ -446,6 +446,7 @@ async function roomy(page, box, lang) {
   if (await page.evaluate(() => document.documentElement.dataset.theme === "dark")) return; // colours take no room
   for (const by of [0.15, 0.2, 0.25, 0.3]) for (const width of [320, 360, 640]) {
     await widen(page, by);
+    await narrow(page);
     await page.setViewportSize({ width, height: 740 });
     await still(page);
     const faults = await box.evaluate((root) => {

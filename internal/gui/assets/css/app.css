@@ -268,7 +268,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .dock-label { color: var(--ink-2); white-space: nowrap; }
 .dock-more { color: var(--ink-3); font-size: 12.500px; }
 .dock-more:empty { display: none; }
-.dock-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; } /* together they go to a line of their own when there is no room */
+.dock-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; } /* together they go to a line of their own when there is no room, and to two when that is too short */
 .dock .num { font-size: 15px; font-weight: 600; }
 .dock .btn.ink { height: 32px; padding: 0 18px; margin-left: 6px; }
 .locked .lists { opacity: .5; pointer-events: none; }
@@ -424,8 +424,8 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .group-row > .undo { position: static; align-self: flex-start; margin: 0 0 10px; }
   .nav button { padding: 0 8px; }
   .setting:has(.seg) .what { flex-basis: auto; } /* the name in full, and the choices below it when both do not fit */
-  .setting .seg { max-width: 100%; }
-  .setting .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
+  :is(.setting, .listbar) .seg { max-width: 100%; }
+  :is(.setting, .listbar) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
 }
 @media (forced-colors: active) {
   .box { appearance: auto; -webkit-appearance: auto; }
