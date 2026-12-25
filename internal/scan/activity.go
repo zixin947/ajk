@@ -79,6 +79,9 @@ func (s *scanner) activity() {
 			return
 		}
 		i := &items[j]
+		if i.WorkspaceState != "" {
+			continue
+		}
 		if !i.Kind.BuildLike() && i.Kind != Dependency && i.Kind != Worktree {
 			continue
 		}

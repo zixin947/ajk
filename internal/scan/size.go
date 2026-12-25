@@ -208,6 +208,11 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		}
 	}()
 	item := t.item
+	if item.WorkspaceState == "registration-only" {
+		item.Size.Status = "unknown"
+		end()
+		return
+	}
 	fp, err := check.Capture(item.Path)
 	if err != nil {
 		item.Protected = "目录指纹未知"

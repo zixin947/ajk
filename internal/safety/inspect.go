@@ -133,6 +133,12 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if ctx.Err() != nil {
 		return "占用状态未知"
 	}
+	if item.WorkspaceState != "" {
+		if item.Protected != "" {
+			return item.Protected
+		}
+		return "只读工作区"
+	}
 	if !item.OutputValidContext(ctx) {
 		return "产物依据已变化"
 	}

@@ -67,12 +67,12 @@ func aggregate(r scan.Result, now time.Time) sample {
 	} // npm root totals cannot be compared with split cache scopes.
 	trees := map[string]bool{}
 	for _, i := range r.Items {
-		if i.Kind == scan.Worktree {
+		if i.Kind == scan.Worktree && i.WorkspaceState != "registration-only" && i.WorkspaceState != "missing-main" {
 			trees[i.Path] = true
 		}
 	}
 	for _, i := range r.Items {
-		if i.Kind == scan.AgentStorage {
+		if i.WorkspaceState == "registration-only" || i.WorkspaceState == "missing-main" || i.Kind == scan.AgentStorage {
 			continue
 		}
 		if scan.IsRecord(i) {

@@ -64,7 +64,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		result.Bytes = n
 		return result
 	}
-	if scan.IsRecord(item) || item.Kind == scan.AgentFile {
+	if item.WorkspaceState != "" || scan.IsRecord(item) || item.Kind == scan.AgentFile {
 		return fail(errors.New("仅报告项不可删除"))
 	}
 	if item.Kind == scan.Worktree {

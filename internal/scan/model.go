@@ -76,6 +76,9 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	WorkspaceState         string            `json:"workspaceState,omitempty"`
+	LockReason             string            `json:"lockReason,omitempty"`
+	ProgramState           string            `json:"programState,omitempty"`
 	StorageKind            string            `json:"storageKind,omitempty"`
 	MadeBy                 *Origin           `json:"madeBy,omitempty"`
 	NoRecord               bool              `json:"noRecord,omitempty"`

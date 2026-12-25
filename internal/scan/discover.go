@@ -233,6 +233,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 	expand = expand || s.expand[dir]
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		expand = true
+		if s.unavailableMain(dir) {
+			return
+		}
 		s.worktree(dir)
 	} else if err == nil && info.IsDir() {
 		s.mu.Lock()
@@ -528,7 +531,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
 	}
 	for n, v := range items {
-		if v.Kind == Worktree {
+		if v.Kind == Worktree && v.WorkspaceState == "" {
 			gitItems[n] = &v
 			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
 		}
@@ -588,6 +591,16 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				}
 			}
 			v := gitItems[i]
+			if v == nil {
+				continue
+			}
+			if v.WorkspaceState == "locked" {
+				item.WorkspaceState = v.WorkspaceState
+				item.LockReason = v.LockReason
+				item.ProgramState = v.ProgramState
+				item.DeleteMode = ReportOnly
+				item.DefaultSelected = false
+			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
 			if v.Protected != "" {
 				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")

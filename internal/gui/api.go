@@ -335,7 +335,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	case "/api/reveal":
 		if a.result != nil {
 			for _, i := range a.result.Items {
-				if i.ID == q.ID {
+				if i.ID == q.ID && i.WorkspaceState != "registration-only" {
 					cmd := exec.Command("xdg-open", filepath.Dir(i.Path))
 					if runtime.GOOS == "darwin" {
 						cmd = exec.Command("open", "-R", i.Path)

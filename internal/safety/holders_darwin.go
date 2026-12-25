@@ -23,6 +23,15 @@ func occupied(paths map[string]bool, path string) bool {
 func (i *Inspector) Occupied(path string) bool { return occupied(i.paths, path) }
 func (i *Inspector) Attach(v *scan.Item) {
 	v.Holders = nil
+	if v.WorkspaceState == "locked" {
+		v.ProgramState = "unknown"
+		if i.Occupied(v.Path) {
+			v.ProgramState = "running"
+		} else if !i.Incomplete() {
+			v.ProgramState = "stopped"
+		}
+		return
+	}
 	if v.Protected != "正被占用" {
 		return
 	}

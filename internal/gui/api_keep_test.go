@@ -310,3 +310,17 @@ func TestForgetStagedWorktree(t *testing.T) {
 		t.Fatal(len(a.result.Items), a.result.TotalBytes, a.result.ReclaimableBytes)
 	}
 }
+
+func TestWorkspaceReportPlan(t *testing.T) {
+	a := scanned(testenv.Home(t))
+	for _, state := range []string{"missing-main", "registration-only", "locked"} {
+		a.result.Items = []scan.Item{{ID: "stale", Kind: scan.Worktree, WorkspaceState: state, DeleteMode: scan.GitWorktreeRemove, DefaultSelected: true}}
+		if code, _ := post(t, a, "/api/plan", object{"scanId": "S", "ids": []string{"stale"}}); code != 400 {
+			t.Fatal(state, code)
+		}
+		a.protect(appdir.Config{})
+		if i := a.result.Items[0]; i.DeleteMode != scan.ReportOnly || i.DefaultSelected {
+			t.Fatal(i)
+		}
+	}
+}

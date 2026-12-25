@@ -81,7 +81,7 @@ func (a *api) protect(c appdir.Config) {
 	r := a.result
 	r.ReclaimableBytes = 0
 	for n, v := range r.Items {
-		if scan.IsRecord(v) {
+		if v.WorkspaceState != "" || scan.IsRecord(v) {
 			r.Items[n].DefaultSelected = false
 			r.Items[n].DeleteMode = scan.ReportOnly
 		}

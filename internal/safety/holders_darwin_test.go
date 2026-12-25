@@ -141,3 +141,18 @@ func TestProcessRelationships(t *testing.T) {
 		t.Fatal(h)
 	}
 }
+
+func TestLockProgramState(t *testing.T) {
+	for _, tc := range []struct {
+		occupied, unknown bool
+		want              string
+	}{{true, false, "running"}, {false, true, "unknown"}, {false, false, "stopped"}} {
+		path := t.TempDir()
+		item := scan.Item{Kind: scan.Worktree, WorkspaceState: "locked", Path: path}
+		i := Inspector{unknown: tc.unknown, paths: map[string]bool{path: tc.occupied}}
+		i.Attach(&item)
+		if item.ProgramState != tc.want || len(item.Holders) != 0 {
+			t.Fatal(item)
+		}
+	}
+}
