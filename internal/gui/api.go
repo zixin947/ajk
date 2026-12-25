@@ -34,6 +34,8 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	starClient         *starClient
+	starring           *starJob
 	onGrowth           func([]trend.AgentGrowth)
 	askedID, askedScan string
 	holding            bool
@@ -181,6 +183,10 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.state(w, paths, cfg, home)
+		return
+	}
+	if path == "/api/star" {
+		a.starAction(w, r, paths, cfg, q.Action)
 		return
 	}
 	// Reading a past run, pinning a folder or changing how the page looks does
@@ -663,6 +669,9 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	prefs := c.Preferences
 	state := object{"update": a.updateView(), "trend": a.trend, "disk": a.disk(home, false), "historyError": historyError, "schema": 1, "rev": a.rev, "version": a.opts.Version, "platform": runtime.GOOS, "scan": a.scan, "run": a.run, "result": result, "history": runs, "settings": object{"language": prefs.Language, "theme": prefs.Theme, "roots": roots, "protect": object{"paths": append([]string{}, c.Protect.Paths...), "projects": append([]string{}, c.Protect.Projects...)}, "agents": agents, "autoClean": reminder.Status(paths, c), "updates": prefs.Updates, "reminder": prefs.Reminder}}
 	if runtime.GOOS == "darwin" {
+		if star, ok := c.StarStatus(); ok {
+			state["star"] = star
+		}
 		skipped := 0
 		denied := []string{}
 		if a.result != nil {

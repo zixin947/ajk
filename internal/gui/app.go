@@ -183,7 +183,12 @@ func RunApp(version string) error {
 	if bundled() {
 		h.app.RegisterService(application.NewService(h.notify))
 	}
-	h.app.OnShutdown(func() { h.install(false) })
+	if localStar != nil {
+		client := *localStar
+		client.open = h.app.Browser.OpenURL
+		state.starClient = &client
+	}
+	h.app.OnShutdown(func() { state.stopStar(); h.install(false) })
 	h.windows()
 	menu := h.menus()
 
@@ -211,6 +216,7 @@ func (h *host) windows() {
 	// Closing only hides the window. AJK stays in the menu bar.
 	h.main.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		e.Cancel()
+		h.api.stopStar()
 		h.main.Hide()
 	})
 	h.panel = h.app.Window.NewWithOptions(application.WebviewWindowOptions{
