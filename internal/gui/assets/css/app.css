@@ -384,6 +384,14 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .pending .what { flex-basis: calc(100% - 40px); }
   .setting:has(.seg) { flex-wrap: wrap; }
 }
+/* Narrower than the app's own window gets: no room for undo between the date and the size, so it has a line of its own. */
+@media (max-width: 600px) {
+  .group-row:has(> .undo) { flex-direction: column; align-items: stretch; }
+  .group-row:has(> .undo) :is(.name, .path) { white-space: normal; overflow-wrap: anywhere; }
+  .group-row:has(> .undo) .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .group-row:has(> .undo) .name em { margin-left: 0; }
+  .group-row > .undo { position: static; align-self: flex-start; margin: 0 0 10px; }
+}
 @media (forced-colors: active) {
   .box { appearance: auto; -webkit-appearance: auto; }
   .box::before, .box::after { content: none; }

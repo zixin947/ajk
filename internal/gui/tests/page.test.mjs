@@ -1400,6 +1400,45 @@ test("history says what was cut short, where to look, and promises nothing", asy
   } finally { await done(); }
 });
 
+test("undo covers nothing of its run, however narrow the window, and works by keyboard", async () => {
+  const past = [{ runId: "R9", time: "2026-12-25T12:53:00+08:00", bytes: 17.8e9, success: 41, failed: 2, skipped: 3, complete: true, undoable: true, trigger: "auto", items: [] }];
+  for (const lang of ["zh", "en"]) {
+    const { page, server, done } = await visit({ past, lang }, { path: "#history" });
+    try {
+      const undo = page.getByRole("button", { name: lang === "zh" ? "撤销" : "Undo" });
+      await undo.nth(1).waitFor();
+      for (const width of [320, 360, 400, 480, 640, 1080]) {
+        await page.setViewportSize({ width, height: 740 });
+        await still(page);
+        const faults = await page.evaluate(() => [...document.querySelectorAll(".group-row:has(> .undo)")].flatMap((row) => {
+          const over = row.querySelector(".undo").getBoundingClientRect(), edge = row.getBoundingClientRect(), bad = [];
+          if (over.left < edge.left || over.right > edge.right || over.top < edge.top || over.bottom > edge.bottom) bad.push("undo sticks out");
+          for (const e of row.querySelectorAll(".name, .path, em, .num, .group-head > .icon")) {
+            const words = document.createRange();
+            words.selectNodeContents(e);
+            for (const at of e.matches(".icon, em") ? [e.getBoundingClientRect()] : words.getClientRects()) if (at.left < over.right && at.right > over.left && at.top < over.bottom && at.bottom > over.top) bad.push(`covered: ${e.textContent}`);
+            if (e.scrollWidth > e.clientWidth + 1 && !e.matches("em, .icon")) bad.push(`cut: ${e.textContent}`);
+            if (e.matches(".name")) { words.selectNode(e.firstChild); if (words.getClientRects().length > 1) bad.push(`the date is broken: ${e.textContent}`); }
+          }
+          return bad;
+        }));
+        assert.deepEqual(faults, [], `${lang} ${width}`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${lang} ${width}`);
+        // With room for it, it stays on the line, ahead of the size.
+        const [button, size] = await page.evaluate(() => [".undo", ".num"].map((s) => { const at = document.querySelector(`.group-row:has(> .undo) ${s}`).getBoundingClientRect(); return { middle: (at.top + at.bottom) / 2, left: at.left, right: at.right }; }));
+        if (width >= 640) assert.ok(Math.abs(button.middle - size.middle) < 2 && button.right < size.left, `${lang} ${width}`);
+      }
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.locator(".group-head").first().focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await undo.first().evaluate((e) => e === document.activeElement), true);
+      const sent = page.waitForRequest((r) => r.url().endsWith("/api/undo"));
+      await page.keyboard.press("Enter");
+      assert.equal((await sent).postDataJSON().runId, "R9");
+    } finally { await done(); }
+  }
+});
+
 test("undo is still offered for the rest of such a run, and says it leaves these alone", async () => {
   const { page, done } = await visit({ past: [{ ...interrupted(), undoable: true }] }, { path: "#history" });
   try {
