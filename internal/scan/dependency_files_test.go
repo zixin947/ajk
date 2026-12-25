@@ -40,3 +40,18 @@ func TestDependencyRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestLeftoverDependencyStage(t *testing.T) {
+	h := sandbox(t)
+	for _, name := range []string{"node_modules", ".venv", "dist", "build"} {
+		p := filepath.Join(h, "."+name+".ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA")
+		mkdir(t, p)
+		write(t, filepath.Join(p, "user.db"), "data")
+		r := Result{Items: []Item{{Kind: Build, Path: p, Rebuildable: true}}}
+		measure(&r, func(int) {})
+		want := name != "dist" && name != "build"
+		if (r.Items[0].Protected != "") != want {
+			t.Errorf("%s: %q", name, r.Items[0].Protected)
+		}
+	}
+}

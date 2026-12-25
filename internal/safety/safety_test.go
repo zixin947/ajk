@@ -197,11 +197,16 @@ func TestDependencyCertificate(t *testing.T) {
 	home := testenv.Home(t)
 	root := filepath.Join(home, "project")
 	dir := filepath.Join(root, "node_modules")
-	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.MkdirAll(filepath.Join(dir, "example"), 0700))
 	must(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
-	must(t, os.WriteFile(filepath.Join(dir, "test.pem"), nil, 0600))
+	must(t, os.WriteFile(filepath.Join(dir, "example", "test.pem"), nil, 0600))
 	got := scan.Run(home, appdir.Config{}, []string{root})
 	if len(got.Items) != 1 || got.Items[0].Protected != "" {
+		t.Fatal(got)
+	}
+	must(t, os.WriteFile(filepath.Join(dir, "test.pem"), nil, 0600))
+	got = scan.Run(home, appdir.Config{}, []string{root})
+	if len(got.Items) != 1 || got.Items[0].Protected != "密钥或环境文件" || got.Items[0].DefaultSelected {
 		t.Fatal(got)
 	}
 }

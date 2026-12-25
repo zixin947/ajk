@@ -209,7 +209,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err != nil {
 			return err
 		}
-		if item.Kind == scan.Dependency {
+		if item.DependencyRoot() {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -293,7 +293,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		if item.Kind == scan.Dependency {
+		if item.DependencyRoot() {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}

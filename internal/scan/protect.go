@@ -65,3 +65,22 @@ func ProjectRoot(path string) (string, error) {
 	}
 	return "", nil
 }
+
+// DependencyRoot also covers a staging directory left behind when rollback
+// was blocked. Discovery reports such leftovers as build items.
+func (i *Item) DependencyRoot() bool {
+	if i.Kind == Dependency {
+		return true
+	}
+	if i.Kind != Build {
+		return false
+	}
+	name := filepath.Base(i.Path)
+	for staged(name) {
+		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
+		if r, ok := lookupRule(name); ok && r.kind == Dependency {
+			return true
+		}
+	}
+	return false
+}

@@ -257,6 +257,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 	if e := item.CheckPackages(ctx); e != nil {
 		return e
 	}
+	dependency := item.DependencyRoot()
 	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -273,7 +274,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
-		if item.Kind == scan.Dependency && filepath.Dir(path) == item.Path {
+		if dependency && filepath.Dir(path) == item.Path {
 			if reason := check.DependencyFile(d); reason != "" {
 				return errors.New(reason)
 			}
