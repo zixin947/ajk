@@ -80,6 +80,13 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {
 			p.Items[n-1].Selected = !p.Items[n-1].Selected
 		}
 	}
+	if interactive {
+		n := len(p.Protected)
+		p.CheckSelectedPackages(context.Background())
+		for _, item := range p.Protected[n:] {
+			fmt.Fprintf(out, "保护 [%s] %s\n", item.Protected, cleanDetails(item))
+		}
+	}
 	p.Total()
 	for _, c := range p.Items {
 		if c.Included != "" {

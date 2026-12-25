@@ -126,6 +126,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	if len(ids) > 0 {
 		return fmt.Errorf("指定 ID 不在本次扫描结果中")
 	}
+	p.CheckSelectedPackages(ctx)
 	p.Total()
 	return nil
 }
@@ -295,4 +296,26 @@ func formatSize(n int64) string {
 		value /= 1000
 	}
 	return ""
+}
+
+// CheckSelectedPackages also handles choices made by the interactive CLI
+// after Prepare. Never hash the unselected caches during a default scan.
+func (p *Plan) CheckSelectedPackages(ctx context.Context) {
+	p.Items = slices.DeleteFunc(p.Items, func(c Choice) bool {
+		if !c.Selected {
+			return false
+		}
+		err := c.CheckPackages(ctx)
+		if err == nil {
+			return false
+		}
+		c.Protected = err.Error()
+		if errors.Is(err, context.DeadlineExceeded) {
+			c.Protected = "包内容核对超时，无法确认安全"
+		}
+		c.DeleteMode = scan.ReportOnly
+		c.DefaultSelected = false
+		p.Protected = append(p.Protected, c.Item)
+		return true
+	})
 }

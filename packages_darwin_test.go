@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
@@ -188,22 +189,30 @@ func TestPackageCheckouts(t *testing.T) {
 			}
 			age()
 			i := checkPackageItem(t, h, true)
+			blockedAtPlan := func(reason string) {
+				t.Helper()
+				row := checkPackageItem(t, h, true)
+				var plan clean.Plan
+				if err := plan.Prepare(t.Context(), appdir.Paths{}, h, scan.Result{Items: []scan.Item{row}}, map[string]bool{row.ID: true}, false); err != nil || plan.Planned != 0 || len(plan.Protected) != 1 || !strings.Contains(plan.Protected[0].Protected, reason) {
+					t.Fatalf("expected %s, got %+v, %v", reason, plan.Protected, err)
+				}
+			}
 			file := filepath.Join(repo, "auth.json")
 			fixtureFile(t, file, "edit")
 			age()
-			checkPackageItem(t, h, false)
+			blockedAtPlan("未提交")
 			if got := (safety.Policy{Home: h}).Delete(t.Context(), i); got.Error == "" {
 				t.Fatal("late edit")
 			}
 			g("add", "auth.json")
 			age()
-			checkPackageItem(t, h, false)
+			blockedAtPlan("未提交")
 			g("reset", "--quiet", "HEAD", "--", "auth.json")
 			fixtureFile(t, file, "test")
 			extra := filepath.Join(repo, "private.txt")
 			fixtureFile(t, extra, "mine")
 			age()
-			checkPackageItem(t, h, false)
+			blockedAtPlan("未提交")
 			os.Remove(extra)
 			misplaced := filepath.Join(root, "other", ".git")
 			fixtureFile(t, misplaced, "outside")
@@ -214,7 +223,7 @@ func TestPackageCheckouts(t *testing.T) {
 			if kind != "cargo" {
 				g("commit", "--allow-empty", "-m", "local")
 				age()
-				checkPackageItem(t, h, false)
+				blockedAtPlan("本地提交")
 				g("update-ref", "refs/remotes/origin/main", "HEAD")
 			}
 			age()
