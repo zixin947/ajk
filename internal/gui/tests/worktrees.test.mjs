@@ -32,6 +32,21 @@ test("each state says what it is and what can be done, ahead of what is merely p
   } finally { await done(); }
 });
 
+test("what keeps something inside a worktree is said in plain words, and not twice", async () => {
+  const [orphan, , , idle] = strays(), GIT = "；内部产物：Git 状态未知";
+  const items = [...fixture(), { ...orphan, protected: orphan.protected + GIT }, { ...orphan, id: "both", path: `${orphan.path}-2`, protected: `${orphan.protected}${GIT}；内部产物：密钥或环境文件` }, { ...idle, protected: `工作树已锁定${GIT}` }];
+  for (const [lang, git, keys] of [["zh", "里面有东西不能清理：Git 状态未知", "里面有东西不能清理：密钥或环境文件"], ["en", "Something inside cannot be cleaned: Could not read Git status", "Something inside cannot be cleaned: Contains keys or an .env file"]]) {
+    const { page, done } = await visit({ items, lang });
+    try {
+      const box = await open(page), why = (path) => row(page, path).locator(".why").allInnerTexts();
+      assert.deepEqual(await why(orphan.path), [], "that the repository is gone says it already");
+      assert.deepEqual(await why(`${orphan.path}-2`), [keys]);
+      assert.deepEqual(await why(AWKWARD), [git], "a lock is no reason for it");
+      assert.doesNotMatch(await box.innerText(), lang === "en" ? /[一-鿿]/ : /内部产物/);
+    } finally { await done(); }
+  }
+});
+
 test("nothing unlocks a worktree that is in use, or may be", async () => {
   const [, , busy, idle] = strays();
   for (const programState of ["running", "unknown", undefined, "", "asleep"]) {

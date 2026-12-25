@@ -49,7 +49,7 @@ const zh = {
   "stop.failed": "{names} 停不下来", "stop.failedSub": "重启电脑后再试一次。", "stop.taken": "停止后，又有程序占用了它，可能是自动重启的。", "stop.changed": "占用它的程序刚刚有变化，请再看一遍。",
   "stop.yours": "这个要你自己关", "stop.again": "再看一次", "stop.unknown": "看不出是哪个程序", "stop.unknownSub": "这个文件夹还在被使用，但系统没有说是谁。过一会儿再看一次，或者重启电脑。", "stop.kept": "没有程序占用了，但它还不能清理", "stop.done": "已选中，可以清理了，约 {size}", "stop.doneLater": "已选中，可以清理了",
   "stop.why.system": "这是系统程序，通常过一会儿就会用完。", "stop.why.self": "AJK 自己正在用它。", "stop.why.terminal": "有个终端窗口停在这个文件夹里。请关掉那个窗口。", "stop.why.editor": "请在 {name} 里关掉这个项目。", "stop.why.agent": "{name} 正在这里工作。请等它做完，或者结束那个会话。", "stop.why.other_user": "这是电脑上另一个用户的程序。", "stop.why.unknown": "看不出这是什么程序，AJK 不会停止它。", "stop.why.other": "关掉其他程序后，AJK 可以停止它。",
-  "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因",
+  "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因", "prot.inside": "里面有东西不能清理：{why}",
   "state.missing-main": "在原来的位置找不到它的主仓库了，可能删了，也可能挪走了。这里可能有唯一一份没提交的代码，先打开看看，把要留的复制出来。",
   "state.registration-only": "文件夹已经不在了，只剩 Git 里的一条登记，几乎不占空间，留着也没关系。", "state.prune": "想清掉它，就在 {dir} 里运行下面的命令。这个仓库里同样的登记会一起清掉：",
   "state.locked": "被锁住了，Git 不让移除它。", "state.lockReason": "锁的原因：", "state.lockNone": "加锁时没有写原因。",
@@ -161,7 +161,7 @@ const en = {
   "stop.failed": "{names} could not be stopped", "stop.failedSub": "Restart your Mac and try again.", "stop.taken": "A program is using it again. It may have restarted by itself.", "stop.changed": "The programs using it have just changed. Please look again.",
   "stop.yours": "You need to close this yourself", "stop.again": "Look again", "stop.unknown": "Could not tell which program it is", "stop.unknownSub": "This folder is still in use, but the system does not say by what. Look again later, or restart your Mac.", "stop.kept": "Nothing is using it now, but it still cannot be cleaned", "stop.done": "Ticked and ready to clean, about {size}", "stop.doneLater": "Ticked and ready to clean",
   "stop.why.system": "This is part of macOS and is usually done after a while.", "stop.why.self": "AJK itself is using it.", "stop.why.terminal": "A terminal window is open in this folder. Close that window.", "stop.why.editor": "Close this project in {name}.", "stop.why.agent": "{name} is working here. Wait until it is done, or end that session.", "stop.why.other_user": "This program belongs to another user of this Mac.", "stop.why.unknown": "AJK cannot tell what this program is, so it leaves it alone.", "stop.why.other": "AJK can stop this one once the others are closed.",
-  "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.",
+  "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.", "prot.inside": "Something inside cannot be cleaned: {why}",
   "state.missing-main": "Its main repository is not where it was. It may have been deleted or moved. This folder may hold the only copy of code that was never committed, so open it and copy out what you want to keep.",
   "state.registration-only": "The folder is gone. Only an entry in Git is left. It takes next to no space and does no harm.", "state.prune": "To clear it, run this in {dir}. Other entries like it in that repository are cleared too:",
   "state.locked": "It is locked, so Git will not remove it.", "state.lockReason": "Reason given: ", "state.lockNone": "No reason was given.",
@@ -284,7 +284,9 @@ export function storeNote(kind, notice = "") {
   if (known) return known[current === "zh" ? 1 : 2];
   return notice && !terse.test(notice) && (current === "zh" || !/[\u4e00-\u9fff]/.test(notice)) ? notice : t("store.note." + kind);
 }
-const plainly = (part) => { const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
+// What stands behind this keeps something inside a worktree, not the worktree itself.
+const INSIDE = "内部产物：";
+const plainly = (part) => { if (part.startsWith(INSIDE)) return t("prot.inside", { why: reason(part.slice(INSIDE.length)).join(" ") }); const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
 
 let current = "zh";
 export const lang = () => current;

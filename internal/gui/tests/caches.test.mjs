@@ -184,15 +184,20 @@ test("the result tells npm, npx and uv apart, also when the page is opened anew"
 
 test("without npm both of its caches stay in one place, each with its reason", async () => {
   const [npx] = caches(undefined, true), npm = { ...npx, id: "cache-npm", tool: "npm", path: "/Users/sam/.npm", protected: "找不到所属工具" };
-  const { page, done } = await visit({ items: [...fixture(), npm, npx] });
-  try {
-    await card(page, "caches").locator(".group-head").click();
-    await row(page, "npm").getByText("没有找到这个工具，没法用它自己的命令清理").waitFor();
-    await row(page, "npx 副本").getByText("没有找到 npm，或者它的版本不能单独清理这些副本").waitFor();
-    for (const name of ["npm", "npx 副本"]) assert.equal(await row(page, name).getByRole("checkbox").count(), 0);
-    await card(page, "held").locator(".group-head").click();
-    assert.equal(await card(page, "held").getByText(/npm|npx/).count(), 0);
-  } finally { await done(); }
+  for (const [lang, copies, why, whyCopies] of [["zh", "npx 副本", "没有找到这个工具，没法用它自己的命令清理", "没有找到 npm，或者它的版本不能单独清理这些副本"], ["en", "npx copies", "This tool was not found, so its own command cannot be used", "npm was not found, or this version of it cannot clear these copies on their own"]]) {
+    const { page, done } = await visit({ items: [...fixture(), npm, npx], lang });
+    try {
+      await card(page, "caches").locator(".group-head").click();
+      await row(page, "npm").getByText(why, { exact: true }).waitFor();
+      await row(page, copies).getByText(whyCopies, { exact: true }).waitFor();
+      for (const name of ["npm", copies]) {
+        assert.equal(await row(page, name).getByRole("checkbox").count(), 0);
+        if (lang === "en") assert.doesNotMatch(await row(page, name).innerText(), /[一-鿿]/);
+      }
+      await card(page, "held").locator(".group-head").click();
+      assert.equal(await card(page, "held").getByText(/npm|npx/).count(), 0);
+    } finally { await done(); }
+  }
 });
 
 test("the menu bar panel gives a cache its size too", async () => {

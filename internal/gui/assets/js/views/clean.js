@@ -400,7 +400,7 @@ export function cleanView() {
       locked: () => [say(sentences(t("state.locked"), !i.lockReason && t("state.lockNone"))), i.lockReason && say(t("state.lockReason"), h("bdi", {}, i.lockReason)),
         say(i.programState === "running" ? (users.length ? t("state.runningBy", { names: listing(users) }) : t("state.running")) : i.programState === "stopped" ? sentences(t("state.stopped"), fix && t("state.unlock", { dir })) : t("state.unknown"))],
     }[state]();
-    const others = (i.protected || "").split("；").filter((p) => p && !/^(工作树已锁定|原位置找不到主仓库|只剩 Git 登记)/.test(p)).join("；");
+    const others = (i.protected || "").split("；").filter((p) => p && !/^(工作树已锁定|原位置找不到主仓库|只剩 Git 登记)/.test(p) && !(state === "missing-main" && p === "内部产物：Git 状态未知")).join("；"); // without its repository Git cannot say anything
     return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind.worktree"))), h("span", { class: "path whole", title: i.path }, tilde(i.path))),
       state !== "registration-only" && reveal(i), taken({ bytes: i.size.bytes, status: i.size.status }),
       h("div", { class: "words" }, others && h("p", { class: "why" }, reason(others).join(" · ")), lines, fix && command(fix.command, `copy ${i.id}`)));
