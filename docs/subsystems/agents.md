@@ -152,3 +152,7 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 ### Codex 独立安装版（macOS）
 
 依据 [OpenAI 安装脚本](https://github.com/openai/codex/blob/main/scripts/install/install.sh) 的独立发行目录与选版历史。只识别默认 ~/.codex/packages/standalone/releases，要求本地卷、current 与 selection-history 中版本和链接身份一致。按选版历史保留当前和上一次选择，不能拿版本号排序替代。逐包核对 codex-package.json、版本、平台、bin/codex 和唯一允许的 codex → bin/codex 别名，拒绝特殊文件、其他链接和跨设备内容。缺失或不一致时保守保留。安装目录锁存在时不授权，执行时还要非阻塞独占现有 install.lock。结合 ps、lsof 和原路径、暂存路径复查占用；无法排除其他用户正在用相关程序时保留。不写 current 或选版历史，不处理 daemon、npm、其他 CODEX_HOME 或其他 ~/.codex 内容。
+
+### macOS 桌面网页缓存
+
+[Electron 的 appData、userData 与 sessionData](https://www.electronjs.org/docs/latest/api/app#appgetpathname) 在 macOS 默认以 ~/Library/Application Support 和应用名定位；会话目录还含 Cookie 和本地存储，不能整体清理。只列三个直接子目录 Cache、Code Cache、GPUCache，退出应用后才能手选，拒绝链接和其他位置。目录名依据为 [Claude 官方支持](https://support.claude.com/en/articles/13947068-what-happened-to-dispatch-in-claude-cowork)、[Cursor 支持论坛](https://forum.cursor.com/t/cursor-latest-version-3-1-broken-agents-window-and-update-requests/157604)、[Codex 应用](https://developers.openai.com/codex/app/)和[公开的 macOS 路径实测](https://github.com/openai/codex/issues/24253)。后者是用户报告，与 Electron 默认路径相符，非 OpenAI 的删除指南。Local Storage、Cookies、IndexedDB、Session Storage 和其余应用目录不在白名单内。

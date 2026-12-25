@@ -73,10 +73,34 @@ func executableFile(path string) bool {
 var standaloneTargets func(string, string, string) []Item
 
 func agentTargets(home, agent, original, stage string) []Item {
+	var out []Item
 	if agent == "codex" && standaloneTargets != nil {
-		return standaloneTargets(home, original, stage)
+		out = standaloneTargets(home, original, stage)
+	} else {
+		out = cliTargets(home, agent, original, stage)
 	}
-	return cliTargets(home, agent, original, stage)
+	app := map[string]string{"claudecode": "Claude", "codex": "Codex", "cursor": "Cursor"}[agent]
+	if app == "" {
+		return out
+	}
+	root := filepath.Join(home, "Library/Application Support", app)
+	if !realDir(root) {
+		return out
+	}
+	for _, name := range []string{"Cache", "Code Cache", "GPUCache"} {
+		path := filepath.Join(root, name)
+		actual := path
+		if path == original && stage != "" {
+			actual = stage
+		}
+		if !realDir(actual) {
+			continue
+		}
+		i := agentArtifact(home, agent, path, "")
+		i.Notice = app + " 桌面版网页缓存，退出应用后可清理"
+		out = append(out, i)
+	}
+	return out
 }
 func cliTargets(home, agent, original, stage string) []Item {
 	var dir string

@@ -282,6 +282,10 @@ func (p Policy) validateItem(i scan.Item) error {
 		if !scan.AgentAllowed(p.Home, i, "") {
 			return errors.New("程序版本、入口或缓存目录已变化")
 		}
+		// Only the exact independently derived direct caches can be inside Library.
+		if i.Kind == scan.AgentCache && i.Agent != "opencode" {
+			return nil
+		}
 		return (Policy{Home: p.Home, Roots: []string{filepath.Dir(i.Path)}}).Validate(i.Path)
 	}
 	if agent.Private(p.Home, i.Path) && (i.LinkedRoot == "" || !(i.Kind == scan.Worktree && i.Path == i.LinkedRoot || below(i.LinkedRoot, i.Path))) {

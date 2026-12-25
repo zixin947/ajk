@@ -37,12 +37,13 @@ func agentProcess(ctx context.Context, i scan.Item) string {
 	if i.Kind != scan.AgentCache {
 		return ""
 	}
+	label := map[string]string{"claudecode": "Claude", "codex": "Codex", "cursor": "Cursor", "opencode": "OpenCode"}[i.Agent]
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, field := range []string{"comm=", "command="} {
 		out, e := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", field).Output()
 		if e != nil || len(out) == 0 {
-			return "OpenCode 运行状态未知"
+			return label + " 运行状态未知"
 		}
 		for _, line := range strings.Split(string(out), "\n") {
 			line = strings.TrimSpace(line)
@@ -56,9 +57,8 @@ func agentProcess(ctx context.Context, i scan.Item) string {
 					line = argv[1]
 				}
 			}
-			name := strings.ToLower(filepath.Base(line))
-			if name == "opencode" || name == "opencode.app" || strings.HasPrefix(name, "opencode-") {
-				return "OpenCode 正在运行"
+			if matchesProcess(line, label) {
+				return label + " 正在运行"
 			}
 		}
 	}
@@ -113,4 +113,13 @@ func agentRecheck(ctx context.Context, home string, item scan.Item, stage string
 		}
 	}
 	return verify(item)
+}
+
+func matchesProcess(line, label string) bool {
+	name := filepath.Base(line)
+	if label == "OpenCode" {
+		name = strings.ToLower(name)
+		return name == "opencode" || name == "opencode.app" || strings.HasPrefix(name, "opencode-")
+	}
+	return name == label || strings.HasPrefix(name, label+" Helper") || strings.Contains(line, "/"+label+".app/Contents/")
 }
