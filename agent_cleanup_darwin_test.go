@@ -53,7 +53,7 @@ func TestAgentOldVersions(t *testing.T) {
 			h, old, active := installFixture(t, a)
 			scanAll := func() []scan.Item { return scan.Run(h, appdir.Config{}, nil).Items }
 			r := scanAll()
-			if len(r) != 1 || r[0].Kind != "agent-version" || r[0].Path != old || r[0].DefaultSelected || r[0].Protected != "" || r[0].Size.Bytes != 4 {
+			if len(r) != 1 || r[0].Kind != "agent-version" || r[0].Path != old || r[0].DefaultSelected || a == "claudecode" && r[0].Protected != "" || r[0].Size.Bytes != 4 {
 				t.Fatal(r)
 			}
 			p := safety.Policy{Home: h}
@@ -89,6 +89,19 @@ func TestAgentOldVersions(t *testing.T) {
 			f.Close()
 			if blocked.Error == "" {
 				t.Fatal("open version removed")
+			}
+			if a == "cursor" {
+				if r[0].DeleteMode != scan.ReportOnly || r[0].Protected == "" {
+					t.Fatal("expected read-only version")
+				}
+				fixtureFile(t, filepath.Join(old, "my-notes.txt"), "personal")
+				forged := scanAll()[0]
+				forged.DeleteMode = scan.Permanent
+				forged.Protected = ""
+				if p.Delete(t.Context(), forged).Error == "" {
+					t.Fatal("manual override")
+				}
+				return
 			}
 			if got := p.Delete(t.Context(), r[0]); got.Error != "" || got.Bytes != 4 {
 				t.Fatal(got)

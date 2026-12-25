@@ -49,7 +49,7 @@ func AgentAllowed(home string, i Item, stage string) bool {
 		return toolAllowed(h, i, stage)
 	}
 	for _, v := range agentTargets(h, i.Agent, i.Path, stage) {
-		if v.Path == i.Path && v.ID == i.ID && v.Kind == i.Kind && v.Version == i.Version {
+		if v.DeleteMode == Permanent && v.Path == i.Path && v.ID == i.ID && v.Kind == i.Kind && v.Version == i.Version {
 			return true
 		}
 	}
@@ -58,6 +58,11 @@ func AgentAllowed(home string, i Item, stage string) bool {
 
 func agentArtifact(home, agent, path, version string) Item {
 	i := Item{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Path: path, Agent: agent, Version: version, Project: Project{Root: home, Name: "Agent 程序和缓存"}, Kind: AgentVersion, DeleteMode: Permanent, Rebuildable: true, Notice: "旧版程序，删除后无法撤销"}
+	if agent == "cursor" && version != "" {
+		i.DeleteMode = ReportOnly
+		i.Protected = "无法核实 Cursor 旧版目录是否改动"
+		i.Notice = "没有可核实的安装完成时间或本地文件清单"
+	}
 	if version == "" {
 		i.Kind = AgentCache
 		i.Notice = "OpenCode 会按需重新下载依赖，离线时可能无法使用"

@@ -156,3 +156,9 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 ### macOS 桌面网页缓存
 
 [Electron 的 appData、userData 与 sessionData](https://www.electronjs.org/docs/latest/api/app#appgetpathname) 在 macOS 默认以 ~/Library/Application Support 和应用名定位；会话目录还含 Cookie 和本地存储，不能整体清理。只列三个直接子目录 Cache、Code Cache、GPUCache，退出应用后才能手选，拒绝链接和其他位置。目录名依据为 [Claude 官方支持](https://support.claude.com/en/articles/13947068-what-happened-to-dispatch-in-claude-cowork)、[Cursor 支持论坛](https://forum.cursor.com/t/cursor-latest-version-3-1-broken-agents-window-and-update-requests/157604)、[Codex 应用](https://developers.openai.com/codex/app/)和[公开的 macOS 路径实测](https://github.com/openai/codex/issues/24253)。后者是用户报告，与 Electron 默认路径相符，非 OpenAI 的删除指南。Local Storage、Cookies、IndexedDB、Session Storage 和其余应用目录不在白名单内。
+
+### 确认及暂存时的内容检查
+
+- Cursor 安装脚本在解包、移动之后 touch 版本目录，官方 SHA-256 校验的是下载压缩包。新增文件也会改写父目录时间，安装后没有可据以核对整个目录的持久清单。旧版 Cursor CLI 只展示占用，指定 ID 或篡改删除方式也不能清理。此限制不影响 Cursor 的桌面缓存。
+- Codex 独立版以 [0.180.0 官方发行包](https://github.com/openai/codex/releases/tag/rust-v0.180.0) 的 macOS arm64 文件和目录相对路径为界，见 internal/scan/codex-layout.txt。允许此前精简布局，不允许额外路径。该检查核对布局，不证明每个已有文件的内容未被替换。
+- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。识别路径不等于验证文件内容。OpenCode 的 node_modules 保留现有依赖目录规则，普通自放文件可能随依赖一起删除。

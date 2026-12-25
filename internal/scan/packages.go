@@ -43,6 +43,11 @@ func (i *Item) EntryReasonAt(path, name string) string {
 }
 
 func (i *Item) CheckPackages(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := i.checkLayout(ctx); err != nil {
+		return err
+	}
 	root := i.packageRoot()
 	if root == "" {
 		return nil
@@ -59,8 +64,6 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	info, err := check.Capture(i.Path)
 	if err != nil {
 		return err

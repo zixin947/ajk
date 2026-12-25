@@ -55,3 +55,5 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 #### Cargo 源码与下载包
 
 即使时间戳没有变化也不能证明源码未改。确认、实际清理和暂存后依据 [Cargo Home 的 cache 与 src 对应关系](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 读取同一注册表下的同名 .crate。流式读取 gzip/tar，不解压到磁盘，不用压缩包内的路径打开文件。对比相对路径与 SHA-256，允许 Cargo 标记和额外的普通 .DS_Store。新增、删除、改写、归档缺失或损坏都会拒绝整项，提示包名。每包压缩和展开分别限 512 MiB、10 万条、路径总长 16 MiB，拒绝链接、路径越界和异常类型。每次整项核对限 30 秒。两项同时选择时先清源码再清下载缓存。只清下载缓存会使保留的源码失去本地比对依据，需等 Cargo 重新下载。该比对以本地归档为基准，不验证远端签名。
+
+Xcode 单个项目的直接子项只允许普通 info.plist 与 Build、Index.noindex、Logs、SourcePackages 目录。依据包括前述 Apple Derived Data 说明、[Xcode 索引输出实测](https://github.com/awslabs/aws-sdk-swift/issues/2218)、[XCLogParser 的构建日志布局](https://github.com/MobileNativeFoundation/XCLogParser)及 SwiftPM 检出布局。此为保守范围，其他名称会拦截整项。构建脚本可自行决定 Build 内部文件名，仍按原产物规则保护密钥、数据库等，普通自放文件会随产物删除。
