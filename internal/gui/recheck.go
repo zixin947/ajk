@@ -73,7 +73,9 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	previous := map[string]scan.Item{}
 	repos := map[string]bool{}
 	known := map[string]scan.Branch{}
-	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool { return (i.Kind == scan.ToolCache || i.Unlockable) && ids[i.ID] })
+	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool {
+		return (i.Kind == scan.ToolCache || i.Unlockable || i.AgentCleanup()) && ids[i.ID]
+	})
 	for _, v := range old.Items {
 		if ids[v.ID] {
 			if v.WorkspaceState != "" && !v.Unlockable || scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
@@ -102,7 +104,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		var hints, projects []string
 		for _, v := range previous {
 			hints = append(hints, v.Path, v.Project.Root)
-			if wholeProjects && v.Kind != scan.ToolCache {
+			if wholeProjects && v.Kind != scan.ToolCache && !v.AgentCleanup() {
 				projects = append(projects, v.Project.Root)
 			}
 		}

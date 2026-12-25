@@ -68,7 +68,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			result.Items[i].DefaultSelected = false
 			result.ReclaimableBytes -= item.Size.Estimate()
 		}
-		if item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
+		if item.AgentCleanup() || item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
 			hasTree = hasTree || item.Kind == scan.Worktree
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
 			inspector.Attach(&result.Items[i])

@@ -156,7 +156,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)
 		}
-		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
+		item.DefaultSelected = !item.AgentCleanup() && item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = false
 		}
@@ -258,7 +258,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 			return
 		}
 		t.merge(&part)
-	case IsRecord(*item) || item.Kind == AgentFile:
+	case IsRecord(*item) || item.Kind == AgentFile || item.Kind == AgentVersion:
 		part := tally{item: item, shared: links{}}
 		part.entry(item.Path, fs.FileInfoToDirEntry(info), 0)
 		t.merge(&part)

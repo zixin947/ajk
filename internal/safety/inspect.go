@@ -204,6 +204,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if err := verify(item); err != nil {
 		return err.Error()
 	}
+	if reason := agentProcess(ctx, item); reason != "" {
+		return reason
+	}
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
@@ -238,7 +241,7 @@ func verify(item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() {
+	if !info.IsDir() && !(item.Kind == scan.AgentVersion && item.Agent == "claudecode" && info.Mode().IsRegular()) {
 		return errors.New("不是目录")
 	}
 	if fp != item.Fingerprint {
@@ -275,6 +278,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
+	if i.AgentCleanup() {
+		if !scan.AgentAllowed(p.Home, i, "") {
+			return errors.New("程序版本、入口或缓存目录已变化")
+		}
+		return (Policy{Home: p.Home, Roots: []string{filepath.Dir(i.Path)}}).Validate(i.Path)
+	}
 	if agent.Private(p.Home, i.Path) && (i.LinkedRoot == "" || !(i.Kind == scan.Worktree && i.Path == i.LinkedRoot || below(i.LinkedRoot, i.Path))) {
 		return errors.New("Agent 数据目录")
 	}

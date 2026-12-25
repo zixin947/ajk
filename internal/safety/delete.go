@@ -141,7 +141,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	switch item.DeleteMode {
 	case scan.Permanent:
-		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency) {
+		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency && !item.AgentCleanup()) {
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
@@ -184,6 +184,15 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	checkMove := func() error {
 		err := checkCurrent()
+		if item.AgentCleanup() {
+			if err == nil {
+				err = agentRecheck(ctx, p.Home, item, "")
+			}
+			if err != nil {
+				result.Skipped = true
+			}
+			return err
+		}
 		if !item.RecoveryMatches(item.Path) {
 			result.Skipped = true
 			return errors.New(RecoveryChanged)
@@ -255,6 +264,22 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			}
 			return fail(cause)
 		}
+		if item.AgentCleanup() {
+			if err := sameStage(root, stage, staged); err != nil {
+				return stageFailure(err)
+			}
+			if err := agentRecheck(ctx, p.Home, item, staged.Path); err != nil {
+				if checkErr := sameStage(root, stage, staged); checkErr != nil {
+					return stageFailure(checkErr)
+				}
+				if restoreErr := restoreStage(root, stage, name); restoreErr != nil {
+					return stageFailure(fmt.Errorf("%w；无法恢复原名：%v", err, restoreErr))
+				}
+				result.StagingPath = ""
+				result.Skipped = true
+				return fail(err)
+			}
+		}
 		if item.Kind == scan.Dependency {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
@@ -309,7 +334,7 @@ func sameStage(root *os.Root, name string, item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if !local.IsDir() || !os.SameFile(local, actual) || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode {
+	if (!local.IsDir() && !(item.Kind == scan.AgentVersion && local.Mode().IsRegular())) || !os.SameFile(local, actual) || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode {
 		return errors.New("暂存目录身份已变化")
 	}
 	return nil

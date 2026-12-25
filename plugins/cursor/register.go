@@ -19,5 +19,8 @@ func init() {
 			return v.Cwd, e
 		}}, {Dir: ".cursor/chats", Pattern: `^[^/]+/[^/]+/store\.db$`, Session: true}, {Dir: ".cursor/projects", Pattern: `^[^/]+/agent-transcripts/.+\.(jsonl|txt)$`, Session: true}}
 	}
+	if runtime.GOOS == "darwin" {
+		p.Private = append(p.Private, ".local/share/cursor-agent")
+	}
 	agent.Register(p)
 }

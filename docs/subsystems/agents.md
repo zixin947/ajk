@@ -135,3 +135,14 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 - [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
 
 Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
+
+## 手选旧版程序和可重建缓存（macOS）
+
+不从 PATH 猜安装位置，不执行 Agent 或安装脚本。只识别下列默认布局。旧版按版本排序，保留当前和前一版。当前不是最高版、入口断开、多入口不一致、构建日期重复、出现临时目录或版本不完整时不列候选。正在占用、无法核验、含疑似凭据、会话、设置、日志或数据库时不删。只手选，直接删除，无法撤销。复核时重新解析入口，检查白名单和目录内容，改名暂存后再查一次版本、进程与文件身份，若发现切换则尝试无覆盖恢复。新项不在只读汇总目录中。
+
+- **Claude Code**。[官方包 2.1.101](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.101.tgz) 的 package/cli.js 原生安装器使用数据目录的 claude/versions、缓存目录的 claude/staging 和 ~/.local/bin/claude。仅识别 ~/.local/share/claude/versions 中三段数字的普通可执行文件，检查多级入口的最终目标，暂存区非空时保留。可按[官方安装说明](https://code.claude.com/docs/en/setup)更新或指定版本重新安装，不清理 staging、锁、配置或插件。
+- **Cursor CLI**。[官方安装脚本](https://cursor.com/install) 静态核对构建 2026.12.23-045d656，先在 versions 内临时解包再切换 agent 和 cursor-agent 两个链接。仅识别 ~/.local/share/cursor-agent/versions/日期-提交号，要求两入口最终指向同一版本的 cursor-agent。官方脚本也会回收旧版本，未核实可靠的官方降级命令，不承诺可以回滚。排除桌面版、编辑器状态及未证实可重建的缓存。
+- **OpenCode**。[路径定义](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/global/index.ts)和[缺包重装逻辑](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/bun/index.ts)说明依赖可按需重装。只列 ~/.cache/opencode/node_modules，要求同级 version 和 package.json 为普通文件。进程在运行时跳过，保留清单、锁、数据库和其他数据。离线时不能立即重建。[upgrade target](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/cli/cmd/upgrade.ts) 可请求具体版本，安装方式不同，不推断旧二进制目录。
+- **Codex**。[官方 npm 包 0.180.0](https://registry.npmjs.org/@openai/codex/-/codex-0.180.0.tgz) 的 bin/codex.js 解析平台包及 vendor，升级或降级由包管理器选择版本。没有从中确认独立可删的旧版本树或纯缓存目录，不列。
+- **Copilot CLI**。[官方安装与更新](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli)及[官方 npm 包 1.0.129](https://registry.npmjs.org/@github/copilot/-/copilot-1.0.129.tgz)的 npm-loader.js 指向平台包。未确认自更新后回退版本的完整选择规则或可单独删除的纯缓存目录，不列。
+- **Gemini CLI**。[安装方式](https://geminicli.com/docs/get-started/installation/)包括 npm、npx 等。可通过安装器选择发布版本，不能把包管理器的全局数据当作独立旧版本。其 [tmp 包含会话](https://geminicli.com/docs/cli/session-management/)，不列为可清缓存。

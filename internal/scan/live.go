@@ -46,7 +46,7 @@ func liveProjects(items []Item, done map[int]int64) []LiveProject {
 		switch k {
 		case TestOutput:
 			k = "test"
-		case ToolCache:
+		case ToolCache, AgentCache, AgentVersion:
 			p = Project{Root: "cache"}
 			k = "cache"
 		}
