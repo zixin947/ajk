@@ -8,6 +8,9 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/trend"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -53,6 +56,14 @@ func (a *api) restore() {
 	a.scopeKey = s.Scope
 	a.scanID = "cached"
 	a.result = &s.Result
+	// Legacy npm rows included siblings that npm never removes.
+	before := len(a.result.Items)
+	a.result.Items = slices.DeleteFunc(a.result.Items, func(i scan.Item) bool {
+		return i.Kind == scan.ToolCache && (i.Tool == "npm" || strings.HasPrefix(i.Tool, "npm-t3")) && filepath.Base(i.Path) != "_cacache"
+	})
+	if len(a.result.Items) != before {
+		a.result.Recount()
+	}
 	for k, i := range a.result.Items {
 		if i.Kind == scan.ToolCache {
 			i.MeasuredAt = s.Measurements[i.Path]
@@ -70,7 +81,7 @@ func (a *api) protect(c appdir.Config) {
 	r := a.result
 	r.ReclaimableBytes = 0
 	for n, v := range r.Items {
-		if scan.IsRecord(v) {
+		if v.WorkspaceState != "" || scan.IsRecord(v) {
 			r.Items[n].DefaultSelected = false
 			r.Items[n].DeleteMode = scan.ReportOnly
 		}

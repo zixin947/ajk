@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -18,6 +19,7 @@ import (
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
 type Result struct {
+	Tool        string          `json:"tool,omitempty"`
 	Unresolved  bool            `json:"-"`
 	Skipped     bool            `json:"skipped,omitempty"`
 	Warning     string          `json:"warning,omitempty"`
@@ -40,12 +42,13 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	return p.applyBatch(ctx, item, remove, nil, func(Result) error { return nil })
 }
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
-	result := Result{Mode: item.DeleteMode}
+	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
 	if item.Kind == scan.ToolCache {
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
 		if reason := ins.Inspect(ctx, item); reason != "" {
+			result.Skipped = strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
 			return fail(errors.New(reason))
 		}
 		if err := inspectTree(ctx, item); err != nil {
@@ -55,13 +58,14 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			return fail(e)
 		}
 		n, err := owner(ctx, p.Home, item)
+		result.Skipped = errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
 		if err != nil {
 			return fail(err)
 		}
 		result.Bytes = n
 		return result
 	}
-	if scan.IsRecord(item) || item.Kind == scan.AgentFile {
+	if item.WorkspaceState != "" || scan.IsRecord(item) || item.Kind == scan.AgentFile {
 		return fail(errors.New("仅报告项不可删除"))
 	}
 	if item.Kind == scan.Worktree {

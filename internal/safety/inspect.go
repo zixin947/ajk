@@ -91,6 +91,9 @@ func gitStatus(ctx context.Context, path string) string {
 		if err != nil {
 			return unknown
 		}
+		if scan.MainUnavailable(repo) {
+			return unknown
+		}
 		rel, err := filepath.Rel(repo, path)
 		if err != nil {
 			return unknown
@@ -133,6 +136,12 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if ctx.Err() != nil {
 		return "占用状态未知"
 	}
+	if item.WorkspaceState != "" {
+		if item.Protected != "" {
+			return item.Protected
+		}
+		return "只读工作区"
+	}
 	if !item.OutputValidContext(ctx) {
 		return "产物依据已变化"
 	}
@@ -143,6 +152,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	}
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
+	}
+	if item.DeleteMode == scan.ReportOnly && item.Kind == scan.ToolCache && item.Protected != "" {
+		return item.Protected
 	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"

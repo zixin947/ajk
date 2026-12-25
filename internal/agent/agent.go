@@ -10,7 +10,13 @@ type Record struct {
 	Pattern string
 	Cwd     func([]byte) (string, error)
 }
+type Storage struct {
+	Kind, Path, Note string
+	// When set, only include <project>/<prefix>* directories below Path.
+	ProjectLogPrefix string
+}
 type Plugin struct {
+	Storage         []Storage
 	Private         []string
 	DiscoverRecords bool
 	BranchPrefix    string

@@ -62,13 +62,19 @@ func aggregate(r scan.Result, now time.Time) sample {
 	slices.Sort(roots)
 
 	s := sample{Unread: slices.Clone(r.Unread), Rules: rules, Roots: slices.Compact(roots), Point: Point{Time: now}, Kinds: map[scan.Kind]int64{}, Projects: map[string]Project{}}
+	if runtime.GOOS == "darwin" {
+		s.Rules++
+	} // npm root totals cannot be compared with split cache scopes.
 	trees := map[string]bool{}
 	for _, i := range r.Items {
-		if i.Kind == scan.Worktree {
+		if i.Kind == scan.Worktree && i.WorkspaceState != "registration-only" && i.WorkspaceState != "missing-main" {
 			trees[i.Path] = true
 		}
 	}
 	for _, i := range r.Items {
+		if i.WorkspaceState == "registration-only" || i.WorkspaceState == "missing-main" || i.Kind == scan.AgentStorage {
+			continue
+		}
 		if scan.IsRecord(i) {
 			s.Records += i.Size.Bytes
 			continue

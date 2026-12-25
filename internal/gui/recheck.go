@@ -76,7 +76,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool { return i.Kind == scan.ToolCache && ids[i.ID] })
 	for _, v := range old.Items {
 		if ids[v.ID] {
-			if scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
+			if v.WorkspaceState != "" || scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
 				return nil, "id"
 			}
 			if refresh && v.ID != fmt.Sprintf("%x", sha256.Sum256([]byte(v.Path))) {

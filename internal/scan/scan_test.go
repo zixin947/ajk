@@ -3,6 +3,7 @@ package scan
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -97,7 +98,14 @@ func TestWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := scanRoot(root)
-	if len(got.Items) != 1 || !sameDir(got.Items[0].Project.Root, repo) || got.Items[0].DefaultSelected {
+	children := got.Items
+	if runtime.GOOS == "darwin" {
+		if len(children) != 2 || children[0].WorkspaceState != "missing-main" || children[0].DeleteMode != ReportOnly || children[0].DefaultSelected || got.TotalBytes != children[0].Size.Bytes {
+			t.Fatal(got)
+		}
+		children = children[1:]
+	}
+	if len(children) != 1 || !sameDir(children[0].Path, path) || !sameDir(children[0].Project.Root, repo) || children[0].DefaultSelected {
 		t.Fatal(got)
 	}
 }

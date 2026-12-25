@@ -7,7 +7,9 @@ import (
 )
 
 func init() {
-	p := agent.Plugin{BranchPrefix: "cursor/", ID: "cursor"}
+	p := agent.Plugin{Storage: []agent.Storage{
+		{Kind: "database", Path: "Library/Application Support/Cursor/User/globalStorage/state.vscdb", Note: "Cursor 全局状态数据库"},
+	}, BranchPrefix: "cursor/", ID: "cursor"}
 	if runtime.GOOS != "linux" {
 		p.Private = []string{".cursor"}
 		p.DiscoverRecords = runtime.GOOS == "darwin"

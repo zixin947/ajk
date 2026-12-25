@@ -1,14 +1,17 @@
 package scan
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/quiet"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func (s *scanner) tools() {
@@ -16,6 +19,7 @@ func (s *scanner) tools() {
 	if e != nil {
 		return
 	}
+	var checked, supported bool
 	for tool, path := range appdir.ToolCaches(home) {
 		info, e := os.Lstat(path)
 		if e != nil || !info.IsDir() {
@@ -33,7 +37,27 @@ func (s *scanner) tools() {
 			i.Notice = "清理 Bun 全局存储后可能需要重新安装依赖"
 		}
 		bin, _, _ := strings.Cut(tool, "-")
-		if _, e := exec.LookPath(bin); e != nil {
+		if tool == "uv" {
+			i.Notice = "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量"
+		}
+		if tool == "brew" {
+			i.DeleteMode = ReportOnly
+			i.Protected = "仅显示 Homebrew 缓存占用"
+			i.Notice = "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内"
+		} else if bin == "npx" {
+			if !checked {
+				npm, _ := exec.LookPath("npm")
+				supported = NpxSupported(s.ctx, home, npm)
+				checked = true
+			}
+			if !supported {
+				i.DeleteMode = ReportOnly
+				i.Protected = "npm 不可用或不支持清理 npx 副本"
+			}
+		} else if p, e := exec.LookPath(bin); e != nil || !filepath.IsAbs(p) {
+			if bin == "npm" {
+				i.DeleteMode = ReportOnly
+			}
 			i.Protected = "找不到所属工具"
 		}
 		s.result.Items = append(s.result.Items, i)
@@ -51,4 +75,18 @@ func CacheRemaining(path string) (int64, error) {
 		return 0, errors.New("清理后缓存大小未知")
 	}
 	return r.Items[0].Size.Estimate(), nil
+}
+
+// NpxSupported checks the local command grammar without listing package contents.
+func NpxSupported(ctx context.Context, home, bin string) bool {
+	if !filepath.IsAbs(bin) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cmd := quiet.Run(exec.CommandContext(ctx, bin, "cache", "--help"))
+	cmd.Dir = home
+	cmd.Env = append(os.Environ(), "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false")
+	out, err := cmd.Output()
+	return err == nil && strings.Contains(string(out), "npm cache npx rm")
 }

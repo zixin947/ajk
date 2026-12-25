@@ -233,7 +233,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 	expand = expand || s.expand[dir]
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		expand = true
-		s.worktree(dir)
+		if !s.unavailableMain(dir) {
+			s.worktree(dir)
+		}
 	} else if err == nil && info.IsDir() {
 		s.mu.Lock()
 		expand = true
@@ -395,6 +397,10 @@ func RunContext(ctx context.Context, home string, config appdir.Config, watch fu
 func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
 	return run(ctx, home, config, nil, true, watch, nil, prior)
 }
+
+var collectStorage func(*scanner)
+var allocatedSize func(string) (int64, error)
+
 func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s := newScanner()
 	s.ctx = ctx
@@ -524,7 +530,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
 	}
 	for n, v := range items {
-		if v.Kind == Worktree {
+		if v.Kind == Worktree && v.WorkspaceState == "" {
 			gitItems[n] = &v
 			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
 		}
@@ -584,6 +590,16 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				}
 			}
 			v := gitItems[i]
+			if v == nil {
+				continue
+			}
+			if v.WorkspaceState == "locked" {
+				item.WorkspaceState = v.WorkspaceState
+				item.LockReason = v.LockReason
+				item.ProgramState = v.ProgramState
+				item.DeleteMode = ReportOnly
+				item.DefaultSelected = false
+			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
 			if v.Protected != "" {
 				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")
@@ -601,6 +617,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if s.result.finishSources != nil {
 		s.result.finishSources(&s.result)
 		s.result.finishSources = nil
+	}
+	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
+		collectStorage(s)
 	}
 	if sel != nil {
 		s.result.Items = slices.DeleteFunc(items, IsRecord)

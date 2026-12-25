@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -151,6 +152,10 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			item.Size.add(footprint{content, estimate - content})
 		}
+		if item.Kind == ToolCache && (item.Tool == "uv" || item.Tool == "brew") {
+			// No reliable preflight size. Keep total occupancy out of cleanup plans.
+			item.Size.Freeable = new(int64)
+		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = false
@@ -163,9 +168,20 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 func (result *Result) Recount() {
 	result.TotalBytes, result.ReclaimableBytes = 0, 0
 	items := result.Items
+	var parents []int
+	for n, v := range items {
+		if v.Kind == Worktree || v.Kind == AgentStorage || v.Kind.BuildLike() || v.Kind == Dependency {
+			parents = append(parents, n)
+		}
+	}
 	for _, item := range items {
 		nested := false
-		for _, parent := range items {
+		for _, n := range parents {
+			parent := &items[n]
+			if parent.Kind == AgentStorage && item.Kind != AgentStorage && IsRecord(item) && (parent.Path == item.Path || contains(parent.Path, item.Path)) {
+				nested = true
+				break
+			}
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind.BuildLike() || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
@@ -193,6 +209,11 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		}
 	}()
 	item := t.item
+	if item.WorkspaceState == "registration-only" {
+		item.Size.Status = "unknown"
+		end()
+		return
+	}
 	fp, err := check.Capture(item.Path)
 	if err != nil {
 		item.Protected = "目录指纹未知"
@@ -350,6 +371,11 @@ func (t *tally) merge(part *tally) {
 // entry adds one file or folder and says whether to look inside it.
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
+	if prefix := item.projectLogPrefix; prefix != "" && (depth == 1 || depth == 2) {
+		if !d.IsDir() || depth == 2 && !strings.HasPrefix(d.Name(), prefix) {
+			return false
+		}
+	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
 		if reason := item.EntryReason(d.Name()); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
@@ -380,7 +406,13 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			return false
 		}
 		f := footprint{content: info.Size()}
-		if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
+		if item.StorageKind == "vm" && allocatedSize != nil {
+			f.content, err = allocatedSize(path)
+			if err != nil {
+				t.incomplete = true
+				return false
+			}
+		} else if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
 			f.delta = m.privateSize() - f.content
 		}
 		if k == (key{}) {

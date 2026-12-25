@@ -23,13 +23,18 @@ func ToolCaches(home string) map[string]string {
 		npm = filepath.Join(base, "npm-cache")
 		pnpm = filepath.Join(base, "pnpm/store")
 	}
-	result := map[string]string{"npm": npm, "yarn": filepath.Join(base, "yarn/v6"), "bun": filepath.Join(home, ".bun/install/cache"), "go": filepath.Join(base, "go-build"), "go-mod": filepath.Join(home, "go/pkg/mod"), "pip": filepath.Join(base, "pip")}
+	result := map[string]string{"npm": filepath.Join(npm, "_cacache"), "yarn": filepath.Join(base, "yarn/v6"), "bun": filepath.Join(home, ".bun/install/cache"), "go": filepath.Join(base, "go-build"), "go-mod": filepath.Join(home, "go/pkg/mod"), "pip": filepath.Join(base, "pip")}
 	if runtime.GOOS == "windows" {
 		result["pip"] = filepath.Join(base, "pip/Cache")
 		result["yarn"] = filepath.Join(base, "Yarn/Cache/v6")
 	}
 	for _, v := range []string{"v3", "v10", "v11"} {
 		result["pnpm-"+v] = filepath.Join(pnpm, v)
+	}
+	if runtime.GOOS == "darwin" {
+		result["uv"] = filepath.Join(home, ".cache/uv")
+		result["brew"] = filepath.Join(base, "Homebrew")
+		result["npx"] = filepath.Join(npm, "_npx")
 	}
 	baseNPM := filepath.Join(home, ".t3/caches/npm")
 	for _, k := range []string{"npm-t3", "npm-t3-codex"} {
@@ -38,8 +43,13 @@ func ToolCaches(home string) map[string]string {
 			d = filepath.Join(d, "%40openai%2Fcodex")
 		}
 		if f, e := os.Lstat(filepath.Join(d, "_cacache")); e == nil && f.IsDir() {
-			result[k] = d
-			break
+			result[k] = filepath.Join(d, "_cacache")
+			if runtime.GOOS == "windows" {
+				break
+			}
+		}
+		if runtime.GOOS == "darwin" {
+			result["npx"+k[3:]] = filepath.Join(d, "_npx")
 		}
 	}
 	if diskName != nil {

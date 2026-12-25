@@ -35,7 +35,11 @@ func cleanDetails(item scan.Item) string {
 	if !item.LastActivity.IsZero() {
 		age = formatAge(time.Since(item.LastActivity))
 	}
-	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, formatSize(item.Size.Estimate()), age, item.Path)
+	size := formatSize(item.Size.Estimate())
+	if item.Tool == "uv" || item.Tool == "brew" {
+		size = "总占用 " + formatSize(item.Size.Bytes)
+	}
+	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, size, age, item.Path)
 }
 
 func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {

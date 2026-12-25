@@ -17,6 +17,7 @@ func TestCacheSelection(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		path = filepath.Join(h, "AppData", "Local", "npm-cache")
 	}
+	path = filepath.Join(path, "_cacache")
 	must(t, os.MkdirAll(path, 0700))
 	old := time.Now().Add(-60 * 24 * time.Hour)
 	must(t, os.Chtimes(path, old, old))

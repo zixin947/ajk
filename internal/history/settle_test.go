@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zixin947/ajk/internal/safety"
@@ -112,10 +113,24 @@ func TestResolveIntent(t *testing.T) {
 			mustHistory(t, j.Close())
 			before, e := os.ReadFile(file)
 			mustHistory(t, e)
-			runs, e := Read(file)
-			mustHistory(t, e)
-			events, e := Detail(file, "run")
-			mustHistory(t, e)
+			// These assertions cover settlement, not how quickly the host
+			// starts Git. Keep the one-second response budget on a test clock.
+			var runs []Summary
+			var events []Event
+			synctest.Test(t, func(t *testing.T) {
+				runs, e = Read(file)
+				mustHistory(t, e)
+				events, e = Detail(file, "run")
+				mustHistory(t, e)
+				if tc.mode == "branch" || tc.mode == "absent" {
+					ctx, cancel := settlementContext()
+					defer cancel()
+					<-ctx.Done()
+					if got := event.settlement(ctx); got != "" {
+						t.Fatalf("expired lookup settled as %q", got)
+					}
+				}
+			})
 			if len(runs) != 1 || len(events) != 1 {
 				t.Fatal(runs, events)
 			}

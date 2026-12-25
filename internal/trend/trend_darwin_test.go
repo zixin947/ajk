@@ -140,3 +140,23 @@ func TestDeniedSubfolder(t *testing.T) {
 		t.Fatal(r.Unread, r.Warnings)
 	}
 }
+
+func TestSplitCacheBaseline(t *testing.T) {
+	now := time.Now()
+	measure := func(tool string, n int64) scan.Item {
+		return scan.Item{Kind: scan.ToolCache, Tool: tool, Size: scan.Size{Bytes: n}}
+	}
+	old := aggregate(scan.Result{Items: []scan.Item{measure("npm", 9000000)}}, now.Add(-48*time.Hour))
+	old.Rules = 6
+	next := aggregate(scan.Result{Items: []scan.Item{measure("npm", 2000000), measure("npx", 5000000)}}, now)
+	if got := compare([]sample{old, next}, filepath.Join(t.TempDir(), "history")); got != nil {
+		t.Fatal(got)
+	}
+}
+
+func TestStorageOutsideTrend(t *testing.T) {
+	s := aggregate(scan.Result{Items: []scan.Item{{Kind: scan.AgentStorage, Size: scan.Size{Bytes: 123}}}}, time.Now())
+	if s.Bytes != 0 || s.Records != 0 || len(s.Projects) > 0 {
+		t.Fatal(s)
+	}
+}

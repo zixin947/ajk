@@ -91,3 +91,9 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 扫描进度的 `scan.phase` 在读取记录时为 `records`，其余阶段为空。各阶段的 done 和 total 独立计数。
 
 清理时 /api/state 的 run.items 每项带 stagingPath，改名后清理失败且仍能确认位置时为暂存绝对路径，其他时候为空。暂存位置无法核实时，run.error 和该项 error 会提示原路径可能失效。此时历史意图内的暂存路径仅是最后已知位置。skipped 为 true 时显示 error 中的跳过原因，计入 run.done、run.skipped，不计入 run.failed。改名后原位置已移走的条目（含工作树和其内部条目）从 result.items 移除并重算合计，失败仍保留在 run.items。历史摘要 skipped 是执行时实际跳过的项数，零时省略，不含计划阶段未入选项，不计入成功和失败。历史摘要 pending 只统计读取时仍待核对的意图，详情 items[].pending=true 时仅提示核对原路径和 result.stagingPath、result.trashPath，不可当作已完成或自动恢复。明细的 settled 与 pending=true 互斥，不算清理成功。目录设备号和文件编号相同为 untouched，不比较修改时间；原位置换成其他对象为 replaced；原位置不存在且父目录身份一致为 gone。永久清理与回收站意图须先核对 parent.device 和 parent.inode，身份不符、目录缺失、读取出错或旧意图没有 parent 均保留待核对。中断的工具缓存命令返回 cache，不计入 pending。工作树仍待核对。判定条件见 [撤销](undo.md)。CLI 同样在失败行打印独立的暂存路径。
+
+macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 和 brew 显示 size.bytes 总占用，size.freeable 为 0 表示不计入计划，界面展示 notice，不能解释为预计释放 0 字节。brew 和不支持清理的 npx 使用 report-only。
+
+macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
+
+清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。

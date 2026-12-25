@@ -12,6 +12,7 @@ const (
 	Dependency   Kind = "dependency"
 	Build        Kind = "build"
 	Worktree     Kind = "worktree"
+	AgentStorage Kind = "agent-storage"
 	AgentLog     Kind = "agent-log"
 	AgentSession Kind = "agent-session"
 	AgentFile    Kind = "agent-file"
@@ -75,6 +76,11 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	projectLogPrefix       string
+	WorkspaceState         string            `json:"workspaceState,omitempty"`
+	LockReason             string            `json:"lockReason,omitempty"`
+	ProgramState           string            `json:"programState,omitempty"`
+	StorageKind            string            `json:"storageKind,omitempty"`
 	MadeBy                 *Origin           `json:"madeBy,omitempty"`
 	NoRecord               bool              `json:"noRecord,omitempty"`
 	Holders                []Holder          `json:"holders,omitempty"`

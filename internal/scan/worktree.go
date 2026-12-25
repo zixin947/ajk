@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,9 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return gitInput(ctx, dir, "", args...)
 }
 func gitInput(ctx context.Context, dir, input string, args ...string) (string, error) {
+	if MainUnavailable(dir) {
+		return "", errors.New("主仓库不可访问")
+	}
 	removing := len(args) == 3 && args[0] == "worktree" && args[1] == "remove"
 	limit := 5 * time.Second
 	if removing {
@@ -85,6 +89,9 @@ func identity(ctx context.Context, path string) (string, string) {
 	}
 	main, e := project(path)
 	if e != nil || main == "" || main == path {
+		return "", ""
+	}
+	if runtime.GOOS == "darwin" && !realDir(filepath.Join(main, ".git")) {
 		return "", ""
 	}
 	meta, e := git(ctx, path, "rev-parse", "--absolute-git-dir")
@@ -220,6 +227,11 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 		if _, err := os.Lstat(filepath.Join(meta, name)); err == nil {
 			if name == "locked" {
 				add("工作树已锁定")
+				if runtime.GOOS == "darwin" {
+					item.WorkspaceState = "locked"
+					item.ProgramState = "unknown"
+					item.LockReason = lockText(filepath.Join(meta, name))
+				}
 			} else {
 				add("Git 操作进行中 " + name)
 			}
@@ -284,7 +296,7 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 }
 
 func RemoveWorktree(ctx context.Context, home string, item Item) error {
-	if item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
+	if item.WorkspaceState != "" || item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
 		return fmt.Errorf("工作树身份未知")
 	}
 	if reason := CheckWorktree(ctx, home, &item); reason != "" {

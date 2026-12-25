@@ -35,7 +35,7 @@
 
 不列出系统临时目录和 T3 草稿本身。启用 T3 时，真实的 `~/.t3/scratch` 作为项目搜索根，内部依赖和产物按普通项目判断。
 
-- 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。只对含真实 `_cacache` 的已知缓存位置调用 npm，并显式传入 `--cache`。父目录直接含缓存时优先用父目录。
+- 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。在已知位置分别识别真实的 `_cacache` 和 macOS 的 `_npx`，显式传入父目录作为 `--cache`。Windows 保持父目录优先。
 
 ## macOS 项目来源
 
@@ -123,3 +123,15 @@ Windows 识别的 Agent 与 macOS 相同。位置、文件格式和表结构参�
 私有目录内仅对通过 Git 双向登记、公共目录和卷校验的工作树及其内部产物开放扫描，按最长匹配的插件目录归属。未登记目录和单向指针仍排除，Agent 目录本身或包含它的目录即使登记为工作树也排除。
 
 macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBrains、Android Studio 的 recentProjects.xml。每个来源最多 2048 项，合计约 3 秒。编辑器打开记录只帮助找目录，不作为 Agent 工作证据。
+
+## macOS 的只读占用明细
+
+完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读条目不参加趋势、提醒或清理授权。
+
+- Claude Code 的 [项目记录及子会话](https://code.claude.com/docs/en/sub-agents)、工具输出在 `~/.claude/projects` 一并统计，保留天数见 [cleanupPeriodDays](https://code.claude.com/docs/en/settings)。另列 `debug` 和 `file-history`，参见[更新记录](https://code.claude.com/docs/en/changelog)与[检查点说明](https://code.claude.com/docs/en/checkpointing)。Claude Desktop 的 [Cowork 虚拟机](https://support.claude.com/en/articles/17828685-run-your-endpoint-detection-and-response-edr-sensor-in-claude-cowork-on-claude-desktop) 路径依据[公开检测脚本](https://gist.github.com/nwlucas/3ad9447b57672c70107bf8d9d2569039)，仅统计 `~/Library/Application Support/Claude/vm_bundles` 中常规文件的 st_blocks × 512，不提供删除指引。
+- Codex 的 [会话和归档](https://github.com/openai/codex/tree/main/codex-rs/rollout) 以及 [SQLite 诊断库](https://github.com/openai/codex/blob/main/codex-rs/state/src/sqlite.rs) 分列，识别 `~/.codex/{sessions,archived_sessions,logs_1.sqlite,logs_2.sqlite}`。
+- OpenCode 的 [snapshot 源码](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/snapshot/index.ts) 和[数据库文档](https://opencode.ai/docs/troubleshooting/)对应 `~/.local/share/opencode/{snapshot,opencode.db}`。
+- Cursor 全局状态文件 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 的位置依据[公开脚本](https://gist.github.com/jameslk/a26297fc78205978858a035ada1a42e4)，不读取键值。
+- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
+
+Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
