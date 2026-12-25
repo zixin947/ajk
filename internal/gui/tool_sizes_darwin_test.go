@@ -82,3 +82,17 @@ func TestToolSizeRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyNpmSnapshot(t *testing.T) {
+	h := testenv.Home(t)
+	p, err := appdir.Resolve()
+	mustV(t, err)
+	c, err := p.ReadConfig()
+	mustV(t, err)
+	a := &api{result: &scan.Result{Schema: 1, Items: []scan.Item{{Kind: scan.ToolCache, Tool: "npm", Path: filepath.Join(h, ".npm"), Size: scan.Size{Bytes: 7000000}}, {Kind: scan.ToolCache, Tool: "go", Size: scan.Size{Bytes: 12}}}}, scannedAt: now()}
+	a.save(p, c)
+	_, a = newHandler(Options{})
+	if a.result == nil || len(a.result.Items) != 1 || a.result.Items[0].Tool != "go" || a.result.TotalBytes != 12 {
+		t.Fatal(a.result)
+	}
+}

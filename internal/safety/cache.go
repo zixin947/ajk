@@ -30,8 +30,19 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return 0, errors.New("缓存位置异常")
 	}
 	tool, _, _ := strings.Cut(i.Tool, "-")
+	npx := tool == "npx"
+	if npx {
+		tool = "npm"
+	}
+	root := i.Path
+	if tool == "npm" {
+		root = filepath.Dir(root)
+	}
 	args := map[string]string{"npm": "config get cache", "pnpm": "store path", "bun": "pm cache", "yarn": "cache dir", "pip": "cache dir", "go": "env GOCACHE"}
 	clean := map[string]string{"npm": "cache clean --force", "pnpm": "store prune", "bun": "pm cache rm", "yarn": "cache clean", "pip": "cache purge", "go": "clean -cache"}
+	if npx {
+		clean[tool] = "cache npx rm --force"
+	}
 	if i.Tool == "go-mod" {
 		args[tool] = "env GOMODCACHE"
 		clean[tool] = "clean -modcache"
@@ -44,8 +55,8 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		c, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		argv := strings.Fields(args)
-		if strings.HasPrefix(i.Tool, "npm-t3") {
-			argv = append(argv, "--cache", i.Path)
+		if tool == "npm" && (strings.Contains(i.Tool, "-t3") || strings.HasPrefix(args, "cache ")) {
+			argv = append(argv, "--cache", root)
 		}
 		cmd := quiet.Run(exec.CommandContext(c, bin, argv...))
 		cmd.Dir = home
@@ -54,8 +65,11 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return strings.TrimSpace(string(b)), e
 	}
 	target, e := run(args[tool], 10*time.Second)
-	if e != nil || !filepath.IsAbs(target) || !samePath(filepath.Clean(target), i.Path) {
+	if e != nil || !filepath.IsAbs(target) || !samePath(filepath.Clean(target), root) {
 		return 0, errors.New("工具报告的缓存路径不匹配")
+	}
+	if npx && (!scan.NpxSupported(ctx, home, bin) || cacheProcessBusy(ctx, i.Path)) {
+		return 0, errors.New("npx 正在使用、占用未知或命令不支持")
 	}
 	if err := verify(i); err != nil {
 		return 0, err
@@ -68,4 +82,12 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return 0, err
 	}
 	return max(0, i.Size.Estimate()-left), nil
+}
+
+// A node process can keep running a script after closing its source file.
+func cacheProcessBusy(ctx context.Context, path string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "command=").Output()
+	return err != nil || len(out) == 0 || strings.Contains(string(out), path+"/")
 }
