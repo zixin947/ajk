@@ -34,6 +34,7 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	onGrowth           func([]trend.AgentGrowth)
 	askedID, askedScan string
 	holding            bool
 	asked              map[holderKey]time.Time
@@ -490,6 +491,9 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
 		a.trend = trend.Record(paths, r, time.Now(), true)
+		if a.onGrowth != nil && a.trend != nil && len(a.trend.Agents) > 0 {
+			go a.onGrowth(a.trend.Agents)
+		}
 		a.save(paths, fresh)
 		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes, r.Items...)
 	}

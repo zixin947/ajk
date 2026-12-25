@@ -14,6 +14,7 @@ import (
 )
 
 type Update struct {
+	Growth   []trend.AgentGrowth
 	Free     uint64
 	Disk     string
 	Drives   map[string]int64
@@ -63,14 +64,17 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 		return fail(e)
 	}
 	result := scan.Run(home, cfg, nil)
+	var growth []trend.AgentGrowth
 	if ctx.Err() == nil {
-		trend.Record(p, result, now, true)
+		if v := trend.Record(p, result, now, true); v != nil {
+			growth = v.Agents
+		}
 	}
 	var plan clean.Plan
 	if e := plan.Prepare(ctx, p, home, result, nil, true); e != nil {
 		return fail(e)
 	}
-	u := Update{Bytes: plan.PlannedBytes, Notify: plan.PlannedBytes > r.Threshold, Warnings: plan.Warnings}
+	u := Update{Growth: growth, Bytes: plan.PlannedBytes, Notify: plan.PlannedBytes > r.Threshold, Warnings: plan.Warnings}
 	if perDrive != nil {
 		u.Drives = perDrive(planned(plan))
 	}

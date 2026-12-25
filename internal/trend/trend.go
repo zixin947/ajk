@@ -32,8 +32,9 @@ type Project struct {
 	Delta
 }
 type Trend struct {
-	Since time.Time `json:"since"`
-	Days  int       `json:"days"`
+	Agents []AgentGrowth `json:"agents,omitempty"`
+	Since  time.Time     `json:"since"`
+	Days   int           `json:"days"`
 	Delta
 	Projects []Project `json:"projects"`
 	Points   []Point   `json:"points"`
@@ -138,7 +139,7 @@ func (s sample) incomplete(root string) bool {
 	return false
 }
 func day(t time.Time) string { return t.Local().Format("2006-01-02") }
-func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
+func projectTrend(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 	if !recorded || len(r.Roots) == 0 {
 		return nil
 	}

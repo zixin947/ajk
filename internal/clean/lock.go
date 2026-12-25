@@ -28,3 +28,5 @@ func acquire(p appdir.Paths, name string) (func(), error) {
 
 // UsageLock is independent of the cleanup and scheduling locks.
 func UsageLock(p appdir.Paths) (func(), error) { return acquire(p, "usage.lock") }
+
+func GrowthLock(p appdir.Paths) (func(), error) { return acquire(p, "agent-notices.lock") }

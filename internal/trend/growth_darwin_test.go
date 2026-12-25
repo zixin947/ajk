@@ -1,0 +1,83 @@
+package trend
+
+import (
+	"encoding/json"
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+	"testing"
+	"time"
+)
+
+func TestAgentGrowth(t *testing.T) {
+	const g = int64(1 << 30)
+	for _, tc := range []struct {
+		name      string
+		base, add int64
+		hours     int
+		spike     bool
+	}{
+		{"large", 100 * g, 5 * g, 24, true}, {"half", 4 * g, 2 * g, 12, true}, {"small", g, g, 2, false}, {"below", 5 * g, 2 * g, 12, false}, {"late", 100 * g, 30 * g, 25, false}, {"drop", 10 * g, -g, 12, false}, {"rolling", 30 * g, 6 * g, 20, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testenv.Home(t)
+			p := appdir.Paths{State: h, Config: h}
+			start := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+			run := func(at time.Time, n int64, status string) []map[string]any {
+				r := scan.Result{Roots: []string{h}, ReadableRoot: true, Items: []scan.Item{{Kind: scan.AgentStorage, Agent: "codex", StorageKind: "log", Size: scan.Size{Status: status, Bytes: n}}, {Kind: scan.AgentSession, Agent: "codex", Size: scan.Size{Status: "complete", Bytes: n}}}}
+				data, _ := json.Marshal(Record(p, r, at, true))
+				var obj struct{ Agents []map[string]any }
+				json.Unmarshal(data, &obj)
+				return obj.Agents
+			}
+			if len(run(start, tc.base, "complete")) != 0 {
+				t.Fatal("first")
+			}
+			if tc.name == "rolling" {
+				run(start.Add(10*time.Hour), tc.base+3*g, "complete")
+			}
+			now := start.Add(time.Duration(tc.hours) * time.Hour)
+			a := run(now, tc.base+tc.add, "complete")
+			if len(a) != 1 || a[0]["net"] != float64(tc.add) || a[0]["spike"] != tc.spike || a[0]["bytes"] != float64(tc.base+tc.add) {
+				t.Fatal(a)
+			}
+			if len(run(now.Add(time.Hour), 1, "partial")) != 0 || len(run(now.Add(2*time.Hour), 100*g, "complete")) != 0 {
+				t.Fatal("partial baseline")
+			}
+		})
+	}
+}
+func TestAgentScopeReset(t *testing.T) {
+	h := testenv.Home(t)
+	p := appdir.Paths{State: h, Config: h}
+	now := time.Now()
+	prev := AppVersion
+	defer func() { AppVersion = prev }()
+	run := func(n int64) *Trend {
+		now = now.Add(time.Hour)
+		return Record(p, scan.Result{Items: []scan.Item{{Kind: scan.AgentStorage, Agent: "codex", StorageKind: "session", Size: scan.Size{Bytes: n, Status: "complete"}}}}, now, true)
+	}
+	run(100)
+	AppVersion = "upgrade"
+	if run(8<<30) != nil {
+		t.Fatal("upgrade")
+	}
+	cfg, e := p.ReadConfig()
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg.Roots = []string{h}
+	if e = p.SaveConfig(cfg); e != nil {
+		t.Fatal(e)
+	}
+	if run(18<<30) != nil {
+		t.Fatal("scope")
+	}
+	if v := run(24 << 30); v == nil || len(v.Agents) != 1 || !v.Agents[0].Spike || v.Agents[0].StorageKind != "session" {
+		t.Fatal(v)
+	}
+	Record(p, scan.Result{}, now.Add(time.Minute), true)
+	if run(35<<30) != nil {
+		t.Fatal("reappeared")
+	}
+}

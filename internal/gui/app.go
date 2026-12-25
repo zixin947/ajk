@@ -21,6 +21,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/reminder"
+	"github.com/zixin947/ajk/internal/trend"
 	"github.com/zixin947/ajk/internal/update"
 )
 
@@ -156,6 +157,7 @@ func RunApp(version string) error {
 	h := &host{notify: notifications.New()}
 	core, state := newHandler(Options{Version: version, Shell: "app"})
 	h.api = state
+	state.onGrowth = h.growth
 	if app := update.Desktop(version); app != nil {
 		state.up = &updater{app: app, updateState: updateState{Status: "idle"}, check: update.Check, prepare: app.Prepare}
 	}
@@ -344,7 +346,30 @@ func autoState() string {
 	return fmt.Sprint(s["lastRunAt"], s["nextRunAt"], s["skipped"], s["preview"])
 }
 
+func (h *host) growth(rows []trend.AgentGrowth) {
+	if len(rows) == 0 {
+		return
+	}
+	p, e := appdir.Resolve()
+	if e != nil {
+		return
+	}
+	reminder.NotifyGrowth(p, time.Now(), rows, func(a trend.AgentGrowth) bool {
+		name := map[string]string{"claudecode": "Claude Code", "codex": "Codex", "cursor": "Cursor", "gemini": "Gemini CLI", "opencode": "OpenCode"}[a.Agent]
+		if name == "" {
+			name = a.Agent
+		}
+		kind := map[string]string{"session": h.words("会话", "sessions"), "log": h.words("日志", "logs"), "snapshot": h.words("快照", "snapshots"), "vm": h.words("虚拟机", "virtual machines"), "database": h.words("数据库", "databases")}[a.StorageKind]
+		if kind == "" {
+			kind = h.words("其他数据", "other data")
+		}
+		title := fmt.Sprintf(h.words("%s 的占用增加了 %.1f GiB", "%s grew by %.1f GiB"), name, float64(a.Net)/(1<<30))
+		return h.tell("ajk-growth-"+a.Agent, title, fmt.Sprintf(h.words("过去 24 小时内增长最多的是%s。", "The largest increase in the last 24 hours was in %s."), kind))
+	})
+}
+
 func (h *host) remind(u reminder.Update) {
+	h.growth(u.Growth)
 	switch {
 	case u.Auto != nil:
 		h.auto(u.Auto)
