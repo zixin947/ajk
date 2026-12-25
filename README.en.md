@@ -26,7 +26,7 @@ AJK finds them, lists them by project, and ticks only what has **been left alone
 - **It stays out of your way.** Projects changed in the last 7 days are not ticked. Before cleaning, you are told what will need installing again, and with which command.
 - **It leaves your sessions alone.** Conversations, logs, settings and sign-ins are never cleaned. AJK only shows how big sessions and logs are.
 - **When in doubt, it keeps the file.** Anything tracked by Git, in use, found to hold keys, or that looks like your own stays.
-- **Everything happens on your computer.** No account and no uploads. AJK goes online only to look for and download new versions, and when you press the button to star it on GitHub. You can turn off the daily check in the app.
+- **Everything happens on your computer.** No sign-up and no uploads. AJK goes online only to look for and download new versions, and when you press the button to star it, which uses the `gh` signed in to GitHub on this computer. You can turn off the daily check in the app.
 
 ## Install
 
