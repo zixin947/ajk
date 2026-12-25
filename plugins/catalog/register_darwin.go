@@ -41,6 +41,15 @@ func init() {
 	add := func(id, dir string, db agent.Discover, records ...agent.Record) {
 		p := agent.Plugin{ID: id, Private: []string{dir}, ProjectRoots: db, Records: records, DiscoverRecords: true}
 		switch id {
+		case "gemini":
+			p.Storage = []agent.Storage{
+				{Kind: "other", Path: ".gemini/tmp", Note: "Gemini CLI 项目临时数据，包含会话记录"},
+			}
+		case "opencode":
+			p.Storage = []agent.Storage{
+				{Kind: "snapshot", Path: ".local/share/opencode/snapshot", Note: "OpenCode 文件快照"},
+				{Kind: "database", Path: ".local/share/opencode/opencode.db", Note: "OpenCode 本地数据库"},
+			}
 		case "orca":
 			p.HomeRelative = "orca/workspaces"
 		case "devin":

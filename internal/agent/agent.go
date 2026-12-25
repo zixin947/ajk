@@ -10,7 +10,9 @@ type Record struct {
 	Pattern string
 	Cwd     func([]byte) (string, error)
 }
+type Storage struct{ Kind, Path, Note string }
 type Plugin struct {
+	Storage         []Storage
 	Private         []string
 	DiscoverRecords bool
 	BranchPrefix    string

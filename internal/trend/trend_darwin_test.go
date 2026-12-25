@@ -153,3 +153,10 @@ func TestSplitCacheBaseline(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStorageOutsideTrend(t *testing.T) {
+	s := aggregate(scan.Result{Items: []scan.Item{{Kind: scan.AgentStorage, Size: scan.Size{Bytes: 123}}}}, time.Now())
+	if s.Bytes != 0 || s.Records != 0 || len(s.Projects) > 0 {
+		t.Fatal(s)
+	}
+}

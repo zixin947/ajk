@@ -207,3 +207,11 @@ func TestOwnDistExcluded(t *testing.T) {
 		t.Fatal(r.Items)
 	}
 }
+
+func TestAutoExcludesStorage(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-90 * 24 * time.Hour)
+	if eligible(scan.Item{Kind: scan.AgentStorage, DefaultSelected: true, Rebuildable: true, DeleteMode: scan.Permanent, Size: scan.Size{Status: "complete"}, LastActivity: old, ProjectActivity: stamp(old)}, now, 7) {
+		t.Fatal("storage in auto clean")
+	}
+}

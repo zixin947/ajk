@@ -167,9 +167,20 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 func (result *Result) Recount() {
 	result.TotalBytes, result.ReclaimableBytes = 0, 0
 	items := result.Items
+	var parents []int
+	for n, v := range items {
+		if v.Kind == Worktree || v.Kind == AgentStorage || v.Kind.BuildLike() || v.Kind == Dependency {
+			parents = append(parents, n)
+		}
+	}
 	for _, item := range items {
 		nested := false
-		for _, parent := range items {
+		for _, n := range parents {
+			parent := &items[n]
+			if parent.Kind == AgentStorage && item.Kind != AgentStorage && IsRecord(item) && (parent.Path == item.Path || contains(parent.Path, item.Path)) {
+				nested = true
+				break
+			}
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind.BuildLike() || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
@@ -384,7 +395,13 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			return false
 		}
 		f := footprint{content: info.Size()}
-		if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
+		if item.StorageKind == "vm" && allocatedSize != nil {
+			f.content, err = allocatedSize(path)
+			if err != nil {
+				t.incomplete = true
+				return false
+			}
+		} else if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
 			f.delta = m.privateSize() - f.content
 		}
 		if k == (key{}) {

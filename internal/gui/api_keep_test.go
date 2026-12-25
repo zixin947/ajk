@@ -289,7 +289,7 @@ func TestAutoSettings(t *testing.T) {
 
 func TestRecordPlan(t *testing.T) {
 	a := scanned(testenv.Home(t))
-	for _, k := range []scan.Kind{scan.AgentSession, scan.AgentLog} {
+	for _, k := range []scan.Kind{scan.AgentSession, scan.AgentLog, "agent-storage"} {
 		a.result.Items = []scan.Item{{ID: "old", Kind: k, DeleteMode: scan.Trash, DefaultSelected: true, Size: scan.Size{Bytes: 20}}}
 		if code, _ := post(t, a, "/api/plan", object{"scanId": "S", "ids": []string{"old"}}); code != 400 {
 			t.Error(code)

@@ -52,7 +52,8 @@ func TestSessionDiscovery(t *testing.T) {
 		t.Fatal(roots, warnings)
 	}
 	result := scan.Run(home, cfg, nil)
-	if len(result.Items) != 1 || !slices.Equal(result.Items[0].Project.Agents, []string{"claudecode", "codex"}) || result.Items[0].Agent != "" {
+	projects := slices.DeleteFunc(slices.Clone(result.Items), func(i scan.Item) bool { return i.Kind == scan.AgentStorage })
+	if len(projects) != 1 || !slices.Equal(projects[0].Project.Agents, []string{"claudecode", "codex"}) || projects[0].Agent != "" {
 		t.Fatal(result)
 	}
 	off := scan.RunWithDiscovery(home, cfg, nil, false)

@@ -72,6 +72,9 @@ func aggregate(r scan.Result, now time.Time) sample {
 		}
 	}
 	for _, i := range r.Items {
+		if i.Kind == scan.AgentStorage {
+			continue
+		}
 		if scan.IsRecord(i) {
 			s.Records += i.Size.Bytes
 			continue

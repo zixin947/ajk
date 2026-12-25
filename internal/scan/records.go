@@ -17,7 +17,9 @@ import (
 
 var deniedRecord = regexp.MustCompile(`(?i)(auth|credential|config|setting|secret|token|passwd|password|keychain|login|cookie|\.env)`)
 
-func IsRecord(i Item) bool { return i.Kind == AgentLog || i.Kind == AgentSession }
+func IsRecord(i Item) bool {
+	return i.Kind == AgentStorage || i.Kind == AgentLog || i.Kind == AgentSession
+}
 func RecordReader(f *os.File) (io.Reader, func(), error) {
 	if !strings.HasSuffix(f.Name(), ".zst") && !strings.HasSuffix(f.Name(), ".zstd") {
 		return f, func() {}, nil
