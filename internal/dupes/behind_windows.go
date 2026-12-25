@@ -77,6 +77,9 @@ func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 	return all, nil
 }
 
+// ownHome are the settings that say where an agent keeps its things.
+var ownHome = map[string]string{"claudecode": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+
 // talks lists all sessions there are: those a scan found, and the rest, such as
 // those of helpers. Claude keeps these in a folder named like the session. What
 // cannot be listed is an error, and so is a link, since a scan does not follow
@@ -94,12 +97,23 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 		if p.ID != "codex" && p.ID != "claudecode" {
 			continue
 		}
+		type place struct{ base, dir string }
+		var places []place
 		for _, r := range p.Records {
-			dir, ok, err := plainDir(home, r.Dir)
+			places = append(places, place{home, r.Dir})
+			// They may be told to keep them elsewhere, and a scan does not know.
+			if own := os.Getenv(ownHome[p.ID]); filepath.IsAbs(own) {
+				if _, dir, ok := strings.Cut(filepath.ToSlash(r.Dir), "/"); ok {
+					places = append(places, place{own, dir})
+				}
+			}
+		}
+		for i, r := range places {
+			dir, ok, err := plainDir(r.base, r.dir)
 			if err != nil {
 				return nil, errDeaf
 			}
-			if !ok {
+			if !ok || slices.ContainsFunc(places[:i], func(p place) bool { return strings.EqualFold(filepath.Join(p.base, p.dir), dir) }) {
 				continue
 			}
 			err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {

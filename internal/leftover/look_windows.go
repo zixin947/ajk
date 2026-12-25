@@ -195,7 +195,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 	}
 	v := &view{}
 	for _, t := range w.trees {
-		v.scenes = append(v.scenes, &scene{tree: t})
+		v.scenes = append(v.scenes, &scene{tree: t, homes: map[int]string{}})
 	}
 	for i, t := range talks {
 		if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
@@ -205,7 +205,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		// what it named. One that only looked around in another project says
 		// little about it: not what was handed over there, nor what is in use.
 		about := map[*tree]bool{}
-		home := strings.ToLower(filepath.ToSlash(cmp.Or(sessions[i].Folder, t.home))) + "/"
+		home := strings.TrimRight(strings.ToLower(filepath.ToSlash(strings.TrimPrefix(cmp.Or(sessions[i].Folder, t.home), `\\?\`))), "/") + "/"
 		for _, s := range v.scenes {
 			about[s.tree] = strings.HasPrefix(home, s.low)
 		}
@@ -228,6 +228,17 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				}
 			}
 		}
+		for _, m := range t.names {
+			if m.voice == user && m.plain && m.exact && !about[w.tree(m.n)] {
+				m.n.uses = append(m.n.uses, use{at: m.at, by: m.session}) // the user means to do something with it there
+			}
+		}
+		for _, u := range t.uses {
+			if here := about[w.tree(u.n)]; here || u.sure && u.did {
+				u.sure = u.sure && here // from elsewhere, it may only have been looked into
+				u.n.uses = append(u.n.uses, u.use)
+			}
+		}
 		for _, x := range t.shown {
 			if about[w.tree(x.n)] {
 				x.n.shown = append(x.n.shown, x.in)
@@ -235,13 +246,18 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		}
 		for _, x := range t.gifts {
 			if about[w.tree(x.n)] {
-				x.n.gifts = append(x.n.gifts, x.in.to)
+				x.n.gifts = append(x.n.gifts, x.in)
 			}
 		}
 		for _, s := range v.scenes {
 			if about[s.tree] {
+				s.homes[i] = home
+				if at := strings.Index(home, "/.claude/worktrees/"); at >= 0 {
+					s.homes[i] = home[:at+1]
+				}
 				s.turns = append(s.turns, t.turns...)
 				s.runs = append(s.runs, t.runs...)
+				s.edits = append(s.edits, t.edits...)
 				s.last = max(s.last, t.last)
 				s.spares = s.spares || t.spares
 				s.words = append(s.words, t.words...)
@@ -401,6 +417,9 @@ func (s *scene) read(ctx context.Context, w *woods) {
 				}
 			}
 		}
+		if code && n.parent != s.top && ownWalk.MatchString(low) {
+			found[i] = append(found[i], link{from: n, to: n.parent, open: true})
+		}
 		w.look(low, dir, starts, put)
 		one := joined(low)
 		if pack == nil {
@@ -485,6 +504,9 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			}
 			if l.exact && asks(l.from) {
 				s.ties = append(s.ties, tie{l.from, l.to})
+			}
+			if l.open && l.to.dir && asks(l.from) {
+				s.roams = append(s.roams, tie{l.from, l.to})
 			}
 			// A folder's own texts do not make it needed elsewhere.
 			away := l.from.shed() != l.to.shed()

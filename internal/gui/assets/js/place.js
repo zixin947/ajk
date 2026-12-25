@@ -8,7 +8,8 @@ import { kindOf } from "./model.js";
 const name = (path) => path.split(/[\\/]/).pop();
 const say = (text) => h("p", { class: "say" }, text);
 
-async function copy(text, shown, done, failed) {
+// shown is where the text stands on the page.
+export async function copy(text, shown, done, failed) {
   try { await navigator.clipboard.writeText(text); } catch {
     // A page at an address the browser does not call secure, as the desktop
     // app's may be, has no clipboard. What is selected can still be copied.

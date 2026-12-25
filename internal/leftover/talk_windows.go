@@ -81,12 +81,15 @@ type span struct {
 	from, to int64
 	works    [workCount]bool
 	brings   bool // it takes something from elsewhere, which may be the only one now
+	idle     bool // it only looks around, or reads
 	by       int  // the session
 }
 
 // talk is what one session says, already matched against the trees.
 type talk struct {
 	turns, runs []span
+	edits       []span // when it wrote to a file
+	uses        []used
 	last        int64
 	names       []named
 	shown       []showing // folders an agent named when it was done
@@ -187,6 +190,8 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 // broken hears a line that was cut off, or that two programs wrote into. Who
 // said it is not known, so what must stay is taken for the word of the user.
 func (h *hearer) broken(line []byte) {
+	defer func(alone bool) { h.alone = alone }(h.alone)
+	h.alone = true // nor that anyone was there
 	h.hear(user, strings.ToLower(raw.Replace(string(coded_.ReplaceAll(line, nil)))), "", false, [workCount]bool{})
 }
 
@@ -204,6 +209,7 @@ type hearer struct {
 	t      *talk
 	id     int
 	person bool // it is the user who asks
+	alone  bool // but not by hand: nobody has to be there
 	woods  *woods
 	home   *tree   // where the agent was started. Outside of all, it is a tree of its own
 	guest  []*tree // others, where it made something
@@ -216,6 +222,7 @@ type hearer struct {
 	lastAt int64
 	said   int  // the words before this turn
 	wants  bool // the user spoke of takes, and may have asked for them
+	offers bool // the agent ended with the offer to cut another one
 	turn   int64
 	now    int64
 	was    int64 // the line before
@@ -284,10 +291,11 @@ func (h *hearer) handOver() {
 
 func (h *hearer) run(id, text, cwd string, code bool) {
 	h.last = ""
-	low := strings.ToLower(text)
+	h.latest(func(w *remark) { w.looked = true })
+	low := spoken.ReplaceAllString(strings.ToLower(text), " ")
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: takes.MatchString(low), by: h.id})
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: takes.MatchString(low), idle: glance(unwrap(low)), by: h.id})
 	low = expand(low)
 	if wipes.MatchString(low) {
 		if h.wiped == nil {
@@ -295,7 +303,29 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 		}
 		h.wiped[id] = low
 	}
+	first := len(h.t.names)
 	h.hear(command, low, cwd, code, w)
+	if low = unwrap(low); glance(low) {
+		return
+	}
+	heard := h.t.names[first:]
+	if rest := busily(low); len(rest) < len(low) {
+		low, heard = rest, nil
+		h.woods.find(low, cmp.Or(cwd, h.cwd), code, func(n *node, exact bool) {
+			heard = append(heard, named{n, mention{voice: command, exact: exact}})
+		})
+	}
+	h.uses(low, cwd, code, heard)
+}
+
+// spoken is the message of a commit, which names things and uses none.
+var spoken = regexp.MustCompile(`\bcommit\b[^\n;|&"']*?\s(?:-[a-z]*m|--message)[ =]*(?:\\"(?:[^\\]|\\[^"])*\\"|"(?:[^"\\]|\\.)*"|'[^']*')`)
+
+// writes hears what an agent writes into a file.
+func (h *hearer) writes(low string) {
+	first := len(h.t.names)
+	h.hear(script, low, "", false, [workCount]bool{})
+	h.uses(low, "", false, h.t.names[first:])
 }
 
 func (h *hearer) back(id string) {
@@ -416,9 +446,9 @@ func (h *hearer) gave(low string, here []*node, home *tree) {
 	goes := false
 	for _, line := range lines {
 		// A list of what may go hands nothing over. What a film was made of is not
-		// for the user either, unless they asked for it.
+		// for the user either, unless they asked for it, nor is what git passes over.
 		goes = goes || mayGo.MatchString(line)
-		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line)) {
+		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line) || strings.Contains(line, "gitignore")) {
 			continue
 		}
 		named := map[*node]bool{}
@@ -431,7 +461,7 @@ func (h *hearer) gave(low string, here []*node, home *tree) {
 		}
 		for n := range named {
 			if (all || !way[n]) && (n.dir || asked(n, line)) && plainly(n, line) {
-				h.t.gifts = append(h.t.gifts, showing{n, span{to: h.now}})
+				h.t.gifts = append(h.t.gifts, showing{n, span{to: h.now, by: h.id}})
 			}
 		}
 	}
@@ -556,7 +586,7 @@ func (h *hearer) refused(id string) {
 // codex hears a line, and says whether it could be read.
 func (h *hearer) codex(line []byte) bool {
 	// Most lines are measurements and repeat what others say.
-	if !bytes.Contains(line, []byte(`"response_item"`)) && !bytes.Contains(line, []byte(`"task_`)) && !bytes.Contains(line, []byte(`"turn_`)) {
+	if !bytes.Contains(line, []byte(`"response_item"`)) && !bytes.Contains(line, []byte(`"session_meta"`)) && !bytes.Contains(line, []byte(`"task_`)) && !bytes.Contains(line, []byte(`"turn_`)) {
 		return true
 	}
 	var e struct {
@@ -565,6 +595,7 @@ func (h *hearer) codex(line []byte) bool {
 		Payload   struct {
 			Type, Role, Name, Input, Arguments string
 			Cwd                                string
+			Source                             json.RawMessage
 			CallID                             string `json:"call_id"`
 			Last                               string `json:"last_agent_message"`
 			Content                            []struct{ Text string }
@@ -578,6 +609,12 @@ func (h *hearer) codex(line []byte) bool {
 	p := e.Payload
 	if e.Type == "turn_context" && p.Cwd != "" {
 		h.cwd = p.Cwd
+	}
+	if e.Type == "session_meta" {
+		// Another agent asks a helper, and a program what runs without anybody.
+		h.person = h.person && !bytes.Contains(p.Source, []byte(`"subagent"`))
+		h.alone = h.alone || bytes.Equal(p.Source, []byte(`"exec"`))
+		return true
 	}
 	var none [workCount]bool
 	switch e.Type + "/" + p.Type {
@@ -605,6 +642,8 @@ func (h *hearer) codex(line []byte) bool {
 		} else if p.Role == "user" && strings.TrimSpace(text) != "" {
 			h.handOver()
 			h.hear(user, text, "", false, none)
+		} else if p.Role == "user" && bytes.Contains(line, []byte(`"input_image"`)) {
+			h.present()
 		}
 	case "response_item/custom_tool_call":
 		if p.Name == "apply_patch" {
@@ -631,6 +670,9 @@ func (h *hearer) codex(line []byte) bool {
 			return true
 		}
 		if json.Unmarshal([]byte(p.Arguments), &a) == nil {
+			if a.Cmd == nil && a.Command == nil {
+				h.tool(p.Name, arguments(p.Arguments))
+			}
 			h.run(p.CallID, flat(a.Cmd)+"\n"+flat(a.Command), a.Workdir, false)
 		} else {
 			h.run(p.CallID, p.Arguments, "", true)
@@ -647,14 +689,20 @@ func (h *hearer) codex(line []byte) bool {
 // tagged is what a program puts into a message: the state of the computer, or
 // where a picture was. The user may write in the same way, so these are only the
 // ones that are known.
-var tagged = regexp.MustCompile(`(?s)^\s*<((?:task-|user-prompt-|subagent[-_]|local-command-|command-|bash-|ide_|system-|environment_|turn_|app-|collaboration_|skills?_|plugins?_)[a-z_-]+|image|skill|external_browser_tabs|permissions)[^>]*>(?:.*?</([a-z_-]+)>)?`)
+var tagged = regexp.MustCompile(`(?s)^\s*<((?:task-|scheduled-|teammate-|agent-|cross-session-|channel-|user-prompt-|subagent[-_]|local-command-|command-|bash-|ide_|system-|environment_|turn_|app-|collaboration_|skills?_|plugins?_)[a-z_-]+|image|skill|external_browser_tabs|permissions)[^>]*>(?:.*?</([a-z_-]+)>)?`)
 
 // given is what the user wrote behind a command.
 var given = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
 
+// orders are what codex sends along out of AGENTS.md.
+var orders = regexp.MustCompile(`(?s)^\s*# AGENTS\.md instructions.*?</INSTRUCTIONS>`)
+
+// ran is a command the user gave by hand.
+var ran = regexp.MustCompile(`(?s)<bash-input>(.*?)</bash-input>`)
+
 // typed is a message without what a program put before it.
 func typed(s string) string {
-	s = given.ReplaceAllString(s, "$1")
+	s = given.ReplaceAllString(orders.ReplaceAllString(s, ""), "$1")
 	if strings.HasPrefix(strings.TrimSpace(s), "[Request interrupted") {
 		return ""
 	}
@@ -676,7 +724,8 @@ func typed(s string) string {
 }
 
 func (h *hearer) patch(input string) {
-	h.hear(script, strings.ToLower(input), "", false, [workCount]bool{})
+	h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
+	h.writes(strings.ToLower(input))
 	for _, line := range strings.Split(input, "\n") {
 		for _, mark := range []string{"*** Add File: ", "*** Update File: ", "*** Move to: "} {
 			if name, ok := strings.CutPrefix(strings.TrimSpace(line), mark); ok {
@@ -712,6 +761,9 @@ func (h *hearer) claude(line []byte) bool {
 		Content   string
 		Type, Cwd string
 		IsMeta    bool
+		Aside     bool   `json:"isSidechain"`
+		Entry     string `json:"entrypoint"`
+		Origin    json.RawMessage
 		Summary   bool `json:"isCompactSummary"`
 		Message   struct {
 			Content json.RawMessage
@@ -724,8 +776,12 @@ func (h *hearer) claude(line []byte) bool {
 	var none [workCount]bool
 	if e.Type == "queue-operation" && e.Operation == "enqueue" && !strings.HasPrefix(strings.TrimSpace(e.Content), "<") {
 		// What the user says while the agent is at work.
+		// So does what repeats itself, with nobody there.
 		h.stamp(e.Timestamp)
+		was := h.alone
+		h.alone = true
 		h.hear(user, strings.ToLower(e.Content), "", false, none)
+		h.alone = was
 	}
 	if e.Type != "user" && e.Type != "assistant" {
 		return true
@@ -736,6 +792,11 @@ func (h *hearer) claude(line []byte) bool {
 	}
 	if e.Summary {
 		return true // it repeats what others said
+	}
+	h.alone = strings.HasPrefix(e.Entry, "sdk")
+	if e.Type == "user" && (e.Aside || !human(e.Origin)) {
+		defer func(person bool) { h.person = person }(h.person)
+		h.person = false
 	}
 	var plain string
 	if json.Unmarshal(e.Message.Content, &plain) == nil {
@@ -767,8 +828,13 @@ func (h *hearer) claude(line []byte) bool {
 			case e.Type == "assistant":
 				h.says(text)
 			}
+		case "image":
+			if e.Type == "user" && !e.IsMeta {
+				h.present()
+			}
 		case "tool_use":
 			h.last = ""
+			h.latest(func(w *remark) { w.looked = true })
 			if h.turn == 0 {
 				h.turn = h.now
 			}
@@ -777,10 +843,17 @@ func (h *hearer) claude(line []byte) bool {
 				if p.Name == "Read" {
 					v = command
 				}
+				if v == command {
+					if k := kindOf(name); k == media || k == picture {
+						h.useOf(name)
+					}
+				} else {
+					h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
+				}
 				h.hear(v, strings.ToLower(name), "", false, none)
 				for _, key := range []string{"content", "new_string"} {
 					if body, _ := p.Input[key].(string); body != "" {
-						h.hear(script, strings.ToLower(body), "", false, none)
+						h.writes(strings.ToLower(body))
 					}
 				}
 				continue
@@ -792,6 +865,8 @@ func (h *hearer) claude(line []byte) bool {
 			}
 			if c, _ := p.Input["command"].(string); c != "" {
 				h.run(p.ID, c, "", false)
+			} else {
+				h.tool(p.Name, p.Input)
 			}
 		case "tool_result":
 			h.back(p.Use)
@@ -811,9 +886,31 @@ func (h *hearer) claude(line []byte) bool {
 // typed hears a message of the user. Programs send some in the same way, and
 // these are no answer to anything.
 func (h *hearer) typed(text string) {
+	for _, m := range ran.FindAllStringSubmatch(text, 20) {
+		h.useOf(m[1])
+	}
+	command := ran.MatchString(text) || strings.Contains(text, "<command-name>") && !inbuilt.MatchString(text)
 	if text = typed(text); strings.TrimSpace(text) != "" {
 		h.hear(user, strings.ToLower(text), "", false, [workCount]bool{})
+	} else if command {
+		h.present()
 	}
+}
+
+// inbuilt are commands no agent hears of, and one that goes on by itself.
+var inbuilt = regexp.MustCompile(`<command-name>/?(?:clear|compact|model|config|exit|quit|resume|login|logout|cost|usage|status|mcp|help|context|effort|fast|loop)</command-name>`)
+
+// present notes that the user was there, and said nothing in words.
+func (h *hearer) present() {
+	if h.person && !h.alone {
+		h.t.words = append(h.t.words, remark{span: span{from: h.now, to: h.now, by: h.id}, there: true})
+	}
+}
+
+// human says that somebody typed a message, going by where it says it is from.
+func human(origin json.RawMessage) bool {
+	var o struct{ Kind string }
+	return json.Unmarshal(origin, &o) != nil || o.Kind == "" || o.Kind == "human"
 }
 
 // picked is a question an agent asked, with what the user chose.

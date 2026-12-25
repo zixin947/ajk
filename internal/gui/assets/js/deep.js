@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { t, lang } from "./i18n.js";
+import { t, lang, reason } from "./i18n.js";
 import { toast } from "./dom.js";
 import { store, explain } from "./store.js";
 
@@ -55,6 +55,8 @@ export function say(error) {
   if (!["busy", "root", "gone", "empty"].includes(error.code)) return explain(error);
   return (lang() === "zh" && error.message) || t("deep.err." + error.code);
 }
+// Shows one of the places of a list in Explorer. list: "left" or "deep".
+export const show = (list, path) => api(`${list}/reveal`, { path }).catch((error) => toast(error.code === "absent" ? reason(error.message).join(" ") : error.code === "reveal" ? t("err.http") : say(error), "bad"));
 const loud = (error) => { toast(say(error), "bad"); throw error; };
 
 // Explorer copies a path with quotes around it, and others end it with a slash.

@@ -343,11 +343,27 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		if a.result != nil {
 			for _, i := range a.result.Items {
 				if i.ID == q.ID && i.WorkspaceState != "registration-only" {
+					if showFile != nil {
+						a.mu.Unlock() // the first one takes a while
+						_, absent := os.Lstat(i.Path)
+						var err error
+						if absent == nil {
+							err = showFile(i.Path)
+						}
+						a.mu.Lock()
+						switch {
+						case absent != nil:
+							problem(w, 404, "absent", "已经不在了")
+						case err != nil:
+							problem(w, 500, "reveal", "无法打开资源管理器")
+						default:
+							a.state(w, paths, cfg, home)
+						}
+						return
+					}
 					cmd := exec.Command("xdg-open", filepath.Dir(i.Path))
 					if runtime.GOOS == "darwin" {
 						cmd = exec.Command("open", "-R", i.Path)
-					} else if runtime.GOOS == "windows" {
-						cmd = exec.Command("explorer.exe", "/select,", i.Path)
 					}
 					if err := cmd.Start(); err != nil {
 						problem(w, 500, "reveal", "无法打开目录")

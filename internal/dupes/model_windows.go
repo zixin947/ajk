@@ -2,6 +2,7 @@ package dupes
 
 import (
 	"context"
+	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
@@ -44,6 +45,12 @@ type Unit struct {
 	AltMentioned int      `json:"altMentioned"`
 	Signs        []string `json:"signs,omitempty"` // why it was taken for a leftover
 	Root         string   `json:"root,omitempty"`  // the project, in a look at several
+
+	// Of the takes of a film: when they were used last, the days the user worked on
+	// the project since, and whether these are enough to have it ticked.
+	Since *time.Time `json:"since,omitempty"`
+	Days  int        `json:"days"`
+	Tick  bool       `json:"tick"`
 
 	f            *finder
 	low, keepLow string

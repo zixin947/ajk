@@ -42,6 +42,10 @@ type Options struct {
 // elsewhere.
 var platformAPI func(*api) http.HandlerFunc
 
+// showFile shows something in the file manager of a platform that needs more than a
+// command for it. nil elsewhere.
+var showFile func(path string) error
+
 func Handler(o Options) http.Handler {
 	h, _ := newHandler(o)
 	return h

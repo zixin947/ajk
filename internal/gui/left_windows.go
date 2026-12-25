@@ -7,8 +7,10 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/scan"
 )
 
 // left follows every scan with a look at the projects it found: what agents
@@ -34,7 +36,18 @@ func (l *left) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if status, code, msg := l.clean(q.ID, q.Picks); status != 0 {
-			problem(w, status, code, msg)
+			problem(w, status, code, strings.Replace(msg, "重新检查", "重新扫描", 1))
+			return
+		}
+	case "POST /api/left/reveal":
+		var q struct{ Path string }
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+		if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
+			problem(w, 400, "json", "请求格式错误")
+			return
+		}
+		if status, code, msg := l.reveal(q.Path); status != 0 {
+			problem(w, status, code, strings.Replace(msg, "重新检查", "重新扫描", 1))
 			return
 		}
 	default:
@@ -44,7 +57,20 @@ func (l *left) serve(w http.ResponseWriter, r *http.Request) {
 	l.mu.Lock()
 	v := l.snapshot()
 	l.mu.Unlock()
+	v.Units = unprotected(v.Units)
 	reply(w, 200, v)
+}
+
+// unprotected leaves out what the user said since must never go. What went
+// already stays, as the page counts it.
+func unprotected(units []deepUnit) []deepUnit {
+	o, err := deepOptions()
+	if err != nil || len(o.Config.Protect.Paths)+len(o.Config.Protect.Projects) == 0 {
+		return units // nothing is cleaned without the settings
+	}
+	return slices.DeleteFunc(units, func(u deepUnit) bool {
+		return u.Gone == "" && scan.Protected(o.Config.Protect, scan.Item{Path: u.Path})
+	})
 }
 
 // follow starts a look when there is a scan it has not been to yet, or when the

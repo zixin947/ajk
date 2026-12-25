@@ -7,17 +7,22 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 // scene is a tree together with what the sessions say about it.
 type scene struct {
 	*tree
-	turns, runs []span   // sorted by start
-	last        int64    // when an agent last worked on it
-	ties        []tie    // which texts name which places by a path that leads there
-	blind       error    // a script or a note that could not be read
-	words       []remark // what was said of films
-	spares      bool     // the user wants the takes of films kept
+	turns, runs []span         // sorted by start
+	edits       []span         // when an agent wrote to a file
+	last        int64          // when an agent last worked on it
+	ties        []tie          // which texts name which places by a path that leads there
+	roams       []tie          // which scripts go through which folders
+	blind       error          // a script or a note that could not be read
+	words       []remark       // what was said of films
+	spares      bool           // the user wants the takes of films kept
+	homes       map[int]string // where a session was opened, spelled as in low
 }
 
 // lastly marks what an agent made last before the user spoke again, with all of
@@ -175,7 +180,12 @@ func (s *scene) trace() {
 		// nothing fetched is somebody's own.
 		pinned := pinning(n.name) && !library(n)
 		alien := n.bytes > 0 && !byItself(n.name) && (!f.made || n.write > n.born+slack && !working(n.write) || f.brought || n.older(f.by))
+		// What nothing fetched may be the only one. A browser has some of its own.
+		key := !byItself(n.name) && n.ages == 0 && (check.Entry(n.name, true) != "" || check.DatabaseName(n.name) != "") && !library(n) && !n.browsed()
 		for d := n; d != nil; d = d.parent {
+			if key {
+				d.keys++
+			}
 			if alien {
 				d.alien++
 			}

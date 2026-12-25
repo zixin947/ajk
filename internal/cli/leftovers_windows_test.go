@@ -105,11 +105,61 @@ func TestLeftoverTakes(t *testing.T) {
 		return out.String()
 	}
 	text := call("")
-	if !strings.Contains(text, filepath.Join(root, "temp")) || !strings.Contains(text, "成片已经做好") || !strings.Contains(text, "删了只能重新录制") {
+	if !strings.Contains(text, filepath.Join(root, "temp")) || !strings.Contains(text, "成片已经做好") || !strings.Contains(text, "删了只能重新录制") || !strings.Contains(text, "之后还没用过这个项目的对话") {
 		t.Fatal(text)
 	}
 	id, _, _ := strings.Cut(text, " ")
 	if text := call("\n", "--id", id); !strings.Contains(text, "已取消") || !strings.Contains(text, "删了只能重新录制") {
 		t.Fatal(text)
+	}
+}
+
+// Once the user worked on the project on three more days without them, whoever
+// reads the list learns that they may be ticked, since when, and why.
+func TestLeftoverTakesAfterThreeDays(t *testing.T) {
+	home := testenv.Home(t)
+	testenv.Takes(t, home)
+	talks, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "film", "*.jsonl"))
+	if err != nil || len(talks) != 1 {
+		t.Fatal(talks, err)
+	}
+	talk, err := os.ReadFile(talks[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first struct {
+		Cwd       string
+		Timestamp time.Time
+	}
+	if err := json.Unmarshal(talk[:bytes.IndexByte(talk, '\n')], &first); err != nil {
+		t.Fatal(err)
+	}
+	for day, want := range []bool{false, false, true} {
+		at := first.Timestamp.AddDate(0, 0, day+2)
+		for i, line := range []map[string]any{
+			{"type": "user", "message": map[string]any{"content": "把首页的按钮改成蓝色"}},
+			{"type": "assistant", "message": map[string]any{"stop_reason": "tool_use", "content": []any{map[string]any{"type": "tool_use", "id": "b", "name": "Bash", "input": map[string]any{"command": "npm run build"}}}}},
+			{"type": "assistant", "message": map[string]any{"stop_reason": "end_turn", "content": []any{map[string]any{"type": "text", "text": "改好了。"}}}},
+		} {
+			line["cwd"], line["timestamp"] = first.Cwd, at.Add(time.Duration(i)*time.Second).Format(time.RFC3339Nano)
+			b, _ := json.Marshal(line)
+			talk = append(append(talk, b...), '\n')
+		}
+		if err := os.WriteFile(talks[0], talk, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out, errs bytes.Buffer
+		if got := runLeftovers([]string{"--json"}, strings.NewReader(""), false, &out, &errs); got != 0 {
+			t.Fatal(got, errs.String())
+		}
+		var report struct{ Units []map[string]any }
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || len(report.Units) != 1 {
+			t.Fatal(err, out.String())
+		}
+		u := report.Units[0]
+		since, err := time.Parse(time.RFC3339, fmt.Sprint(u["since"]))
+		if err != nil || since.Sub(first.Timestamp).Abs() > time.Minute || u["days"] != float64(day+1) || u["tick"] != want {
+			t.Errorf("day %d: %v", day+1, u)
+		}
 	}
 }

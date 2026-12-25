@@ -203,7 +203,11 @@ func (f *finder) join(units []*Unit, leaves []leftover.Leaf) []*Unit {
 			kind = "archive"
 		}
 		h := sha256.Sum256([]byte(f.real[low] + "\x00" + Left))
-		units = append(units, &Unit{ID: hex.EncodeToString(h[:8]), Path: f.real[low], low: low, Kind: kind, Why: Left, Bytes: l.Bytes, Files: l.Files, Signs: l.Signs})
+		u := &Unit{ID: hex.EncodeToString(h[:8]), Path: f.real[low], low: low, Kind: kind, Why: Left, Bytes: l.Bytes, Files: l.Files, Signs: l.Signs, Days: l.Days, Tick: l.Tick}
+		if !l.Since.IsZero() {
+			u.Since = &l.Since
+		}
+		units = append(units, u)
 	}
 	return units
 }

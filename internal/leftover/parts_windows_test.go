@@ -63,7 +63,8 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 		"in a note":                      {old, handedOver, func(j *job) { j.write("README.md", "`temp/takes` 不要删\n") }, false},
 		"with a picture out of there":    {old, handedOver + "\n\n![预览](temp/takes/preview.jpg)", func(j *job) { j.made(thing{`temp\takes\preview.jpg`, 0.1, 12}) }, true},
 		"listed as what may go":          {old, handedOver + "\n\n下面这些可以直接删：\n\n| 文件 | 大小 |\n|---|---|\n| `temp/takes/` 里的 6 个视频 | 120 MB |", nil, true},
-		"this week":                      {3, handedOver, nil, false},
+		"a day ago":                      {1, handedOver, nil, false},
+		"this week":                      {3, handedOver, nil, true},
 		"no film":                        {old, "录好了，还没有剪。", func(j *job) { j.gone(`成片\演示.mp4`) }, false},
 		"nobody was told of it":          {old, "先到这里。", nil, false},
 		"only a sample":                  {old, handedOver, func(j *job) { j.gone(`成片\演示.mp4`); j.made(thing{`成片\演示.mp4`, 2, 14}) }, false},
@@ -151,7 +152,7 @@ func TestVideosAmongOthers(t *testing.T) {
 		want []string
 	}{
 		"takes":     {9, nil, []string{`temp\sdk.zip`, `temp\takes`}},
-		"this week": {3, nil, []string{`temp\sdk.zip`}},
+		"this week": {3, nil, []string{`temp\sdk.zip`, `temp\takes`}},
 		"wanted":    {9, func(j *job) { j.end(handedOver); j.ask("录屏还要用") }, []string{`temp\sdk.zip`}},
 		"no film":   {9, func(j *job) { j.gone(`成片\演示.mp4`) }, []string{`temp\sdk.zip`}},
 	} {

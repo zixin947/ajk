@@ -159,6 +159,8 @@ func (d *deep) serve(w http.ResponseWriter, r *http.Request) {
 		d.stop()
 	case "POST /api/deep/clean":
 		status, code, msg = d.clean(q.ID, q.Picks)
+	case "POST /api/deep/reveal":
+		status, code, msg = d.reveal(q.Path)
 	default:
 		status, code, msg = 404, "missing", "接口不存在"
 	}
@@ -254,6 +256,25 @@ func (d *deep) start(path string) (int, string, string) {
 			}
 		})
 	}()
+	return 0, "", ""
+}
+
+// reveal shows one of the places on the list, and no other. For one that is gone
+// Explorer would open some folder that has nothing to do with it.
+func (d *deep) reveal(path string) (int, string, string) {
+	d.mu.Lock()
+	listed := slices.ContainsFunc(d.view.Units, func(u deepUnit) bool { return path != "" && (u.Path == path || u.Keep == path) }) ||
+		slices.ContainsFunc(d.view.Places, func(p dupes.Place) bool { return p.Path == path })
+	d.mu.Unlock()
+	if !listed {
+		return 409, "gone", "请重新检查"
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return 404, "absent", "已经不在了"
+	}
+	if showFile(path) != nil {
+		return 500, "reveal", "无法打开资源管理器"
+	}
 	return 0, "", ""
 }
 

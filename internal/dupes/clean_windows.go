@@ -359,7 +359,10 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 		if c.unsure {
 			return 0, errUnsure
 		}
-		if !slices.ContainsFunc(c.idle, func(l leftover.Leaf) bool { return under(strings.ToLower(l.Path), goes) }) {
+		// Nor may anybody have used it since, if that is what it goes by.
+		if !slices.ContainsFunc(c.idle, func(l leftover.Leaf) bool {
+			return under(strings.ToLower(l.Path), goes) && (l.Tick || !u.Tick) && (u.Since == nil || !l.Since.After(*u.Since))
+		}) {
 			return 0, errUsed
 		}
 	case u.pack == nil:

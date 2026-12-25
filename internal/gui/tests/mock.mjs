@@ -537,6 +537,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       }, readMs / phases.length);
       return whole;
     },
+    // absent: what somebody has removed since.
+    "left/reveal"({ path }) { if (left.absent?.includes(path)) throw refuse(404, "absent", "已经不在了"); return rest; },
+    "deep/reveal": () => whole,
     "deep/cancel"() { clearInterval(work); if (whole.status === "reading") whole = noDeep; return whole; },
     "deep/clean"({ id, picks }) {
       if (id !== whole.id || whole.status !== "done") throw refuse(409, "gone", "检查结果已经过期");

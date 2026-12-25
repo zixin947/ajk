@@ -2,7 +2,9 @@ import { h, add, icon, mark, button } from "../dom.js";
 import { t, reason } from "../i18n.js";
 import { size, sizeParts, tilde } from "../format.js";
 import { store, hold } from "../store.js";
-import { deep, look, start, cancel, clean, say } from "../deep.js";
+import { deep, look, start, cancel, clean, say, show } from "../deep.js";
+import { onOther, ticks } from "../menu.js";
+import { goTo } from "./left.js";
 import { folderForm } from "../folder.js";
 import { sheet } from "../sheet.js";
 import { count as countTo, countFigure } from "../motion.js";
@@ -153,9 +155,9 @@ export function deepView() {
     const s = model.side(u, which), can = which === "path" || u.alt;
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("deep.tick", { name: rel(s.path) }), onchange: () => pick([[u, which]], box.checked) });
     const slot = h("span", { class: "slot" }), note = h("span", { class: "cover" }), refused = h("span", { class: "why full" });
-    const row = h("div", { class: "item twin", onclick: (e) => { if (e.target.closest("button, input") || !box.isConnected || box.disabled || getSelection().toString()) return; box.click(); } }, slot,
+    const row = h("div", { class: "item twin", oncontextmenu: onOther(rel(s.path), (e) => goTo(s.path, e.currentTarget, () => show("deep", s.path), lone && (() => show("deep", u.keep)))), onclick: (e) => { if (e.target.closest("button, input") || !box.isConnected || box.disabled || !ticks(e)) return; box.click(); } }, slot,
       h("div", { class: "what" }, h("span", { class: "name full" }, base(s.path), h("em", {}, t("deep.kind." + (["dir", "archive"].includes(s.kind) ? s.kind : "file")))),
-        rel(s.path) !== base(s.path) && full(s.path), lone && full(u.keep, t("deep.stays")), lone && why(u) && h("span", { class: (u.why === "packed" ? "why" : "path") + " full" }, why(u)), mentions(s), note, lone && refused),
+        rel(s.path) !== base(s.path) && full(s.path), lone && full(u.keep, t("deep.stays"), "path stays"), lone && why(u) && h("span", { class: (u.why === "packed" ? "why" : "path") + " full" }, why(u)), mentions(s), note, lone && refused),
       h("span", { class: "num" }, s.bytes > 0 && size(s.bytes), s.kind === "dir" && s.files > 0 && h("small", {}, t("records.files", { n: s.files }))));
     rows.push({ update: () => {
       const { gone, warning } = now(u), picked = deep.picks.get(u.id), here = gone === which, block = !gone && can && picked !== which && model.clash(deep.state.units, deep.picks, u, which);
@@ -175,7 +177,7 @@ export function deepView() {
   function sureCard(units) {
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("deep.all", { n: units.length }), onchange: () => pick(units.map((u) => [u, "path"]), box.checked) });
     const words = h("span", { class: "name" }), amount = h("span", { class: "num" });
-    const head = h("div", { class: "item twin all", onclick: (e) => { if (e.target !== box && !box.disabled && !getSelection().toString()) box.click(); } }, h("span", { class: "slot" }, box), h("div", { class: "what" }, words), amount);
+    const head = h("div", { class: "item twin all", onclick: (e) => { if (e.target !== box && !box.disabled && ticks(e)) box.click(); } }, h("span", { class: "slot" }, box), h("div", { class: "what" }, words), amount);
     rows.push({ update: () => {
       const free = units.filter((u) => !now(u).gone), on = free.filter((u) => deep.picks.has(u.id)).length;
       words.textContent = free.length ? t("deep.all", { n: free.length }) : t("deep.allDone");
@@ -202,7 +204,7 @@ export function deepView() {
       sure.length > 0 && block(t("deep.sureTitle"), t("deep.sureSub"), sureCard(sure)),
       open.length > 0 && block(t("deep.openTitle"), t("deep.openSub"), h("div", { class: "card" }, open.map(duo))),
       places.length > 0 && block(t("deep.placesTitle"), t("deep.placesSub"), h("div", { class: "card" }, places.map((p) =>
-        h("div", { class: "item twin still" }, h("div", { class: "what" }, full(p.path, "", "name"), p.type && h("span", { class: "path" }, t("deep.mostly", { type: p.type, share: Math.round(p.share * 100) }))), h("span", { class: "num" }, size(p.bytes)))))),
+        h("div", { class: "item twin still", oncontextmenu: onOther(p.path, (e) => goTo(p.path, e.currentTarget, () => show("deep", p.path))) }, h("div", { class: "what" }, full(p.path, "", "name"), p.type && h("span", { class: "path" }, t("deep.mostly", { type: p.type, share: Math.round(p.share * 100) }))), h("div", { class: "tools" }, h("button", { type: "button", class: "tool", title: t("act.explorer"), "aria-label": t("act.explorer"), onclick: () => show("deep", p.path) }, icon("open", 15))), h("span", { class: "num" }, size(p.bytes)))))),
     ].filter(Boolean);
   }
 

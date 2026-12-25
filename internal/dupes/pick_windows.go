@@ -33,10 +33,15 @@ var alone = set(".mp4 .mov .avi .mkv .webm .wav .mp3 .flac .m4a .zip .rar .7z .i
 var parts = set(".exe .dll .pyd .so .lib .jar .node .dylib .whl")
 
 // brief says that a folder is not a place to keep things.
-func (f *finder) brief(p string) bool {
+func (f *finder) brief(p string) bool { return f.named(p, leftover.ForNow) }
+
+// aside says that a folder holds backups, or what is old.
+func (f *finder) aside(p string) bool { return f.named(p, leftover.Bygone) }
+
+func (f *finder) named(p string, so func(string) bool) bool {
 	r := false
 	f.up(p+`\x`, func(d string) bool {
-		r = leftover.ForNow(filepath.Base(d))
+		r = so(filepath.Base(d))
 		return !r
 	})
 	return r
@@ -409,6 +414,8 @@ func (s *finder) pick(class map[string][]*holder) (units []*Unit, gone map[*file
 			}
 			switch {
 			case o == 0:
+				u.Choice, u.Why = true, Unclear
+			case s.aside(u.keepLow) && !s.aside(u.low): // the backup is older, but the other one is in use
 				u.Choice, u.Why = true, Unclear
 			case s.brief(u.keepLow) && !s.brief(u.low):
 				u.Choice, u.Why = true, Aside

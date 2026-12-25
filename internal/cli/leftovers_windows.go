@@ -107,6 +107,13 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 			}
 		}
 		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
+		if u.Since != nil {
+			after := "还没用过这个项目的对话"
+			if u.Days > 0 {
+				after = fmt.Sprintf("有 %d 天用过这个项目的对话，都没再用到它", u.Days)
+			}
+			fmt.Fprintf(out, "  最后用到或提到是 %s，之后%s\n", u.Since.Local().Format("2006-01-02"), after)
+		}
 	}
 	if len(r.Units) == 0 {
 		fmt.Fprintln(out, "没有发现 AI 干完活留下的东西")

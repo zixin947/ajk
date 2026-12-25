@@ -427,6 +427,13 @@ span.hint { color: var(--ink-3); font-size: 12px; }
 .toast { display: flex; align-items: center; gap: 8px; max-width: min(520px, calc(100vw - 40px)); padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--on-ink); box-shadow: var(--pop); animation: rise .2s var(--ease); transition: opacity .18s; }
 .toast.leaving { opacity: 0; }
 
+/* The menu of the other mouse button. The glass takes the click that closes it. */
+.glass { position: fixed; inset: 0; z-index: 30; }
+.menu { position: absolute; min-width: 168px; max-width: calc(100vw - 16px); padding: 5px; border-radius: 10px; background: var(--card); box-shadow: var(--pop); outline: none; animation: fade .1s; }
+.menu button { display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 14px 0 9px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+.menu button:focus { background: var(--control); outline: 1px solid transparent; }
+.menu .icon { flex: none; color: var(--ink-3); }
+
 /* Menu bar panel */
 [data-mode="panel"] body { border-radius: 12px; }
 .panel { height: 100%; padding: 12px 14px; display: flex; flex-direction: column; overflow: hidden; }

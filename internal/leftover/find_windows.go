@@ -21,6 +21,11 @@ type Leaf struct {
 	// Signs say in codes what spoke for it, the strongest first.
 	Signs []string
 	Born  time.Time
+	// Of the takes of a film: when they were used last, on how many days the user
+	// worked on the project since, and whether that is enough to tick them.
+	Since time.Time
+	Days  int
+	Tick  bool
 }
 
 const (
@@ -132,6 +137,9 @@ func ForNow(name string) bool {
 	return w[passing] || w[trying] || w[building]
 }
 
+// Bygone says that a folder of that name holds what was put aside.
+func Bygone(name string) bool { return wordsOf(name)[bygone] }
+
 type judged struct {
 	x     facts
 	score float64
@@ -192,7 +200,7 @@ func (s *scene) find(now int64, skip func(string) bool) []Leaf {
 		path := filepath.Join(s.root, n.path())
 		// A folder that has to stay for one thing inside may still hold others.
 		if !part && j.score >= likely && j.low >= likely*0.6 && !used[n] && free(n, j.x, now) && !n.films(j.x) && (skip == nil || !skip(path)) {
-			out = append(out, Leaf{path, n.bytes, n.files, n.dir, j.score, signs(j.x), time.Unix(n.first, 0)})
+			out = append(out, Leaf{Path: path, Bytes: n.bytes, Files: n.files, Dir: n.dir, Score: j.score, Signs: signs(j.x), Born: time.Unix(n.first, 0)})
 			return
 		}
 		wanted := j.x[fCited] > 0 || j.x[fNeeds] > 0
@@ -237,7 +245,7 @@ func free(n *node, x facts, now int64) bool {
 		}
 	}
 	switch {
-	case n.bytes < least, n.odd, n.repo, n.own > 0, x[fStay] > 0:
+	case n.bytes < least, n.odd, n.repo, n.keys > 0, n.own > 0, x[fStay] > 0:
 		return false
 	case x[fMade] < 0.98, n.alien > 0: // somebody else had a hand in it
 		return false

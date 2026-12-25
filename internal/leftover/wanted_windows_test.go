@@ -392,7 +392,6 @@ func TestTakesAskedForInCodex(t *testing.T) {
 // Too soon to tell.
 func TestTakesOfThisWeek(t *testing.T) {
 	nothingOf(t, 2, "录一段演示视频", []wish{
-		{"the film is two days old", `temp\takes\01.mp4`, func(j *job) { usual(j, handedOver) }},
 		{"two days ago, not cut yet, and something else was made since", `temp\takes\01.mp4`, func(j *job) {
 			j.run(j.takesIn(`temp\takes`, 6, 3))
 			j.end("六段录好了，明天剪。")

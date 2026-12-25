@@ -1,7 +1,7 @@
 // What only Windows has: what agents left behind, and the deep check of a folder.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dock, sheet, still, visit } from "./browser.mjs";
+import { dock, sheet, still, visit, watchCopies } from "./browser.mjs";
 import { branches, deepResult, leftResult, richer } from "./mock.mjs";
 
 // The deep check is for Windows, where paths look like this.
@@ -361,7 +361,7 @@ test("leftovers stand with the rest of their project, unticked, and count for it
     const fold = store.getByRole("button", { name: /^AI 干活剩下的/ });
     assert.equal(await fold.getAttribute("aria-expanded"), "false", "folded, as the rest may be what one came for");
     assert.equal(await store.locator(".twin").count(), 0);
-    assert.match(await fold.textContent(), /3 项 · 没有自动勾选1\.8 GB$/);
+    assert.match(await fold.textContent(), /3 项1\.8 GB$/);
     await fold.click();
     await store.getByText("可能看错").waitFor();
     assert.deepEqual(await store.locator("[data-row]").evaluateAll((all) => all.slice(0, 4).map((e) => e.dataset.row.split(" ")[0])), ["left", "l2", "l3", "l4"], "they come first, as the rest may be long");
@@ -468,7 +468,7 @@ test("when leftovers arrive nobody loses their place, and the search finds them"
     await page.locator(".listbar .seg").first().locator("button").nth(1).click();
     assert.equal(await card(page).isVisible(), false, "it does not say that nothing was found");
     await page.locator("#search").fill("");
-    await card(page).getByText("5 项 · 没有自动勾选").waitFor();
+    await card(page).getByText("5 项", { exact: true }).waitFor();
   } finally { await done(); }
 });
 
@@ -551,7 +551,7 @@ test("a leftover that is wanted can be put under never clean", async () => {
     await row.getByRole("button", { name: "永不清理" }).click();
     await row.waitFor({ state: "detached" });
     assert.deepEqual(server.calls.find((c) => c.name === "protect").body, { action: "add", path: "J:\\素材整理\\frames" });
-    await card(page).getByText("3 项 · 没有自动勾选").waitFor();
+    await card(page).getByText("3 项", { exact: true }).waitFor();
   } finally { await done(); }
 });
 
@@ -572,10 +572,15 @@ test("what the bin did not keep, nothing found and a failure are each said", asy
   } finally { await none.done(); }
   const only = await visit(windows({}, { items: [], left: { found: leftResult } }));
   try {
-    await only.page.getByRole("button", { name: "另有 3.3 GB 可能是 AI 剩下的" }).click();
+    // That is the news then, and not that there is nothing to clean.
+    await only.page.locator(".headline", { hasText: "有 3.3 GB 可能是 AI 剩下的" }).waitFor();
+    assert.equal(await only.page.locator(".summary").getByText("没有可以清理的东西").count(), 0);
+    assert.match(await only.page.locator(".summary .sub").textContent(), /默认没有勾选/);
+    await only.page.getByRole("button", { name: "去看看" }).click();
     await card(only.page).locator(".twin").first().waitFor();
     assert.equal(await only.page.locator(".dock").isVisible(), false);
     await only.page.locator("[data-row=l3] input").click();
+    assert.match(await only.page.locator(".summary .sub").textContent(), /已勾选 1\.4 GB，会放进回收站/);
     assert.equal(await dock(only.page).getByRole("button", { name: "清理…" }).isVisible(), false);
     await dock(only.page).getByRole("button", { name: "全不选" }).click();
     assert.equal(await only.page.locator(".dock").isVisible(), false);
@@ -605,7 +610,7 @@ test("a clean-up of leftovers that breaks off can be followed by a new look", as
     assert.ok(button.x > box.x && button.x + button.width <= box.x + box.width - 8, "it fits the card");
     if (process.env.AJK_SHOT) await page.screenshot({ path: process.env.AJK_SHOT });
     await retry.click();
-    await card(page).getByText("4 项 · 没有自动勾选").waitFor();
+    await card(page).getByText("4 项", { exact: true }).waitFor();
     assert.equal(await retry.count(), 0);
   } finally { await done(); }
 });
@@ -646,6 +651,18 @@ test("a project with many leftovers shows the largest first, and the rest when a
   } finally { await done(); }
 });
 
+test("what is ticked for the user is never folded away", async () => {
+  const found = () => { const r = leftResult(); r.units = Array.from({ length: 30 }, (_, i) => ({ ...r.units[1], id: "m" + i, path: `${r.units[1].root}\\temp\\take-${i}`, bytes: (30 - i) * 1e7, ...(i > 26 && { since: "2026-12-11T13:21:00Z", days: 3, tick: true }) })); return r; };
+  const { page, done } = await visit(windows({}, { left: { found } }));
+  try {
+    await openCard(page);
+    assert.deepEqual(await card(page).locator(".twin").evaluateAll((l) => l.map((e) => e.dataset.row)), ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m27", "m28", "m29"]);
+    assert.equal(await card(page).locator(".twin input:checked").count(), 3);
+    await card(page).getByRole("button", { name: "另外 19 项" }).click();
+    assert.equal(await card(page).locator(".twin").count(), 30);
+  } finally { await done(); }
+});
+
 test("history names a duplicate as one", async () => {
   const { page, done } = await visit(windows({}), { path: "#history" });
   try {
@@ -655,5 +672,299 @@ test("history names a duplicate as one", async () => {
     await page.getByText("已经直接删除").waitFor();
     await page.getByText("要留下的那份变了或不在了").waitFor();
     await page.getByText("AI 剩余 · J:\\素材整理\\frames").waitFor();
+  } finally { await done(); }
+});
+
+const menu = (page) => page.getByRole("menu");
+const entries = (page) => menu(page).getByRole("menuitem").allTextContents();
+const revealed = (server) => server.calls.filter((c) => c.name.endsWith("reveal")).map((c) => [c.name, c.body.path || c.body.id]);
+// Chooses from the menu of a row, and waits until the server was told.
+const choose = async (page, server, row, name) => {
+  const n = server.calls.length;
+  await row.locator(".name").click({ button: "right" });
+  await menu(page).getByRole("menuitem", { name, exact: true }).click();
+  for (let i = 0; i < 100 && server.calls.length === n; i++) await page.waitForTimeout(20);
+};
+
+test("the other mouse button brings a menu, and only that opens a folder", async () => {
+  const { page, server, done } = await visit(windows({}, { left: { found: leftResult, absent: ["J:\\素材整理\\frames"] } }));
+  try {
+    await openCard(page);
+    const row = (id) => card(page).locator(`[data-row=${id}]`), two = "J:\\素材整理\\temp\\edge-profile";
+    await row("l2").locator(".name").click({ button: "right" });
+    assert.deepEqual(await entries(page), ["打开所在文件夹", "复制路径", "永不清理"]);
+    await page.waitForTimeout(300);
+    assert.deepEqual(revealed(server), [], "nothing opens before it is asked for");
+    await menu(page).getByRole("menuitem", { name: "打开所在文件夹" }).click();
+    await menu(page).waitFor({ state: "detached" });
+    await row("l4").locator(".name").click({ button: "right" });
+    assert.deepEqual(await entries(page), ["打开所在文件夹", "打开留下的那份所在文件夹", "复制路径", "永不清理"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await menu(page).count(), 0);
+    await choose(page, server, row("l4"), "打开所在文件夹");
+    await choose(page, server, row("l4"), "打开留下的那份所在文件夹");
+    await row("l2").hover();
+    await row("l2").getByRole("button", { name: "打开所在文件夹" }).click();
+    for (let i = 0; i < 100 && revealed(server).length < 4; i++) await page.waitForTimeout(20);
+    assert.deepEqual(revealed(server), [["left/reveal", two], ["left/reveal", "J:\\素材整理\\downloads\\cmake.zip"], ["left/reveal", "J:\\素材整理\\tools\\cmake-4.5.0"], ["left/reveal", two]]);
+    assert.equal(await card(page).locator("input:checked").count(), 0);
+    await choose(page, server, row("l3"), "打开所在文件夹");
+    await page.getByText("已经不在了").waitFor();
+    // An ordinary row of the list has it as well.
+    await page.locator(".lists [data-row=junk] .group-head").first().click();
+    const item = page.locator("[data-row=junk] .group.open .item[data-row]").first(), id = await item.getAttribute("data-row");
+    await choose(page, server, item, "打开所在文件夹");
+    assert.deepEqual(revealed(server).at(-1), ["reveal", id]);
+    await choose(page, server, row("l3"), "永不清理");
+    assert.deepEqual(server.calls.at(-1).body, { action: "add", path: "J:\\素材整理\\frames" });
+    await row("l3").waitFor({ state: "detached" });
+  } finally { await done(); }
+});
+
+test("a click beside the menu only closes it, and another row brings its own", async () => {
+  const { page, server, done } = await visit(windows({}, { left: { found: leftResult } }));
+  try {
+    await openCard(page);
+    const row = (id) => card(page).locator(`[data-row=${id}]`), aside = async (l) => { const b = await l.boundingBox(); return [b.x + b.width - 90, b.y + b.height / 2]; }; // clear of the menu
+    await still(page);
+    await row("l4").evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await row("l2").locator(".name").click({ button: "right" });
+    await page.mouse.click(...await aside(row("l3")));
+    assert.equal(await menu(page).count(), 0);
+    assert.equal(await card(page).locator("input:checked").count(), 0, "the row under it is not ticked");
+    await row("l2").locator(".name").click({ button: "right" });
+    await page.mouse.click(...await aside(row("l3")), { button: "right" });
+    assert.equal(await menu(page).count(), 1);
+    assert.equal(await menu(page).getAttribute("aria-label"), "frames");
+    await page.mouse.move(5, 300);
+    await page.mouse.wheel(0, 200);
+    await menu(page).waitFor({ state: "detached" });
+    // At the edge of the window it still fits in.
+    await page.setViewportSize({ width: 420, height: 460 });
+    for (const [x, y] of [[418, 458], [3, 3], [200, 455]]) {
+      await row("l2").evaluate((e, [clientX, clientY]) => e.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, pointerType: "mouse", clientX, clientY })), [x, y]);
+      const b = await menu(page).boundingBox();
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= 420 && b.y + b.height <= 460, JSON.stringify([x, y, b]));
+    }
+    assert.deepEqual(server.calls.filter((c) => c.body), []);
+  } finally { await done(); }
+});
+
+test("the menu goes by the keyboard, and gives the place back", async () => {
+  const { page, server, done } = await visit(windows({}, { left: { found: leftResult } }));
+  try {
+    await openCard(page);
+    const box = card(page).locator("[data-row=l4] input"), on = () => page.evaluate(() => document.activeElement.textContent), back = () => box.evaluate((e) => e === document.activeElement);
+    // This is what the key for menus sends.
+    const key = () => box.evaluate((e) => { e.focus(); return e.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    assert.equal(await key(), false, "the browser's own menu stays away");
+    assert.equal(await on(), "打开所在文件夹");
+    const [m, r] = [await menu(page).boundingBox(), await card(page).locator("[data-row=l4]").boundingBox()];
+    assert.ok(m.y > r.y - m.height - 8 && m.y < r.y + r.height, "it opens by the row");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await on(), "永不清理");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await on(), "打开留下的那份所在文件夹");
+    await page.keyboard.press("Escape");
+    assert.equal(await back(), true);
+    await key();
+    await page.keyboard.press("Tab");
+    assert.deepEqual([await menu(page).count(), await back()], [0, true]);
+    await key();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    for (let i = 0; i < 100 && !revealed(server).length; i++) await page.waitForTimeout(20);
+    assert.deepEqual(revealed(server), [["left/reveal", "J:\\素材整理\\tools\\cmake-4.5.0"]]);
+    assert.equal(await back(), true);
+  } finally { await done(); }
+});
+
+test("a path can be copied from the menu, and a marked text as ever", async () => {
+  const { page, done } = await visit(windows({}, { left: { found: leftResult } }));
+  try {
+    await openCard(page);
+    await watchCopies(page, true);
+    const row = card(page).locator("[data-row=l2]"), other = card(page).locator("[data-row=l4]");
+    await row.locator(".name").click({ button: "right" });
+    await menu(page).getByRole("menuitem", { name: "复制路径" }).click();
+    await page.locator(".toast", { hasText: "已复制" }).waitFor();
+    assert.deepEqual(await page.evaluate(() => copied), ["J:\\素材整理\\temp\\edge-profile"]);
+    // With a text marked, the browser's own menu comes, but only on that row.
+    const native = (l, at = ".path") => l.evaluate((e, at) => { const b = e.querySelector(at).getBoundingClientRect(); return e.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, pointerType: "mouse", clientX: b.x + 5, clientY: b.y + 5 })); }, at);
+    await row.locator(".path").first().evaluate((e) => getSelection().selectAllChildren(e));
+    assert.deepEqual([await native(row), await menu(page).count()], [true, 0]);
+    assert.deepEqual([await native(row, ".num"), await menu(page).count()], [false, 1], "beside it, it is the row they mean");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await native(other), await menu(page).count()], [false, 1]);
+  } finally { await done(); }
+});
+
+test("in a deep check the menu leads to either copy, and to the rest that is large", async () => {
+  const { page, server, done } = await visit(windows({ state: deepResult() }), { path: "#deep" });
+  try {
+    const at = "J:\\素材整理\\", row = page.locator(".item.twin", { hasText: "录像清单" }).first();
+    await choose(page, server, row, "打开所在文件夹");
+    await choose(page, server, row, "打开留下的那份所在文件夹");
+    await page.locator(".duo .item").nth(1).locator(".name").click({ button: "right" });
+    assert.deepEqual(await entries(page), ["打开所在文件夹", "复制路径"], "the other one has a row of its own");
+    await page.keyboard.press("Escape");
+    await choose(page, server, page.locator(".duo .item").nth(1), "打开所在文件夹");
+    await choose(page, server, page.locator(".item.twin", { hasText: "最多的是 .unity" }), "打开所在文件夹");
+    assert.deepEqual(revealed(server).map((c) => c[1]), [at + "录像清单-第二版-60帧.rar", at + "录像清单-第二版-60帧", at + "资料包第三版.zip", at + "旧工作区\\export"]);
+    assert.equal(await page.locator(".twin input:checked").count(), 0);
+  } finally { await done(); }
+});
+
+test("away from Windows the other button brings the menu it always did", async () => {
+  const { page, server, done } = await visit();
+  try {
+    await page.locator(".group-head").first().click();
+    assert.equal(await page.locator(".group.open .item[data-row]").first().evaluate((e) => e.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+    assert.equal(await menu(page).count(), 0);
+    assert.deepEqual(server.calls, []);
+  } finally { await done(); }
+});
+
+// Takes of a film: one nobody used for long enough, one too soon, and one of a
+// project nobody came back to.
+const filmed = () => {
+  const r = leftResult(), of = (id, name, bytes, days, tick) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["made", "film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, tick });
+  r.units.push(of("t1", "takes", 3.5e9, 4, true), of("t2", "second", 700e6, 1, false), of("t3", "third", 90e6, 0, false));
+  return r;
+};
+
+test("takes nobody has used on three days of work are ticked, and each row says why or why not", async () => {
+  const { page, server, done } = await visit(windows({}, { left: { found: filmed } }));
+  try {
+    const store = project(page, "素材整理"), on = async () => (await store.locator(".twin").evaluateAll((l) => l.filter((e) => e.querySelector("input")?.checked).map((e) => e.dataset.row))).sort();
+    await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).waitFor();
+    await store.locator(".group-head").click();
+    assert.match(await store.locator(".left-head").textContent(), /6 项 · 已选 1 项/);
+    assert.deepEqual(await on(), ["t1"]);
+    assert.match(await store.locator("[data-row=t1]").textContent(), /最后用到或提到是 12月11日，之后你有 4 天用过这个项目的对话，都没再用到它，所以默认勾选/);
+    assert.match(await store.locator("[data-row=t2]").textContent(), /最后用到或提到是 12月11日，之后你有 1 天用过这个项目的对话。满 3 天都没再用到，才默认勾选/);
+    assert.match(await store.locator("[data-row=t3]").textContent(), /之后你还没用过这个项目的对话。用满 3 天都没再用到它，才默认勾选/);
+    assert.doesNotMatch(await store.locator("[data-row=l2]").textContent(), /默认勾选/);
+    await store.getByText("只数你用过这个项目对话的日子").waitFor();
+    const reset = dock(page).getByRole("button", { name: "恢复默认" });
+    assert.equal(await reset.isDisabled(), true);
+
+    // What the user took off, or ticked, stays so after the next scan.
+    await store.locator("[data-row=t1] input").click();
+    assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
+    await store.locator("[data-row=l2] input").click();
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await card(page).getByText("正在对照文件和对话").waitFor();
+    await store.locator("[data-row=t1]").waitFor();
+    assert.deepEqual(await on(), ["l2"]);
+    await reset.click();
+    assert.deepEqual([await on(), await reset.isDisabled()], [["t1"], true]);
+    await dock(page).getByRole("button", { name: "全不选" }).click();
+    assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
+    await reset.click();
+
+    // Those that are not due are ticked with all the rest, and the last question says so.
+    await store.locator(".left-head input").click();
+    assert.deepEqual(await on(), ["l2", "l3", "l4", "t1", "t2", "t3"]);
+    await store.locator("[data-row=t3] input").click();
+    await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
+    const asked = await sheet(page).locator(".pairs").textContent();
+    assert.match(asked, /之后你有 4 天用过这个项目的对话，都没再用到它/);
+    assert.match(asked, /之后你有 1 天用过这个项目的对话/);
+    assert.doesNotMatch(asked, /还没用过/);
+    await sheet(page).getByRole("button", { name: "取消" }).click();
+    assert.deepEqual(server.calls.filter((c) => c.name === "left/clean"), []);
+  } finally { await done(); }
+});
+
+test("nothing is ticked for the user again once a clean-up was tried", async () => {
+  const { page, server, done } = await visit(windows({}, { left: { found: filmed, refused: { t1: "没有移入回收站: 检查后有改动" } } }));
+  try {
+    const store = project(page, "素材整理");
+    await store.locator(".group-head").click();
+    await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).click();
+    await sheet(page).locator(".danger").click();
+    await store.locator("[data-row=t1]").getByText("没有动").waitFor();
+    assert.equal(await store.locator(".twin input:checked").count(), 0);
+    // It is said where nobody has to unfold a project to see it.
+    await page.locator(".toast.bad", { hasText: "1 项没有动" }).waitFor();
+    assert.match(await card(page).textContent(), /1 项没有动/);
+    assert.deepEqual(server.calls.filter((c) => c.name === "left/clean").map((c) => c.body.picks.map((p) => p.id)), [["t1"]]);
+  } finally { await done(); }
+});
+
+test("a double click does what one does, and marked text never eats a click", async () => {
+  const { page, done } = await visit(windows({}, { left: { found: leftResult } }));
+  try {
+    await openCard(page);
+    await card(page).evaluate((e) => e.scrollIntoView());
+    await still(page);
+    const row = (id) => card(page).locator(`[data-row=${id}]`), on = () => card(page).locator(".twin input:checked").evaluateAll((l) => l.map((e) => e.closest("[data-row]").dataset.row));
+    const twice = async (x, y) => { await page.mouse.move(x, y); for (const clickCount of [1, 2]) { await page.mouse.down({ clickCount }); await page.mouse.up({ clickCount }); await page.waitForTimeout(60); } };
+    // The second half hits whatever lies below the menu.
+    await row("l2").locator(".name").click({ button: "right" });
+    const b = await menu(page).getByRole("menuitem", { name: "打开所在文件夹" }).boundingBox();
+    await twice(b.x + 40, b.y + b.height / 2);
+    assert.deepEqual([await menu(page).count(), await on()], [0, []]);
+    await page.waitForTimeout(550);
+    const box = await row("l3").boundingBox();
+    await twice(box.x + box.width - 200, box.y + box.height / 2);
+    assert.deepEqual(await on(), ["l3"]);
+    await row("l3").locator("input").click();
+    // Marking a path ticks nothing. The next click anywhere else counts again.
+    const p = await row("l2").locator(".path").first().boundingBox();
+    await page.mouse.move(p.x + 2, p.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 90, p.y + 8, { steps: 4 });
+    await page.mouse.up();
+    assert.notEqual(await page.evaluate(() => getSelection().toString()), "");
+    assert.deepEqual(await on(), []);
+    await row("l3").locator(".name").click();
+    assert.deepEqual([await on(), await page.evaluate(() => getSelection().toString())], [["l3"], ""]);
+  } finally { await done(); }
+});
+
+test("the key for menus opens it by the row, and the keyboard never gets lost", async () => {
+  const many = () => { const r = leftResult(), u = r.units[1]; r.units = Array.from({ length: 20 }, (_, i) => ({ ...u, id: `m${i}`, path: `J:\\素材整理\\temp\\take-${i}`, bytes: 1e9 - i * 1e6 })); return r; };
+  const { page, done } = await visit(windows({}, { left: { found: many } }));
+  try {
+    const store = project(page, "素材整理"), at = () => page.evaluate(() => [document.activeElement.tagName, document.activeElement.closest("[data-row]")?.dataset.row]);
+    await store.locator(".group-head").click();
+    await still(page);
+    await store.locator("[data-row=m1] input").focus();
+    await page.keyboard.press("ContextMenu");
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "打开所在文件夹", "it stands on the first entry");
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await at(), ["INPUT", "m1"]);
+    await store.getByRole("button", { name: /^另外 12 项/ }).press("Enter");
+    assert.deepEqual(await at(), ["INPUT", "m8"]);
+    // What is put under never clean is gone, and the next one takes its place.
+    await store.locator("[data-row=m1]").getByRole("button", { name: "永不清理" }).press("Enter");
+    await store.locator("[data-row=m1]").waitFor({ state: "detached" });
+    assert.equal((await at())[1], "m2");
+    // Leaving the page takes the menu along.
+    await store.locator("[data-row=m2] .name").click({ button: "right" });
+    await page.evaluate(() => { location.hash = "history"; });
+    await menu(page).waitFor({ state: "detached" });
+  } finally { await done(); }
+});
+
+test("what is ticked stays in sight under a filter, and in the numbers", async () => {
+  const { page, done } = await visit(windows({}, { left: { found: filmed } }));
+  try {
+    const hint = page.locator(".facts .more", { hasText: "AI 剩下的" });
+    await hint.getByText("已勾选 3.5 GB").waitFor();
+    const key = page.locator(".legend .key", { hasText: "依赖" });
+    await key.click();
+    await card(page).getByText("已选 1 项").waitFor();
+    await dock(page).getByRole("button", { name: "全不选" }).click();
+    assert.doesNotMatch(await hint.textContent(), /已勾选/);
+    await key.click();
+    await project(page, "素材整理").waitFor();
+    await key.click();
+    assert.equal(await card(page).count(), 0, "with nothing ticked they are of no kind");
   } finally { await done(); }
 });
