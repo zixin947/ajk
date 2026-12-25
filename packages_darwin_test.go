@@ -89,7 +89,9 @@ version="0.17.8"`)
 	}
 	checkPackageItem(t, h, false)
 	os.Remove(link)
-	cleanPackageItem(t, h, checkPackageItem(t, h, true))
+	item := checkPackageItem(t, h, true)
+	archiveFixture(t, pkg)
+	cleanPackageItem(t, h, item)
 }
 func TestArchiveOnly(t *testing.T) {
 	h, _ := filepath.EvalSymlinks(testenv.Home(t))

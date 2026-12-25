@@ -89,6 +89,9 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 		if err := i.packageEntry(root, path, d); err != nil {
 			return err
 		}
+		if i.Tool == "cargo-registry-src" && d.IsDir() && filepath.Dir(filepath.Dir(path)) == root {
+			return checkCrate(ctx, root, path, info.Device)
+		}
 		if i.checkoutRoot(root, path) {
 			repos = append(repos, path)
 		}

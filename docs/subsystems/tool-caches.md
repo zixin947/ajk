@@ -51,3 +51,7 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 只在 DerivedData 已核实项目内允许 SourcePackages/checkouts/包名/.git 这个位置的普通 Git 元数据目录。其他位置的 .git 仍受保护。按 [SwiftPM 的 Git 实现](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/SourceControl/GitRepository.swift) 同时考虑普通检出和共享克隆。共享对象库只能是本项目 SourcePackages/repositories 下的同卷镜像，不接受外部或串联对象库。暂存改名后，只有受限 Git 子进程使用复核过的暂存镜像路径，不写入仓库设置。
 
 检出适用与 Cargo 相同的文件、索引和提交检查。另用 [git rev-list](https://git-scm.com/docs/git-rev-list) 核对 HEAD 和各本地引用是否都能从本地远端跟踪引用到达。不联网，不把空的远端跟踪信息当成已同步。没有充分依据、出现局部修改、未跟踪文件或未同步提交时，确认计划的 protected 列表会写明原因并排除整项。未勾选时不会为此读取检出文件内容。包以外的文件名保护、七天限制及 Xcode 进程检查继续生效。
+
+#### Cargo 源码与下载包
+
+即使时间戳没有变化也不能证明源码未改。确认、实际清理和暂存后依据 [Cargo Home 的 cache 与 src 对应关系](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 读取同一注册表下的同名 .crate。流式读取 gzip/tar，不解压到磁盘，不用压缩包内的路径打开文件。对比相对路径与 SHA-256，允许 Cargo 标记和额外的普通 .DS_Store。新增、删除、改写、归档缺失或损坏都会拒绝整项，提示包名。每包压缩和展开分别限 512 MiB、10 万条、路径总长 16 MiB，拒绝链接、路径越界和异常类型。每次整项核对限 30 秒。两项同时选择时先清源码再清下载缓存。只清下载缓存会使保留的源码失去本地比对依据，需等 Cargo 重新下载。该比对以本地归档为基准，不验证远端签名。

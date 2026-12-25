@@ -152,6 +152,21 @@ func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy
 	return p.execute(ctx, paths, policy, io.Discard, nil, scope)
 }
 func (p *Plan) orderOutputs() {
+	// The source checks need the matching .crate until staging is complete.
+	cache := -1
+	for n, c := range p.Items {
+		if !c.Selected {
+			continue
+		}
+		switch c.Tool {
+		case "cargo-registry-cache":
+			cache = n
+		case "cargo-registry-src":
+			if cache >= 0 {
+				p.Items[cache], p.Items[n] = p.Items[n], p.Items[cache]
+			}
+		}
+	}
 	// Preserve MSBuild evidence until the sibling bin has been checked.
 	objects := map[string]int{}
 	for n, c := range p.Items {

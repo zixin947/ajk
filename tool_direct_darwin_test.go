@@ -21,18 +21,25 @@ func TestDirectToolScope(t *testing.T) {
 	for _, n := range []string{"config.toml", "credentials.toml"} {
 		fixtureFile(t, filepath.Join(h, ".cargo", n), "keep")
 	}
-	fixtureFile(t, filepath.Join(h, ".cargo/registry/cache", registryName, "oauth-1.0.0.crate"), "data")
+
 	pkg := filepath.Join(h, ".cargo/registry/src", registryName, "oauth-1.0.0")
 	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), `[package]
 name = "oauth"
 version = "1.0.0"`)
 	fixtureFile(t, filepath.Join(pkg, ".cargo-ok"), `{"v":1}`)
 	fixtureFile(t, filepath.Join(pkg, "src/token.rs"), "data")
+	archiveFixture(t, pkg)
 	checkoutFixture(t, h, false)
 	p := safety.Policy{Home: h}
 	r := scan.Run(h, appdir.Config{}, nil)
 	if len(r.Items) != 5 {
 		t.Fatal(len(r.Items))
+	}
+	// The source must be checked before the download archive is removed.
+	for n, i := range r.Items {
+		if i.Tool == "cargo-registry-src" {
+			r.Items[0], r.Items[n] = i, r.Items[0]
+		}
 	}
 	for _, i := range r.Items {
 		if i.DefaultSelected || i.Kind != scan.ToolCache {
