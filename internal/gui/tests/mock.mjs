@@ -122,6 +122,8 @@ export function strays(now = Date.now(), home = "/Users/sam") {
     locked("odd", "unknown", `${home}/code/storefront/.claude/worktrees/search`, "storefront", { bytes: 95e6, status: "partial" }, { protected: "工作树已锁定；存在未提交或未跟踪改动" }),
   ];
 }
+// One Claude Code locked and left. AJK can take that lock off by itself.
+export const leftover = (now = Date.now(), home = "/Users/sam") => ({ ...strays(now, home)[3], id: "left", path: `${home}/code/storefront/.claude/worktrees/coupon`, agent: "claudecode", branch: "HEAD", mergedInto: "main", size: { bytes: 540e6, status: "complete" }, protected: "", deleteMode: "git-worktree-remove", unlockable: true, lockReason: "claude agent coupon (pid 81037 start 123)", notice: "确认后先解除 Claude Code 遗留的锁，再移除工作区" });
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];

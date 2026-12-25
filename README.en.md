@@ -137,7 +137,7 @@ Dependencies, build output and test output are **deleted for good and cannot be 
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
 - **Never deleted:** files tracked by Git, nested repositories, build folders holding keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.
-- **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores.
+- **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
 AJK cannot recognise every file of your own inside a build folder. Look over the list before you clean, and do not keep anything important in folders such as `dist` or `build`.

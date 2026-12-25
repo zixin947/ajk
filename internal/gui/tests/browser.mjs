@@ -44,14 +44,14 @@ export const watchCopies = (page, modern) => page.evaluate((modern) => {
   addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
 }, modern);
 
-// Both languages, both themes and the narrow windows: nothing sticks out, what
+// Both languages, both themes and every width: nothing sticks out, what
 // is said can be read, and English has no Chinese left in it.
 export async function everywhere(options, open, check = () => {}) {
   for (const lang of ["zh", "en"]) for (const theme of ["light", "dark"]) {
     const { page, done } = await visit({ ...options, lang, theme }, { viewport: { width: 640, height: 740 } });
     try {
       const box = await open(page, lang);
-      for (const width of [640, 400, 320]) {
+      for (const width of [1080, 640, 400, 320]) {
         await page.setViewportSize({ width, height: 740 });
         await still(page);
         const faults = await box.evaluate((root) => {

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { card, dock, everywhere, press, sheet, visit, watchCopies } from "./browser.mjs";
-import { AWKWARD, fixture, strays } from "./mock.mjs";
+import { AWKWARD, fixture, leftover, strays } from "./mock.mjs";
 
 const all = () => [...fixture(), ...strays()], COPY = { name: "复制命令" }, SHOW = { name: "在文件夹中显示" };
 const row = (page, path) => card(page, "held").locator(".item", { has: page.getByTitle(path, { exact: true }) });
@@ -141,4 +141,87 @@ test("they read well in both languages and themes, down to a very narrow window"
     for (const text of await box.locator(".tell .path, .tell .name").all()) assert.equal(await text.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, "names and paths are all there");
     for (const button of await box.getByRole("button", { name: lang === "zh" ? "复制命令" : "Copy command" }).all()) assert.equal(await button.isVisible(), true);
   });
+});
+
+const LEFT = "选择 worktrees/coupon", tick = (page, name = LEFT) => page.getByRole("checkbox", { name, exact: true });
+const project = (page) => page.locator('.card[data-row="junk"] .group-head', { hasText: "storefront" });
+
+test("a lock Claude Code left behind can be ticked, and is said to come off first", async () => {
+  const { page, server, done } = await visit({ items: [...all(), leftover()], stepMs: 20 });
+  try {
+    await press(page, project(page));
+    const line = page.locator('[data-row="left"]');
+    assert.match(await line.innerText(), /worktrees\/coupon[^]*已合并到 main[^]*Claude Code 留下的锁，程序已经退出。清理时会先解锁，再移除[^]*540 MB/);
+    assert.equal(await line.getByRole("button", COPY).count(), 0, "no command where a tick will do");
+    assert.equal(await tick(page).isChecked(), false, "never picked for the user");
+    const box = await open(page);
+    assert.equal(await box.locator(".item.tell").count(), 5, "the others stay as they were");
+    assert.equal(await box.getByText("coupon").count(), 0);
+    await dock(page).getByRole("button", { name: "全不选" }).click();
+    await press(page, tick(page), " ");
+    await press(page, dock(page).getByRole("button", { name: "清理…" }));
+    const way = sheet(page).locator(".way", { hasText: "移除工作区" });
+    await way.getByText("这 1 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。").waitFor();
+    assert.match(await way.locator("li").innerText(), /coupon\s*先解锁 · 540 MB/);
+    assert.deepEqual(server.calls.at(-1).body.ids, ["left"]);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消");
+    await page.waitForTimeout(450); // the button takes no click before that
+    await press(page, sheet(page).locator(".danger"));
+    await page.locator(".finished").getByText("清理了 1 项").waitFor();
+  } finally { await done(); }
+});
+
+test("together with others the confirmation says which of them are locked", async () => {
+  const plain = fixture().find((i) => i.kind === "worktree" && !i.protected);
+  for (const [lang, all, some, first] of [["zh", "清理…", /其中 1 个还锁着[^]*先解锁，再移除。提交仍在仓库里/, "先解锁 · 540 MB"], ["en", "Clean up…", /1 of them is still locked[^]*unlocked first and then removed\. Commits stay/, "unlock first · 540 MB"]]) {
+    const { page, done } = await visit({ items: [{ ...plain, defaultSelected: true }, { ...leftover(), defaultSelected: true }], lang });
+    try {
+      await dock(page).getByRole("button", { name: all }).click();
+      const way = sheet(page).locator(".way.care");
+      await way.waitFor();
+      assert.match(await way.innerText(), some);
+      assert.deepEqual(await way.locator("li .num").allInnerTexts(), ["1.6 GB", first]);
+      if (lang === "en") assert.doesNotMatch(await sheet(page).innerText(), /[一-鿿]/);
+    } finally { await done(); }
+  }
+});
+
+test("if any one of the three is missing, the lock stands and nothing can be ticked", async () => {
+  const one = leftover();
+  for (const change of [{ unlockable: false }, { unlockable: undefined }, { unlockable: "true" }, { protected: "正被占用" }, { protected: "工作树已锁定；存在未提交或未跟踪改动" }, { deleteMode: "report-only" }, { deleteMode: "permanent" }, { workspaceState: "something-newer" }]) {
+    const { page, done } = await visit({ items: [...fixture(), { ...one, defaultSelected: true, ...change }] }), what = JSON.stringify(change);
+    try {
+      await project(page).click();
+      assert.equal(await tick(page).count(), 0, what);
+      await card(page, "held").locator(".group-head").click();
+      const line = row(page, one.path);
+      await line.waitFor();
+      assert.equal(await line.locator("input").count(), 0, what);
+      assert.equal(await page.getByText("Claude Code 留下的锁").count(), 0, what);
+      await dock(page).getByRole("button", { name: "清理…" }).click();
+      await sheet(page).locator(".danger").waitFor();
+      assert.equal(await sheet(page).getByText("解锁").count(), 0, what);
+    } finally { await done(); }
+  }
+});
+
+test("a lock that changed in the meantime is left alone, and said to be", async () => {
+  for (const [lang, clean, said] of [["zh", "清理…", "它的锁在扫描之后变了，所以没有动它。重新扫描再看"], ["en", "Clean up…", "Its lock has changed since the scan, so it was left alone. Scan again"]]) {
+    const { page, done } = await visit({ items: [{ ...leftover(), defaultSelected: true }], why: { left: "工作树锁已变化" }, lang, stepMs: 20 });
+    try {
+      await dock(page).getByRole("button", { name: clean }).click();
+      await sheet(page).locator(".danger").click();
+      await page.locator(".skips").getByText(said).waitFor();
+    } finally { await done(); }
+  }
+});
+
+test("a lock that can come off reads well everywhere, in the list and before it goes", async () => {
+  const deep = "/Users/sam/" + "a-rather-long-folder-name/".repeat(4).slice(0, -1), nasty = `<img src=x onerror="window.hacked=1">`;
+  const options = { items: [...fixture(), { ...leftover(undefined, deep), lockReason: nasty, size: { bytes: 540e6, status: "partial" }, defaultSelected: true }] };
+  await everywhere(options, async (page) => { for (const line of await project(page).all()) await line.click(); return page.locator('.card[data-row="junk"]'); }, async (page, box, lang) => {
+    assert.match(await page.locator('[data-row="left"] .num').innerText(), lang === "zh" ? /540 MB\s*大小未测完/ : /540 MB\s*size incomplete/);
+    assert.equal(await page.locator("main img").count(), 0);
+  });
+  await everywhere(options, async (page, lang) => { await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click(); await sheet(page).locator(".danger").waitFor(); return sheet(page); });
 });

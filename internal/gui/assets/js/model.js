@@ -32,7 +32,10 @@ export function kindOf(item) {
   return item.kind;
 }
 
-export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item));
+// A lock Claude Code left behind when it quit. Whether that is so only the
+// backend can tell. If anything it says is missing, the lock stands.
+export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
+export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
 export const selectable = (item) => !item.protected && !reportOnly(item);
 
 // Kept only because a program has it open. Once that program is closed the
@@ -40,8 +43,9 @@ export const selectable = (item) => !item.protected && !reportOnly(item);
 export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
 
 // Worktrees that need a word of explanation: the main repository is gone, only
-// Git's entry is left, or someone locked it. AJK leaves all three alone.
-export const stray = (item) => (item.kind === "worktree" && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
+// Git's entry is left, or someone locked it. AJK leaves all three alone, but
+// for a lock it can take off itself.
+export const stray = (item) => (item.kind === "worktree" && !unlocks(item) && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
 
 // A path as one word for the shell, whatever is in it. With characters that
 // would do something to the terminal it is spelled out instead.

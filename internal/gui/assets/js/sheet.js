@@ -1,4 +1,4 @@
-import { active, estimate, later, takes } from "./model.js";
+import { active, estimate, later, takes, unlocks } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, listing, reason, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -68,6 +68,7 @@ export function confirmClean(pick, from) {
     const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
     title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(!open.length ? "sheet.title" : plan.plannedBytes ? "sheet.titleAlso" : "sheet.titleLater", { n, size: size(plan.plannedBytes), names });
     const worktrees = items.filter((i) => i.kind === "worktree");
+    const locked = worktrees.filter(unlocks).length;
     const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
     const caches = items.filter((i) => i.kind === "tool-cache");
     const cacheBytes = caches.reduce((sum, i) => sum + estimate(i), 0);
@@ -83,7 +84,7 @@ export function confirmClean(pick, from) {
     body.replaceChildren();
     add(body, [
       (busy.length > 0 || bare > 0 || own.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...own].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
-      way(t("sheet.worktree"), t("sheet.worktreeWhy"), size(treeBytes), worktrees, "care"),
+      way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(direct), others, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
         : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),
@@ -149,7 +150,7 @@ export function showList(name, items, from) {
   done.focus();
 }
 
-function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : size(estimate(i)))) {
+function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : [unlocks(i) && t("sheet.unlockFirst"), size(estimate(i))].filter(Boolean).join(" · "))) {
   const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
   const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : tilde(i.path)), side(i));
