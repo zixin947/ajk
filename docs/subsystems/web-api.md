@@ -103,3 +103,13 @@ trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net�
 清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。
 
 核对 Cargo 源码期间，/api/progress 的 check.done、check.total 改为本阶段已核实包数与总包数。切换阶段时计数可从零重新开始。中止 /api/plan 请求会取消核对，不产生可执行计划。
+
+## GitHub Star（仅 macOS）
+
+GET /api/state 的 star 对象含 starred、dismissed 两个布尔值。前者只表示在 AJK 内成功过，后者表示关闭过提示或已打开仓库页。未设置时均为 false。状态无法读取或系统不支持时省略，界面不提示。整个配置损坏时沿用原有配置错误响应。状态随 config.json 原子保存，旧版会保留未知字段。
+
+POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回扁平对象，例如 `{"starred":true,"dismissed":false,"ok":true}`。未知操作返回 400。
+
+- star 仅在用户主动点击后通过本机已登录的 gh 对 github.com 的 zixin947/ajk 发起 PUT，不预查、不轮询、不自动打开网页。并发请求共用一次执行，成功后再次点击不发请求。找不到工具、未登录、网络故障、退出失败或超时返回 200 和 ok=false，不写入状态。请求取消、窗口关闭或超过 15 秒时终止命令及其进程组。AJK 不收集或记录命令输出。
+- open 仅在用户选择后交给系统浏览器打开 https://github.com/zixin947/ajk，打开成功才记 dismissed，不核实网页上的操作。
+- dismiss 只在本地记 dismissed，不联网。
