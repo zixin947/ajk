@@ -24,6 +24,7 @@ type ParentID struct {
 }
 
 type Event struct {
+	Tool           string             `json:"tool,omitempty"`
 	Parent         *ParentID          `json:"parent,omitempty"`
 	Settled        string             `json:"settled,omitempty"`
 	Pending        bool               `json:"pending,omitempty"`

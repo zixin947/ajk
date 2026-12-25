@@ -95,3 +95,5 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 和 brew 显示 size.bytes 总占用，size.freeable 为 0 表示不计入计划，界面展示 notice，不能解释为预计释放 0 字节。brew 和不支持清理的 npx 使用 report-only。
 
 macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
+
+清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。

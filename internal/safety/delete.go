@@ -19,6 +19,7 @@ import (
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
 type Result struct {
+	Tool        string          `json:"tool,omitempty"`
 	Unresolved  bool            `json:"-"`
 	Skipped     bool            `json:"skipped,omitempty"`
 	Warning     string          `json:"warning,omitempty"`
@@ -41,7 +42,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 	return p.applyBatch(ctx, item, remove, nil, func(Result) error { return nil })
 }
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
-	result := Result{Mode: item.DeleteMode}
+	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
 	if item.Kind == scan.ToolCache {
 		ins := NewInspector(ctx, p)
