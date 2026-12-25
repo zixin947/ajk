@@ -74,6 +74,54 @@ export function sourced(now = Date.now()) {
   own("target", "build", 310e6, { restore: undefined, restoreCommand: undefined, restoreDir: undefined });
   return items;
 }
+// What agents keep for themselves, as a newer backend sums it up. The sessions
+// and logs of the fixture are still listed one by one. Those of Cursor and T3
+// are in none of the sums.
+export function stored(now = Date.now(), home = "/Users/sam") {
+  const support = `${home}/Library/Application Support`, old = (agent, kind, path, bytes) => ({ ...only(`old-${path}`, kind, path, bytes), agent });
+  const only = (id, kind, path, bytes, status = "complete") => ({ id, path, kind, agent: "", project: { root: "", name: "", agents: null }, size: { bytes, status }, lastActivity: new Date(now - day).toISOString(), rebuildable: false, defaultSelected: false, protected: "仅显示占用", deleteMode: "report-only" });
+  const sum = (agent, storageKind, path, bytes, notice, status) => ({ ...only(`sum-${path}`, "agent-storage", path, bytes, status), agent, storageKind, notice });
+  return [
+    sum("claudecode", "session", `${home}/.claude/projects`, 2.1e9, "项目会话、子 Agent 记录和工具输出。会话保留天数可在 Claude Code 中用 cleanupPeriodDays 设置。"),
+    sum("claudecode", "log", `${home}/.claude/debug`, 860e6, "Claude Code 调试日志"),
+    sum("claudecode", "snapshot", `${home}/.claude/file-history`, 1.3e9, "Claude Code 文件历史快照", "partial"),
+    sum("claudecode", "vm", `${support}/Claude/vm_bundles`, 11.2e9, "Claude 桌面版虚拟机，按已分配磁盘块统计"),
+    sum("codex", "session", `${home}/.codex/sessions`, 640e6, "Codex 会话记录"),
+    sum("codex", "session", `${home}/.codex/archived_sessions`, 120e6, "Codex 已归档会话"),
+    sum("codex", "database", `${home}/.codex/logs_2.sqlite`, 3.4e9, "Codex 诊断日志数据库"),
+    sum("codex", "database", `${home}/.codex/logs_2.sqlite-wal`, 210e6, "Codex 诊断日志数据库的预写日志"),
+    sum("cursor", "database", `${support}/Cursor/User/globalStorage/state.vscdb`, 1.8e9, "Cursor 全局状态数据库"),
+    sum("opencode", "snapshot", `${home}/.local/share/opencode/snapshot`, 0, "OpenCode 文件快照", "unknown"),
+    sum("gemini", "other", `${home}/.gemini/tmp`, 46e6, "Gemini CLI 项目临时数据，包含会话记录"),
+    old("gemini", "agent-session", `${home}/.gemini/tmp/9f2c/chats/session-1.json`, 5e6),
+    old("cursor", "agent-session", `${home}/.cursor/chats/7a/1c/meta.json`, 2e6), old("cursor", "agent-session", `${home}/.cursor/chats/7a/2d/meta.json`, 3e6),
+    old("t3", "agent-log", `${home}/.t3/userdata/logs/provider/events.a1.log`, 90e6),
+  ];
+}
+// Caches of more tools. How much uv frees is not known beforehand, and Homebrew
+// is only shown: for both, freeable is 0. An npm too old for it leaves its npx copies.
+export function caches(home = "/Users/sam", old = false) {
+  const one = (tool, path, size, extra) => ({ id: `cache-${tool}`, path: `${home}/${path}`, kind: "tool-cache", tool, agent: "", project: { root: home, name: "开发工具缓存", agents: null }, size: { status: "complete", ...size }, lastActivity: new Date().toISOString(), rebuildable: true, defaultSelected: false, protected: "", deleteMode: "owner-command", ...extra });
+  return [
+    one("npx", ".npm/_npx", { bytes: 420e6 }, old && { protected: "npm 不可用或不支持清理 npx 副本", deleteMode: "report-only" }),
+    one("uv", ".cache/uv", { bytes: 3.2e9, freeable: 0 }, { notice: "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量" }),
+    one("brew", "Library/Caches/Homebrew", { bytes: 1.1e9, freeable: 0 }, { protected: "仅显示 Homebrew 缓存占用", deleteMode: "report-only", notice: "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内" }),
+  ];
+}
+// Worktrees that are only explained. One of them stands in a folder whose name
+// means something to a shell.
+export const AWKWARD = `/Users/sam/My Code/sam's "big" $HOME \`idea\` \\ 100%;&/tree`;
+export function strays(now = Date.now(), home = "/Users/sam") {
+  const one = (id, workspaceState, path, main, size, extra) => ({ id: `stray-${id}`, path, kind: "worktree", agent: "", project: { root: `${home}/code/${main}`, name: main, agents: [] }, size: { status: "complete", ...size }, lastActivity: new Date(now - 20 * day).toISOString(), rebuildable: false, defaultSelected: false, deleteMode: "report-only", workspaceState, ...extra });
+  const locked = (id, programState, path, main, size, extra) => one(id, "locked", path, main, size, { programState, protected: "工作树已锁定", merged: "yes", branch: id, ...extra });
+  return [
+    one("orphan", "missing-main", `${home}/.codex/worktrees/c19a/atlas`, "atlas", { bytes: 1.2e9 }, { protected: "原位置找不到主仓库，工作区可能是唯一副本" }),
+    one("entry", "registration-only", `${home}/.t3/worktrees/ledger/2b7d`, "ledger-engine", { bytes: 0, status: "unknown" }, { protected: "只剩 Git 登记，原位置找不到工作区目录" }),
+    locked("busy", "running", `${home}/code/storefront/.claude/worktrees/checkout`, "storefront", { bytes: 640e6 }, { lockReason: "claude session 7f3a", holders: [{ pid: 9, started: "1", name: "claude" }] }),
+    locked("idle", "stopped", AWKWARD, "storefront", { bytes: 310e6 }, { lockReason: "keep until review" }),
+    locked("odd", "unknown", `${home}/code/storefront/.claude/worktrees/search`, "storefront", { bytes: 95e6, status: "partial" }, { protected: "工作树已锁定；存在未提交或未跟踪改动" }),
+  ];
+}
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
@@ -148,14 +196,15 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], stuck = {}, past = [] } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
   // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
-  const newer = skip.length > 0 || Object.keys(stuck).length > 0;
+  const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
+  // named: the result says which tool a cache belongs to.
   const token = "test-token";
-  let plan = null, check = null, halt = () => {};
+  let plan = null, check = null, halt = () => {}, finish = () => {};
   const calls = [];
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
@@ -218,8 +267,10 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       const steps = Math.max(8, Math.round(scanMs / 300));
       const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       step && step.unref(); // a test may be over before the scan is
-      const end = setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
-      end.unref();
+      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; };
+      // With untilTold the scan goes on, however slow the machine is, until the test calls finish().
+      const end = untilTold ? 0 : setTimeout(finish, scanMs);
+      end && end.unref();
       halt = () => { clearInterval(step); clearTimeout(end); if (state.scan.status === "running") { state.scan = idle(); state.rev++; } };
       return bump();
     },
@@ -270,13 +321,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           state.rev++;
           return;
         }
-        const passed = skip.includes(item.id), half = stuck[item.id];
-        const error = passed ? CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
+        // why: what an item is skipped for. freed: what only its own tool knows.
+        const passed = skip.includes(item.id) || item.id in why, half = stuck[item.id], bytes = freed[item.id] ?? estimate(item);
+        const error = passed ? why[item.id] || CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path || item.repo;
         state.run.done++;
-        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed }) }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
+        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk) disk.free += bytes; }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
       };
@@ -371,7 +423,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, close: () => { server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, finish: () => finish(), close: () => { server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

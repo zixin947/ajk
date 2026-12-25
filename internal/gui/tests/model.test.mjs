@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { fixture } from "./mock.mjs";
+import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { AWKWARD, caches, fixture, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -46,6 +47,83 @@ test("sessions are summed by agent, never chosen, and never part of a total", ()
   const everything = model.selection(items, new Map(items.map((i) => [i.id, true])));
   assert.equal(items.some((i) => model.kindOf(i) === "session" && everything.has(i.id)), false);
   assert.equal(model.totals(items, everything, idx).byKind.has("session"), false);
+});
+
+test("what agents keep is summed once, though sessions and logs are also listed one by one", () => {
+  const all = [...items, ...stored()], byAgent = Object.fromEntries(model.stores(all).map((a) => [a.agent, a]));
+  assert.deepEqual(model.stores(all).map((a) => [a.agent, a.bytes, a.status]), [["claudecode", 15.46e9, "partial"], ["codex", 4.37e9, "complete"], ["cursor", 1.805e9, "complete"], ["t3", 90e6, "complete"], ["gemini", 46e6, "complete"], ["opencode", 0, "unknown"]]);
+  assert.deepEqual(byAgent.claudecode.kinds.map((k) => k.kind), ["vm", "session", "snapshot", "log"], "the largest first");
+  // In none of the sums, so they still have a line of their own.
+  assert.deepEqual(byAgent.cursor.rows.map((r) => [r.kind, r.files, r.bytes]), [["database", undefined, 1.8e9], ["session", 2, 5e6]]);
+  assert.equal(byAgent.cursor.rows[1].item.path.endsWith("2d/meta.json"), true, "the larger one is the one to look at");
+  // A search leaves the sum out. Its files do not come back on their own then.
+  assert.deepEqual(model.stores(all, all.filter((i) => model.matches(i, "rollout"))), []);
+  // A place that only shares the start of its name holds nothing of the other.
+  const [sum] = stored(), near = { ...items.find((i) => i.kind === "agent-session"), agent: "pi", path: sum.path + "-old/1.jsonl" };
+  assert.equal(model.stores([sum, near]).length, 2);
+});
+
+test("nothing agents keep can be chosen, or is part of a total", () => {
+  const all = [...items, ...stored()], stray = { ...stored()[0], id: "stray", protected: "", deleteMode: "permanent", defaultSelected: true }, everything = [...all, stray];
+  const chosen = model.selection(everything, new Map(everything.map((i) => [i.id, true])));
+  assert.equal(everything.some((i) => i.kind === "agent-storage" && chosen.has(i.id)), false, "not even when it is sent without a word of protection");
+  assert.deepEqual(model.totals(everything, chosen, model.index(everything)), model.totals(items, chosen, idx));
+});
+
+test("a sum of what was only half measured says so", () => {
+  const part = (bytes, status) => ({ bytes, status });
+  assert.equal(model.measured([part(1, "complete"), part(0, "complete")]), "complete");
+  assert.equal(model.measured([part(1, "complete"), part(0, "unknown")]), "partial");
+  assert.equal(model.measured([part(0, "complete"), part(0, "unknown")]), "unknown", "nothing known is not nothing there");
+});
+
+test("uv and Homebrew have a size, but nothing is promised for them", () => {
+  const all = [...items, ...caches()], [npx, uv, brew] = caches(), index = model.index(all);
+  const chosen = model.selection(all, new Map([npx, uv, brew].map((i) => [i.id, true]))), sums = model.totals(all, chosen, index), before = model.totals(items, model.selection(items, new Map()), idx);
+  assert.deepEqual([chosen.has(npx.id), chosen.has(uv.id), chosen.has(brew.id)], [true, true, false]);
+  assert.equal(sums.chosen - before.chosen, npx.size.bytes);
+  assert.equal(sums.all - before.all, npx.size.bytes);
+  assert.equal(sums.count - before.count, 2);
+  assert.deepEqual([sums.unknown, before.unknown], [["uv"], []]);
+  assert.deepEqual([npx, uv, brew].map((i) => model.takes(i)), [420e6, 3.2e9, 1.1e9]);
+  assert.deepEqual([npx, uv, brew].map(model.later), [false, true, false]);
+  assert.equal(model.selection(all, new Map()).has(uv.id), false, "never picked for the user");
+  const [group] = model.sortGroups(model.groupBy(caches(), "project"), "size", model.index(caches()));
+  assert.equal(group.bytes, 4.72e9);
+  assert.deepEqual(group.items.map((i) => i.tool), ["uv", "brew", "npx"]);
+  // Elsewhere a 0 is what it says: everything in it is shared with others.
+  assert.equal(model.takes({ kind: "tool-cache", tool: "pnpm-v10", size: { bytes: 5, freeable: 0 } }), 0);
+});
+
+test("why a cache was left alone is said plainly, in both languages", () => {
+  const whys = ["uv 正在运行或占用状态未知", "npx 副本正在使用或占用状态未知", "不支持 npx 清理命令", "npm 不可用或不支持清理 npx 副本", "找不到所属工具", "incomplete measurement"];
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const why of whys) {
+      assert.notEqual(reason(why)[0], why);
+      assert.doesNotMatch(reason(why)[0], lang === "en" ? /[一-鿿]/ : /占用状态未知|incomplete/);
+    }
+    for (const id of ["npx", "npx-t3", "npx-t3-codex", "uv", "brew"]) { assert.notEqual(toolName(id), id === "uv" ? "" : id); assert.ok(toolNote(id).length > 10, id); }
+  }
+  setLang("zh");
+  assert.equal(toolNote("npx-t3"), toolNote("npx"));
+  assert.equal(toolName("npx-t3"), "npx 副本（T3 自带）");
+});
+
+test("what the backend says about a place is put plainly, in both languages", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const { storageKind, notice } of stored().filter((i) => i.storageKind)) {
+      const said = storeNote(storageKind, notice);
+      if (lang === "en") assert.doesNotMatch(said, /[一-鿿]/, notice);
+      assert.doesNotMatch(said, /预写日志|调试日志|磁盘块/, notice);
+    }
+    assert.match(storeNote("session", stored()[0].notice), /cleanupPeriodDays/);
+  }
+  assert.equal(storeNote("other", "以后新增的说明"), "Other data it keeps for itself", "words it cannot translate are left out");
+  setLang("zh");
+  assert.equal(storeNote("other", "以后新增的说明"), "以后新增的说明");
+  assert.equal(storeNote("vm"), t("store.note.vm"));
 });
 
 test("search looks at project, path, agent and branch, all words together", () => {
@@ -120,4 +198,45 @@ test("a clean-up speaks of the drives it made a difference on", () => {
   const before = [{ name: "C:", free: 4e9 }, { name: "D:", free: 9e9 }, { name: "J:", free: 63e9 }];
   assert.deepEqual(model.eased(before, [{ name: "C:", free: 4.01e9 }, { name: "J:", free: 70e9 }]), [{ name: "J:", a: 63e9, b: 70e9 }]);
   assert.deepEqual(model.eased([], [{ name: "C:", free: 1 }]), []);
+});
+
+test("a path in a command reaches the program as it is, whatever is in it", { skip: process.platform === "win32" }, () => {
+  const run = (shell, path) => execFileSync(shell, ["-c", `printf %s ${model.quoted(path)}`], { encoding: "utf8" });
+  const plain = ["/a/b", AWKWARD, "/a/it's", "/a/'", "/a/ $(touch x) ; rm -rf ~ | cat > y", "/a/-n *?[x]{1,2} !! ~", "/a/\\n\\", "/a/中文 名字", "/a/<b>"];
+  for (const path of plain) {
+    assert.match(model.quoted(path), /^'/);
+    for (const shell of ["/bin/sh", "bash"]) assert.equal(run(shell, path), path);
+  }
+  // A line break would run what is before it as soon as it is pasted.
+  for (const path of ["/a/b\nrm -rf c'd\\e", "/a/\x1b[2Jb", "/a/\tb\x7f1", "/a/\u0085f"]) {
+    assert.doesNotMatch(model.quoted(path), /[\x00-\x1f\x7f-\x9f]/);
+    assert.equal(run("bash", path), path);
+  }
+});
+
+test("a command is only offered where it is known to be safe", () => {
+  const [orphan, entry, busy, idle, odd] = strays();
+  assert.deepEqual([orphan, entry, busy, idle, odd].map(model.stray), ["missing-main", "registration-only", "locked", "locked", "locked"]);
+  assert.deepEqual([orphan, busy, odd].map(model.remedy), [null, null, null]);
+  assert.deepEqual(model.remedy(entry), { dir: "/Users/sam/code/ledger-engine", command: "git worktree prune" });
+  assert.deepEqual(model.remedy(idle), { dir: "/Users/sam/code/storefront", command: `git worktree unlock ${model.quoted(AWKWARD)}` });
+  assert.equal(model.remedy({ ...idle, programState: undefined }), null, "an older backend does not say");
+  assert.equal(model.remedy({ ...idle, project: { ...idle.project, root: "" } }), null, "nowhere to run it");
+  assert.equal(model.stray({ ...idle, workspaceState: "something new" }), "");
+  assert.equal(model.stray({ ...idle, workspaceState: undefined }), "");
+  for (const item of strays()) assert.equal(model.selectable(item), false);
+  const { all, chosen, count } = model.totals(strays(), new Set(strays().map((i) => i.id)), model.index(strays()));
+  assert.deepEqual([all, chosen, count], [0, 0, 0]);
+});
+
+test("why a worktree is left alone is said in plain words of one language, whole", () => {
+  const said = ["原位置找不到主仓库，工作区可能是唯一副本", "只剩 Git 登记，原位置找不到工作区目录", "主仓库不可访问", "只读工作区", "工作树已锁定", "工作树已锁定；存在未提交或未跟踪改动", "内部产物：Git 状态未知；内部产物：正被占用", '内部产物：忽略的非产物 "notes.txt"'];
+  try {
+    setLang("en");
+    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /[一-鿿，；]/, text);
+    setLang("zh");
+    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /工作树|唯一副本|不可访问|只读|产物/, text);
+    assert.deepEqual(reason(said.at(-1)), ["里面有东西不能清理：notes.txt 被 Git 忽略，可能是唯一的一份"]);
+    assert.deepEqual(reason(said[1]), ["文件夹已经不在了，只剩 Git 里的一条登记"]);
+  } finally { setLang("zh"); }
 });

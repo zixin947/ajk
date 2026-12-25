@@ -2,7 +2,7 @@ import { h, add, button, icon, mark, toast } from "./dom.js";
 import { t, listing, reason } from "./i18n.js";
 import { ago, size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
-import { estimate, programs } from "./model.js";
+import { estimate, programs, takes, unsized } from "./model.js";
 import { sheet } from "./sheet.js";
 import { grow } from "./motion.js";
 
@@ -35,7 +35,7 @@ export function confirmStop(item, from) {
     buttons[0].focus();
   };
   const wait = (name, note) => show(name, [h("div", { class: "checking busy" }, mark(40), h("p", {}, note))], [button(t("act.cancel"), close)]);
-  const where = () => h("p", { class: "path", title: item.path }, tilde(item.path) + " · " + size(estimate(item)));
+  const where = () => h("p", { class: "path", title: item.path }, tilde(item.path) + " · " + size(takes(item)));
   const rows = (holders, say) => h("ul", { class: "programs" }, programs(holders).map((p) => h("li", {},
     h("div", { class: "way-head" }, h("h3", {}, p.name, p.runtime && p.runtime !== p.name && h("em", {}, p.runtime)), p.since && h("span", { class: "num" }, t("held.since", { ago: ago(p.since) }))),
     say(p).map((line) => h("p", {}, line)))));
@@ -117,7 +117,7 @@ export function confirmStop(item, from) {
     await load();
     if (gone) return;
     close();
-    toast(t("stop.done", { size: size(estimate(item)) }));
+    toast(t(unsized(item) ? "stop.doneLater" : "stop.done", { size: size(estimate(item)) }));
   }
 
   look();

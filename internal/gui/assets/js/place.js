@@ -8,23 +8,30 @@ import { kindOf } from "./model.js";
 const name = (path) => path.split(/[\\/]/).pop();
 const say = (text) => h("p", { class: "say" }, text);
 
-async function copy(path, shown) {
-  try { await navigator.clipboard.writeText(path); } catch {
+async function copy(text, shown, done, failed) {
+  try { await navigator.clipboard.writeText(text); } catch {
     // A page at an address the browser does not call secure, as the desktop
     // app's may be, has no clipboard. What is selected can still be copied.
-    const put = (e) => { e.clipboardData.setData("text/plain", path); e.preventDefault(); };
+    const put = (e) => { e.clipboardData.setData("text/plain", text); e.preventDefault(); };
     getSelection().selectAllChildren(shown);
     document.addEventListener("copy", put, { once: true });
     const copied = document.execCommand("copy");
     document.removeEventListener("copy", put);
-    if (!copied) return toast(t("place.notCopied"), "bad");
+    if (!copied) return toast(t(failed), "bad");
   }
-  toast(t({ darwin: "place.copiedMac", windows: "place.copiedWindows" }[store.state.platform] || "place.copied"));
+  toast(t(done));
+}
+
+// Something to run. It is shown as it is copied, so nobody pastes what they have not seen.
+export function command(text, keep) {
+  const shown = h("span", { class: "path command" }, text), press = button(t("cmd.copy"), () => copy(text, shown, "cmd.copied", "cmd.notCopied"), { iconName: "copy" });
+  press.dataset.keep = keep;
+  return h("div", { class: "place" }, shown, press);
 }
 
 function place(path, label) {
   const known = path !== "recycle-bin", shown = h("span", { class: "path" }, known ? path : t("place.bin")); // all Windows says about its own
-  return h("div", { class: "place" }, label && h("span", { class: "say" }, label), shown, known && button(t("place.copy"), () => copy(path, shown), { iconName: "copy" }));
+  return h("div", { class: "place" }, label && h("span", { class: "say" }, label), shown, known && button(t("place.copy"), () => copy(path, shown, { darwin: "place.copiedMac", windows: "place.copiedWindows" }[store.state.platform] || "place.copied", "place.notCopied"), { iconName: "copy" }));
 }
 
 // A deletion that stopped half way leaves the rest under another name, and the

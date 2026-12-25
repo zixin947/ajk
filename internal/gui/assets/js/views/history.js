@@ -70,7 +70,9 @@ export function historyView() {
       column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.empty")), h("p", { class: "sub" }, t("his.emptySub"))));
       return;
     }
-    const freed = runs.reduce((sum, r) => sum + r.bytes, 0), [n, unit] = sizeParts(freed);
+    const freed = runs.reduce((sum, r) => sum + r.bytes, 0), [n, unit] = sizeParts(freed), count = { n: runs.length };
+    // Everything in it was left alone. A 0 would read as if cleaning had failed.
+    const idle = (run) => run.skipped > 0 && !run.success && !run.failed && !run.pending && !live(run);
     const card = h("section", { class: "card" });
     for (const run of runs) {
       const inner = h("div", { class: "items" });
@@ -80,8 +82,8 @@ export function historyView() {
       if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
       if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
-      const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
-        h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, size(run.bytes)), icon("chevron", 16));
+      const head = h("button", { type: "button", class: "group-head past", "aria-expanded": "false", onclick: () => toggle() },
+        h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, idle(run) ? t("his.idle") : size(run.bytes)), icon("chevron", 16));
       const look = detail(run, inner, () => { asked = false; });
       let asked = false; // once is enough, unless it failed: then opening it again asks again
       const toggle = (now = head.getAttribute("aria-expanded") !== "true") => {
@@ -99,8 +101,8 @@ export function historyView() {
       card.append(wrap);
       if (open.has(run.runId)) toggle(true);
     }
-    if (trend) column.append(block(t("his.sum", { size: size(freed), n: runs.length }), card));
-    else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", { n: runs.length })))), card]);
+    if (trend) column.append(block(freed ? t("his.sum", { size: size(freed), ...count }) : t("his.sumNone", count), card));
+    else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", count))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, t("his.records", count))])), card]);
   }
   // Where files are is looked up when asked, and nobody tells AJK when someone
   // has dealt with them in another window. So it asks again on the way back. The

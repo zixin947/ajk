@@ -1,36 +1,7 @@
-import test, { after, before } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
-import * as playwright from "playwright";
-import { branches, fixture, holding, interrupted, mock, richer, settled, sourced, trend } from "./mock.mjs";
-
-// The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
-const engine = process.env.AJK_ENGINE || "chromium";
-const channel = process.env.AJK_CHANNEL || undefined;
-let browser;
-const servers = new Set();
-before(async () => { browser = await playwright[engine].launch({ channel }); });
-// A failed test may never reach done(). A server left open would keep the whole run from ending.
-after(async () => { for (const server of servers) server.close(); await browser.close(); });
-
-async function visit(options = {}, { path = "", ...view } = {}) {
-  const server = await mock(options);
-  servers.add(server);
-  const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
-  page.setDefaultTimeout(10000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(server.url + path);
-  await page.locator("main").waitFor();
-  return { page, server, async done() { await page.close(); server.close(); assert.deepEqual(errors, []); } };
-}
-const dock = (page) => page.locator(".dock-in");
-const sheet = (page) => page.locator("dialog.sheet");
-// Numbers count up to where they stop, and rows slide. Wait until all is still.
-const still = (page) => page.waitForFunction(() => {
-  const now = document.querySelector("main").textContent, same = now === window.was;
-  window.was = now;
-  return same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
-}, null, { polling: 60, timeout: 5000 });
+import { browser, dock, engine, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
+import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
   const { page, server, done } = await visit({ scanned: false, scanMs: 300 });
@@ -51,19 +22,24 @@ test("a slow answer to the first scan does not start, or complain about, a secon
 });
 
 test("the first scan fills the page with projects before their sizes are known", async () => {
-  const { page, done } = await visit({ scanned: false, scanMs: 4000 });
+  const { page, server, done } = await visit({ scanned: false, scanMs: 2400, untilTold: true });
   await page.locator(".board .group", { hasText: "ledger-engine" }).waitFor();
   assert.equal(await page.locator(".board input").count(), 0, "nothing can be ticked yet");
   assert.equal(await page.locator(".dock").isVisible(), false);
   await page.locator(".board .measured", { hasText: "ledger-engine" }).waitFor();
   const top = await page.locator(".board .group .name").first().textContent();
   assert.equal(top, "ledger-engine", "the largest one known so far is first");
-  const before = await page.locator(".board").first().evaluate((e) => e.getBoundingClientRect().top);
-  const side = () => page.locator(".summary .face").evaluate((e) => e.offsetLeft + e.offsetWidth), was = await side();
+  // Found and measured in one go. The page may be drawn again at any moment, and
+  // a mark that has just been replaced lies nowhere.
+  const lie = (list) => page.evaluate((list) => { const mark = document.querySelector(".summary .face"); return { side: mark.offsetLeft + mark.offsetWidth, top: document.querySelector(list).getBoundingClientRect().top }; }, list);
+  const before = await lie(".board");
+  assert.ok(before.side > 0);
+  assert.equal(server.state.scan.status, "running", "all of this was seen before the end");
+  server.finish();
   await page.locator(".dock-in").waitFor();
-  assert.equal(await side(), was, "the mark stays where it is");
-  const after = await page.locator(".lists .card").first().evaluate((e) => e.getBoundingClientRect().top);
-  assert.ok(Math.abs(before - after) < 2, `the list moved from ${before} to ${after}`);
+  const after = await lie(".lists .card");
+  assert.equal(after.side, before.side, "the mark stays where it is");
+  assert.ok(Math.abs(before.top - after.top) < 2, `the list moved from ${before.top} to ${after.top}`);
   assert.match(await dock(page).textContent(), /已选 8 项12\.0 GB/);
   await done();
 });
@@ -1337,12 +1313,6 @@ async function cleanAll(page) {
   await page.locator(".summary.finished").waitFor();
 }
 const deep = "/Users/sam/code/" + "a-rather-long-folder-name/".repeat(9) + ".target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-// What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
-const watchCopies = (page, modern) => page.evaluate((modern) => {
-  window.copied = [];
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: modern ? { writeText: async (text) => { window.copied.push(text); } } : undefined });
-  addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
-}, modern);
 
 test("what changed just before its turn is said to be skipped, not to have failed", async () => {
   const { page, done } = await visit({ skip: ["id-1", "id-3"] });
@@ -1519,6 +1489,45 @@ test("history says how many were skipped before a run is opened", async () => {
     assert.deepEqual([await facts(0).textContent(), await facts(1).textContent(), await facts(2).textContent()], ["2 项跳过", "3 项 · 1 项失败 · 1 项跳过", "0 项"]);
     assert.equal(await page.locator(".group-head").nth(0).locator(".care").count(), 0, "skipped is no failure");
   } finally { await done(); }
+});
+
+// A run by what became of it. All of these were finished.
+const outcome = (runId, extra) => ({ runId, time: "2026-12-25T12:53:00+08:00", bytes: 0, success: 0, failed: 0, complete: true, undoable: false, trigger: "manual", ...extra });
+const past = async (page, server, runs, grown = null) => { Object.assign(server.state, { history: runs, trend: grown }); await page.reload(); await page.locator(".group-head").nth(runs.length - 1).waitFor(); };
+
+test("a run that skipped everything says so instead of 0 B", async () => {
+  for (const [lang, none] of [["zh", "没有清理"], ["en", "Not cleaned"]]) {
+    const { page, server, done } = await visit({ lang }, { path: "#history" });
+    try {
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, skipped: 1, bytes: 1.2e9 }), outcome("c", { success: 2 }), outcome("d", { failed: 1, skipped: 1 }), outcome("e", { skipped: 1, complete: false, pending: 2 }), outcome("f", { success: 3, trigger: "auto" })]);
+      // Branches free nothing, a failure is no skip, and of a run cut short nobody knows yet.
+      assert.deepEqual(await page.locator(".group-head .num").allInnerTexts(), [none, "1.2 GB", "0 B", "0 B", "0 B", "0 B"]);
+      // A date is said in full, also in the wider letters of other systems.
+      for (const [width, wide] of [[1080], [400], [320], [320, true], [400, true], [640, true]]) {
+        if (wide) await widen(page);
+        await page.setViewportSize({ width, height: 740 });
+        assert.deepEqual(await page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, ...[...document.querySelectorAll(".group-head, .group-head .name")].map((e) => e.scrollWidth - e.clientWidth)].filter(Boolean); }), [], `${lang} ${width}${wide ? " wide" : ""}: too wide, or cut short`);
+      }
+    } finally { await done(); }
+  }
+});
+
+test("while no run has freed anything, a sentence stands where the sum would be", async () => {
+  for (const [lang, none, two, one] of [["zh", "还没有腾出空间", "2 条记录", "1 条记录"], ["en", "No space freed yet", "2 records", "1 record"]]) {
+    const { page, server, done } = await visit({ lang }, { path: "#history" });
+    try {
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { failed: 1 })]);
+      assert.equal(await page.locator(".summary .figure").count(), 0, "no large 0");
+      assert.deepEqual((await page.locator(".summary").innerText()).split(/\n+/), [none, two]);
+      await past(page, server, [outcome("a", { skipped: 1 })]);
+      assert.deepEqual((await page.locator(".summary").innerText()).split(/\n+/), [none, one]);
+      await past(page, server, [outcome("a", { skipped: 1 })], { ...trend(), projects: [] });
+      const head = page.locator(".block-head", { hasText: lang === "zh" ? "清理记录" : "Clean-ups" });
+      assert.match(await head.innerText(), new RegExp(`${none}[^\\d]+${one}$`), "the same below what has grown");
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, bytes: 640e6 })]);
+      assert.match(await page.locator(".summary").innerText(), /640\s*MB/, "once something was freed the sum is back");
+    } finally { await done(); }
+  }
 });
 
 test("while cleaning, what is skipped does not look like a failure", async () => {

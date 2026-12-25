@@ -1,5 +1,12 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
+// uv only clears what nothing uses, and does not say beforehand how much that
+// is. Homebrew is never cleaned. Their estimate is a plain 0, which means "not
+// known" there, so what they take has to be read from their size.
+export const unsized = (item) => item.kind === "tool-cache" && ["uv", "brew"].includes(item.tool);
+export const later = (item) => unsized(item) && selectable(item);
+export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
+
 // How short of room the disk is, as the backend sees it: 0 is plenty, 1 is
 // about to run out. Its reminder goes by the same number.
 export const strain = (value) => Math.max(0, Math.min(1, value || 0));
@@ -19,17 +26,39 @@ export const KINDS = ["dependency", "build", "worktree", "test", "cache"];
 
 export function kindOf(item) {
   if (item.kind === "agent-log" || item.kind === "agent-session") return "session";
+  if (item.kind === "agent-storage") return "storage";
   if (item.kind === "tool-cache") return "cache";
   if (item.kind === "test-output") return "test";
   return item.kind;
 }
 
-export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || kindOf(item) === "session";
+export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item));
 export const selectable = (item) => !item.protected && !reportOnly(item);
 
 // Kept only because a program has it open. Once that program is closed the
 // folder can go like any other, so this is no lasting protection.
 export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
+
+// Worktrees that need a word of explanation: the main repository is gone, only
+// Git's entry is left, or someone locked it. AJK leaves all three alone.
+export const stray = (item) => (item.kind === "worktree" && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
+
+// A path as one word for the shell, whatever is in it. With characters that
+// would do something to the terminal it is spelled out instead.
+const CONTROL = /[\x00-\x1f\x7f-\x9f]/;
+export const quoted = (path) => (CONTROL.test(path)
+  ? `$'${path.replace(/[\\']/g, "\\$&").replace(new RegExp(CONTROL, "g"), (c) => [...new TextEncoder().encode(c)].map((b) => "\\x" + b.toString(16).padStart(2, "0")).join(""))}'`
+  : `'${path.replaceAll("'", "'\\''")}'`);
+
+// What the user can run, and in which folder. There is none for a lock while
+// something is using the folder, or may be, and none when the main repository
+// is gone: Git could not say any more what would be lost.
+export function remedy(item) {
+  const dir = item.project.root, state = stray(item);
+  if (!dir) return null;
+  if (state === "registration-only") return { dir, command: "git worktree prune" };
+  return state === "locked" && item.programState === "stopped" ? { dir, command: `git worktree unlock ${quoted(item.path)}` } : null;
+}
 
 // The agent a folder comes from: it stands in that agent's own place, or one of
 // its commands made it. Without either nobody is named.
@@ -74,9 +103,12 @@ export function included(item, selected, idx) {
 
 export function totals(items, selected, idx) {
   const byKind = new Map();
+  // unknown: the tools picked that only say afterwards how much they freed.
+  const unknown = [];
   let chosen = 0, count = 0, all = 0;
   for (const item of items) {
     if (reportOnly(item)) continue;
+    if (later(item) && selected.has(item.id)) unknown.push(item.tool);
     const bytes = idx.own.get(item.id);
     const kind = kindOf(item);
     const sum = byKind.get(kind) || { all: 0, chosen: 0 };
@@ -87,7 +119,7 @@ export function totals(items, selected, idx) {
     if (selected.has(item.id) && !inside) count++;
     byKind.set(kind, sum);
   }
-  return { byKind, chosen, count, all };
+  return { byKind, chosen, count, all, unknown };
 }
 
 // Sessions and logs are kept for later work, so the page only says how much
@@ -104,6 +136,39 @@ export function records(items) {
   return [...byAgent.values()].sort((a, b) => b.bytes - a.bytes);
 }
 
+// What agents keep for themselves, by agent, the largest first. The backend sums
+// up whole places. A session or log it also lists by itself is part of such a
+// sum, unless it is somewhere none of them speaks of: then it has a line here.
+// Which of them are shown makes no difference to which are part of a sum.
+const STORES = ["session", "log", "snapshot", "vm", "database", "other"];
+const storeOf = (item) => (item.kind === "agent-session" ? "session" : item.kind === "agent-log" ? "log" : STORES.includes(item.storageKind) ? item.storageKind : "other");
+export function stores(items, shown = items) {
+  const sums = items.filter((i) => kindOf(i) === "storage"), told = new Set(sums.map((i) => `${i.agent} ${storeOf(i)}`));
+  const counted = (i) => told.has(`${i.agent} ${storeOf(i)}`) || sums.some((s) => s.path === i.path || within(s.path, i.path));
+  const byAgent = new Map(), loose = new Map();
+  const put = (agent, row) => { if (!byAgent.has(agent)) byAgent.set(agent, []); byAgent.get(agent).push(row); return row; };
+  for (const item of shown) {
+    const kind = storeOf(item), key = `${item.agent} ${kind}`;
+    if (kindOf(item) === "storage") { put(item.agent, { kind, item, bytes: item.size.bytes, status: item.size.status }); continue; }
+    if (kindOf(item) !== "session" || counted(item)) continue;
+    if (!loose.has(key)) loose.set(key, put(item.agent, { kind, item, files: 0, bytes: 0, parts: [] }));
+    const row = loose.get(key), bytes = estimate(item);
+    if (bytes > estimate(row.item)) row.item = item; // the one worth looking at
+    row.files++;
+    row.bytes += bytes;
+    row.parts.push({ bytes, status: item.size.status });
+  }
+  for (const row of loose.values()) { row.status = measured(row.parts); delete row.parts; }
+  const sum = (rows) => ({ bytes: rows.reduce((n, r) => n + r.bytes, 0), status: measured(rows) });
+  const largest = (a, b) => b.bytes - a.bytes;
+  return [...byAgent].map(([agent, rows]) => {
+    const kinds = STORES.map((kind) => ({ kind, rows: rows.filter((r) => r.kind === kind) })).filter((k) => k.rows.length).map((k) => ({ kind: k.kind, ...sum(k.rows) }));
+    return { agent, rows: rows.sort(largest), kinds: kinds.sort(largest), ...sum(rows) };
+  }).sort(largest);
+}
+// A sum is only as good as its parts. With nothing measured at all it says nothing.
+export const measured = (parts) => (parts.every((p) => p.status === "complete") ? "complete" : parts.some((p) => p.bytes > 0) ? "partial" : "unknown");
+
 export function groupBy(items, by) {
   const groups = new Map();
   for (const item of items) {
@@ -119,12 +184,12 @@ export function groupBy(items, by) {
 }
 
 export function sortGroups(groups, sort, idx) {
-  const bytes = (g) => g.items.reduce((sum, i) => sum + idx.own.get(i.id), 0);
+  const bytes = (g) => g.items.reduce((sum, i) => sum + takes(i, idx.own.get(i.id)), 0);
   const newest = (g) => Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0));
   for (const g of groups) {
     g.bytes = bytes(g);
     g.newest = newest(g);
-    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : estimate(b) - estimate(a)));
+    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : takes(b) - takes(a)));
   }
   return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
 }

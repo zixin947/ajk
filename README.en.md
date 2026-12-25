@@ -121,8 +121,8 @@ ajk web                  # the same interface in your browser
 | Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
-| Tool caches | npm, pnpm, Yarn, Bun, pip, Go | Never | With each tool's own command |
-| Sessions and logs | Claude Code, Codex, Cursor | Cannot be ticked | Size only |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx, uv and Homebrew | Never. Homebrew cannot be ticked | With each tool's own command. Homebrew is size only |
+| Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
 Idle means that neither the project nor the item has changed. The full rules are in the [scan notes](docs/subsystems/scan.md) (in Chinese).
