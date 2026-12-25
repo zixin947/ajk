@@ -44,7 +44,15 @@ func (s *scanner) extraTools(home string) {
 	for k, rel := range toolDirs {
 		path := filepath.Join(home, rel)
 		if realDir(path) {
-			s.result.Items = append(s.result.Items, toolRow(k, path))
+			i := toolRow(k, path)
+			if i.DirectCleanup() && !sameVolume(home, path) {
+				i.DeleteMode = ReportOnly
+				i.Protected = "缓存目录跨设备"
+			} else if err := i.CheckPackages(s.ctx); err != nil {
+				i.DeleteMode = ReportOnly
+				i.Protected = err.Error()
+			}
+			s.result.Items = append(s.result.Items, i)
 		}
 	}
 	root := filepath.Join(home, derivedRoot)
@@ -111,7 +119,7 @@ func toolAllowed(home string, i Item, stage string) bool {
 	if stage != "" {
 		actual = stage
 	}
-	if !realDir(actual) {
+	if !realDir(actual) || !sameVolume(home, actual) {
 		return false
 	}
 	if i.Tool == "xcode-derived" {

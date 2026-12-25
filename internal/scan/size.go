@@ -383,7 +383,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		}
 	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		if reason := item.EntryReason(d.Name()); reason != "" && (t.reason == "" || path < t.where) {
+		if reason := item.EntryReasonAt(path, d.Name()); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
 		}
 	}

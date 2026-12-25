@@ -35,3 +35,13 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 - [Homebrew 下载目录](https://docs.brew.sh/Tips-and-Tricks)含重命名后的下载文件。[官方清理实现](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/cleanup.rb)区分仍被引用的文件，并给未完成下载加锁；[手册](https://docs.brew.sh/Manpage)的 prune、scrub 没有授权直接移除整个 downloads。保留只读，不运行 brew。
 
 找不到 npm 时，npm 和 npx（含 T3 变体）都按 report-only 返回，并提供 protected 原因。
+
+### Cargo 包边界
+
+按 [Cargo registry 实现](https://github.com/rust-lang/cargo/blob/master/src/cargo/sources/registry/mod.rs) 和 [Git 检出结构](https://doc.rust-lang.org/stable/nightly-rustc/cargo/sources/git/source/struct.GitSource.html) 验证缓存，路径均相对 ~/.cargo。
+
+- registry/src 只接受注册表目录下有 Cargo.toml 和普通 .cargo-ok（JSON 的 v 为 1）的包名加版本目录。只有这个范围内的发布文件允许带证书、日志或数据库等名称。该标记表示 Cargo 完成解包，不证明每个文件此后都未修改。
+- registry/cache 只接受注册表目录下的包名加版本 .crate 普通文件。额外文件、跨设备、链接或无法检查时整项只读。
+- git/checkouts 只接受仓库名加哈希下与 HEAD 匹配的短提交号目录。根据 [Cargo Git 检出标记](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/git/utils.rs.html) 要求空的普通 .cargo-ok。只允许检出根的 .git 目录，检查本地引用及 HEAD、索引和工作区。忽略规则不豁免多余文件。
+
+扫描、删除前和改名暂存后重复核实。使用现有受限 Git 参数，[ls-tree](https://git-scm.com/docs/git-ls-tree) 和 [ls-files](https://git-scm.com/docs/git-ls-files) 核对模式、路径与索引，[hash-object --no-filters](https://git-scm.com/docs/git-hash-object) 对比原始文件，不运行仓库钩子或内容过滤器。遇到 Git 操作未完成、子模块、浅克隆、外部对象库、无法核实或超时则不清。

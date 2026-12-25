@@ -15,13 +15,18 @@ import (
 
 func TestDirectToolScope(t *testing.T) {
 	h, _ := filepath.EvalSymlinks(testenv.Home(t))
-	for _, dir := range []string{".cargo/registry/cache", ".cargo/registry/src", ".cargo/git/checkouts", ".cargo/bin", ".cargo/git/db", ".gradle/caches", "Library/Caches/ms-playwright"} {
+	for _, dir := range []string{".cargo/bin", ".cargo/git/db", ".gradle/caches", "Library/Caches/ms-playwright"} {
 		fixtureFile(t, filepath.Join(h, dir, "oauth", "token.rs"), "data")
 	}
 	for _, n := range []string{"config.toml", "credentials.toml"} {
 		fixtureFile(t, filepath.Join(h, ".cargo", n), "keep")
 	}
-	fixtureFile(t, filepath.Join(h, ".cargo/git/checkouts/pkg/hash/.git/HEAD"), "head")
+	fixtureFile(t, filepath.Join(h, ".cargo/registry/cache", registryName, "oauth-1.0.0.crate"), "data")
+	pkg := filepath.Join(h, ".cargo/registry/src", registryName, "oauth-1.0.0")
+	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), "[package]")
+	fixtureFile(t, filepath.Join(pkg, ".cargo-ok"), `{"v":1}`)
+	fixtureFile(t, filepath.Join(pkg, "src/token.rs"), "data")
+	checkoutFixture(t, h, false)
 	p := safety.Policy{Home: h}
 	r := scan.Run(h, appdir.Config{}, nil)
 	if len(r.Items) != 5 {

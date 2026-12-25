@@ -196,9 +196,6 @@ func (i Item) OutputValidContext(ctx context.Context) bool {
 }
 func (i *Item) EntryReason(name string) string {
 	if i.DirectCleanup() {
-		if i.Tool == "cargo-checkouts" && name == ".git" {
-			return ""
-		}
 		if i.Tool == "xcode-derived" && (name == "build.db" || name == "build.db-shm" || name == "build.db-wal") {
 			return ""
 		}

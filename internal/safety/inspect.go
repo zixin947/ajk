@@ -153,6 +153,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
 	}
+	if item.DeleteMode == scan.ReportOnly && item.DirectCleanup() && item.Protected != "" {
+		return item.Protected
+	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}
@@ -251,6 +254,9 @@ func verify(item scan.Item) error {
 }
 
 func inspectTree(ctx context.Context, item scan.Item) error {
+	if e := item.CheckPackages(ctx); e != nil {
+		return e
+	}
 	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -267,7 +273,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
-		if reason := item.EntryReason(d.Name()); reason != "" {
+		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {
