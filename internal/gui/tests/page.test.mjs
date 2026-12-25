@@ -1407,7 +1407,8 @@ test("undo covers nothing of its run, however narrow the window, and works by ke
     try {
       const undo = page.getByRole("button", { name: lang === "zh" ? "撤销" : "Undo" });
       await undo.nth(1).waitFor();
-      for (const width of [320, 360, 400, 480, 640, 1080]) {
+      for (const [width, wide] of [[320], [360], [400], [480], [640], [1080], [320, true], [400, true]]) {
+        if (wide) await widen(page);
         await page.setViewportSize({ width, height: 740 });
         await still(page);
         const faults = await page.evaluate(() => [...document.querySelectorAll(".group-row:has(> .undo)")].flatMap((row) => {
@@ -1422,7 +1423,7 @@ test("undo covers nothing of its run, however narrow the window, and works by ke
           }
           return bad;
         }));
-        assert.deepEqual(faults, [], `${lang} ${width}`);
+        assert.deepEqual(faults, [], `${lang} ${width}${wide ? " wide" : ""}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${lang} ${width}`);
         // With room for it, it stays on the line, ahead of the size.
         const [button, size] = await page.evaluate(() => [".undo", ".num"].map((s) => { const at = document.querySelector(`.group-row:has(> .undo) ${s}`).getBoundingClientRect(); return { middle: (at.top + at.bottom) / 2, left: at.left, right: at.right }; }));
@@ -1702,6 +1703,19 @@ test("in a very narrow window the bar at the foot folds, and its button stays in
       assert.deepEqual(await over(), [0, 0], `${lang} ${width}`);
       await cleanAll(page);
       assert.deepEqual(await over(), [0, 0], `${lang} ${width}, with a result`);
+    } finally { await done(); }
+  }
+});
+
+test("in a very narrow window the bar at the top keeps its button inside, in wider letters too", async () => {
+  for (const lang of ["en", "zh"]) for (const path of ["", "#history", "#settings"]) {
+    const { page, done } = await visit({ lang }, { path, viewport: { width: 320, height: 740 } });
+    try {
+      for (const wide of [false, true]) {
+        if (wide) await widen(page);
+        const over = await page.evaluate(() => { const [logo, nav, end] = [".top .face, .top .brand", ".top .nav", ".top-end"].map((s) => document.querySelector(s).getBoundingClientRect()); return [document.documentElement.scrollWidth - innerWidth, Math.max(0, end.right - innerWidth), Math.max(0, nav.right - end.left), Math.max(0, logo.left - nav.left)]; });
+        assert.deepEqual(over, [0, 0, 0, 0], `${lang} ${path}${wide ? " wide" : ""}`);
+      }
     } finally { await done(); }
   }
 });

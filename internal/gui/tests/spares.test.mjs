@@ -2,14 +2,14 @@
 // cleaned, for good, and are kept apart from the data that is only shown.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, dock, everywhere, press, sheet, still, visit } from "./browser.mjs";
+import { card, dock, everywhere, press, sheet, still, unfold, visit } from "./browser.mjs";
 import { fixture, spares, stored } from "./mock.mjs";
 
 const all = () => [...fixture(), ...spares()], CLAUDE = "Claude Code", clean = (page) => dock(page).getByRole("button", { name: "清理…" });
 const none = (page) => dock(page).getByRole("button", { name: "全不选" }).click();
 const line = (page, name) => card(page, "own").locator(".items .group-head", { hasText: name });
 const row = (page, id) => page.locator(`[data-row="spare-${id}"]`);
-const open = async (page, ...names) => { await press(page, card(page, "own").locator(".group-head").first()); for (const name of names) await press(page, line(page, name)); return card(page, "own"); };
+const open = async (page, ...names) => { await unfold(page, card(page, "own").locator(".group-head").first()); for (const name of names) await unfold(page, line(page, name)); return card(page, "own"); };
 
 test("old versions and caches stand by agent, and each says what it is", async () => {
   const { page, done } = await visit({ items: [...all(), ...stored()] });
@@ -181,7 +181,7 @@ test("a program that only holds one open can be stopped, like for any other fold
   const id = "spare-claudecode-2.1.9";
   const { page, done } = await visit({ items: all(), held: { [id]: { holders: [{ pid: 9, started: "1", since: new Date().toISOString(), name: "claude", canStop: true }] } } });
   try {
-    await card(page, "used").locator(".group-head").click();
+    await unfold(page, card(page, "used").locator(".group-head"));
     assert.match(await card(page, "used").locator(".item").innerText(), /^Claude Code · 旧版本 2\.1\.9/);
     await open(page, CLAUDE);
     assert.equal(await row(page, "claudecode-2.1.9").count(), 0, "in one place only");

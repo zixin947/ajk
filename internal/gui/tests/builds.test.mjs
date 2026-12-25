@@ -2,12 +2,12 @@
 // Playwright, which are only shown.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, dock, everywhere, press, sheet, still, visit } from "./browser.mjs";
+import { card, dock, everywhere, press, sheet, still, unfold, visit } from "./browser.mjs";
 import { builds, caches, fixture } from "./mock.mjs";
 
 const all = (more) => [...fixture(), ...caches(), ...builds(undefined, undefined, more)], NONE = /(^|[^\d.])0 ?B/, XCODE = "Xcode 构建数据";
 const clean = (page) => dock(page).getByRole("button", { name: "清理…" }), none = (page) => dock(page).getByRole("button", { name: "全不选" }).click();
-const open = async (page, xcode = true) => { const box = card(page, "caches"); await press(page, box.locator(".group-head").first()); if (xcode) await press(page, box.locator(".items .group-head")); return box; };
+const open = async (page, xcode = true) => { const box = card(page, "caches"); await unfold(page, box.locator(".group-head").first()); if (xcode) await unfold(page, box.locator(".items .group-head")); return box; };
 const row = (page, id) => page.locator(`[data-row="${id}"]`), derived = (page, name) => row(page, `xcode-derived-${name}-abcdefghijklmnopqrstuvwxyzaa`);
 
 test("each tool has a name and a word on what cleaning it does", async () => {

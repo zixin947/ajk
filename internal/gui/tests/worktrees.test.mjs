@@ -164,7 +164,7 @@ const project = (page) => page.locator('.card[data-row="junk"] .group-head', { h
 test("a lock Claude Code left behind can be ticked, and is said to come off first", async () => {
   const { page, server, done } = await visit({ items: [...all(), leftover()], stepMs: 20 });
   try {
-    await press(page, project(page));
+    await unfold(page, project(page));
     const line = page.locator('[data-row="left"]');
     assert.match(await line.innerText(), /worktrees\/coupon[^]*已合并到 main[^]*Claude Code 留下的锁，程序已经退出。清理时会先解锁，再移除[^]*540 MB/);
     assert.equal(await line.getByRole("button", COPY).count(), 0, "no command where a tick will do");
@@ -208,7 +208,7 @@ test("if any one of the three is missing, the lock stands and nothing can be tic
     try {
       await project(page).click();
       assert.equal(await tick(page).count(), 0, what);
-      await card(page, "held").locator(".group-head").click();
+      await open(page);
       const line = row(page, one.path);
       await line.waitFor();
       assert.equal(await line.locator("input").count(), 0, what);
