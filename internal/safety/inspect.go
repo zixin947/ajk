@@ -91,6 +91,9 @@ func gitStatus(ctx context.Context, path string) string {
 		if err != nil {
 			return unknown
 		}
+		if scan.MainUnavailable(repo) {
+			return unknown
+		}
 		rel, err := filepath.Rel(repo, path)
 		if err != nil {
 			return unknown

@@ -233,10 +233,9 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 	expand = expand || s.expand[dir]
 	if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil && info.Mode().IsRegular() {
 		expand = true
-		if s.unavailableMain(dir) {
-			return
+		if !s.unavailableMain(dir) {
+			s.worktree(dir)
 		}
-		s.worktree(dir)
 	} else if err == nil && info.IsDir() {
 		s.mu.Lock()
 		expand = true

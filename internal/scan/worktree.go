@@ -22,6 +22,9 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return gitInput(ctx, dir, "", args...)
 }
 func gitInput(ctx context.Context, dir, input string, args ...string) (string, error) {
+	if MainUnavailable(dir) {
+		return "", errors.New("主仓库不可访问")
+	}
 	removing := len(args) == 3 && args[0] == "worktree" && args[1] == "remove"
 	limit := 5 * time.Second
 	if removing {

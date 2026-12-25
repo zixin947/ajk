@@ -186,3 +186,18 @@ func lockText(path string) string {
 	}
 	return strings.TrimSpace(b.String())
 }
+
+// MainUnavailable prevents Git from interpreting a checkout whose main
+// repository is absent or inaccessible. A reachable symlink can still be
+// queried for tracked files, but never establishes worktree removal rights.
+func MainUnavailable(dir string) bool {
+	if runtime.GOOS != "darwin" {
+		return false
+	}
+	main, err := project(dir)
+	if err != nil || main == "" || main == dir {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(main, ".git"))
+	return err != nil
+}
