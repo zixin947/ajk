@@ -56,6 +56,19 @@ export function icon(name, size = 16) {
   return svg;
 }
 
+// A star that can be lit: its light is a shape of its own, inside the rim.
+export function star(size = 18) {
+  const svg = document.createElementNS(SVG, "svg");
+  for (const [key, value] of Object.entries({ viewBox: "0 0 24 24", width: size, height: size, class: "mark-star", "aria-hidden": "true" })) svg.setAttribute(key, value);
+  for (const name of ["light", "rim"]) {
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("class", name);
+    path.setAttribute("d", "M12 3.500 14.410 9.380 20.750 9.860 15.900 13.970 17.410 20.140 12 16.800 6.590 20.140 8.100 13.970 3.250 9.860 9.590 9.380Z");
+    svg.append(path);
+  }
+  return svg;
+}
+
 // The mark: a bin with ears. The ears are separate shapes so they can twitch,
 // each in a group of its own that can droop at the same time.
 export function mark(size = 22) {

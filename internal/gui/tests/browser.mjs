@@ -41,6 +41,9 @@ export const press = async (page, target, key = "Enter") => { await target.focus
 export const unfold = async (page, target, key) => { await press(page, target, key); await still(page); };
 // Letters as wide as those of the fonts Linux has, a third more than on a Mac.
 export const widen = (page, by = 0.15) => page.evaluate((by) => { const wide = new CSSStyleSheet(); if (by) wide.replaceSync(`* { letter-spacing: ${by}em !important; }`); document.adoptedStyleSheets = [wide]; }, by);
+// Where scrollbars take room, the page keeps 15 px free for one on both sides. A
+// Mac's lie on top and take none. Now it is that narrow everywhere.
+export const narrow = (page) => page.evaluate(() => { const main = document.querySelector("main"); main.style.marginInline = `${(30 - main.offsetWidth + main.clientWidth) / 2}px`; });
 
 // What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
 export const watchCopies = (page, modern) => page.evaluate((modern) => {

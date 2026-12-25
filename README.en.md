@@ -25,8 +25,8 @@ AJK finds them, lists them by project, and ticks only what has **been left alone
 - **It knows who left it.** AJK reads the local records of 26 agents, among them Claude Code, Codex and Cursor, to show who worked in which project. Where the records say so, it also names the agent that installed or built a folder.
 - **It stays out of your way.** Projects changed in the last 7 days are not ticked. Before cleaning, you are told what will need installing again, and with which command.
 - **It leaves your sessions alone.** Conversations, logs, settings and sign-ins are never cleaned. AJK only shows how big sessions and logs are.
-- **When in doubt, it keeps the file.** Anything tracked by Git, holding keys, in use, or that looks like your own stays.
-- **Everything happens on your computer.** No account and no uploads. AJK goes online only to look for and download new versions, and you can turn off the daily check in the app.
+- **When in doubt, it keeps the file.** Anything tracked by Git, in use, found to hold keys, or that looks like your own stays.
+- **Everything happens on your computer.** No sign-up and no uploads. AJK goes online only to look for and download new versions, and when you press the button to star it, which uses the `gh` signed in to GitHub on this computer. You can turn off the daily check in the app.
 
 ## Install
 
@@ -139,11 +139,11 @@ Dependencies and build output left by other agents are found as well, only witho
 Dependencies, build output, test output, old agent versions and caches, Cargo caches and Xcode build data are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
-- **Never deleted:** files tracked by Git, nested repositories, build folders holding keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.
+- **Never deleted:** files tracked by Git, nested repositories, build folders found to hold keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.
 - **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
-AJK cannot recognise every file of your own inside a build folder. Look over the list before you clean, and do not keep anything important in folders such as `dist` or `build`.
+AJK knows keys by their usual file names and may miss some, and it cannot recognise every file of your own inside a build folder. Look over the list before you clean, and do not keep anything important in folders such as `dist` or `build`.
 
 ## Questions
 

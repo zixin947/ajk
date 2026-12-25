@@ -33,6 +33,7 @@
   --claude: #c8623f;
   --k-cache: #6d5bd0;
   --k-agent: var(--ink-3);
+  --star: #d99a06;
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -46,7 +47,7 @@
     --line: #313937; --line-soft: #2a312f;
     --ink: #e9efec; --ink-2: #b7c1bd; --ink-3: #96a19d; --on-ink: #161a19;
     --accent: #58c8b5; --accent-soft: #1d3833;
-    --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
+    --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a; --star: #f0bd4a;
     --overlay: rgba(0, 0, 0, .5);
     --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
     --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-test: #d2629a; --claude: #d97757; --k-cache: #8f78e0;
@@ -60,7 +61,7 @@
   --line: #313937; --line-soft: #2a312f;
   --ink: #e9efec; --ink-2: #b7c1bd; --ink-3: #96a19d; --on-ink: #161a19;
   --accent: #58c8b5; --accent-soft: #1d3833;
-  --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a;
+  --danger: #f08a83; --danger-soft: #41272a; --warn: #edb352; --warn-soft: #3a2f1c; --ok: #6bd39a; --star: #f0bd4a;
   --overlay: rgba(0, 0, 0, .5);
   --pop: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .3), 0 0 0 .5px rgba(255, 255, 255, .1);
   --k-dependency: #1fa895; --k-build: #d08a24; --k-worktree: #5b88ee; --k-test: #d2629a; --claude: #d97757; --k-cache: #8f78e0;

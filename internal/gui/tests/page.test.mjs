@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browser, dock, engine, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
+import { browser, dock, engine, narrow, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
 import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
@@ -1699,13 +1699,13 @@ test("coming back reads the open runs again, even when as many are left to look 
   } finally { await done(); }
 });
 
-test("in a very narrow window the bar at the foot folds, and its button stays inside", async () => {
+test("in a very narrow window the bar at the foot folds, its button stays inside, and nothing makes the page wider", async () => {
   for (const lang of ["en", "zh"]) for (const width of [320, 360]) {
     const { page, done } = await visit({ lang, skip: ["id-1"], stuck: { "id-4": { path: deep } } }, { viewport: { width, height: 740 } });
     const over = () => page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, Math.max(0, document.querySelector(".dock-in .btn.ink").getBoundingClientRect().right - innerWidth)]; });
     try {
       await dock(page).waitFor();
-      const fits = async (when) => { for (const by of [0, 0.05, 0.15]) { await widen(page, by); assert.deepEqual(await over(), [0, 0], `${lang} ${width}${when}, letters ${by} wider`); } };
+      const fits = async (when) => { await narrow(page); for (const by of [0, 0.05, 0.15, 0.2, 0.25, 0.3]) { await widen(page, by); assert.deepEqual(await over(), [0, 0], `${lang} ${width}${when}, letters ${by} wider`); } };
       await fits("");
       await cleanAll(page);
       await fits(", with a result");
