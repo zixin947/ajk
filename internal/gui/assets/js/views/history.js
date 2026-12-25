@@ -83,7 +83,7 @@ export function historyView() {
       if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
       if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
-      const head = h("button", { type: "button", class: "group-head", "aria-expanded": "false", onclick: () => toggle() },
+      const head = h("button", { type: "button", class: "group-head past", "aria-expanded": "false", onclick: () => toggle() },
         h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, idle(run) ? t("his.idle") : size(run.bytes)), icon("chevron", 16));
       const look = detail(run, inner, () => { asked = false; });
       let asked = false; // once is enough, unless it failed: then opening it again asks again

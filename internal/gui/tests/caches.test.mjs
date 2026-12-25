@@ -2,7 +2,7 @@
 // done, and Homebrew is only shown: a plain 0 stands for neither.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, dock, everywhere, press, sheet, still, visit } from "./browser.mjs";
+import { card, dock, everywhere, press, sheet, still, unfold, visit } from "./browser.mjs";
 import { caches, fixture } from "./mock.mjs";
 
 const all = () => [...fixture(), ...caches()], NONE = /(^|[^\d.])0 ?B/, UV = "cache-uv";
@@ -14,7 +14,7 @@ test("each new cache has a name, what it takes, and a word about cleaning it", a
   const { page, done } = await visit({ items: all() });
   try {
     const box = card(page, "caches");
-    await press(page, box.locator(".group-head"));
+    await unfold(page, box.locator(".group-head"));
     assert.match(await box.locator(".group-head").innerText(), /5 项[^]*15\.5 GB/, "as much as its rows");
     assert.match(await row(page, "npx 副本").innerText(), /运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载[^]*420 MB/);
     assert.match(await row(page, "uv").innerText(), /能腾出多少要清完才知道[^]*3\.2 GB/);
@@ -140,17 +140,17 @@ test("a cache that cannot be cleaned stays in sight, with the reason and its rea
   const items = caches(undefined, true), uv = items.find((i) => i.tool === "uv");
   const { page, done } = await visit({ items: items.map((i) => (i === uv ? { ...i, protected: "找不到所属工具" } : i)) });
   try {
-    await card(page, "caches").locator(".group-head").click();
+    await unfold(page, card(page, "caches").locator(".group-head"));
     const npx = row(page, "npx 副本");
     await npx.getByText("没有找到 npm，或者它的版本不能单独清理这些副本").waitFor();
     assert.equal(await npx.getByRole("checkbox").count(), 0);
-    await card(page, "held").locator(".group-head").click();
+    await unfold(page, card(page, "held").locator(".group-head"));
     assert.match(await card(page, "held").locator(".item").innerText(), /^uv\s*工具缓存[^]*没有找到这个工具，没法用它自己的命令清理\s*3\.2 GB$/);
   } finally { await done(); }
   const busy = await visit({ items: caches(), held: { [UV]: { holders: [{ pid: 9, started: "1", since: new Date().toISOString(), name: "python", canStop: true }] } } });
   try {
     await busy.page.getByText("1 项。停掉占用它的程序就能清理").waitFor();
-    await card(busy.page, "used").locator(".group-head").click();
+    await unfold(busy.page, card(busy.page, "used").locator(".group-head"));
     assert.match(await card(busy.page, "used").locator(".item").innerText(), /3\.2 GB/);
     await busy.page.getByRole("button", { name: "停止占用…" }).click();
     await sheet(busy.page).getByText("~/.cache/uv · 3.2 GB").waitFor();
@@ -187,7 +187,7 @@ test("without npm both of its caches stay in one place, each with its reason", a
   for (const [lang, copies, why, whyCopies] of [["zh", "npx 副本", "没有找到这个工具，没法用它自己的命令清理", "没有找到 npm，或者它的版本不能单独清理这些副本"], ["en", "npx copies", "This tool was not found, so its own command cannot be used", "npm was not found, or this version of it cannot clear these copies on their own"]]) {
     const { page, done } = await visit({ items: [...fixture(), npm, npx], lang });
     try {
-      await card(page, "caches").locator(".group-head").click();
+      await unfold(page, card(page, "caches").locator(".group-head"));
       await row(page, "npm").getByText(why, { exact: true }).waitFor();
       await row(page, copies).getByText(whyCopies, { exact: true }).waitFor();
       for (const name of ["npm", copies]) {

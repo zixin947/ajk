@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browser, dock, engine, sheet, still, visit, watchCopies } from "./browser.mjs";
+import { browser, dock, engine, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
 import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
@@ -1538,12 +1538,14 @@ test("a run that skipped everything says so instead of 0 B", async () => {
   for (const [lang, none] of [["zh", "没有清理"], ["en", "Not cleaned"]]) {
     const { page, server, done } = await visit({ lang }, { path: "#history" });
     try {
-      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, skipped: 1, bytes: 1.2e9 }), outcome("c", { success: 2 }), outcome("d", { failed: 1, skipped: 1 }), outcome("e", { skipped: 1, complete: false, pending: 2 })]);
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, skipped: 1, bytes: 1.2e9 }), outcome("c", { success: 2 }), outcome("d", { failed: 1, skipped: 1 }), outcome("e", { skipped: 1, complete: false, pending: 2 }), outcome("f", { success: 3, trigger: "auto" })]);
       // Branches free nothing, a failure is no skip, and of a run cut short nobody knows yet.
-      assert.deepEqual(await page.locator(".group-head .num").allInnerTexts(), [none, "1.2 GB", "0 B", "0 B", "0 B"]);
-      for (const width of [1080, 400, 320]) {
+      assert.deepEqual(await page.locator(".group-head .num").allInnerTexts(), [none, "1.2 GB", "0 B", "0 B", "0 B", "0 B"]);
+      // A date is said in full, also in the wider letters of other systems.
+      for (const [width, wide] of [[1080], [400], [320], [320, true], [400, true], [640, true]]) {
+        if (wide) await widen(page);
         await page.setViewportSize({ width, height: 740 });
-        assert.deepEqual(await page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, ...[...document.querySelectorAll(".group-head, .group-head .name")].map((e) => e.scrollWidth - e.clientWidth)].filter(Boolean); }), [], `${lang} ${width}: too wide, or cut short`);
+        assert.deepEqual(await page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, ...[...document.querySelectorAll(".group-head, .group-head .name")].map((e) => e.scrollWidth - e.clientWidth)].filter(Boolean); }), [], `${lang} ${width}${wide ? " wide" : ""}: too wide, or cut short`);
       }
     } finally { await done(); }
   }
