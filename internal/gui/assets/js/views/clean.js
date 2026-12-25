@@ -134,6 +134,9 @@ export function cleanView() {
   }
   const names = (ids) => listing(ids.map(toolName));
 
+  // The words under the number are known only once a scan is over. What they may
+  // take is kept free from the start, by the same words where nobody sees them.
+  const spare = () => h("div", { class: "spare", "aria-hidden": "true", data: { words: t("sum.why", { n: 88 }) } });
   let live = null, moved = { step: "", at: 0 };
   function summary() {
     const { scan: s, run, result } = store.state;
@@ -160,8 +163,8 @@ export function cleanView() {
     if (!result && s?.status === "running") {
       top.classList.add("scanning");
       board ||= scanBoard();
-      // In a narrow window the facts take a line of their own once it is over. Their place is kept, so the list stays where it is.
-      top.replaceChildren(...board.top, h("p", { class: "facts", "aria-hidden": "true" }, space(), h("span", {}, t("sum.found", { size: size(88.8e9) })), h("span", {}, t("sum.scanned", { ago: ago(new Date().toISOString()) }))));
+      // What stands here once it is over has its place already, so the list stays where it is.
+      top.replaceChildren(spare(), ...board.top, h("p", { class: "facts", "aria-hidden": "true" }, space(), h("span", {}, t("sum.found", { size: size(88.8e9) })), h("span", {}, t("sum.scanned", { ago: ago(new Date().toISOString()) }))));
       live = () => {
         const p = store.state.scan;
         // Looking through folders never pauses for long. When it does, the system
@@ -222,7 +225,7 @@ export function cleanView() {
     bar = spaceBar();
     const { disk, disks, trend } = store.state, tight = model.strain(disk?.strain);
     const facts = h("p", { class: "facts" }, space(), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
-    top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
+    top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));

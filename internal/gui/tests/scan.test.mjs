@@ -2,7 +2,7 @@
 // left of itself has a line of its own all the way.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, everywhere, still, visit } from "./browser.mjs";
+import { card, everywhere, still, visit, widen } from "./browser.mjs";
 import { caches, fixture, spares } from "./mock.mjs";
 
 const NAME = { zh: "Agent 的旧版本和缓存", en: "Old agent versions and caches" }, NONE = { zh: "不属于某个项目", en: "Not in a project" };
@@ -42,19 +42,30 @@ test("old versions and caches of agents have a line of their own from the first 
   }
 });
 
+// Letters are not as wide everywhere, and where a line breaks hangs on that. So
+// each width is seen with several: what is left free has to be right for all.
 test("however wide the window is, nothing in the list moves when the first scan ends", async () => {
-  for (const lang of ["zh", "en"]) for (const width of [1080, 640, 400, 320]) {
+  for (const lang of ["zh", "en"]) await Promise.all([1080, 800, 761, 640, 480, 400, 360, 320].map(async (width) => {
     const { page, server, done } = await first({ items: items(), lang }, { viewport: { width, height: 900 } });
     try {
       await measured(page);
-      const tops = (cards) => page.locator(cards).evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().top)));
+      const tops = async (cards) => {
+        const all = {};
+        for (const wide of [0, 0.03, 0.05, 0.08, 0.11, 0.15, 0.18]) {
+          await widen(page, wide);
+          all[wide] = await page.locator(cards).evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().top)));
+        }
+        return all;
+      };
       const before = await tops(".board");
-      assert.equal(before.length, 3, "projects, what they share, and what agents left");
+      assert.equal(before[0].length, 3, "projects, what they share, and what agents left");
+      await widen(page, 0);
       await finish(page, server);
       const after = await tops('.card:is([data-row="junk"], [data-row="caches"], [data-row="own"])');
-      assert.ok(after.every((top, n) => Math.abs(top - before[n]) < 2), `${lang} ${width}: ${before} became ${after}`);
+      const moved = Object.keys(before).filter((wide) => after[wide].some((top, n) => Math.abs(top - before[wide][n]) >= 2)).map((wide) => `letters ${wide} wider: ${before[wide]} became ${after[wide]}`);
+      assert.deepEqual(moved, [], `${lang} ${width}`);
     } finally { await done(); }
-  }
+  }));
 });
 
 test("the largest project is still measured against projects only", async () => {

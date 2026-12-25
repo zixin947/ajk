@@ -1,6 +1,6 @@
 /* Scanning: the page fills with what has been found */
 .summary.scanning { align-items: center; }
-.sub > span:first-child:not(.wrap):not(:last-child) { flex: none; white-space: nowrap; }
+:is(.scanning, .working) .sub > span:first-child:not(.wrap):not(:last-child) { flex: none; white-space: nowrap; }
 .bar.filling { background: var(--track); gap: 2px; overflow: hidden; border-radius: 5px; }
 .bar.filling i { display: block; width: 0; background: var(--k); transition: width .45s var(--ease); }
 .key.quiet { opacity: 0; transition: opacity .4s; }

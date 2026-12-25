@@ -276,8 +276,13 @@ test("nothing spills sideways in a narrow window, in either language", async () 
   for (const lang of ["zh", "en"]) for (const path of ["", "#history", "#settings"]) {
     const preview = { runAfter: new Date().toISOString(), bytes: 3.4e9, items: [{ id: "a", path: "/a", kind: "build", bytes: 3.4e9 }] };
     const { page, done } = await visit({ lang, items: richer(), twigs: branches(), autoClean: { enabled: true, preview } }, { path, viewport: { width: 420, height: 700 } });
-    const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
-    assert.ok(wide <= room + 1, `${lang} ${path}: ${wide} > ${room}`);
+    for (const [width, by] of [[420, 0], [420, 0.15], [320, 0], [320, 0.15], [640, 0.15]]) {
+      await widen(page, by);
+      await page.setViewportSize({ width, height: 700 });
+      const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
+      assert.ok(wide <= room + 1, `${lang} ${path} ${width}${by ? " wide" : ""}: ${wide} > ${room}`);
+      assert.deepEqual(await page.locator(".setting:has(.seg) .name").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), [], `${lang} ${width}: cut short`);
+    }
     await done();
   }
 });
@@ -1478,12 +1483,12 @@ test("long paths stay inside the page, wherever it says where files are", async 
     try {
       await cleanAll(page);
       await page.locator(".failures .place").waitFor({ timeout: 3000 });
-      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result`);
+      for (const by of [0.15, 0]) { await widen(page, by); assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result, letters ${by} wider`); }
       if (lang === "en") assert.doesNotMatch(await page.locator(".summary").innerText(), /[一-鿿]/);
       await page.evaluate(() => { location.hash = "history"; });
       await page.locator(".group-head").filter({ hasText: lang === "zh" ? "需要核对" : "to check" }).click();
       await page.locator(".item.check .place").first().waitFor();
-      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history`);
+      for (const by of [0.15, 0]) { await widen(page, by); assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history, letters ${by} wider`); }
       if (lang === "en") assert.doesNotMatch(await words(page, page.locator(".group.open")), /[一-鿿]/);
     } finally { await done(); }
   }
@@ -1700,9 +1705,10 @@ test("in a very narrow window the bar at the foot folds, and its button stays in
     const over = () => page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, Math.max(0, document.querySelector(".dock-in .btn.ink").getBoundingClientRect().right - innerWidth)]; });
     try {
       await dock(page).waitFor();
-      assert.deepEqual(await over(), [0, 0], `${lang} ${width}`);
+      const fits = async (when) => { for (const by of [0, 0.05, 0.15]) { await widen(page, by); assert.deepEqual(await over(), [0, 0], `${lang} ${width}${when}, letters ${by} wider`); } };
+      await fits("");
       await cleanAll(page);
-      assert.deepEqual(await over(), [0, 0], `${lang} ${width}, with a result`);
+      await fits(", with a result");
     } finally { await done(); }
   }
 });

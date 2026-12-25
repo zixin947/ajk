@@ -76,7 +76,7 @@ export function scanBoard() {
 
   const board = {
     total: 0,
-    top: [h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.soFar")), h("p", { class: "figure" }, number, unit), h("div", { class: "either" }, h("p", { class: "sub" }, note, now), h("p", { class: "sub", "aria-hidden": "true" }, t("sum.why", { n: 88 })))), face, h("div", { class: "space" }, track, legend)],
+    top: [h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.soFar")), h("p", { class: "figure" }, number, unit), h("p", { class: "sub" }, note, now)), face, h("div", { class: "space" }, track, legend)],
     projects: card, shared: [...homes.values()],
     update(scan, words) {
       note.textContent = words.note;

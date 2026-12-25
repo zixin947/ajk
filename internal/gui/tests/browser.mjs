@@ -40,7 +40,7 @@ export const press = async (page, target, key = "Enter") => { await target.focus
 // no height at all, and WebKit reads no words from it until it has some.
 export const unfold = async (page, target, key) => { await press(page, target, key); await still(page); };
 // Letters as wide as those of the fonts Linux has, a third more than on a Mac.
-export const widen = (page) => page.evaluate(() => { const wide = new CSSStyleSheet(); wide.replaceSync("* { letter-spacing: .15em !important; }"); document.adoptedStyleSheets = [wide]; });
+export const widen = (page, by = 0.15) => page.evaluate((by) => { const wide = new CSSStyleSheet(); if (by) wide.replaceSync(`* { letter-spacing: ${by}em !important; }`); document.adoptedStyleSheets = [wide]; }, by);
 
 // What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
 export const watchCopies = (page, modern) => page.evaluate((modern) => {
@@ -49,14 +49,15 @@ export const watchCopies = (page, modern) => page.evaluate((modern) => {
   addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
 }, modern);
 
-// Both languages, both themes and every width: nothing sticks out, what
-// is said can be read, and English has no Chinese left in it.
+// Both languages, both themes and every width, in wider letters too: nothing
+// sticks out, what is said can be read, and English has no Chinese left in it.
 export async function everywhere(options, open, check = () => {}) {
   for (const lang of ["zh", "en"]) for (const theme of ["light", "dark"]) {
     const { page, done } = await visit({ ...options, lang, theme }, { viewport: { width: 640, height: 740 } });
     try {
       const box = await open(page, lang);
-      for (const width of [1080, 640, 400, 320]) {
+      for (const [width, by] of [[1080], [640], [400], [320], [320, 0.05], [320, 0.15], [640, 0.15]]) {
+        await widen(page, by || 0);
         await page.setViewportSize({ width, height: 740 });
         await still(page);
         const faults = await box.evaluate((root) => {
@@ -74,8 +75,9 @@ export async function everywhere(options, open, check = () => {}) {
           }
           return bad;
         });
-        assert.deepEqual(faults, [], `${lang} ${theme} ${width}`);
+        assert.deepEqual(faults, [], `${lang} ${theme} ${width}${by ? ` letters ${by} wider` : ""}`);
       }
+      await widen(page, 0);
       if (lang === "en") assert.doesNotMatch(await box.innerText(), /[一-鿿]/);
       await check(page, box, lang);
     } finally { await done(); }
