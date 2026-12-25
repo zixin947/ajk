@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
 import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { caches, fixture, stored } from "./mock.mjs";
+import { AWKWARD, caches, fixture, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -197,4 +198,44 @@ test("a clean-up speaks of the drives it made a difference on", () => {
   const before = [{ name: "C:", free: 4e9 }, { name: "D:", free: 9e9 }, { name: "J:", free: 63e9 }];
   assert.deepEqual(model.eased(before, [{ name: "C:", free: 4.01e9 }, { name: "J:", free: 70e9 }]), [{ name: "J:", a: 63e9, b: 70e9 }]);
   assert.deepEqual(model.eased([], [{ name: "C:", free: 1 }]), []);
+});
+
+test("a path in a command reaches the program as it is, whatever is in it", { skip: process.platform === "win32" }, () => {
+  const run = (shell, path) => execFileSync(shell, ["-c", `printf %s ${model.quoted(path)}`], { encoding: "utf8" });
+  const plain = ["/a/b", AWKWARD, "/a/it's", "/a/'", "/a/ $(touch x) ; rm -rf ~ | cat > y", "/a/-n *?[x]{1,2} !! ~", "/a/\\n\\", "/a/中文 名字", "/a/<b>"];
+  for (const path of plain) {
+    assert.match(model.quoted(path), /^'/);
+    for (const shell of ["/bin/sh", "bash"]) assert.equal(run(shell, path), path);
+  }
+  // A line break would run what is before it as soon as it is pasted.
+  for (const path of ["/a/b\nrm -rf c'd\\e", "/a/\x1b[2Jb", "/a/\tb\x7f1", "/a/\u0085f"]) {
+    assert.doesNotMatch(model.quoted(path), /[\x00-\x1f\x7f-\x9f]/);
+    assert.equal(run("bash", path), path);
+  }
+});
+
+test("a command is only offered where it is known to be safe", () => {
+  const [orphan, entry, busy, idle, odd] = strays();
+  assert.deepEqual([orphan, entry, busy, idle, odd].map(model.stray), ["missing-main", "registration-only", "locked", "locked", "locked"]);
+  assert.deepEqual([orphan, busy, odd].map(model.remedy), [null, null, null]);
+  assert.deepEqual(model.remedy(entry), { dir: "/Users/sam/code/ledger-engine", command: "git worktree prune" });
+  assert.deepEqual(model.remedy(idle), { dir: "/Users/sam/code/storefront", command: `git worktree unlock ${model.quoted(AWKWARD)}` });
+  assert.equal(model.remedy({ ...idle, programState: undefined }), null, "an older backend does not say");
+  assert.equal(model.remedy({ ...idle, project: { ...idle.project, root: "" } }), null, "nowhere to run it");
+  assert.equal(model.stray({ ...idle, workspaceState: "something new" }), "");
+  assert.equal(model.stray({ ...idle, workspaceState: undefined }), "");
+  for (const item of strays()) assert.equal(model.selectable(item), false);
+  const { all, chosen, count } = model.totals(strays(), new Set(strays().map((i) => i.id)), model.index(strays()));
+  assert.deepEqual([all, chosen, count], [0, 0, 0]);
+});
+
+test("why a worktree is left alone is said in plain words of one language, whole", () => {
+  const said = ["原位置找不到主仓库，工作区可能是唯一副本", "只剩 Git 登记，原位置找不到工作区目录", "主仓库不可访问", "只读工作区", "工作树已锁定", "工作树已锁定；存在未提交或未跟踪改动"];
+  try {
+    setLang("en");
+    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /[一-鿿，；]/, text);
+    setLang("zh");
+    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /工作树|唯一副本|不可访问|只读/, text);
+    assert.deepEqual(reason(said[1]), ["文件夹已经不在了，只剩 Git 里的一条登记"]);
+  } finally { setLang("zh"); }
 });

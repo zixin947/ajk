@@ -108,6 +108,20 @@ export function caches(home = "/Users/sam", old = false) {
     one("brew", "Library/Caches/Homebrew", { bytes: 1.1e9, freeable: 0 }, { protected: "仅显示 Homebrew 缓存占用", deleteMode: "report-only", notice: "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内" }),
   ];
 }
+// Worktrees that are only explained. One of them stands in a folder whose name
+// means something to a shell.
+export const AWKWARD = `/Users/sam/My Code/sam's "big" $HOME \`idea\` \\ 100%;&/tree`;
+export function strays(now = Date.now(), home = "/Users/sam") {
+  const one = (id, workspaceState, path, main, size, extra) => ({ id: `stray-${id}`, path, kind: "worktree", agent: "", project: { root: `${home}/code/${main}`, name: main, agents: [] }, size: { status: "complete", ...size }, lastActivity: new Date(now - 20 * day).toISOString(), rebuildable: false, defaultSelected: false, deleteMode: "report-only", workspaceState, ...extra });
+  const locked = (id, programState, path, main, size, extra) => one(id, "locked", path, main, size, { programState, protected: "工作树已锁定", merged: "yes", branch: id, ...extra });
+  return [
+    one("orphan", "missing-main", `${home}/.codex/worktrees/c19a/atlas`, "atlas", { bytes: 1.2e9 }, { protected: "原位置找不到主仓库，工作区可能是唯一副本" }),
+    one("entry", "registration-only", `${home}/.t3/worktrees/ledger/2b7d`, "ledger-engine", { bytes: 0, status: "unknown" }, { protected: "只剩 Git 登记，原位置找不到工作区目录" }),
+    locked("busy", "running", `${home}/code/storefront/.claude/worktrees/checkout`, "storefront", { bytes: 640e6 }, { lockReason: "claude session 7f3a", holders: [{ pid: 9, started: "1", name: "claude" }] }),
+    locked("idle", "stopped", AWKWARD, "storefront", { bytes: 310e6 }, { lockReason: "keep until review" }),
+    locked("odd", "unknown", `${home}/code/storefront/.claude/worktrees/search`, "storefront", { bytes: 95e6, status: "partial" }, { protected: "工作树已锁定；存在未提交或未跟踪改动" }),
+  ];
+}
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];

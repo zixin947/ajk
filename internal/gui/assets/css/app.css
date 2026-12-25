@@ -11,7 +11,7 @@ ul { list-style: none; }
 .gap { flex: 1; }
 .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .path { color: var(--ink-3); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
-.path.whole { white-space: normal; }
+.path.whole { white-space: normal; overflow-wrap: anywhere; }
 .path.wrap { white-space: normal; color: var(--warn); font-size: 13px; }
 .why { color: var(--warn); font-size: 12px; }
 
@@ -203,6 +203,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .item.tell > .tool { margin-block: -6px; }
 .words { flex: 1 0 100%; min-width: 0; }
 .words .say { overflow-wrap: anywhere; }
+.words bdi { -webkit-user-select: text; user-select: text; }
+.words .place { max-width: 640px; }
+.command { font-family: var(--mono); }
 /* A group in a group: its name stands where the rows' names do. */
 .items > .group { background: var(--well); }
 .items > .group > .group-row { padding-left: 58px; }

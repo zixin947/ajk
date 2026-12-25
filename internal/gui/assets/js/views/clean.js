@@ -1,5 +1,5 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
-import { t, agentName, listing, reason, storeNote, toolName, toolNote } from "../i18n.js";
+import { t, agentName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
@@ -7,7 +7,7 @@ import * as model from "../model.js";
 import { logo, common, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { confirmStop, heldBy } from "../stop.js";
-import { left } from "../place.js";
+import { command, left } from "../place.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const toolOf = new Map(); // which tool a cache belongs to, once it is out of the list
@@ -385,6 +385,23 @@ export function cleanView() {
 
   const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.tool ? toolName(i.tool) : i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, taken({ bytes: model.takes(i), status: i.size.status }));
 
+  // A worktree with something to explain: how things are, and what can be done
+  // about it. What the lock says was written by someone else and stays text.
+  function strayRow(i) {
+    const state = model.stray(i), fix = model.remedy(i), dir = fix && tilde(fix.dir), say = (...words) => h("p", { class: "say" }, words);
+    const users = model.programs(i.holders).map((p) => p.name).filter(Boolean);
+    const lines = {
+      "missing-main": () => [say(t("state.missing-main"))],
+      "registration-only": () => [say(sentences(t("state.registration-only"), fix && t("state.prune", { dir })))],
+      locked: () => [say(sentences(t("state.locked"), !i.lockReason && t("state.lockNone"))), i.lockReason && say(t("state.lockReason"), h("bdi", {}, i.lockReason)),
+        say(i.programState === "running" ? (users.length ? t("state.runningBy", { names: listing(users) }) : t("state.running")) : i.programState === "stopped" ? sentences(t("state.stopped"), fix && t("state.unlock", { dir })) : t("state.unknown"))],
+    }[state]();
+    const others = (i.protected || "").split("；").filter((p) => p && !/^(工作树已锁定|原位置找不到主仓库|只剩 Git 登记)/.test(p)).join("；");
+    return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind.worktree"))), h("span", { class: "path whole", title: i.path }, tilde(i.path))),
+      state !== "registration-only" && reveal(i), taken({ bytes: i.size.bytes, status: i.size.status }),
+      h("div", { class: "words" }, others && h("p", { class: "why" }, reason(others).join(" · ")), lines, fix && command(fix.command, `copy ${i.id}`)));
+  }
+
   // A line that opens to show what is in it.
   function folded(key, { lead, title, sub, side, box, row }, rowsOf) {
     const open = ui.open.has(key);
@@ -455,7 +472,8 @@ export function cleanView() {
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
     const used = store.state.platform === "darwin" ? shown.filter(model.inUse) : [];
-    const held = shown.filter((i) => i.protected && !model.reportOnly(i) && !used.includes(i));
+    // A worktree AJK only explains is no less there than one it could clean.
+    const held = shown.filter((i) => (i.kind === "worktree" ? i.protected || model.reportOnly(i) : i.protected && !model.reportOnly(i)) && !used.includes(i));
     const reports = shown.filter((i) => i.kind === "agent-file"), records = shown.filter((i) => model.kindOf(i) === "session");
     // An older list only has sessions and logs, one by one.
     const kept = items.some((i) => model.kindOf(i) === "storage") ? model.stores(items, shown) : null;
@@ -471,7 +489,7 @@ export function cleanView() {
     if (twigsShown.length) parts.push(branchCard(twigsShown));
     const free = used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0);
     if (used.length) parts.push(quietCard("used", "power", t("held.title"), t(!free && used.some(model.unsized) ? "held.subLater" : "held.sub", { n: used.length, size: size(free) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));
-    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.takes(b) - model.takes(a)).map((i) => keptRow(i, reason(i.protected).join(" · ")))));
+    if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => Boolean(model.stray(b)) - Boolean(model.stray(a)) || model.takes(b) - model.takes(a)).map((i) => (model.stray(i) ? strayRow(i) : keptRow(i, reason(i.protected).join(" · "))))));
     if (kept?.length) parts.push(storeCard(kept));
     if (!kept && records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));

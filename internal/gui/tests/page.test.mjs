@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browser, dock, engine, sheet, still, visit } from "./browser.mjs";
+import { browser, dock, engine, sheet, still, visit, watchCopies } from "./browser.mjs";
 import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
@@ -1308,12 +1308,6 @@ async function cleanAll(page) {
   await page.locator(".summary.finished").waitFor();
 }
 const deep = "/Users/sam/code/" + "a-rather-long-folder-name/".repeat(9) + ".target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-// What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
-const watchCopies = (page, modern) => page.evaluate((modern) => {
-  window.copied = [];
-  Object.defineProperty(navigator, "clipboard", { configurable: true, value: modern ? { writeText: async (text) => { window.copied.push(text); } } : undefined });
-  addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
-}, modern);
 
 test("what changed just before its turn is said to be skipped, not to have failed", async () => {
   const { page, done } = await visit({ skip: ["id-1", "id-3"] });

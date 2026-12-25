@@ -37,6 +37,13 @@ export const card = (page, key) => page.locator(`.card[data-row="${key}"]`);
 // Opens a line the way someone without a mouse does.
 export const press = async (page, target, key = "Enter") => { await target.focus(); await page.keyboard.press(key); };
 
+// What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
+export const watchCopies = (page, modern) => page.evaluate((modern) => {
+  window.copied = [];
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: modern ? { writeText: async (text) => { window.copied.push(text); } } : undefined });
+  addEventListener("copy", (e) => window.copied.push(e.clipboardData.getData("text/plain")));
+}, modern);
+
 // Both languages, both themes and the narrow windows: nothing sticks out, what
 // is said can be read, and English has no Chinese left in it.
 export async function everywhere(options, open, check = () => {}) {

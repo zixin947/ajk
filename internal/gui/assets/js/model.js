@@ -39,6 +39,27 @@ export const selectable = (item) => !item.protected && !reportOnly(item);
 // folder can go like any other, so this is no lasting protection.
 export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
 
+// Worktrees that need a word of explanation: the main repository is gone, only
+// Git's entry is left, or someone locked it. AJK leaves all three alone.
+export const stray = (item) => (item.kind === "worktree" && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
+
+// A path as one word for the shell, whatever is in it. With characters that
+// would do something to the terminal it is spelled out instead.
+const CONTROL = /[\x00-\x1f\x7f-\x9f]/;
+export const quoted = (path) => (CONTROL.test(path)
+  ? `$'${path.replace(/[\\']/g, "\\$&").replace(new RegExp(CONTROL, "g"), (c) => [...new TextEncoder().encode(c)].map((b) => "\\x" + b.toString(16).padStart(2, "0")).join(""))}'`
+  : `'${path.replaceAll("'", "'\\''")}'`);
+
+// What the user can run, and in which folder. There is none for a lock while
+// something is using the folder, or may be, and none when the main repository
+// is gone: Git could not say any more what would be lost.
+export function remedy(item) {
+  const dir = item.project.root, state = stray(item);
+  if (!dir) return null;
+  if (state === "registration-only") return { dir, command: "git worktree prune" };
+  return state === "locked" && item.programState === "stopped" ? { dir, command: `git worktree unlock ${quoted(item.path)}` } : null;
+}
+
 // The agent a folder comes from: it stands in that agent's own place, or one of
 // its commands made it. Without either nobody is named.
 export const maker = (item) => item.agent || item.madeBy?.agent || "";
