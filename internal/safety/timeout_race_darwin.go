@@ -12,6 +12,6 @@ import (
 // budget for an application built with -race.
 func init() {
 	if testing.Testing() {
-		occupancyTimeout = 15 * time.Second
+		occupancyTimeout = 60 * time.Second
 	}
 }
