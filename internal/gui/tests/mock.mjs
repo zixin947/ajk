@@ -241,7 +241,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {} } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -331,6 +331,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         mine.done = Math.min(mine.total, Math.floor(((Date.now() - begun) / planMs) * mine.total));
       }
       check = null;
+      // unfit: what is inside a cache is looked into only once it is picked.
+      const found = ids.filter((id) => unfit[id]);
+      if (found.length) { items = items.map((i) => (found.includes(i.id) ? { ...i, protected: unfit[i.id], deleteMode: "report-only" } : i)); state.result = { ...result(), scanId, stale: state.result.stale, scannedAt: state.result.scannedAt }; state.rev++; }
       const all = ids.map((id) => items.find((i) => i.id === id));
       const moved = all.filter((i) => changed[i.id] && i.defaultSelected).map((i) => ({ ...i, reason: changed[i.id] }));
       items = items.filter((i) => !(moved.some((m) => m.id === i.id) && changed[i.id] === "已经不在了")).map((i) => (moved.some((m) => m.id === i.id) ? { ...i, defaultSelected: false } : i));

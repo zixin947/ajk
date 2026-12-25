@@ -119,7 +119,7 @@ test("while the tool is running its caches wait, and say what to end first", asy
 });
 
 test("each reason the check of the packages gives stands on its row, in the language of the page", async () => {
-  const whys = ["无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "无法核实 Cargo 包解包标记或清单", "无法核实 Cargo Git 检出标记", "无法核实包的 Git 检出状态", "Cargo 缓存外层含未知文件或目录", "Swift 检出目录含额外内容", "包目录含符号链接", "缓存目录跨设备", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied"];
+  const whys = ["无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "无法核实 Cargo 包解包标记或清单", "无法核实 Cargo Git 检出标记", "无法核实包的 Git 检出状态", "Cargo 缓存外层含未知文件或目录", "Swift 检出目录含额外内容", "包目录含符号链接", "包目录跨设备", "包目录含非普通文件", "包内容核对超时，无法确认安全", "缓存目录跨设备", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied"];
   const one = builds().find((i) => i.project.name === "Lantern");
   const items = whys.map((why, n) => ({ ...one, id: `why${n}`, path: `/Users/sam/Library/Developer/Xcode/DerivedData/Lantern${n}-a`, project: { root: `/Users/sam/code/Lantern${n}.xcodeproj`, name: `Lantern${n}`, agents: null }, deleteMode: "report-only", protected: why }));
   for (const lang of ["zh", "en"]) {
@@ -129,9 +129,34 @@ test("each reason the check of the packages gives stands on its row, in the lang
       for (const [n, why] of whys.entries()) {
         const said = await row(page, `why${n}`).locator(".why").innerText();
         assert.ok(said.length > 10, why);
-        assert.doesNotMatch(said, lang === "en" ? /[一-鿿]/ : /状态未知|检出|跨设备|远端|嵌套|普通目录|denied/, why);
+        assert.doesNotMatch(said, lang === "en" ? /[一-鿿]/ : /状态未知|检出|跨设备|远端|嵌套|普通目录|普通文件|核对|denied/, why);
       }
       assert.equal(await box.locator("input[type=checkbox]").count(), 0);
+    } finally { await done(); }
+  }
+});
+
+test("what turns out unfit once it is picked is left out, and both the confirmation and the list say why", async () => {
+  const unfit = { "cargo-checkouts-checkouts": "包检出有未提交改动或额外文件", "xcode-derived-Lantern-abcdefghijklmnopqrstuvwxyzaa": "包内容核对超时，无法确认安全" };
+  for (const [lang, title, dropped, changed, slow] of [["zh", "清理 1 项，腾出约 730 MB？", "重新检查后，2 项不再清理", "里面有依赖包被改过", "没有核实完"], ["en", "Clean 1 item and free about 730 MB?", "2 items will be left alone after the new check", "A package in it was changed", "took too long"]]) {
+    const { page, done } = await visit({ items: builds(), unfit, lang });
+    try {
+      const box = await open(page), ids = ["cargo-registry-cache-cache", ...Object.keys(unfit)];
+      for (const id of ids) await row(page, id).locator("input").check();
+      await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click();
+      await sheet(page).locator(".danger").waitFor();
+      assert.equal(await sheet(page).locator("h2").innerText(), title);
+      const kept = await sheet(page).locator(".way.kept").innerText();
+      for (const words of [dropped, changed, slow, "~/.cargo/git/checkouts", "Lantern-abcdefghijklmnopqrstuvwxyzaa"]) assert.ok(kept.includes(words), `${words} in ${kept}`);
+      if (lang === "en") assert.doesNotMatch(await sheet(page).innerText(), /[一-鿿]/);
+      await sheet(page).getByRole("button", { name: lang === "zh" ? "取消" : "Cancel" }).click();
+      await sheet(page).waitFor({ state: "detached" });
+      for (const [id, why] of [[ids[1], changed], [ids[2], slow]]) {
+        await row(page, id).locator(".why", { hasText: why }).waitFor();
+        assert.equal(await row(page, id).locator("input").count(), 0, "it cannot be ticked again");
+      }
+      assert.equal(await box.locator(".item input:checked").count(), 1);
+      assert.match(await dock(page).innerText(), /730 MB/);
     } finally { await done(); }
   }
 });
