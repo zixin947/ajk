@@ -148,3 +148,7 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 - **Gemini CLI**。[安装方式](https://geminicli.com/docs/get-started/installation/)包括 npm、npx 等。可通过安装器选择发布版本，不能把包管理器的全局数据当作独立旧版本。其 [tmp 包含会话](https://geminicli.com/docs/cli/session-management/)，不列为可清缓存。
 
 缓存和旧版本按实际敏感文件名、数据库及其旁文件、JSONL、环境变量和密钥后缀保护。包名或源码名含 auth、token、session 等普通词不构成拦截依据。与依赖项一样识别嵌套 Git 仓库和同步目录，清理前和暂存后都再查一次。
+
+### Codex 独立安装版（macOS）
+
+依据 [OpenAI 安装脚本](https://github.com/openai/codex/blob/main/scripts/install/install.sh) 的独立发行目录与选版历史。只识别默认 ~/.codex/packages/standalone/releases，要求本地卷、current 与 selection-history 中版本和链接身份一致。按选版历史保留当前和上一次选择，不能拿版本号排序替代。逐包核对 codex-package.json、版本、平台、bin/codex 和唯一允许的 codex → bin/codex 别名，拒绝特殊文件、其他链接和跨设备内容。缺失或不一致时保守保留。安装目录锁存在时不授权，执行时还要非阻塞独占现有 install.lock。结合 ps、lsof 和原路径、暂存路径复查占用；无法排除其他用户正在用相关程序时保留。不写 current 或选版历史，不处理 daemon、npm、其他 CODEX_HOME 或其他 ~/.codex 内容。

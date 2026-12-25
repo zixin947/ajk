@@ -160,6 +160,14 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
 	}
+	if item.Kind == scan.AgentVersion && item.Agent == "codex" && lockCodex != nil {
+		unlock, e := lockCodex(item.Path)
+		if e != nil {
+			result.Skipped = true
+			return fail(e)
+		}
+		defer unlock()
+	}
 	// Only cross-item reuse has a deadline. A slow fresh read is valid
 	// for this item, but cannot be carried over to the next one.
 	checkCurrent := func() error {

@@ -69,7 +69,16 @@ func executableFile(path string) bool {
 	f, e := os.Lstat(path)
 	return e == nil && f.Mode().IsRegular() && f.Size() > 0 && f.Mode().Perm()&0100 != 0
 }
+
+var standaloneTargets func(string, string, string) []Item
+
 func agentTargets(home, agent, original, stage string) []Item {
+	if agent == "codex" && standaloneTargets != nil {
+		return standaloneTargets(home, original, stage)
+	}
+	return cliTargets(home, agent, original, stage)
+}
+func cliTargets(home, agent, original, stage string) []Item {
 	var dir string
 	var bins []string
 	switch agent {

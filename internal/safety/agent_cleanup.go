@@ -12,8 +12,16 @@ import (
 	"time"
 )
 
+var lockCodex func(string) (func(), error)
+var codexOccupied func(context.Context, string) bool
+
 func agentProcess(ctx context.Context, i scan.Item) string {
 	if i.Kind == scan.AgentVersion {
+		if i.Agent == "codex" && codexOccupied != nil {
+			if _, e := os.Lstat(i.Path); !os.IsNotExist(e) && codexOccupied(ctx, i.Path) {
+				return "Codex 发行包正在使用或占用未知"
+			}
+		}
 		// Interpreters can close a script while the process continues to use it.
 		c, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
