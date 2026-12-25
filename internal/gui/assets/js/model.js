@@ -1,9 +1,9 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
 // uv only clears what nothing uses, and does not say beforehand how much that
-// is. Homebrew is never cleaned. Their estimate is a plain 0, which means "not
-// known" there, so what they take has to be read from their size.
-export const unsized = (item) => item.kind === "tool-cache" && ["uv", "brew"].includes(item.tool);
+// is. Homebrew and some others are never cleaned. Their estimate is a plain 0,
+// which means "not known" there, so what they take has to be read from their size.
+export const unsized = (item) => item.kind === "tool-cache" && (["uv", "brew"].includes(item.tool) || reportOnly(item));
 export const later = (item) => unsized(item) && selectable(item);
 export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
 
@@ -39,6 +39,13 @@ export function kindOf(item) {
 export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
 export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
 export const selectable = (item) => !item.protected && !reportOnly(item);
+
+// Caches AJK deletes by itself. The others are cleared by their own tool.
+export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
+// The project some build data belongs to. Where the backend could not tell, the
+// place it gives is only the folder all of them are in.
+export const builtFor = (item) => (item.tool === "xcode-derived" && /\.(xcodeproj|xcworkspace)$/.test(item.project.root) ? item.project.root : "");
+export const orphaned = (item) => Boolean(builtFor(item)) && /^项目已不在/.test(item.notice || "");
 
 // Kept only because a program has it open. Once that program is closed the
 // folder can go like any other, so this is no lasting protection.

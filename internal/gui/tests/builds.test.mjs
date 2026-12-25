@@ -1,0 +1,146 @@
+// Caches of Cargo and Xcode, which AJK deletes by itself, and those of Gradle and
+// Playwright, which are only shown.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { card, dock, everywhere, press, sheet, still, visit } from "./browser.mjs";
+import { builds, caches, fixture } from "./mock.mjs";
+
+const all = (more) => [...fixture(), ...caches(), ...builds(undefined, undefined, more)], NONE = /(^|[^\d.])0 ?B/, XCODE = "Xcode 构建数据";
+const clean = (page) => dock(page).getByRole("button", { name: "清理…" }), none = (page) => dock(page).getByRole("button", { name: "全不选" }).click();
+const open = async (page, xcode = true) => { const box = card(page, "caches"); await press(page, box.locator(".group-head").first()); if (xcode) await press(page, box.locator(".items .group-head")); return box; };
+const row = (page, id) => page.locator(`[data-row="${id}"]`), derived = (page, name) => row(page, `xcode-derived-${name}-abcdefghijklmnopqrstuvwxyzaa`);
+
+test("each tool has a name and a word on what cleaning it does", async () => {
+  const { page, done } = await visit({ items: all() });
+  try {
+    const box = await open(page);
+    assert.match(await row(page, "cargo-registry-cache-cache").innerText(), /^Cargo 下载缓存\s*~\/\.cargo\/registry\/cache\s*下载过的依赖包，清掉后会重新下载\s*清掉后，离线时可能无法构建[^]*730 MB$/);
+    assert.match(await row(page, "cargo-registry-src-src").innerText(), /^Cargo 依赖源码[^]*重新解包或下载\s*清掉后，离线时可能无法构建[^]*2\.4 GB$/);
+    assert.match(await row(page, "cargo-checkouts-checkouts").innerText(), /^Cargo 的 Git 依赖[^]*清掉后，离线时可能无法构建[^]*350 MB$/);
+    assert.match(await row(page, "gradle-caches").innerText(), /^Gradle 缓存[^]*只显示占用。所有 Gradle 项目共用[^]*5\.2 GB$/);
+    assert.match(await row(page, "playwright-ms-playwright").innerText(), /^Playwright 浏览器[^]*只显示占用。[^]*别的项目可能还在用[^]*1\.3 GB$/);
+    assert.equal(await box.getByText("AJK 不清理它").count(), 3, "Homebrew, Gradle and Playwright, each once");
+    assert.equal(await box.locator(".item input:checked").count(), 0, "never picked for the user");
+    assert.doesNotMatch(await box.innerText(), NONE);
+  } finally { await done(); }
+});
+
+test("Xcode has a line for each project, and never takes a folder for one", async () => {
+  const { page, done } = await visit({ items: all() });
+  try {
+    const box = await open(page), group = box.locator(".items .group");
+    assert.match(await group.locator(".group-head").innerText(), /^Xcode 构建数据\s*4 项\s*6\.0 GB$/);
+    await group.getByText("Xcode 会重新生成这些构建数据和索引，清掉后下次构建会慢一些。项目本身不会动。").waitFor();
+    assert.match(await derived(page, "Lantern").innerText(), /^Lantern\s*项目在 ~\/code\/Lantern\/Lantern\.xcodeproj[^]*3\.1 GB$/);
+    assert.match(await derived(page, "Tidepool").innerText(), /^Tidepool\s*项目已不在\s*项目原来在 ~\/code\/Tidepool\/Tidepool\.xcodeproj[^]*1\.7 GB$/);
+    assert.match(await derived(page, "Harbor").innerText(), /^Harbor\s*项目在 [^]*最近 7 天还用过，或者看不出上次什么时候用的，所以不清理[^]*940 MB$/);
+    const lost = await derived(page, "Mismatch").innerText();
+    assert.match(lost, /^Mismatch-abcdefghijklmnopqrstuvwxyzaa\s*~\/Library\/Developer\/Xcode\/DerivedData\/Mismatch-abcdefghijklmnopqrstuvwxyzaa\s*核实不了它属于哪个项目，所以不清理[^]*210 MB$/);
+    assert.doesNotMatch(lost, /项目在|项目原来在|项目已不在/);
+    assert.deepEqual(await group.locator(".item[data-row]").evaluateAll((rows) => rows.map((r) => r.querySelectorAll("input").length)), [1, 1, 0, 0]);
+  } finally { await done(); }
+});
+
+test("what is only shown counts for nothing, and picking them all leaves it out", async () => {
+  const { page, server, done } = await visit({ items: all() });
+  try {
+    // Go 9.4 and its modules 1.4, npx 0.42, Cargo 3.48, and the two of Xcode that can go, 4.8.
+    assert.match(await page.locator(".legend").innerText(), /工具缓存\s*19\.5 GB/);
+    await open(page);
+    await none(page);
+    await page.getByRole("checkbox", { name: "选择 开发工具缓存 的全部项" }).check();
+    assert.match(await card(page, "caches").locator(".picked").innerText(), /9\/9/);
+    await press(page, page.getByRole("checkbox", { name: `选择 ${XCODE} 的全部项` }), " ");
+    assert.match(await card(page, "caches").locator(".picked").innerText(), /7\/9/);
+    await press(page, page.getByRole("checkbox", { name: "选择 Tidepool", exact: true }), " ");
+    await press(page, clean(page));
+    await sheet(page).locator(".danger").waitFor();
+    assert.deepEqual(server.calls[0].body.ids.filter((id) => /xcode|gradle|playwright|brew/.test(id)), ["xcode-derived-Tidepool-abcdefghijklmnopqrstuvwxyzaa"]);
+    assert.deepEqual(await row(page, "gradle-caches").getByRole("button").evaluateAll((all) => all.map((b) => b.title)), ["在文件夹中显示"]);
+  } finally { await done(); }
+});
+
+test("the confirmation tells what AJK deletes from what the tools clear themselves", async () => {
+  const { page, done } = await visit({ items: all(), stepMs: 10 });
+  try {
+    await open(page);
+    await none(page);
+    await page.getByRole("checkbox", { name: "选择 开发工具缓存 的全部项" }).check();
+    await clean(page).click();
+    const way = (title) => sheet(page).locator(".way", { has: page.getByRole("heading", { name: title, exact: true }) });
+    assert.match(await way("删除 Cargo 缓存").innerText(), /3\.5 GB[^]*直接删除，不能撤销。以后用到会重新下载，离线时可能无法构建。[^]*~\/\.cargo\/registry\/src/);
+    assert.match(await way("删除 Xcode 构建数据").innerText(), /4\.8 GB[^]*直接删除，不能撤销。Xcode 会重新生成[^]*项目本身不会动。[^]*Lantern-abcdefghijklmnopqrstuvwxyzaa\s*3\.1 GB/);
+    assert.doesNotMatch(await way("清空工具缓存").innerText(), /cargo|DerivedData/, "those are not cleared by a command");
+    assert.equal(await way("直接删除").count(), 0);
+    assert.doesNotMatch(await sheet(page).innerText(), NONE);
+    await sheet(page).locator(".danger").click();
+    await page.locator(".finished").getByText("清理了 9 项").waitFor();
+  } finally { await done(); }
+});
+
+test("many projects stay behind one line until they are asked for", async () => {
+  const { page, done } = await visit({ items: all(40) });
+  try {
+    const box = await open(page, false);
+    await still(page);
+    const high = await box.evaluate((e) => e.offsetHeight);
+    assert.equal(await box.locator(".items > .item").count(), 10);
+    assert.equal(await box.locator('[data-row^="xcode-derived"]').count(), 0);
+    assert.ok(high < 900, `${high} px`);
+    await press(page, box.locator(".items .group-head"));
+    assert.equal(await box.locator('[data-row^="xcode-derived"]').count(), 44);
+    await still(page);
+    await press(page, box.locator(".items .group-head"));
+    await still(page);
+    assert.equal(await box.evaluate((e) => e.offsetHeight), high);
+  } finally { await done(); }
+});
+
+test("a single project needs no line above it, and says what it is", async () => {
+  const { page, done } = await visit({ items: builds().filter((i) => i.tool !== "xcode-derived" || i.project.name === "Lantern") });
+  try {
+    const box = await open(page, false);
+    assert.equal(await box.locator(".items .group-head").count(), 0);
+    assert.match(await derived(page, "Lantern").innerText(), /^Xcode 构建数据 · Lantern\s*项目在 ~\/code\/Lantern/);
+  } finally { await done(); }
+});
+
+test("while the tool is running its caches wait, and say what to end first", async () => {
+  for (const [lang, cargo, xcode] of [["zh", "Cargo 正在运行，编辑器里的 rust-analyzer 也算。等它结束后，再重新扫描", "Xcode 正在运行。先退出它，再重新扫描"], ["en", "Cargo is running, or rust-analyzer in your editor. Once it is done, scan again", "Xcode is running. Quit it, then scan again"]]) {
+    const { page, done } = await visit({ items: builds().map((i) => (i.protected ? i : { ...i, protected: i.tool === "xcode-derived" ? "Xcode 正在运行" : "Cargo 正在运行" })), lang });
+    try {
+      const box = await open(page);
+      assert.equal(await box.getByText(cargo).count(), 3);
+      assert.equal(await box.getByText(xcode).count(), 2);
+      assert.equal(await page.locator("input[type=checkbox]").count(), 0);
+      assert.equal(await card(page, "held").count(), 0, "said in one place");
+    } finally { await done(); }
+  }
+});
+
+test("names and folders of projects stay text", async () => {
+  const nasty = `<img src=x onerror="window.hacked=1">`, one = builds().find((i) => i.project.name === "Lantern");
+  const { page, done } = await visit({ items: [one, { ...one, id: "odd", path: `/Users/sam/Library/Developer/Xcode/DerivedData/${nasty}-a`, project: { root: `/Users/sam/${nasty}.xcodeproj`, name: nasty, agents: null } }, { ...one, id: "why", deleteMode: "report-only", protected: nasty }] });
+  try {
+    const box = await open(page);
+    assert.equal(await box.locator(".name", { hasText: nasty }).count(), 1);
+    await box.locator(".why", { hasText: nasty }).waitFor();
+    await card(page, "caches").locator(".group-row input").first().check();
+    await clean(page).click();
+    await sheet(page).locator(".danger").waitFor();
+    assert.equal(await page.locator("main img, dialog img").count(), 0);
+    assert.equal(await page.evaluate(() => window.hacked), undefined);
+  } finally { await done(); }
+});
+
+test("more tool caches read well in both languages and themes, at every width", async () => {
+  const deep = "/Users/sam/" + "a-rather-long-folder-name/".repeat(4).slice(0, -1), size = { "gradle-caches": { bytes: 0, status: "unknown", freeable: 0 }, "cargo-registry-src-src": { bytes: 2.4e9, status: "partial" } };
+  const items = [...fixture(), ...builds(undefined, deep).map((i) => ({ ...i, size: size[i.id] || i.size }))];
+  await everywhere({ items }, (page) => open(page), async (page, box, lang) => {
+    assert.equal(await row(page, "gradle-caches").locator(".num").innerText(), lang === "zh" ? "大小未知" : "size unknown");
+    assert.equal(await row(page, "cargo-registry-src-src").locator(".num").innerText(), lang === "zh" ? "2.4 GB\n大小未测完" : "2.4 GB\nsize incomplete");
+    assert.doesNotMatch(await box.innerText(), NONE);
+    for (const name of await box.locator(".name").all()) assert.equal(await name.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, `${await name.innerText()} is there in full`);
+  });
+  await everywhere({ items: items.map((i) => (i.kind === "tool-cache" && !i.protected ? { ...i, defaultSelected: true } : i)) }, async (page, lang) => { await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click(); await sheet(page).locator(".danger").waitFor(); return sheet(page); });
+});

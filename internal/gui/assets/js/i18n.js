@@ -27,6 +27,9 @@ const zh = {
   "cache.title": "开发工具缓存", "cache.sub": "所有项目共用，清掉后会重新下载",
   "tool.npm": "npm", "tool.npm-t3": "npm（T3 自带）", "tool.npm-t3-codex": "npm（T3 自带）", "tool.pnpm": "pnpm 存储 {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go 构建缓存", "tool.go-mod": "Go 模块", "tool.note.go-mod": "清掉后，离线时可能无法构建", "tool.note.pnpm": "pnpm 只清掉没有项目在用的部分，实际腾出的会比这个少", "tool.note.bun": "清掉后，可能要重新安装依赖",
   "tool.npx": "npx 副本", "tool.npx-t3": "npx 副本（T3 自带）", "tool.npx-t3-codex": "npx 副本（T3 自带）", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.cargo-registry-cache": "Cargo 下载缓存", "tool.cargo-registry-src": "Cargo 依赖源码", "tool.cargo-checkouts": "Cargo 的 Git 依赖", "tool.xcode-derived": "Xcode 构建数据", "tool.gradle": "Gradle 缓存", "tool.playwright": "Playwright 浏览器",
+  "tool.note.cargo-registry-cache": "下载过的依赖包，清掉后会重新下载", "tool.note.cargo-registry-src": "从依赖包里解出来的源码，清掉后会重新解包或下载", "tool.note.cargo-checkouts": "从 Git 仓库取来的依赖，清掉后会重新取一份", "tool.note.gradle": "只显示占用。所有 Gradle 项目共用，没法只挑出没在用的，所以 AJK 不清理它", "tool.note.playwright": "只显示占用。里面是跑测试用的浏览器，别的项目可能还在用，所以 AJK 不清理它",
+  "xcode.why": "Xcode 会重新生成这些构建数据和索引，清掉后下次构建会慢一些。项目本身不会动。", "xcode.at": "项目在 {path}", "xcode.was": "项目原来在 {path}", "xcode.gone": "项目已不在", "cache.subBuilds": "清掉后会重新下载或生成",
   "tool.note.npx": "运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载", "tool.note.uv": "这是总占用。只会清掉没在用的部分，能腾出多少要清完才知道，所以没有算进可清理的里面", "tool.note.brew": "只显示占用。Homebrew 的清理命令还会删掉旧版软件，没法只清缓存，所以 AJK 不清理它",
   "cache.subStill": "所有项目共用，只显示占用",
   "own.title": "Agent 的旧版本和缓存", "own.can": "可以清理", "own.sub": "直接删除，不能撤销", "own.subStill": "现在都不能清理，展开看原因", "own.versions": "{n} 个旧版本", "own.caches": "{n} 份缓存", "own.kept": "正在用的版本和它前一个版本会留着，没有列在这里。",
@@ -71,6 +74,7 @@ const zh = {
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖、构建产物和测试产物。以后用到要重新安装、构建或测试，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。",
   "sheet.own": "删除 Agent 的旧版本和缓存", "sheet.ownWhy": "直接删除，不能撤销。", "sheet.ownVersions": "正在用的和前一个版本会留着。", "sheet.ownCaches": "缓存以后会重新下载或生成。",
+  "sheet.cargo": "删除 Cargo 缓存", "sheet.cargoWhy": "直接删除，不能撤销。以后用到会重新下载，离线时可能无法构建。", "sheet.xcode": "删除 Xcode 构建数据", "sheet.xcodeWhy": "直接删除，不能撤销。Xcode 会重新生成，下次构建会慢一些。项目本身不会动。",
   "sheet.worktree": "移除工作区", "sheet.unlock": "其中 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockAll": "这 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockFirst": "先解锁", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
   "sheet.changed": "有变化的已取消勾选，还想清理的话，可以在列表里重新勾上。", "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
   "sheet.active": "这些项目最近还在改", "sheet.activeWhy": "{names}。清理后，接着开发前要重新安装或构建。", "sheet.noRestore": "{n} 项没有依赖清单，删了可能装不回一样的。", "sheet.notice": "{n} 项：{why}。",
@@ -143,6 +147,9 @@ const en = {
   "cache.title": "Developer tool caches", "cache.sub": "shared by every project, downloaded again when needed",
   "tool.npm": "npm", "tool.npm-t3": "npm (bundled with T3)", "tool.npm-t3-codex": "npm (bundled with T3)", "tool.pnpm": "pnpm store {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go build cache", "tool.go-mod": "Go modules", "tool.note.go-mod": "Builds may fail offline afterwards", "tool.note.pnpm": "pnpm only removes what no project uses, so less than this will be freed", "tool.note.bun": "Dependencies may need installing again",
   "tool.npx": "npx copies", "tool.npx-t3": "npx copies (bundled with T3)", "tool.npx-t3-codex": "npx copies (bundled with T3)", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.cargo-registry-cache": "Cargo downloads", "tool.cargo-registry-src": "Cargo dependency sources", "tool.cargo-checkouts": "Cargo Git dependencies", "tool.xcode-derived": "Xcode build data", "tool.gradle": "Gradle cache", "tool.playwright": "Playwright browsers",
+  "tool.note.cargo-registry-cache": "Packages it has downloaded. Downloaded again when needed", "tool.note.cargo-registry-src": "Sources unpacked from those packages. Unpacked or downloaded again when needed", "tool.note.cargo-checkouts": "Dependencies fetched from Git repositories. Fetched again when needed", "tool.note.gradle": "Shown for its size only. Every Gradle project shares it, and what is unused cannot be told apart, so AJK leaves it alone", "tool.note.playwright": "Shown for its size only. These are browsers for running tests, and other projects may still use them, so AJK leaves them alone",
+  "xcode.why": "Xcode makes this build data and its index again, so the next build takes longer. The projects themselves are not touched.", "xcode.at": "project at {path}", "xcode.was": "project was at {path}", "xcode.gone": "project is gone", "cache.subBuilds": "downloaded or made again when needed",
   "tool.note.npx": "Left by MCP servers and commands you ran. Downloaded again the next time they run", "tool.note.uv": "This is all it takes. Only what is not in use is cleared, and how much that frees is known afterwards, so it is not counted as cleanable", "tool.note.brew": "Shown for its size only. Homebrew’s own clean-up also removes old versions of apps and cannot be limited to the cache, so AJK leaves it alone",
   "cache.subStill": "shared by every project, shown for their size only",
   "own.title": "Old agent versions and caches", "own.can": "cleanable", "own.sub": "deleted for good, this cannot be undone", "own.subStill": "None can be cleaned right now. Open to see why", "own.versions": "{n} old versions", "own.caches": "{n} caches", "own.kept": "The version in use and the one before it are kept, and are not listed here.",
@@ -187,6 +194,7 @@ const en = {
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies, build output and test output. You will need to install, build or test again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.",
   "sheet.own": "Delete old agent versions and caches", "sheet.ownWhy": "Deleted for good. This cannot be undone.", "sheet.ownVersions": "The version in use and the one before it are kept.", "sheet.ownCaches": "Caches are downloaded or made again later.",
+  "sheet.cargo": "Delete Cargo caches", "sheet.cargoWhy": "Deleted for good. This cannot be undone. Downloaded again when needed, so builds may fail offline.", "sheet.xcode": "Delete Xcode build data", "sheet.xcodeWhy": "Deleted for good. This cannot be undone. Xcode makes it again, so the next build takes longer. The projects themselves are not touched.",
   "sheet.worktree": "Remove worktrees", "sheet.unlock": "{n} of them are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockAll": "All {n} are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockFirst": "unlock first", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
   "sheet.changed": "What has changed is no longer ticked. Tick it again in the list if you still want it gone.", "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
   "sheet.active": "You are still working on these", "sheet.activeWhy": "{names}. You will need to install or build again before you continue.", "sheet.noRestore": "{n} items have no list of dependencies. You may not get the same versions back.", "sheet.notice": "{n} items: {why}.",
@@ -279,6 +287,20 @@ const plain = [
   [/^找不到所属工具$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
   [/^(Claude|Codex|Cursor|OpenCode) 正在运行$/, "$1 正在运行。先退出它，再重新扫描", "$1 is running. Quit it, then scan again"],
   [/^(Claude|Codex|Cursor|OpenCode|Cargo|Xcode) 运行状态未知$/, "看不出 $1 有没有在运行，所以先不清理。过一会儿重新扫描再看", "AJK could not tell whether $1 is running, so it was left alone. Scan again in a while"],
+  [/^Cargo 正在运行$/, "Cargo 正在运行，编辑器里的 rust-analyzer 也算。等它结束后，再重新扫描", "Cargo is running, or rust-analyzer in your editor. Once it is done, scan again"],
+  [/^Xcode 正在运行$/, "Xcode 正在运行。先退出它，再重新扫描", "Xcode is running. Quit it, then scan again"],
+  [/^仅显示占用$|^仅报告项不可删除$/, "只显示占用，AJK 不清理它", "Shown for its size only. AJK does not clean it"],
+  [/^无法核实 Xcode 工作区路径$/, "核实不了它属于哪个项目，所以不清理", "AJK could not verify which project this belongs to, so it is left alone"],
+  [/^最近七天仍有使用或时间未知$/, "最近 7 天还用过，或者看不出上次什么时候用的，所以不清理", "Used in the last 7 days, or AJK could not tell when it was last used, so it is left alone"],
+  [/^Xcode 构建数据最近七天有变化$/, "最近 7 天有变化，可能还在用，所以没有清理", "It changed in the last 7 days and may still be in use, so it was left alone"],
+  [/^缓存目录跨设备$/, "它放在另一块磁盘上，所以不清理", "It is on another disk, so it is left alone"],
+  [/^Cargo (缓存外层含未知文件或目录|包目录外有额外文件|下载缓存含非 crate 文件)$/, "里面有不是 Cargo 放的文件，可能是你自己的，所以不清理", "It holds files Cargo did not put there. They may be yours, so it is left alone"],
+  [/^无法核实 Cargo (Git 检出标记|包解包标记或清单)$/, "里面有些依赖包不完整，核实不了，所以不清理", "Some of the packages in it are not complete and could not be verified, so it is left alone"],
+  [/^无法确认 Swift 包目录$|^包目录(不是本地真实目录|含符号链接|跨设备或含非普通文件)$|^无法核实包的 Git 检出状态$/, "里面的依赖包核实不了，所以不清理", "The packages in it could not be verified, so it is left alone"],
+  [/^Swift 检出目录含额外内容$/, "Swift 包的文件夹里有别的文件，可能是你自己的，所以不清理", "The Swift package folder holds other files. They may be yours, so it is left alone"],
+  [/^包检出有未提交改动或额外文件$/, "里面有依赖包被改过，或者多了文件，清掉就没了，所以不清理", "A package in it was changed or has extra files, which would be lost, so it is left alone"],
+  [/^检出含本地提交或缺少远端跟踪依据$/, "里面的依赖包可能有只存在这台电脑上的提交，所以不清理", "A package in it may have commits that are only on this computer, so it is left alone"],
+  [/^context deadline exceeded$/, "检查花的时间太长，没有查完", "The check took too long and did not finish"],
   [/^旧版本正在使用$/, "有程序还在用这个旧版本。等它结束后，再重新扫描", "Something is still using this old version. Once it is done, scan again"],
   [/^旧版本占用状态未知$/, "看不出有没有程序在用这个旧版本，所以先不清理", "AJK could not tell whether anything is using this old version, so it was left alone"],
   [/^Codex 发行包正在使用或占用未知$/, "有程序在用 Codex，或者看不出有没有在用。等它结束后，再重新扫描", "Something is using Codex, or AJK could not tell. Once it is done, scan again"],
@@ -366,12 +388,16 @@ export const toolNote = (id) => {
 const last = (path, n = 1) => path.split(/[\\/]/).slice(-n).join("/");
 const saved = (item, key = "own.") => { const text = item.kind === "agent-cache" && t(key + last(item.path), { app: /^(Claude|Codex|Cursor) 桌面版/.exec(item.notice)?.[1] || agentName(item.agent) }); return text && !text.startsWith("own.") ? text : ""; };
 export function itemName(item) {
+  if (item.tool === "xcode-derived") return item.project.name || last(item.path);
   if (item.kind === "tool-cache") return toolName(item.tool);
   if (item.kind === "agent-version" && item.version) return t("own.version", { v: item.version });
   return saved(item) || last(item.path, item.kind === "worktree" ? 2 : 1);
 }
-// The same where nothing around it says which agent it belongs to.
-export const fullName = (item) => (["agent-version", "agent-cache"].includes(item.kind) ? `${agentName(item.agent)} · ${itemName(item)}` : itemName(item));
+// The same where nothing around it says which agent or tool it belongs to.
+export function fullName(item) {
+  const of = ["agent-version", "agent-cache"].includes(item.kind) ? agentName(item.agent) : item.tool === "xcode-derived" ? toolName(item.tool) : "";
+  return [of, itemName(item)].filter(Boolean).join(" · ");
+}
 export const cacheNote = (item) => saved(item, "own.note.");
 export const sentences = (...parts) => parts.filter(Boolean).join(current === "zh" ? "" : " ");
 export const listing = (names) => names.join(current === "zh" ? "、" : ", ");

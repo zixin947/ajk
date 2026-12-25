@@ -108,6 +108,23 @@ export function caches(home = "/Users/sam", old = false) {
     one("brew", "Library/Caches/Homebrew", { bytes: 1.1e9, freeable: 0 }, { protected: "仅显示 Homebrew 缓存占用", deleteMode: "report-only", notice: "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内" }),
   ];
 }
+// Caches AJK deletes by itself, and more that are only shown. Xcode has one for
+// each project: of these one is gone, one was used lately, one belongs to nobody knows what.
+export function builds(now = Date.now(), home = "/Users/sam", more = 0) {
+  const one = (tool, path, bytes, extra) => ({ id: `${tool}-${path.split("/").pop()}`, path: `${home}/${path}`, kind: "tool-cache", tool, agent: "", project: { root: `${home}/${path.split("/").slice(0, -1).join("/")}`, name: "开发工具缓存", agents: null }, size: { bytes, status: "complete" }, lastActivity: new Date(now - 9 * day).toISOString(), rebuildable: true, defaultSelected: false, protected: "", deleteMode: "permanent", ...extra });
+  const cargo = (tool, path, bytes) => one(tool, path, bytes, { notice: "Cargo 需要重新下载或解包，离线时可能无法构建" });
+  const only = (bytes, why) => ({ size: { bytes, status: "complete", freeable: 0 }, deleteMode: "report-only", protected: why });
+  const built = (name, bytes, extra = {}) => one("xcode-derived", `Library/Developer/Xcode/DerivedData/${name}-abcdefghijklmnopqrstuvwxyzaa`, bytes, { project: { root: `${home}/code/${name}/${name}.xcodeproj`, name, agents: null }, notice: "Xcode 会重新生成构建数据和索引", ...extra });
+  const lost = built("Mismatch", 210e6, { ...only(210e6, "无法核实 Xcode 工作区路径"), notice: undefined });
+  return [
+    cargo("cargo-registry-cache", ".cargo/registry/cache", 730e6), cargo("cargo-registry-src", ".cargo/registry/src", 2.4e9), cargo("cargo-checkouts", ".cargo/git/checkouts", 350e6),
+    one("gradle", ".gradle/caches", 0, { ...only(5.2e9, "仅显示占用"), notice: "共享缓存或浏览器安装，无法安全预估移除范围" }),
+    one("playwright", "Library/Caches/ms-playwright", 0, { ...only(1.3e9, "仅显示占用"), notice: "共享缓存或浏览器安装，无法安全预估移除范围" }),
+    built("Lantern", 3.1e9), built("Tidepool", 1.7e9, { notice: "项目已不在，原路径未找到工作区" }), built("Harbor", 940e6, only(940e6, "最近七天仍有使用或时间未知")),
+    { ...lost, project: { root: `${home}/Library/Developer/Xcode/DerivedData`, name: lost.path.split("/").pop(), agents: null } },
+    ...Array.from({ length: more }, (_, i) => built(`Sample${i + 1}`, (i + 1) * 40e6)),
+  ];
+}
 // What agents have left of themselves: old copies of their programs, and caches
 // their apps make again. Codex's app is running, so its caches have to wait.
 export function spares(now = Date.now(), home = "/Users/sam") {

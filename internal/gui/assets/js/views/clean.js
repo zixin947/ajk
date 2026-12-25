@@ -247,21 +247,21 @@ export function cleanView() {
   // Only the Mac looks for who made a folder, and an older list has not asked yet.
   const unsure = (item) => store.state.platform === "darwin" && !store.state.result.stale && ["dependency", "build", "test-output"].includes(item.kind) && !model.maker(item);
 
-  function itemRow(item) {
-    const covered = () => model.included(item, chosen, idx), can = model.selectable(item), name = itemName(item);
+  function itemRow(item, name = itemName(item)) {
+    const covered = () => model.included(item, chosen, idx), can = model.selectable(item);
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick([item.id], box.checked) });
     const note = h("span", { class: "cover" });
     const kind = model.kindOf(item), shared = ["cache", "agent"].includes(kind); // in no project, so its whole path is given
     const where = item.kind === "worktree"
       ? (item.branch && item.branch !== "HEAD" ? t("list.branch", { name: item.branch }) : t("list.detached"))
-      : tilde(!shared && item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
+      : model.builtFor(item) ? t(model.orphaned(item) ? "xcode.was" : "xcode.at", { path: tilde(model.builtFor(item)) }) : tilde(!shared && item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     // Which folder to run it in, unless that is the project the row stands under.
     const root = ui.by === "project" ? item.project.root : "", dir = item.restoreDir || root;
     const restore = item.restoreCommand && (dir === root ? t("list.restore", { cmd: item.restoreCommand }) : t("list.restoreIn", { cmd: item.restoreCommand, dir: root && model.within(root, dir) ? dir.slice(root.length + 1) : tilde(dir) }));
     const about = item.tool ? toolNote(item.tool) : cacheNote(item);
     const el = h("div", { class: "item" + (can ? "" : " still off"), data: { row: item.id }, onclick: (e) => { if (!can || e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       can ? box : h("span", { class: "box none", "aria-hidden": "true" }), h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew)/.test(item.tool) ? "say" : "why" }, about), !can && item.tool !== "brew" && item.protected && h("span", { class: "why" }, reason(item.protected).join(" · "))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), !can && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         can && h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -283,7 +283,11 @@ export function cleanView() {
   // Caches every project shares. They are not an agent's leftovers, so they
   // have their own card, below, and are never picked for the user.
   function cacheCard(caches) {
-    const group = { key: "cache", name: t("cache.title"), items: caches, sub: t(caches.some(model.selectable) ? "cache.sub" : "cache.subStill") };
+    const builds = caches.filter((i) => i.tool === "xcode-derived"), alone = caches.filter((i) => builds.length < 2 || !builds.includes(i));
+    const group = { key: "cache", name: t("cache.title"), items: caches, sub: t(!caches.some(model.selectable) ? "cache.subStill" : builds.length ? "cache.subBuilds" : "cache.sub"),
+      // One row for each project would push everything else out of sight.
+      rows: () => model.sortGroups([...alone.map((i) => ({ items: [i] })), ...(builds.length > 1 ? [{ items: builds }] : [])], ui.sort, idx).map(({ items }) => (items.length > 1
+        ? bundle("caches xcode", { lead: team([]), title: toolName("xcode-derived"), sub: t("list.items", { n: items.length }), items, note: t("xcode.why") }) : itemRow(items[0], fullName(items[0])))) };
     model.sortGroups([group], ui.sort, idx);
     return groupCard([group], "caches");
   }
@@ -315,7 +319,7 @@ export function cleanView() {
     const free = all.filter(model.selectable), amount = h("span", { class: "num" }), built = [];
     const box = free.length > 0 && h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectGroup", { name: title }), onchange: () => pick(free.map((i) => i.id), box.checked) });
     const el = folded(key, { row: true, lead, title, sub: h("span", { class: "path whole" }, sub), side: amount, box: box || h("span", { class: "box none", "aria-hidden": "true" }) }, () => {
-      built.push(...all.map(itemRow));
+      built.push(...all.map((i) => itemRow(i)));
       for (const row of built) row.update();
       return [note && h("div", { class: "item still hint" }, h("p", { class: "say" }, note)), ...built.map((row) => row.el)];
     });
@@ -340,7 +344,7 @@ export function cleanView() {
       const inner = h("div", { class: "items" });
       const shell = h("div", { class: "fold" }, inner);
       let built = null;
-      const build = () => { if (!built) { built = group.rows ? group.rows() : group.items.map(itemRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
+      const build = () => { if (!built) { built = group.rows ? group.rows() : group.items.map((i) => itemRow(i)); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
       const meter = h("span", { class: "meter", vars: { "--w": Math.max(2, (group.bytes / max) * 100) + "%" }, "aria-hidden": "true" });
       const shares = (of) => { const sums = new Map(); for (const i of of) sums.set(model.kindOf(i), (sums.get(model.kindOf(i)) || 0) + model.takes(i, idx.own.get(i.id))); return sums; };
       const all = shares(group.items), bars = new Map();
@@ -512,10 +516,11 @@ export function cleanView() {
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
     const used = store.state.platform === "darwin" ? shown.filter(model.inUse) : [];
+    const caches = shown.filter((i) => i.kind === "tool-cache" && (model.selectable(i) || model.reportOnly(i) || model.direct(i)) && !used.includes(i));
     // One that cannot go yet stays with the others of its agent, and says why.
     const own = shown.filter((i) => model.kindOf(i) === "agent" && !used.includes(i));
     // A worktree AJK only explains is no less there than one it could clean.
-    const held = shown.filter((i) => (i.kind === "worktree" ? i.protected || model.reportOnly(i) : i.protected && !model.reportOnly(i)) && !used.includes(i) && !own.includes(i));
+    const held = shown.filter((i) => (i.kind === "worktree" ? i.protected || model.reportOnly(i) : i.protected && !model.reportOnly(i)) && ![used, own, caches].some((of) => of.includes(i)));
     const reports = shown.filter((i) => i.kind === "agent-file"), records = shown.filter((i) => model.kindOf(i) === "session");
     // An older list only has sessions and logs, one by one.
     const kept = items.some((i) => model.kindOf(i) === "storage") ? model.stores(items, shown) : null;
@@ -523,7 +528,7 @@ export function cleanView() {
     const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
     if (auto?.enabled && auto.preview && store.state.run?.status !== "running") parts.push(pendingCard(auto));
     if (items.length) parts.push(tools);
-    const caches = shown.filter((i) => i.kind === "tool-cache" && (model.selectable(i) || model.reportOnly(i))), junk = open.filter((i) => !["cache", "agent"].includes(model.kindOf(i)));
+    const junk = open.filter((i) => !["cache", "agent"].includes(model.kindOf(i)));
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     parts.push(missing());
     if (caches.length) parts.push(cacheCard(caches));
