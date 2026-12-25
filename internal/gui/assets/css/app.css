@@ -97,6 +97,8 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .figure strong { font-size: 52px; font-weight: 600; letter-spacing: -.035em; margin-left: -.045em; }
 .working .figure strong { font-variant-numeric: tabular-nums; }
 .figure span { font-size: 21px; font-weight: 500; color: var(--ink-2); }
+.figure.words { align-items: center; min-height: 1.08em; font-size: 52px; } /* as high as a number, so nothing below moves */
+.figure.words strong { font-size: 26px; letter-spacing: -.015em; line-height: 1.15; margin-left: 0; text-wrap: balance; }
 .headline { font-size: 26px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; margin: 3px 0; text-wrap: balance; }
 .sub span:empty { display: none; }
 .sub { color: var(--ink-3); display: flex; gap: 10px; min-width: 0; min-height: 19px; }
@@ -235,6 +237,8 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .dock { position: sticky; bottom: 0; flex: none; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
 .dock-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 960px; margin: 0 auto; padding: 10px 24px; }
 .dock-label { color: var(--ink-2); white-space: nowrap; }
+.dock-more { color: var(--ink-3); font-size: 12.500px; }
+.dock-more:empty { display: none; }
 .dock-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; } /* together they go to a line of their own when there is no room */
 .dock .num { font-size: 15px; font-weight: 600; }
 .dock .btn.ink { height: 32px; padding: 0 18px; margin-left: 6px; }

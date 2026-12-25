@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as model from "../assets/js/model.js";
 import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { fixture, stored } from "./mock.mjs";
+import { caches, fixture, stored } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -74,6 +74,39 @@ test("a sum of what was only half measured says so", () => {
   assert.equal(model.measured([part(1, "complete"), part(0, "complete")]), "complete");
   assert.equal(model.measured([part(1, "complete"), part(0, "unknown")]), "partial");
   assert.equal(model.measured([part(0, "complete"), part(0, "unknown")]), "unknown", "nothing known is not nothing there");
+});
+
+test("uv and Homebrew have a size, but nothing is promised for them", () => {
+  const all = [...items, ...caches()], [npx, uv, brew] = caches(), index = model.index(all);
+  const chosen = model.selection(all, new Map([npx, uv, brew].map((i) => [i.id, true]))), sums = model.totals(all, chosen, index), before = model.totals(items, model.selection(items, new Map()), idx);
+  assert.deepEqual([chosen.has(npx.id), chosen.has(uv.id), chosen.has(brew.id)], [true, true, false]);
+  assert.equal(sums.chosen - before.chosen, npx.size.bytes);
+  assert.equal(sums.all - before.all, npx.size.bytes);
+  assert.equal(sums.count - before.count, 2);
+  assert.deepEqual([sums.unknown, before.unknown], [["uv"], []]);
+  assert.deepEqual([npx, uv, brew].map((i) => model.takes(i)), [420e6, 3.2e9, 1.1e9]);
+  assert.deepEqual([npx, uv, brew].map(model.later), [false, true, false]);
+  assert.equal(model.selection(all, new Map()).has(uv.id), false, "never picked for the user");
+  const [group] = model.sortGroups(model.groupBy(caches(), "project"), "size", model.index(caches()));
+  assert.equal(group.bytes, 4.72e9);
+  assert.deepEqual(group.items.map((i) => i.tool), ["uv", "brew", "npx"]);
+  // Elsewhere a 0 is what it says: everything in it is shared with others.
+  assert.equal(model.takes({ kind: "tool-cache", tool: "pnpm-v10", size: { bytes: 5, freeable: 0 } }), 0);
+});
+
+test("why a cache was left alone is said plainly, in both languages", () => {
+  const whys = ["uv 正在运行或占用状态未知", "npx 副本正在使用或占用状态未知", "不支持 npx 清理命令", "npm 不可用或不支持清理 npx 副本", "找不到所属工具", "incomplete measurement"];
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const why of whys) {
+      assert.notEqual(reason(why)[0], why);
+      assert.doesNotMatch(reason(why)[0], lang === "en" ? /[一-鿿]/ : /占用状态未知|incomplete/);
+    }
+    for (const id of ["npx", "npx-t3", "npx-t3-codex", "uv", "brew"]) { assert.notEqual(toolName(id), id === "uv" ? "" : id); assert.ok(toolNote(id).length > 10, id); }
+  }
+  setLang("zh");
+  assert.equal(toolNote("npx-t3"), toolNote("npx"));
+  assert.equal(toolName("npx-t3"), "npx 副本（T3 自带）");
 });
 
 test("what the backend says about a place is put plainly, in both languages", () => {

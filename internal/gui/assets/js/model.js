@@ -1,5 +1,12 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
+// uv only clears what nothing uses, and does not say beforehand how much that
+// is. Homebrew is never cleaned. Their estimate is a plain 0, which means "not
+// known" there, so what they take has to be read from their size.
+export const unsized = (item) => item.kind === "tool-cache" && ["uv", "brew"].includes(item.tool);
+export const later = (item) => unsized(item) && selectable(item);
+export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
+
 // How short of room the disk is, as the backend sees it: 0 is plenty, 1 is
 // about to run out. Its reminder goes by the same number.
 export const strain = (value) => Math.max(0, Math.min(1, value || 0));
@@ -75,9 +82,12 @@ export function included(item, selected, idx) {
 
 export function totals(items, selected, idx) {
   const byKind = new Map();
+  // unknown: the tools picked that only say afterwards how much they freed.
+  const unknown = [];
   let chosen = 0, count = 0, all = 0;
   for (const item of items) {
     if (reportOnly(item)) continue;
+    if (later(item) && selected.has(item.id)) unknown.push(item.tool);
     const bytes = idx.own.get(item.id);
     const kind = kindOf(item);
     const sum = byKind.get(kind) || { all: 0, chosen: 0 };
@@ -88,7 +98,7 @@ export function totals(items, selected, idx) {
     if (selected.has(item.id) && !inside) count++;
     byKind.set(kind, sum);
   }
-  return { byKind, chosen, count, all };
+  return { byKind, chosen, count, all, unknown };
 }
 
 // Sessions and logs are kept for later work, so the page only says how much
@@ -153,12 +163,12 @@ export function groupBy(items, by) {
 }
 
 export function sortGroups(groups, sort, idx) {
-  const bytes = (g) => g.items.reduce((sum, i) => sum + idx.own.get(i.id), 0);
+  const bytes = (g) => g.items.reduce((sum, i) => sum + takes(i, idx.own.get(i.id)), 0);
   const newest = (g) => Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0));
   for (const g of groups) {
     g.bytes = bytes(g);
     g.newest = newest(g);
-    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : estimate(b) - estimate(a)));
+    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : takes(b) - takes(a)));
   }
   return groups.sort((a, b) => (sort === "idle" ? a.newest - b.newest : b.bytes - a.bytes));
 }

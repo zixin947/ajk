@@ -26,6 +26,10 @@ const zh = {
   "group.none": "不属于某个项目",
   "cache.title": "开发工具缓存", "cache.sub": "所有项目共用，清掉后会重新下载",
   "tool.npm": "npm", "tool.npm-t3": "npm（T3 自带）", "tool.npm-t3-codex": "npm（T3 自带）", "tool.pnpm": "pnpm 存储 {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go 构建缓存", "tool.go-mod": "Go 模块", "tool.note.go-mod": "清掉后，离线时可能无法构建", "tool.note.pnpm": "pnpm 只清掉没有项目在用的部分，实际腾出的会比这个少", "tool.note.bun": "清掉后，可能要重新安装依赖",
+  "tool.npx": "npx 副本", "tool.npx-t3": "npx 副本（T3 自带）", "tool.npx-t3-codex": "npx 副本（T3 自带）", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.note.npx": "运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载", "tool.note.uv": "这是总占用。只会清掉没在用的部分，能腾出多少要清完才知道，所以没有算进可清理的里面", "tool.note.brew": "只显示占用。Homebrew 的清理命令还会删掉旧版软件，没法只清缓存，所以 AJK 不清理它",
+  "cache.subStill": "所有项目共用，只显示占用",
+  "later.takes": "共占用 {size}", "later.known": "清完才知道", "later.figure": "能腾出多少，清完才知道", "later.only": "能腾出多少，清完才知道", "later.also": "{names} 另算，清完才知道", "later.picked": "已选 {n} 项，{names} 能腾出多少要清完才知道", "later.sum": "{size}，{names} 另算", "later.freed": "其中 {name} 腾出 {size}", "later.none": "{name} 没有找到用不上的缓存，所以没有腾出空间",
   "group.project": "项目", "group.agent": "Agent", "group.kind": "类型", "sort.size": "占用最大", "sort.idle": "最久没动",
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
   "list.workedHere": "{agents} 在这里工作过", "list.unknownAgent": "来源未知",
@@ -36,14 +40,14 @@ const zh = {
   "find.title": "没找到你的项目？", "find.sub": "把它所在的文件夹加进来，AJK 就会去看。", "find.personal": "最近打开过的文件夹里，有 {n} 个在桌面、文稿或下载里，AJK 默认不看那里。", "find.add": "添加文件夹…", "find.look": "也看看这些地方", "find.added": "已添加，正在扫描",
   "list.active": "还在开发", "list.activeWhy": "这个项目最近 7 天有改动，清理后要马上重新安装或构建", "list.restore": "恢复用 {cmd}", "list.restoreIn": "恢复用 {cmd}，在 {dir} 里运行", "list.noRestore": "没有依赖清单，删了可能装不回一样的", "list.merged": "已合并到 {into}",
   "branch.title": "Agent 留下的旧分支", "branch.sub": "{n} 个，其中 {m} 个已经合并", "branch.subNone": "{n} 个，都还没合并，仅供查看", "branch.unmerged": "还没合并，仅供查看", "branch.unknown": "看不出是否合并，仅供查看", "branch.all": "选择全部已合并的分支", "branch.picked": "{n} 个分支",
-  "held.title": "正被程序占用", "held.sub": "{n} 项，约 {size}。停掉占用它的程序就能清理", "held.by": "正被 {names} 占用，{ago}启动", "held.byOnly": "正被 {names} 占用", "held.many": "{name} 等 {n} 个程序", "held.since": "{ago}启动", "held.stop": "停止占用…",
+  "held.title": "正被程序占用", "held.sub": "{n} 项，约 {size}。停掉占用它的程序就能清理", "held.by": "正被 {names} 占用，{ago}启动", "held.byOnly": "正被 {names} 占用", "held.many": "{name} 等 {n} 个程序", "held.since": "{ago}启动", "held.stop": "停止占用…", "held.subLater": "{n} 项。停掉占用它的程序就能清理",
   "stop.looking": "正在看是谁占用了它", "stop.lookingSub": "马上就好", "stop.title": "停止 {name}？", "stop.titleMany": "停止这 {n} 个程序？", "stop.go": "停止",
   "stop.startedBy": "由 {name} 启动，可能还在用。", "stop.orphan": "它在后台运行，没有窗口，多半是忘了关。", "stop.inside": "这个程序就在要清理的文件夹里。清理后，要重新构建才能再打开。",
   "stop.unsaved": "如果里面还有没保存的内容，请先保存。", "stop.after": "停止后，AJK 会重新检查并选中这个文件夹。你点清理之前，不会删除任何文件。",
   "stop.stopping": "正在等它退出", "stop.stoppingSub": "最多等 10 秒", "stop.forcing": "正在强制停止",
   "stop.alive": "{names} 没有退出", "stop.aliveSub": "它可能在等你保存，请先看看它的窗口。强制停止会丢掉没保存的内容。", "stop.aliveBack": "它可能还在收尾，可以再等一会儿。强制停止会直接结束它。", "stop.wait": "再等一会儿", "stop.force": "强制停止",
   "stop.failed": "{names} 停不下来", "stop.failedSub": "重启电脑后再试一次。", "stop.taken": "停止后，又有程序占用了它，可能是自动重启的。", "stop.changed": "占用它的程序刚刚有变化，请再看一遍。",
-  "stop.yours": "这个要你自己关", "stop.again": "再看一次", "stop.unknown": "看不出是哪个程序", "stop.unknownSub": "这个文件夹还在被使用，但系统没有说是谁。过一会儿再看一次，或者重启电脑。", "stop.kept": "没有程序占用了，但它还不能清理", "stop.done": "已选中，可以清理了，约 {size}",
+  "stop.yours": "这个要你自己关", "stop.again": "再看一次", "stop.unknown": "看不出是哪个程序", "stop.unknownSub": "这个文件夹还在被使用，但系统没有说是谁。过一会儿再看一次，或者重启电脑。", "stop.kept": "没有程序占用了，但它还不能清理", "stop.done": "已选中，可以清理了，约 {size}", "stop.doneLater": "已选中，可以清理了",
   "stop.why.system": "这是系统程序，通常过一会儿就会用完。", "stop.why.self": "AJK 自己正在用它。", "stop.why.terminal": "有个终端窗口停在这个文件夹里。请关掉那个窗口。", "stop.why.editor": "请在 {name} 里关掉这个项目。", "stop.why.agent": "{name} 正在这里工作。请等它做完，或者结束那个会话。", "stop.why.other_user": "这是电脑上另一个用户的程序。", "stop.why.unknown": "看不出这是什么程序，AJK 不会停止它。", "stop.why.other": "关掉其他程序后，AJK 可以停止它。",
   "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因",
   "records.title": "Agent 的会话和日志", "records.sub": "共 {size}。以后可能还要用，AJK 只显示占用，不清理", "records.files": "{n} 个文件",
@@ -63,6 +67,7 @@ const zh = {
   "sheet.active": "这些项目最近还在改", "sheet.activeWhy": "{names}。清理后，接着开发前要重新安装或构建。", "sheet.noRestore": "{n} 项没有依赖清单，删了可能装不回一样的。", "sheet.notice": "{n} 项：{why}。",
   "sheet.branches": "删除分支", "sheet.branchesWhy": "改动已经在默认分支里。只删本机的分支，可以在历史里撤销。", "sheet.branchTitle": "删除 {n} 个分支？", "sheet.branchGo": "删除 {n} 个分支",
   "sheet.more": "另外 {n} 项",
+  "sheet.titleLater": "清理 {n} 项？", "sheet.titleAlso": "清理 {n} 项，腾出约 {size}，{names} 另算？", "sheet.goLater": "清理 {n} 项", "sheet.cachePart": "清理工具缓存", "sheet.cacheOwn": "由 {names} 自己的命令清理。以后用到时会重新下载，不能撤销。", "sheet.cacheLater": "{names} 只清掉没在用的部分，能腾出多少，清完才知道。",
 
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
   "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理",
@@ -128,6 +133,10 @@ const en = {
   "group.none": "Not in a project",
   "cache.title": "Developer tool caches", "cache.sub": "shared by every project, downloaded again when needed",
   "tool.npm": "npm", "tool.npm-t3": "npm (bundled with T3)", "tool.npm-t3-codex": "npm (bundled with T3)", "tool.pnpm": "pnpm store {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go build cache", "tool.go-mod": "Go modules", "tool.note.go-mod": "Builds may fail offline afterwards", "tool.note.pnpm": "pnpm only removes what no project uses, so less than this will be freed", "tool.note.bun": "Dependencies may need installing again",
+  "tool.npx": "npx copies", "tool.npx-t3": "npx copies (bundled with T3)", "tool.npx-t3-codex": "npx copies (bundled with T3)", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.note.npx": "Left by MCP servers and commands you ran. Downloaded again the next time they run", "tool.note.uv": "This is all it takes. Only what is not in use is cleared, and how much that frees is known afterwards, so it is not counted as cleanable", "tool.note.brew": "Shown for its size only. Homebrew’s own clean-up also removes old versions of apps and cannot be limited to the cache, so AJK leaves it alone",
+  "cache.subStill": "shared by every project, shown for their size only",
+  "later.takes": "takes {size}", "later.known": "known afterwards", "later.figure": "You will see how much once it is done", "later.only": "you will see how much once it is done", "later.also": "plus {names}, known afterwards", "later.picked": "{n} items selected. How much {names} frees is known afterwards", "later.sum": "{size}, plus {names}", "later.freed": "{size} of it from {name}", "later.none": "{name} found nothing unused, so nothing was freed",
   "group.project": "Project", "group.agent": "Agent", "group.kind": "Kind", "sort.size": "Largest", "sort.idle": "Longest idle",
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
   "list.workedHere": "{agents} worked here", "list.unknownAgent": "Unknown source",
@@ -138,14 +147,14 @@ const en = {
   "find.title": "Is a project missing?", "find.sub": "Add the folder it is in, and AJK will look there.", "find.personal": "{n} folders you opened recently are in Desktop, Documents or Downloads, where AJK does not look by default.", "find.add": "Add folder…", "find.look": "Look there too", "find.added": "Added. Scanning now",
   "list.active": "in progress", "list.activeWhy": "This project changed in the last 7 days. You will need to install or build again right away.", "list.restore": "restore with {cmd}", "list.restoreIn": "restore with {cmd} in {dir}", "list.noRestore": "No list of dependencies. You may not get the same versions back.", "list.merged": "merged into {into}",
   "branch.title": "Old branches left by agents", "branch.sub": "{n} branches, {m} already merged", "branch.subNone": "{n} branches, none merged. For your information.", "branch.unmerged": "Not merged. For your information.", "branch.unknown": "Could not tell whether it is merged. For your information.", "branch.all": "Select every merged branch", "branch.picked": "{n} branches",
-  "held.title": "In use by a program", "held.sub": "{n} items, about {size}. Stop the program and they can be cleaned", "held.by": "In use by {names}, started {ago}", "held.byOnly": "In use by {names}", "held.many": "{name} and others ({n} programs)", "held.since": "Started {ago}", "held.stop": "Stop…",
+  "held.title": "In use by a program", "held.sub": "{n} items, about {size}. Stop the program and they can be cleaned", "held.by": "In use by {names}, started {ago}", "held.byOnly": "In use by {names}", "held.many": "{name} and others ({n} programs)", "held.since": "Started {ago}", "held.stop": "Stop…", "held.subLater": "{n} items. Stop the program and they can be cleaned",
   "stop.looking": "Finding out what is using it", "stop.lookingSub": "This takes a moment", "stop.title": "Stop {name}?", "stop.titleMany": "Stop these {n} programs?", "stop.go": "Stop",
   "stop.startedBy": "Started by {name}, which may still need it.", "stop.orphan": "It runs in the background without a window. It was probably left running.", "stop.inside": "This program is inside the folder to be cleaned. You will have to build it again before you can open it.",
   "stop.unsaved": "If anything in it is not saved yet, save it first.", "stop.after": "AJK then checks the folder again and ticks it. Nothing is deleted until you choose Clean.",
   "stop.stopping": "Waiting for it to quit", "stop.stoppingSub": "This takes 10 seconds at most", "stop.forcing": "Forcing it to stop",
   "stop.alive": "{names} did not quit", "stop.aliveSub": "It may be waiting for you to save, so look at its window first. Force stop loses anything not saved.", "stop.aliveBack": "It may still be finishing something, so you can wait longer. Force stop ends it at once.", "stop.wait": "Wait longer", "stop.force": "Force stop",
   "stop.failed": "{names} could not be stopped", "stop.failedSub": "Restart your Mac and try again.", "stop.taken": "A program is using it again. It may have restarted by itself.", "stop.changed": "The programs using it have just changed. Please look again.",
-  "stop.yours": "You need to close this yourself", "stop.again": "Look again", "stop.unknown": "Could not tell which program it is", "stop.unknownSub": "This folder is still in use, but the system does not say by what. Look again later, or restart your Mac.", "stop.kept": "Nothing is using it now, but it still cannot be cleaned", "stop.done": "Ticked and ready to clean, about {size}",
+  "stop.yours": "You need to close this yourself", "stop.again": "Look again", "stop.unknown": "Could not tell which program it is", "stop.unknownSub": "This folder is still in use, but the system does not say by what. Look again later, or restart your Mac.", "stop.kept": "Nothing is using it now, but it still cannot be cleaned", "stop.done": "Ticked and ready to clean, about {size}", "stop.doneLater": "Ticked and ready to clean",
   "stop.why.system": "This is part of macOS and is usually done after a while.", "stop.why.self": "AJK itself is using it.", "stop.why.terminal": "A terminal window is open in this folder. Close that window.", "stop.why.editor": "Close this project in {name}.", "stop.why.agent": "{name} is working here. Wait until it is done, or end that session.", "stop.why.other_user": "This program belongs to another user of this Mac.", "stop.why.unknown": "AJK cannot tell what this program is, so it leaves it alone.", "stop.why.other": "AJK can stop this one once the others are closed.",
   "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.",
   "records.title": "Agent sessions and logs", "records.sub": "{size} in total. You may need them later, so AJK only shows the size and never cleans them", "records.files": "{n} files",
@@ -165,6 +174,7 @@ const en = {
   "sheet.active": "You are still working on these", "sheet.activeWhy": "{names}. You will need to install or build again before you continue.", "sheet.noRestore": "{n} items have no list of dependencies. You may not get the same versions back.", "sheet.notice": "{n} items: {why}.",
   "sheet.branches": "Delete branches", "sheet.branchesWhy": "Their changes are already in the default branch. Only the local branch goes, and you can undo this from History.", "sheet.branchTitle": "Delete {n} branches?", "sheet.branchGo": "Delete {n} branches",
   "sheet.more": "{n} more",
+  "sheet.titleLater": "Clean {n} items?", "sheet.titleAlso": "Clean {n} items and free about {size}, plus {names}?", "sheet.goLater": "Clean {n} items", "sheet.cachePart": "Clean tool caches", "sheet.cacheOwn": "Cleaned with {names}’s own command. Downloaded again when needed. This cannot be undone.", "sheet.cacheLater": "{names} only clears what is not in use. How much that frees is known afterwards.",
 
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
   "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups",
@@ -208,6 +218,7 @@ const one = {
   "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
+  "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
   "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 
@@ -235,6 +246,11 @@ const plain = [
   [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：([^]+) 超过 64 MiB$/, "$1 太大，超过 64 MiB，没法检查，不确定删了能不能装回来", "$1 is over 64 MiB, too large to check, so it may not be possible to install it again"],
   [/^无法核对恢复依据：([^]+) 不可读或读取期间发生变化$/, "$1 读不出来，或者正在被改动，不确定删了能不能装回来", "$1 could not be read or was being changed, so it may not be possible to install it again"],
+  [/^uv 正在运行或占用状态未知$/, "uv 正在运行，或者看不出它有没有在运行。等它结束后再清理", "uv is running, or AJK could not tell whether it is. Clean it once uv is done"],
+  [/^npx 副本正在使用或占用状态未知$/, "有程序正在用这些副本，比如还开着的 MCP 服务，或者看不出有没有在用。等它结束后再清理", "Something is using these copies, such as an MCP server that is still running, or AJK could not tell. Clean them once it is done"],
+  [/^不支持 npx 清理命令$|^npm 不可用或不支持清理 npx 副本$/, "没有找到 npm，或者它的版本不能单独清理这些副本", "npm was not found, or this version of it cannot clear these copies on their own"],
+  [/^找不到所属工具$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
+  [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
 ];
 // What the backend says about a place an agent keeps things in. The same goes
@@ -304,8 +320,9 @@ export function toolName(id) {
   return name.startsWith("tool.") ? id : name;
 }
 export const toolNote = (id) => {
-  const key = "tool.note." + (/^pnpm-/.test(id) ? "pnpm" : id), note = t(key);
+  const key = "tool.note." + (/^(pnpm|npx)-/.exec(id)?.[1] || id), note = t(key);
   return note === key ? "" : note;
 };
+export const sentences = (...parts) => parts.filter(Boolean).join(current === "zh" ? "" : " ");
 export const listing = (names) => names.join(current === "zh" ? "、" : ", ");
 export const dictionaries = { zh, en };

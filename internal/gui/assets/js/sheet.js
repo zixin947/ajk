@@ -1,6 +1,6 @@
-import { active, estimate } from "./model.js";
+import { active, estimate, later, takes } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
-import { t, listing, reason } from "./i18n.js";
+import { t, listing, reason, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
@@ -64,7 +64,9 @@ export function confirmClean(pick, from) {
       foot.replaceChildren(button(t("act.close"), close));
       return;
     }
-    title.textContent = items.length ? t("sheet.title", { n: items.length + twigs.length, size: size(plan.plannedBytes) }) : t("sheet.branchTitle", { n: twigs.length });
+    // How much these free is only known once they are done. No sum speaks for them.
+    const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
+    title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(!open.length ? "sheet.title" : plan.plannedBytes ? "sheet.titleAlso" : "sheet.titleLater", { n, size: size(plan.plannedBytes), names });
     const worktrees = items.filter((i) => i.kind === "worktree");
     const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
     const caches = items.filter((i) => i.kind === "tool-cache");
@@ -72,7 +74,7 @@ export function confirmClean(pick, from) {
     const others = items.filter((i) => i.kind !== "worktree" && i.kind !== "tool-cache");
     const direct = Math.max(0, plan.permanentBytes - treeBytes - cacheBytes);
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
-      h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, size(bytes))),
+      h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, bytes)),
       h("p", {}, why), preview(items));
     const busy = [...new Map(items.filter((i) => active(i)).map((i) => [i.project.root, i.project.name])).values()], bare = items.filter((i) => i.restore === "none" && !i.notice).length;
     // Items that are not dependencies bring their own reason.
@@ -81,14 +83,15 @@ export function confirmClean(pick, from) {
     body.replaceChildren();
     add(body, [
       (busy.length > 0 || bare > 0 || own.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...own].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
-      way(t("sheet.worktree"), t("sheet.worktreeWhy"), treeBytes, worktrees, "care"),
-      way(t("sheet.permanent"), t("sheet.permanentWhy"), direct, others, ""),
-      way(t("sheet.cache"), t("sheet.cacheWhy"), cacheBytes, caches, ""),
+      way(t("sheet.worktree"), t("sheet.worktreeWhy"), size(treeBytes), worktrees, "care"),
+      way(t("sheet.permanent"), t("sheet.permanentWhy"), size(direct), others, ""),
+      open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
+        : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),
       twigs.length > 0 && h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("sheet.branches"))), h("p", {}, t("sheet.branchesWhy")),
         h("ul", { class: "paths" }, twigs.map((b) => h("li", {}, h("span", { class: "path", title: b.name }, b.name), h("span", { class: "num" }, b.repo.split(/[\\/]/).pop()))))),
       dropped.length > 0 && droppedList(dropped),
     ]);
-    const go = button(items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
+    const go = button(open.length ? t("sheet.goLater", { n }) : items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
       go.disabled = true;
       foot.querySelector(".foot-error")?.remove();
       try { await send("clean", { planId: plan.planId }, { quiet: true }); close(); }
@@ -146,8 +149,8 @@ export function showList(name, items, from) {
   done.focus();
 }
 
-function preview(items, side = (i) => h("span", { class: "num" }, size(estimate(i)))) {
-  const sorted = [...items].sort((a, b) => estimate(b) - estimate(a));
+function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : size(estimate(i)))) {
+  const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
   const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : tilde(i.path)), side(i));
   add(list, sorted.slice(0, 4).map(row));

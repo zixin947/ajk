@@ -98,6 +98,16 @@ export function stored(now = Date.now(), home = "/Users/sam") {
     old("t3", "agent-log", `${home}/.t3/userdata/logs/provider/events.a1.log`, 90e6),
   ];
 }
+// Caches of more tools. How much uv frees is not known beforehand, and Homebrew
+// is only shown: for both, freeable is 0. An npm too old for it leaves its npx copies.
+export function caches(home = "/Users/sam", old = false) {
+  const one = (tool, path, size, extra) => ({ id: `cache-${tool}`, path: `${home}/${path}`, kind: "tool-cache", tool, agent: "", project: { root: home, name: "开发工具缓存", agents: null }, size: { status: "complete", ...size }, lastActivity: new Date().toISOString(), rebuildable: true, defaultSelected: false, protected: "", deleteMode: "owner-command", ...extra });
+  return [
+    one("npx", ".npm/_npx", { bytes: 420e6 }, old && { protected: "npm 不可用或不支持清理 npx 副本", deleteMode: "report-only" }),
+    one("uv", ".cache/uv", { bytes: 3.2e9, freeable: 0 }, { notice: "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量" }),
+    one("brew", "Library/Caches/Homebrew", { bytes: 1.1e9, freeable: 0 }, { protected: "仅显示 Homebrew 缓存占用", deleteMode: "report-only", notice: "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内" }),
+  ];
+}
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];
@@ -172,12 +182,12 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], stuck = {}, past = [] } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [] } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
   // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
-  const newer = skip.length > 0 || Object.keys(stuck).length > 0;
+  const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
   const token = "test-token";
   let plan = null, check = null, halt = () => {};
   const calls = [];
@@ -294,13 +304,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           state.rev++;
           return;
         }
-        const passed = skip.includes(item.id), half = stuck[item.id];
-        const error = passed ? CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
+        // why: what an item is skipped for. freed: what only its own tool knows.
+        const passed = skip.includes(item.id) || item.id in why, half = stuck[item.id], bytes = freed[item.id] ?? estimate(item);
+        const error = passed ? why[item.id] || CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
         state.run.current = item.path || item.repo;
         state.run.done++;
-        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += estimate(item); const freed = drives?.at(-1) || state.disk; if (freed) freed.free += estimate(item); }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed }) }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : estimate(item), error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
+        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk) disk.free += bytes; }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(newer && { skipped: passed }) }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
       };
