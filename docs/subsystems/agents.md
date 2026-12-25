@@ -35,7 +35,7 @@
 
 不列出系统临时目录和 T3 草稿本身。启用 T3 时，真实的 `~/.t3/scratch` 作为项目搜索根，内部依赖和产物按普通项目判断。
 
-- 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。只对含真实 `_cacache` 的已知缓存位置调用 npm，并显式传入 `--cache`。父目录直接含缓存时优先用父目录。
+- 本机 `~/.t3/caches/npm/%40openai%2Fcodex` 内有 npm 的 `_cacache` 和 `_logs`。在已知位置分别识别真实的 `_cacache` 和 macOS 的 `_npx`，显式传入父目录作为 `--cache`。Windows 保持父目录优先。
 
 ## macOS 项目来源
 

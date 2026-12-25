@@ -151,6 +151,10 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			item.Size.add(footprint{content, estimate - content})
 		}
+		if item.Kind == ToolCache && (item.Tool == "uv" || item.Tool == "brew") {
+			// No reliable preflight size. Keep total occupancy out of cleanup plans.
+			item.Size.Freeable = new(int64)
+		}
 		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = false

@@ -37,10 +37,17 @@ func (s *scanner) tools() {
 			i.Notice = "清理 Bun 全局存储后可能需要重新安装依赖"
 		}
 		bin, _, _ := strings.Cut(tool, "-")
-		if bin == "npx" {
+		if tool == "uv" {
+			i.Notice = "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量"
+		}
+		if tool == "brew" {
+			i.DeleteMode = ReportOnly
+			i.Protected = "仅显示 Homebrew 缓存占用"
+			i.Notice = "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内"
+		} else if bin == "npx" {
 			if !checked {
 				npm, _ := exec.LookPath("npm")
-				supported = NpxSupported(context.Background(), home, npm)
+				supported = NpxSupported(s.ctx, home, npm)
 				checked = true
 			}
 			if !supported {

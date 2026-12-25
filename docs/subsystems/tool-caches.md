@@ -17,3 +17,8 @@
 T3 专用 npm 缓存按 [Agent 目录依据](agents.md) 验证位置。通过单独的参数指定 `--cache`，先核实 npm 报告的位置再清理，不递归删除整个 T3 缓存父目录。
 
 npm 和 T3 只量 `_cacache`，另列 `_npx`。旧快照中的 npm 父目录行不复用。工具不支持 npx 子命令或副本正在使用时不清理。
+
+## macOS 部分清理与只读项
+
+- [uv](https://docs.astral.sh/uv/reference/cli/#uv-cache-prune) 只识别 `~/.cache/uv`。核对 `uv cache dir` 后仅调用 `uv cache prune --offline --cache-dir <路径>`。检测到 uv、uvx 或进程检查失败时跳过。prune 没有预报释放字节数的选项，展示总占用，计划不计入，执行前后重新测量差值。
+- [Homebrew](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 只统计 `~/Library/Caches/Homebrew`。cleanup 的范围包括旧版本软件和锁文件，官方 dry-run 不能生成可交给执行命令的固定清单，缓存前后差值也无法核对安装目录释放量。因此只显示，不执行 brew，指定 ID 或改变删除模式也不能清理。

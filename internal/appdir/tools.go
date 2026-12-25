@@ -32,6 +32,8 @@ func ToolCaches(home string) map[string]string {
 		result["pnpm-"+v] = filepath.Join(pnpm, v)
 	}
 	if runtime.GOOS == "darwin" {
+		result["uv"] = filepath.Join(home, ".cache/uv")
+		result["brew"] = filepath.Join(base, "Homebrew")
 		result["npx"] = filepath.Join(npm, "_npx")
 	}
 	baseNPM := filepath.Join(home, ".t3/caches/npm")

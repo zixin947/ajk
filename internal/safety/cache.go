@@ -23,7 +23,7 @@ func cacheValid(home string, i scan.Item) bool {
 		return false
 	}
 	real, e := filepath.EvalSymlinks(i.Path)
-	return e == nil && real == i.Path && i.DeleteMode == scan.OwnerCommand && i.Kind == scan.ToolCache && appdir.ToolCaches(h)[i.Tool] == real
+	return i.Tool != "brew" && e == nil && real == i.Path && i.DeleteMode == scan.OwnerCommand && i.Kind == scan.ToolCache && appdir.ToolCaches(h)[i.Tool] == real
 }
 func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	if !cacheValid(home, i) {
@@ -40,6 +40,10 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	}
 	args := map[string]string{"npm": "config get cache", "pnpm": "store path", "bun": "pm cache", "yarn": "cache dir", "pip": "cache dir", "go": "env GOCACHE"}
 	clean := map[string]string{"npm": "cache clean --force", "pnpm": "store prune", "bun": "pm cache rm", "yarn": "cache clean", "pip": "cache purge", "go": "clean -cache"}
+	if tool == "uv" {
+		args[tool] = "cache dir"
+		clean[tool] = "cache prune"
+	}
 	if npx {
 		clean[tool] = "cache npx rm --force"
 	}
@@ -58,6 +62,9 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		if tool == "npm" && (strings.Contains(i.Tool, "-t3") || strings.HasPrefix(args, "cache ")) {
 			argv = append(argv, "--cache", root)
 		}
+		if tool == "uv" && args == "cache prune" {
+			argv = append(argv, "--offline", "--cache-dir", root)
+		}
 		cmd := quiet.Run(exec.CommandContext(c, bin, argv...))
 		cmd.Dir = home
 		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
@@ -71,6 +78,16 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	if npx && (!scan.NpxSupported(ctx, home, bin) || cacheProcessBusy(ctx, i.Path)) {
 		return 0, errors.New("npx 正在使用、占用未知或命令不支持")
 	}
+	before := i.Size.Estimate()
+	if tool == "uv" {
+		before, e = scan.CacheRemaining(i.Path)
+		if e != nil {
+			return 0, e
+		}
+		if uvBusy(ctx) {
+			return 0, errUVBusy
+		}
+	}
 	if err := verify(i); err != nil {
 		return 0, err
 	}
@@ -81,7 +98,7 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return max(0, i.Size.Estimate()-left), nil
+	return max(0, before-left), nil
 }
 
 // A node process can keep running a script after closing its source file.
@@ -89,5 +106,25 @@ func cacheProcessBusy(ctx context.Context, path string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "command=").Output()
-	return err != nil || len(out) == 0 || strings.Contains(string(out), path+"/")
+	// macOS also exposes /private/tmp and /private/var without /private.
+	commands := string(out)
+	return err != nil || len(out) == 0 || strings.Contains(commands, strings.TrimPrefix(path, "/private")+"/")
+}
+
+var errUVBusy = errors.New("uv 正在运行或占用状态未知")
+
+func uvBusy(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "comm=").Output()
+	if err != nil || len(out) == 0 {
+		return true
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		switch filepath.Base(strings.TrimSpace(line)) {
+		case "uv", "uvx":
+			return true
+		}
+	}
+	return false
 }

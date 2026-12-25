@@ -106,3 +106,79 @@ func TestIsolatedNpm(t *testing.T) {
 		t.Log(i.Tool, i.Size.Bytes, n)
 	}
 }
+
+func TestPartialToolCaches(t *testing.T) {
+	for _, tool := range []string{"uv", "brew"} {
+		d := ".cache/uv"
+		if tool == "brew" {
+			d = "Library/Caches/Homebrew"
+		}
+		h, items := toolFixture(t, tool, `case "$*" in
+ "cache dir") echo "$HOME/wrong";;
+ "cleanup --dry-run") echo "Would remove: /changed (1MB)";;
+ *) echo deleted > "$HOME/ran";;
+ esac`, map[string]int{d: 1234})
+		i := items[tool]
+		if i.Size.Bytes != 1234 || i.Size.Estimate() != 0 || i.Notice == "" {
+			t.Fatal(i)
+		}
+		if tool == "brew" && i.DeleteMode != scan.ReportOnly {
+			t.Fatal(i)
+		}
+		i.DeleteMode = scan.OwnerCommand
+		i.Protected = ""
+		if _, err := owner(t.Context(), h, i); err == nil {
+			t.Fatal("accepted unverified cleanup")
+		}
+		if _, err := os.Stat(filepath.Join(h, "ran")); !os.IsNotExist(err) {
+			t.Fatal("ran cleanup")
+		}
+	}
+}
+
+func TestIsolatedUV(t *testing.T) {
+	if os.Getenv("AJK_REAL_UV") != "1" {
+		t.Skip("optional isolated uv")
+	}
+	path := os.Getenv("PATH")
+	h, _ := toolFixture(t, "", "", map[string]int{".cache/uv/archive-v0/unlinked": 2097152, ".cache/uv/wheels-v5": 5242880})
+	t.Setenv("PATH", path)
+	t.Setenv("UV_CACHE_DIR", filepath.Join(h, ".cache/uv"))
+	r := scan.RunWithDiscovery(h, appdir.Config{}, nil, false)
+	if len(r.Items) != 1 {
+		t.Fatal(r)
+	}
+	i := r.Items[0]
+	n, err := owner(t.Context(), h, i)
+	if err == errUVBusy {
+		if left, e := scan.CacheRemaining(i.Path); e != nil || left != 7340032 {
+			t.Fatal(left, e)
+		}
+		t.Skip("uv already active, confirmed no removal")
+	}
+	must(t, err)
+	if i.Size.Estimate() != 0 || n != 2097152 {
+		t.Fatal(n, i)
+	}
+	t.Log(i.Tool, i.Size.Bytes, n)
+}
+
+func TestUVBusy(t *testing.T) {
+	h, items := toolFixture(t, "uv", `case "$*" in
+ "cache dir") echo "$HOME/.cache/uv";;
+ *) echo deleted > "$HOME/ran";;
+ esac`, map[string]int{".cache/uv": 8})
+	data, err := os.ReadFile("/bin/sleep")
+	must(t, err)
+	exe := filepath.Join(h, "uvx")
+	must(t, os.WriteFile(exe, data, 0700))
+	cmd := exec.Command(exe, "30")
+	must(t, cmd.Start())
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	if _, err := owner(t.Context(), h, items["uv"]); err != errUVBusy {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h, "ran")); !os.IsNotExist(err) {
+		t.Fatal("ran cleanup")
+	}
+}
