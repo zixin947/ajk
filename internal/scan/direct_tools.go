@@ -76,6 +76,10 @@ func (s *scanner) extraTools(home string) {
 		if project, notice, ok := workspaceInfo(s.ctx, home, path, path); ok {
 			i.Project = project
 			i.Notice = notice
+			if err := i.CheckPackages(s.ctx); err != nil {
+				i.DeleteMode = ReportOnly
+				i.Protected = err.Error()
+			}
 		} else {
 			i.Protected = "无法核实 Xcode 工作区路径"
 			i.DeleteMode = ReportOnly

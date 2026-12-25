@@ -23,6 +23,8 @@ func (i *Item) packageRoot() string {
 		return ""
 	}
 	switch i.Tool {
+	case "xcode-derived":
+		return filepath.Join(i.Path, "SourcePackages/checkouts")
 	case "cargo-registry-src", "cargo-checkouts", "cargo-registry-cache":
 		return i.Path
 	}
@@ -42,6 +44,18 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 	root := i.packageRoot()
 	if root == "" {
 		return nil
+	}
+	swift := i.Tool == "xcode-derived"
+	if swift {
+		for _, dir := range []string{filepath.Dir(root), root} {
+			st, e := os.Lstat(dir)
+			if os.IsNotExist(e) {
+				return nil
+			}
+			if e != nil || !st.IsDir() || !sameVolume(i.Path, dir) {
+				return errors.New("无法确认 Swift 包目录")
+			}
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -75,6 +89,18 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 		if check.Synced(d.Name()) {
 			return errors.New("同步盘")
 		}
+		if swift {
+			if len(parts) == 1 {
+				if !d.IsDir() || d.Name() == ".git" {
+					return errors.New("Swift 检出目录含额外内容")
+				}
+				repos = append(repos, path)
+			}
+			if strings.EqualFold(d.Name(), ".git") && (d.Name() != ".git" || len(parts) != 2 || !d.IsDir()) {
+				return errors.New("嵌套 Git 仓库")
+			}
+			return nil
+		}
 		if len(parts) == 1 {
 			valid := cargoRegistry.MatchString(d.Name())
 			if i.Tool == "cargo-checkouts" {
@@ -91,8 +117,8 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 			}
 			return nil
 		}
-		if d.Name() == ".git" {
-			if i.Tool != "cargo-checkouts" || len(parts) != 3 || !d.IsDir() {
+		if strings.EqualFold(d.Name(), ".git") {
+			if d.Name() != ".git" || i.Tool != "cargo-checkouts" || len(parts) != 3 || !d.IsDir() {
 				return errors.New("嵌套 Git 仓库")
 			}
 		}

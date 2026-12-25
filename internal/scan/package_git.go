@@ -19,16 +19,21 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 	if !realDir(meta) || !marker(meta, "HEAD") || !marker(meta, "index") {
 		return unknown
 	}
-	for _, name := range []string{"index.lock", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD", "commondir", "worktrees", "objects/info/alternates", "info/grafts", "shallow"} {
+	for _, name := range []string{"index.lock", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD", "commondir", "worktrees", "info/grafts", "shallow"} {
 		if _, e := os.Lstat(filepath.Join(meta, name)); !os.IsNotExist(e) {
 			return unknown
 		}
 	}
-	top, e := git(ctx, repo, "rev-parse", "--show-toplevel")
+	objects, ok := swiftObjects(repo, cargo)
+	if !ok {
+		return unknown
+	}
+	run := func(args ...string) (string, error) { return gitInputObjects(ctx, repo, "", objects, args...) }
+	top, e := run("rev-parse", "--show-toplevel")
 	if e != nil || top != repo {
 		return unknown
 	}
-	head, e := git(ctx, repo, "rev-parse", "--verify", "HEAD^{commit}")
+	head, e := run("rev-parse", "--verify", "HEAD^{commit}")
 	if e != nil || !oid.MatchString(head) || cargo && !strings.HasPrefix(head, filepath.Base(repo)) {
 		return unknown
 	}
@@ -39,11 +44,11 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 	} else {
 		args = append(args, "--not", head)
 	}
-	local, e := git(ctx, repo, args...)
+	local, e := run(args...)
 	if e != nil || local != "" {
 		return errors.New("检出含本地提交或缺少远端跟踪依据")
 	}
-	tree, e := git(ctx, repo, "ls-tree", "-rz", "--full-tree", head)
+	tree, e := run("ls-tree", "-rz", "--full-tree", head)
 	if e != nil {
 		return unknown
 	}
@@ -59,7 +64,7 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 		}
 		tracked[path] = f[0] + " " + f[2]
 	}
-	index, e := git(ctx, repo, "ls-files", "--stage", "-v", "-z")
+	index, e := run("ls-files", "--stage", "-v", "-z")
 	if e != nil {
 		return unknown
 	}
@@ -115,9 +120,48 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 	if len(tracked) != 0 {
 		return dirty
 	}
-	hashes, e := gitInput(ctx, repo, input.String(), "hash-object", "--no-filters", "--stdin-paths")
+	hashes, e := gitInputObjects(ctx, repo, input.String(), objects, "hash-object", "--no-filters", "--stdin-paths")
 	if e != nil || hashes != strings.Join(want, "\n") {
 		return dirty
 	}
 	return nil
+}
+
+// SwiftPM uses shared clones. Only trust a sibling mirror in the same
+// DerivedData project. After staging Git's absolute alternate points to
+// the old path, so supply the verified temporary location to this child only.
+func swiftObjects(repo string, cargo bool) (string, bool) {
+	file := filepath.Join(repo, ".git/objects/info/alternates")
+	if _, err := os.Lstat(file); os.IsNotExist(err) {
+		return "", true
+	}
+	if cargo {
+		return "", false
+	}
+	raw := pointer(file)
+	if !filepath.IsAbs(raw) || filepath.Clean(raw) != raw || strings.ContainsAny(raw, ":\r\n") || filepath.Base(raw) != "objects" {
+		return "", false
+	}
+	project := filepath.Dir(filepath.Dir(filepath.Dir(repo)))
+	original := project
+	if name, _, ok := strings.Cut(filepath.Base(project), ".ajk-deleting-"); ok && strings.HasPrefix(name, ".") {
+		original = filepath.Join(filepath.Dir(project), strings.TrimPrefix(name, "."))
+		if _, err := os.Lstat(original); !os.IsNotExist(err) {
+			return "", false
+		}
+	}
+	if filepath.Dir(filepath.Dir(raw)) != filepath.Join(original, "SourcePackages/repositories") {
+		return "", false
+	}
+	mirror := filepath.Join(project, "SourcePackages/repositories", filepath.Base(filepath.Dir(raw)))
+	objects := filepath.Join(mirror, "objects")
+	if !realDir(objects) || !sameVolume(repo, objects) || !marker(mirror, "HEAD") {
+		return "", false
+	}
+	for _, path := range []string{"info/alternates", "info/http-alternates"} {
+		if _, e := os.Lstat(filepath.Join(objects, path)); !os.IsNotExist(e) {
+			return "", false
+		}
+	}
+	return objects, true
 }

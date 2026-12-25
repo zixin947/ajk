@@ -137,10 +137,25 @@ func checkoutFixture(t *testing.T, h string, swift bool) (string, string, func(.
 	return root, repo, git
 }
 func TestPackageCheckouts(t *testing.T) {
-	for _, kind := range []string{"cargo"} {
+	for _, kind := range []string{"cargo", "swift", "swift-shared"} {
 		t.Run(kind, func(t *testing.T) {
 			h, _ := filepath.EvalSymlinks(testenv.Home(t))
-			root, repo, g := checkoutFixture(t, h, kind == "swift")
+			root, repo, g := checkoutFixture(t, h, kind != "cargo")
+			if kind == "swift-shared" {
+				mirror := filepath.Join(root, "SourcePackages/repositories/Example-12345")
+				g("clone", "--bare", ".", mirror)
+				gitdir := filepath.Join(repo, ".git")
+				if e := os.Rename(gitdir, filepath.Join(h, "original-git")); e != nil {
+					t.Fatal(e)
+				}
+				clone := filepath.Join(h, "shared")
+				if b, e := exec.Command("git", "clone", "--shared", mirror, clone).CombinedOutput(); e != nil {
+					t.Fatal(e, string(b))
+				}
+				if e := os.Rename(filepath.Join(clone, ".git"), gitdir); e != nil {
+					t.Fatal(e)
+				}
+			}
 			age := func() {
 				old := time.Now().Add(-10 * 24 * time.Hour)
 				if e := filepath.Walk(root, func(p string, _ os.FileInfo, e error) error {
@@ -183,7 +198,7 @@ func TestPackageCheckouts(t *testing.T) {
 			checkPackageItem(t, h, false)
 			os.Remove(misplaced)
 			os.Remove(filepath.Dir(misplaced))
-			if kind == "swift" {
+			if kind != "cargo" {
 				g("commit", "--allow-empty", "-m", "local")
 				age()
 				checkPackageItem(t, h, false)

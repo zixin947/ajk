@@ -158,6 +158,9 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 				item.Protected = "最近七天仍有使用或时间未知"
 			}
 		}
+		if item.Kind == ToolCache && item.DirectCleanup() && (item.Protected != "" || item.Size.Status != "complete") {
+			item.DeleteMode = ReportOnly
+		}
 		if item.Kind == ToolCache && (item.Tool == "uv" || item.DeleteMode == ReportOnly) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)

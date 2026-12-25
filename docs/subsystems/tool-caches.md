@@ -45,3 +45,9 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 - git/checkouts 只接受仓库名加哈希下与 HEAD 匹配的短提交号目录。根据 [Cargo Git 检出标记](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/git/utils.rs.html) 要求空的普通 .cargo-ok。只允许检出根的 .git 目录，检查本地引用及 HEAD、索引和工作区。忽略规则不豁免多余文件。
 
 扫描、删除前和改名暂存后重复核实。使用现有受限 Git 参数，[ls-tree](https://git-scm.com/docs/git-ls-tree) 和 [ls-files](https://git-scm.com/docs/git-ls-files) 核对模式、路径与索引，[hash-object --no-filters](https://git-scm.com/docs/git-hash-object) 对比原始文件，不运行仓库钩子或内容过滤器。遇到 Git 操作未完成、子模块、浅克隆、外部对象库、无法核实或超时则不清。
+
+### Xcode 的 Swift 包
+
+只在 DerivedData 已核实项目内允许 SourcePackages/checkouts/包名/.git 这个位置的普通 Git 元数据目录。其他位置的 .git 仍受保护。按 [SwiftPM 的 Git 实现](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/SourceControl/GitRepository.swift) 同时考虑普通检出和共享克隆。共享对象库只能是本项目 SourcePackages/repositories 下的同卷镜像，不接受外部或串联对象库。暂存改名后，只有受限 Git 子进程使用复核过的暂存镜像路径，不写入仓库设置。
+
+检出适用与 Cargo 相同的文件、索引和提交检查。另用 [git rev-list](https://git-scm.com/docs/git-rev-list) 核对 HEAD 和各本地引用是否都能从本地远端跟踪引用到达。不联网，不把空的远端跟踪信息当成已同步。没有充分依据、出现局部修改、未跟踪文件或未同步提交时，整项标记只读并显示原因。包以外的文件名保护、七天限制及 Xcode 进程检查继续生效。

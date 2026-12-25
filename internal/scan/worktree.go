@@ -22,6 +22,9 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return gitInput(ctx, dir, "", args...)
 }
 func gitInput(ctx context.Context, dir, input string, args ...string) (string, error) {
+	return gitInputObjects(ctx, dir, input, "", args...)
+}
+func gitInputObjects(ctx context.Context, dir, input, objects string, args ...string) (string, error) {
 	if MainUnavailable(dir) {
 		return "", errors.New("主仓库不可访问")
 	}
@@ -45,6 +48,9 @@ func gitInput(ctx context.Context, dir, input string, args ...string) (string, e
 		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
 			cmd.Env = append(cmd.Env, v)
 		}
+	}
+	if objects != "" {
+		cmd.Env = append(cmd.Env, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+objects)
 	}
 	if args[0] != "check-ignore" {
 		cmd.Env = append(cmd.Env, "GIT_LITERAL_PATHSPECS=1")
