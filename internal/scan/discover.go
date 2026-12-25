@@ -597,7 +597,12 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				item.WorkspaceState = v.WorkspaceState
 				item.LockReason = v.LockReason
 				item.ProgramState = v.ProgramState
-				item.DeleteMode = ReportOnly
+				item.lockPath, item.lockIdentity = v.lockPath, v.lockIdentity
+				if v.Protected != "" || item.Protected != "" || !item.MayUnlock() {
+					item.DeleteMode = ReportOnly
+				} else {
+					item.Notice = "确认后先解除 Claude Code 遗留的锁，再移除工作区"
+				}
 				item.DefaultSelected = false
 			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto

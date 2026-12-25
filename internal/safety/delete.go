@@ -64,7 +64,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		result.Bytes = n
 		return result
 	}
-	if item.WorkspaceState != "" || scan.IsRecord(item) || item.Kind == scan.AgentFile {
+	if item.WorkspaceState != "" && (!item.Unlockable || !item.MayUnlock()) || scan.IsRecord(item) || item.Kind == scan.AgentFile {
 		return fail(errors.New("仅报告项不可删除"))
 	}
 	if item.Kind == scan.Worktree {
@@ -127,7 +127,13 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(e)
 			}
 		}
-		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
+		if err := scan.RemoveWorktree(ctx, p.Home, item, func() error {
+			ins := NewInspector(ctx, p)
+			if ins.Incomplete() || ins.Occupied(item.Path) {
+				return errors.New("工作区正在使用或占用状态未知")
+			}
+			return ctx.Err()
+		}); err != nil {
 			return fail(err)
 		}
 		result.Bytes = item.Size.Estimate()

@@ -226,11 +226,16 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 	for _, name := range []string{"locked", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD"} {
 		if _, err := os.Lstat(filepath.Join(meta, name)); err == nil {
 			if name == "locked" {
-				add("工作树已锁定")
+
 				if runtime.GOOS == "darwin" {
 					item.WorkspaceState = "locked"
 					item.ProgramState = "unknown"
-					item.LockReason = lockText(filepath.Join(meta, name))
+					item.lockPath = filepath.Join(meta, name)
+					item.lockIdentity, _ = check.Capture(item.lockPath)
+					item.LockReason = lockText(item.lockPath)
+				}
+				if !item.MayUnlock() {
+					add("工作树已锁定")
 				}
 			} else {
 				add("Git 操作进行中 " + name)
@@ -295,8 +300,9 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 	return strings.Join(reasons, "；")
 }
 
-func RemoveWorktree(ctx context.Context, home string, item Item) error {
-	if item.WorkspaceState != "" || item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
+func RemoveWorktree(ctx context.Context, home string, item Item, free func() error) error {
+	original := item
+	if item.WorkspaceState != "" && !item.Unlockable || item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
 		return fmt.Errorf("工作树身份未知")
 	}
 	if reason := CheckWorktree(ctx, home, &item); reason != "" {
@@ -304,6 +310,12 @@ func RemoveWorktree(ctx context.Context, home string, item Item) error {
 	}
 	if fp, err := check.Capture(item.Path); err != nil || fp != item.Fingerprint {
 		return fmt.Errorf("扫描后有改动")
+	}
+	if item.WorkspaceState == "locked" {
+		if !original.Unlockable || original.lockPath != item.lockPath || original.lockIdentity != item.lockIdentity || original.LockReason != item.LockReason {
+			return errors.New("工作树锁已变化")
+		}
+		return removeLocked(ctx, home, original, free)
 	}
 	remove := func() error {
 		_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
@@ -319,4 +331,49 @@ func RemoveWorktree(ctx context.Context, home string, item Item) error {
 		return fmt.Errorf("%w，可能已部分删除，主仓库 %q，工作树 %q，分支 %q，HEAD %s", err, item.Project.Root, item.Path, item.Branch, item.Head)
 	}
 	return nil
+}
+
+var staleClaudeLock func(string) bool
+
+// Check the original bytes, not a sanitized or truncated display string.
+func (i Item) MayUnlock() bool {
+	if staleClaudeLock == nil || i.WorkspaceState != "locked" || i.Agent != "claudecode" || i.Kind != Worktree || i.DeleteMode != GitWorktreeRemove || !strings.HasPrefix(i.Path, filepath.Join(i.Project.Root, ".claude/worktrees")+string(filepath.Separator)) {
+		return false
+	}
+	lock := i.lockPath
+	fp, e := check.Capture(lock)
+	if e != nil || fp != i.lockIdentity || pointer(lock) != i.LockReason || !staleClaudeLock(i.LockReason) {
+		return false
+	}
+	st, e := os.Lstat(lock)
+	return e == nil && st.Mode().IsRegular() && st.Size() == int64(len(i.LockReason)+1)
+}
+
+func removeLocked(ctx context.Context, home string, item Item, free func() error) (err error) {
+	if free == nil || !item.Unlockable || !item.MayUnlock() {
+		return errors.New("锁状态已变化")
+	}
+	if err = free(); err != nil {
+		return err
+	}
+	if !item.MayUnlock() {
+		return errors.New("锁状态已变化")
+	}
+	if _, err = git(ctx, item.Project.Root, "worktree", "unlock", item.Path); err != nil {
+		return err
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		if _, e := git(context.WithoutCancel(ctx), item.Project.Root, "worktree", "lock", "--reason", item.LockReason, item.Path); e != nil {
+			err = fmt.Errorf("%w；恢复工作树锁失败：%v", err, e)
+		}
+	}()
+	item.WorkspaceState = ""
+	item.Unlockable = false
+	if err = free(); err != nil {
+		return err
+	}
+	return RemoveWorktree(ctx, home, item, nil)
 }

@@ -136,7 +136,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if ctx.Err() != nil {
 		return "占用状态未知"
 	}
-	if item.WorkspaceState != "" {
+	if item.WorkspaceState != "" && (!item.MayUnlock() || i.Incomplete()) {
 		if item.Protected != "" {
 			return item.Protected
 		}
