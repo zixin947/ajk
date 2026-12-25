@@ -20,7 +20,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
 
-- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
+- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache、agent。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。Agent 旧版本和缓存合并到 root 为 agent 的独立行，字节数记在 kinds.agent。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
 - 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error、skipped。skipped 为布尔值，与 run.items 中同名字段相同。seq 从 1 开始，对应当时的 done。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
 

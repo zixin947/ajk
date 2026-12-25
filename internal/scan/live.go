@@ -18,7 +18,7 @@ func liveProjects(items []Item, done map[int]int64) []LiveProject {
 	groups := map[string]*LiveProject{}
 	newGroup := func(p Project) *LiveProject {
 		p.Agents = append([]string{}, p.Agents...)
-		return &LiveProject{Project: p, Kinds: map[Kind]int64{Build: 0, Dependency: 0, Worktree: 0, "cache": 0, "test": 0}}
+		return &LiveProject{Project: p, Kinds: map[Kind]int64{Build: 0, Dependency: 0, Worktree: 0, "cache": 0, "agent": 0, "test": 0}}
 	}
 	var trees []int
 	for i, v := range items {
@@ -46,7 +46,10 @@ func liveProjects(items []Item, done map[int]int64) []LiveProject {
 		switch k {
 		case TestOutput:
 			k = "test"
-		case ToolCache, AgentCache, AgentVersion:
+		case AgentCache, AgentVersion:
+			p = Project{Root: "agent"}
+			k = "agent"
+		case ToolCache:
 			p = Project{Root: "cache"}
 			k = "cache"
 		}
