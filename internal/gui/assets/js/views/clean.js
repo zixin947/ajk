@@ -11,6 +11,8 @@ import { command, left } from "../place.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const toolOf = new Map(); // which tool a cache belongs to, once it is out of the list
+// A newer backend says so in the result itself, also after the page was opened anew.
+const toolIn = (item) => item.tool || toolOf.get(item.id) || "";
 const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
 const known = (kind) => model.KINDS.includes(kind);
 const by = (agent, words = agentName(agent), title) => agent && h("em", { class: "by", title }, logo(agent, 11), words);
@@ -183,7 +185,9 @@ export function cleanView() {
       const nothing = !run.success, passed = nothing && !failures.length && skips.length > 0, cleaned = (run.items || []).filter((i) => !i.error);
       const onlyBranches = cleaned.length > 0 && cleaned.every((i) => i.kind === "branch"), reinstall = cleaned.some((i) => i.kind === "dependency");
       // What could not be said before.
-      const freed = cleaned.filter((i) => toolOf.get(i.id) === "uv").map((i) => h("span", {}, i.bytes > 0 ? cleaned.length > 1 && t("later.freed", { name: toolName("uv"), size: size(i.bytes) }) : t("later.none", { name: toolName("uv") })));
+      const freed = cleaned.filter((i) => toolIn(i) === "uv").map((i) => h("span", {}, i.bytes > 0 ? cleaned.length > 1 && t("later.freed", { name: toolName("uv"), size: size(i.bytes) }) : t("later.none", { name: toolName("uv") })));
+      // npm keeps the copies of npx inside its own folder, so a path alone says little.
+      const where = (i) => h("span", { class: "path", title: i.path }, [toolIn(i) && toolName(toolIn(i)), tilde(i.path)].filter(Boolean).join(" · "));
       top.classList.add("finished");
       face = h("div", { class: "face" + (nothing ? "" : " happy") }, mark(56));
       top.replaceChildren();
@@ -193,9 +197,9 @@ export function cleanView() {
         h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && freed, !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, !nothing && h("h3", {}, t("run.failedCount", { n: failures.length })),
-        h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, h("span", { class: "path", title: f.path }, tilde(f.path)), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
+        h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, where(f), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
       skips.length > 0 && h("div", { class: "skips" }, !passed && h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
-        h("ul", { class: "paths" }, skips.map((i) => h("li", {}, h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, reason(i.error).join(" ")))))),
+        h("ul", { class: "paths" }, skips.map((i) => h("li", {}, where(i), h("span", { class: "why" }, reason(i.error).join(" ")))))),
       ]);
       return;
     }

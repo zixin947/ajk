@@ -159,6 +159,42 @@ test("a cache that cannot be cleaned stays in sight, with the reason and its rea
   } finally { await busy.done(); }
 });
 
+test("the result tells npm, npx and uv apart, also when the page is opened anew", async () => {
+  const npm = { ...caches()[0], id: "cache-npm", tool: "npm", path: "/Users/sam/.npm" };
+  const options = { items: [npm, ...caches()], freed: { [UV]: 640e6 }, why: { "cache-npx": "npx 副本正在使用或占用状态未知", "cache-npm": "npx 副本正在使用或占用状态未知" }, stepMs: 20 };
+  for (const named of [true, false]) {
+    const { page, server, done } = await visit({ ...options, named });
+    try {
+      await card(page, "caches").locator(".group-row input").check();
+      await dock(page).getByRole("button", { name: "清理…" }).click();
+      await sheet(page).locator(".danger").click();
+      const uv = page.locator(".finished").getByText(/^uv /), rows = page.locator(".skips .path");
+      await rows.first().waitFor();
+      assert.deepEqual((await rows.allInnerTexts()).sort(), ["npm · ~/.npm", "npx 副本 · ~/.npm/_npx"], "without the field the list still knows");
+      assert.equal(server.state.run.items.some((i) => "tool" in i), named);
+      server.state.run.items.find((i) => i.id === UV).bytes = 0;
+      server.state.result.items = [];
+      await page.reload();
+      await rows.first().waitFor();
+      assert.deepEqual((await rows.allInnerTexts()).sort(), named ? ["npm · ~/.npm", "npx 副本 · ~/.npm/_npx"] : ["~/.npm", "~/.npm/_npx"]);
+      assert.equal(await uv.count(), named ? 1 : 0, "nobody can say any more which one was uv");
+    } finally { await done(); }
+  }
+});
+
+test("without npm both of its caches stay in one place, each with its reason", async () => {
+  const [npx] = caches(undefined, true), npm = { ...npx, id: "cache-npm", tool: "npm", path: "/Users/sam/.npm", protected: "找不到所属工具" };
+  const { page, done } = await visit({ items: [...fixture(), npm, npx] });
+  try {
+    await card(page, "caches").locator(".group-head").click();
+    await row(page, "npm").getByText("没有找到这个工具，没法用它自己的命令清理").waitFor();
+    await row(page, "npx 副本").getByText("没有找到 npm，或者它的版本不能单独清理这些副本").waitFor();
+    for (const name of ["npm", "npx 副本"]) assert.equal(await row(page, name).getByRole("checkbox").count(), 0);
+    await card(page, "held").locator(".group-head").click();
+    assert.equal(await card(page, "held").getByText(/npm|npx/).count(), 0);
+  } finally { await done(); }
+});
+
 test("the menu bar panel gives a cache its size too", async () => {
   const { page, done } = await visit({ items: caches().filter((i) => i.tool === "uv"), shell: "app" }, { path: "?mode=panel", viewport: { width: 360, height: 560 } });
   try { assert.match(await page.locator(".panel .setting").innerText(), /开发工具缓存\s*3\.2 GB/); } finally { await done(); }

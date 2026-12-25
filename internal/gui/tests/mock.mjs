@@ -196,12 +196,13 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
   // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
   const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
+  // named: the result says which tool a cache belongs to.
   const token = "test-token";
   let plan = null, check = null, halt = () => {}, finish = () => {};
   const calls = [];
@@ -326,8 +327,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         state.run.current = item.path || item.repo;
         state.run.done++;
         if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk) disk.free += bytes; }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(newer && { skipped: passed }) }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
       };
