@@ -24,3 +24,5 @@ npm 和 T3 只量 `_cacache`，另列 `_npx`。旧快照中的 npm 父目录行�
 - [Homebrew](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 只统计 `~/Library/Caches/Homebrew`。cleanup 的范围包括旧版本软件和锁文件，官方 dry-run 不能生成可交给执行命令的固定清单，缓存前后差值也无法核对安装目录释放量。因此只显示，不执行 brew，指定 ID 或改变删除模式也不能清理。
 
 macOS 的 npm 拆分改变了统计范围，趋势从升级后第一次完整扫描重新积累，不与旧口径比较。
+
+找不到 npm 时，npm 和 npx（含 T3 变体）都按 report-only 返回，并提供 protected 原因。
