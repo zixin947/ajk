@@ -363,7 +363,7 @@ func (h *host) growth(rows []trend.AgentGrowth) {
 		if kind == "" {
 			kind = h.words("其他数据", "other data")
 		}
-		title := fmt.Sprintf(h.words("%s 的占用增加了 %.1f GiB", "%s grew by %.1f GiB"), name, float64(a.Net)/(1<<30))
+		title := growthTitle(name, a.Net, h.chinese())
 		return h.tell("ajk-growth-"+a.Agent, title, fmt.Sprintf(h.words("过去 24 小时内增长最多的是%s。", "The largest increase in the last 24 hours was in %s."), kind))
 	})
 }
