@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -67,6 +68,21 @@ func merged(ctx context.Context, r, h string) (string, string) {
 		if base == tip {
 			state = "no"
 			continue
+		}
+		if runtime.GOOS == "darwin" {
+			source := linearHistory(ctx, r, base, h, 64)
+			if len(source) == 0 {
+				continue
+			}
+			if len(source) > 1 {
+				target := linearHistory(ctx, r, base, tip, 1000)
+				if len(target) == 0 {
+					continue
+				}
+				if rebased(ctx, r, base, h, tip, source, target) {
+					return "yes", name
+				}
+			}
 		}
 		files, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", base, h)
 		if e != nil || files == "" || len(files) > 128<<10 || strings.Count(files, "\x00") > 4096 {
@@ -197,4 +213,66 @@ func BranchPresent(ctx context.Context, repo, name string) (present, known bool)
 	}
 	var exit *exec.ExitError
 	return false, errors.As(err, &exit) && exit.ExitCode() == 2
+}
+
+// Keep the complete commit list, including empty commits. A merge, a
+// truncated walk, or a range not rooted at base cannot prove a rebase.
+func linearHistory(ctx context.Context, repo, base, tip string, limit int) []string {
+	out, err := git(ctx, repo, "rev-list", "--parents", fmt.Sprintf("--max-count=%d", limit+1), tip, "^"+base)
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || f[0] != tip || len(ids) >= limit {
+			return nil
+		}
+		ids = append(ids, tip)
+		tip = f[1]
+	}
+	if tip != base {
+		return nil
+	}
+	return ids
+}
+
+// Compare full commits, not just the paths touched on the topic branch.
+// Each matching patch consumes one target commit in the same order.
+func rebased(ctx context.Context, repo, base, head, tip string, source, target []string) bool {
+	patches := func(to string, ids []string) []string {
+		log, err := git(ctx, repo, "log", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", base+".."+to, "--")
+		if err != nil || len(log) > 16<<20 {
+			return nil
+		}
+		out, err := gitInput(ctx, repo, log+"\n", "patch-id", "--verbatim")
+		if err != nil {
+			return nil
+		}
+		var result []string
+		for _, line := range strings.Split(out, "\n") {
+			f := strings.Fields(line)
+			if len(f) != 2 || len(result) >= len(ids) || f[1] != ids[len(result)] {
+				return nil
+			}
+			result = append(result, f[0])
+		}
+		if len(result) != len(ids) {
+			return nil
+		}
+		return result
+	}
+	want := patches(head, source)
+	if len(want) == 0 {
+		return false
+	}
+	for _, id := range patches(tip, target) {
+		if id == want[0] {
+			want = want[1:]
+			if len(want) == 0 {
+				return ctx.Err() == nil
+			}
+		}
+	}
+	return false
 }
