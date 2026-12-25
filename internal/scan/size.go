@@ -387,6 +387,9 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
 		reason := item.EntryReasonAt(path, d.Name())
+		if depth == 1 && reason == "" {
+			reason = item.RootFileReason(d)
+		}
 		if depth > 0 && reason == "" && item.Kind == ToolCache {
 			reason = item.scanPackageEntry(path, d, depth)
 		}

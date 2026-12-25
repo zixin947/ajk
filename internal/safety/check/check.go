@@ -69,3 +69,22 @@ func Entry(name string, build bool) string {
 	}
 	return ""
 }
+
+// DatabaseName returns the database basename even for SQLite sidecars.
+func DatabaseName(name string) string {
+	n := strings.ToLower(name)
+	base := name
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if strings.HasSuffix(n, suffix) {
+			n = strings.TrimSuffix(n, suffix)
+			base = name[:len(name)-len(suffix)]
+			break
+		}
+	}
+	for _, ext := range []string{".db", ".sqlite", ".sqlite3", ".db3"} {
+		if strings.HasSuffix(n, ext) {
+			return base
+		}
+	}
+	return ""
+}
