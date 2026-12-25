@@ -1,0 +1,115 @@
+package main
+
+import (
+	"fmt"
+	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestDirectToolScope(t *testing.T) {
+	h, _ := filepath.EvalSymlinks(testenv.Home(t))
+	for _, dir := range []string{".cargo/registry/cache", ".cargo/registry/src", ".cargo/git/checkouts", ".cargo/bin", ".cargo/git/db", ".gradle/caches", "Library/Caches/ms-playwright"} {
+		fixtureFile(t, filepath.Join(h, dir, "oauth", "token.rs"), "data")
+	}
+	for _, n := range []string{"config.toml", "credentials.toml"} {
+		fixtureFile(t, filepath.Join(h, ".cargo", n), "keep")
+	}
+	fixtureFile(t, filepath.Join(h, ".cargo/git/checkouts/pkg/hash/.git/HEAD"), "head")
+	p := safety.Policy{Home: h}
+	r := scan.Run(h, appdir.Config{}, nil)
+	if len(r.Items) != 5 {
+		t.Fatal(len(r.Items))
+	}
+	for _, i := range r.Items {
+		if i.DefaultSelected || i.Kind != scan.ToolCache {
+			t.Fatal(i)
+		}
+		if !strings.HasPrefix(i.Tool, "cargo-") {
+			if i.DeleteMode != scan.ReportOnly || p.Delete(t.Context(), i).Error == "" {
+				t.Fatal(i)
+			}
+			continue
+		}
+		if i.Protected != "" {
+			t.Fatal(i)
+		}
+		bad := i
+		bad.Path = filepath.Join(h, ".cargo/git/db")
+		if p.Delete(t.Context(), bad).Error == "" {
+			t.Fatal("git db")
+		}
+		if got := p.Delete(t.Context(), i); got.Error != "" || got.Bytes != i.Size.Estimate() {
+			t.Fatal(i, got)
+		}
+	}
+	for _, n := range []string{"config.toml", "credentials.toml", "git/db", "bin"} {
+		if _, e := os.Stat(filepath.Join(h, ".cargo", n)); e != nil {
+			t.Fatal(e)
+		}
+	}
+}
+func TestDerivedData(t *testing.T) {
+	h, _ := filepath.EvalSymlinks(testenv.Home(t))
+	root := filepath.Join(h, "Library/Developer/Xcode/DerivedData")
+	old := time.Now().Add(-9 * 24 * time.Hour)
+	for _, name := range []string{"Demo", "Gone", "Recent", "Wrong", "Bad"} {
+		dir := filepath.Join(root, name+"-abcdefghijklmnopqrstuvwxyzaa")
+		project := filepath.Join(h, name+".xcodeproj")
+		if name == "Wrong" {
+			project = filepath.Join(h, "Demo.xcodeproj")
+		}
+		if name == "Demo" || name == "Recent" {
+			if e := os.MkdirAll(project, 0700); e != nil {
+				t.Fatal(e)
+			}
+		}
+		body := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>WorkspacePath</key><string>%s</string></dict></plist>`, project)
+		if name == "Bad" {
+			body = "invalid"
+		}
+		fixtureFile(t, filepath.Join(dir, "info.plist"), body)
+		fixtureFile(t, filepath.Join(dir, "Build/data"), "output")
+		if name != "Recent" {
+			if e := filepath.Walk(dir, func(n string, _ os.FileInfo, e error) error {
+				if e != nil {
+					return e
+				}
+				return os.Chtimes(n, old, old)
+			}); e != nil {
+				t.Fatal(e)
+			}
+		}
+	}
+	r := scan.Run(h, appdir.Config{}, nil)
+	if len(r.Items) != 5 {
+		t.Fatal(len(r.Items))
+	}
+	for _, i := range r.Items {
+		name := strings.Split(filepath.Base(i.Path), "-")[0]
+		if i.Tool != "xcode-derived" || i.DefaultSelected {
+			t.Fatal(i)
+		}
+		if name == "Demo" || name == "Gone" {
+			if i.DeleteMode != scan.Permanent || i.Protected != "" || name == "Gone" && !strings.Contains(i.Notice, "项目已不在") {
+				t.Fatal(i)
+			}
+			if name == "Demo" {
+				fixtureFile(t, filepath.Join(i.Path, "Build/new"), "new")
+				if (safety.Policy{Home: h}).Delete(t.Context(), i).Error == "" {
+					t.Fatal("recent change")
+				}
+			} else if got := (safety.Policy{Home: h}).Delete(t.Context(), i); got.Error != "" || got.Bytes != i.Size.Estimate() {
+				t.Fatal(got)
+			}
+		} else if i.DeleteMode != scan.ReportOnly || i.Protected == "" {
+			t.Fatal(i)
+		}
+	}
+}

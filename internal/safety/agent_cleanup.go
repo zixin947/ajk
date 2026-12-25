@@ -34,10 +34,15 @@ func agentProcess(ctx context.Context, i scan.Item) string {
 		}
 		return ""
 	}
-	if i.Kind != scan.AgentCache {
+	if !i.DirectCleanup() {
 		return ""
 	}
 	label := map[string]string{"claudecode": "Claude", "codex": "Codex", "cursor": "Cursor", "opencode": "OpenCode"}[i.Agent]
+	if i.Tool == "xcode-derived" {
+		label = "Xcode"
+	} else if strings.HasPrefix(i.Tool, "cargo-") {
+		label = "Cargo"
+	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, field := range []string{"comm=", "command="} {
@@ -117,6 +122,12 @@ func agentRecheck(ctx context.Context, home string, item scan.Item, stage string
 
 func matchesProcess(line, label string) bool {
 	name := filepath.Base(line)
+	if label == "Cargo" {
+		return name == "cargo" || name == "rustc" || name == "rust-analyzer" || strings.HasPrefix(name, "cargo-")
+	}
+	if label == "Xcode" && (name == "xcodebuild" || name == "XCBBuildService") {
+		return true
+	}
 	if label == "OpenCode" {
 		name = strings.ToLower(name)
 		return name == "opencode" || name == "opencode.app" || strings.HasPrefix(name, "opencode-")

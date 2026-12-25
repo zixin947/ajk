@@ -14,3 +14,16 @@ func TestDesktopOwners(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectToolProcesses(t *testing.T) {
+	for _, line := range []string{"/bin/cargo", "rustc", "rust-analyzer", "cargo-fmt"} {
+		if !matchesProcess(line, "Cargo") {
+			t.Fatal(line)
+		}
+	}
+	for _, line := range []string{"Xcode", "xcodebuild", "XCBBuildService"} {
+		if !matchesProcess(line, "Xcode") {
+			t.Fatal(line)
+		}
+	}
+}

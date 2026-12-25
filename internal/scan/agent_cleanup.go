@@ -35,7 +35,7 @@ func (s *scanner) agentCleanup() {
 // AgentAllowed derives the allowlist again instead of trusting item fields.
 // After the atomic rename, the staging name stands in for the original one.
 func AgentAllowed(home string, i Item, stage string) bool {
-	if runtime.GOOS != "darwin" || !i.AgentCleanup() || i.DeleteMode != Permanent || !i.Rebuildable {
+	if runtime.GOOS != "darwin" || !i.DirectCleanup() || i.DeleteMode != Permanent || !i.Rebuildable {
 		return false
 	}
 	h, e := filepath.EvalSymlinks(home)
@@ -44,6 +44,9 @@ func AgentAllowed(home string, i Item, stage string) bool {
 	}
 	if stage != "" && (!strings.HasPrefix(filepath.Base(stage), "."+filepath.Base(i.Path)+".ajk-deleting-") || filepath.Dir(stage) != filepath.Dir(i.Path)) {
 		return false
+	}
+	if i.Kind == ToolCache {
+		return toolAllowed(h, i, stage)
 	}
 	for _, v := range agentTargets(h, i.Agent, i.Path, stage) {
 		if v.Path == i.Path && v.ID == i.ID && v.Kind == i.Kind && v.Version == i.Version {

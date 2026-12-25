@@ -68,7 +68,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			result.Items[i].DefaultSelected = false
 			result.ReclaimableBytes -= item.Size.Estimate()
 		}
-		if item.AgentCleanup() || item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
+		if item.DirectCleanup() || item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
 			hasTree = hasTree || item.Kind == scan.Worktree
 			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
 			inspector.Attach(&result.Items[i])
@@ -122,7 +122,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			age = formatAge(time.Since(item.LastActivity))
 		}
 		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %q\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
-		if item.Size.Freeable != nil && item.Tool != "uv" && item.Tool != "brew" {
+		if item.Size.Freeable != nil && item.Tool != "uv" && item.DeleteMode != scan.ReportOnly {
 			fmt.Fprintln(out, "  实际约能腾出", formatSize(item.Size.Estimate()))
 		}
 		if item.ProjectActivity != "" {

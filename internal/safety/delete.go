@@ -43,7 +43,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
-	if item.Kind == scan.ToolCache {
+	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
 		if reason := ins.Inspect(ctx, item); reason != "" {
@@ -141,7 +141,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	switch item.DeleteMode {
 	case scan.Permanent:
-		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency && !item.AgentCleanup()) {
+		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency && !item.DirectCleanup()) {
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
@@ -192,7 +192,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	checkMove := func() error {
 		err := checkCurrent()
-		if item.AgentCleanup() {
+		if item.DirectCleanup() {
 			if err == nil {
 				err = agentRecheck(ctx, p.Home, item, "")
 			}
@@ -272,7 +272,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			}
 			return fail(cause)
 		}
-		if item.AgentCleanup() {
+		if item.DirectCleanup() {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}

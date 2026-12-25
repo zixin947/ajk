@@ -194,7 +194,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Size.Status != "complete" {
 		return "大小未知或不完整"
 	}
-	if item.Kind == scan.ToolCache {
+	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		if !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}
@@ -210,7 +210,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	partialAllowed := item.Kind == scan.ToolCache || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind.BuildLike() || item.Kind == scan.Dependency)
+	partialAllowed := item.Kind == scan.ToolCache && !item.DirectCleanup() || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind.BuildLike() || item.Kind == scan.Dependency)
 	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}
@@ -261,6 +261,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
+		if item.Tool == "xcode-derived" {
+			info, e := d.Info()
+			if e != nil || time.Since(info.ModTime()) < 7*24*time.Hour {
+				return errors.New("Xcode 构建数据最近七天有变化")
+			}
+		}
 		if reason := item.EntryReason(d.Name()); reason != "" {
 			return errors.New(reason)
 		}
@@ -278,12 +284,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
-	if i.AgentCleanup() {
+	if i.DirectCleanup() {
 		if !scan.AgentAllowed(p.Home, i, "") {
 			return errors.New("程序版本、入口或缓存目录已变化")
 		}
 		// Only the exact independently derived direct caches can be inside Library.
-		if i.Kind == scan.AgentCache && i.Agent != "opencode" {
+		if i.Kind == scan.ToolCache || i.Kind == scan.AgentCache && i.Agent != "opencode" {
 			return nil
 		}
 		return (Policy{Home: p.Home, Roots: []string{filepath.Dir(i.Path)}}).Validate(i.Path)

@@ -454,7 +454,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		s.agentCleanup()
 		for k := range s.result.Items {
 			i := &s.result.Items[k]
-			if i.Kind != ToolCache {
+			if i.Kind != ToolCache || i.DirectCleanup() {
 				continue
 			}
 			old := prior[i.Path]

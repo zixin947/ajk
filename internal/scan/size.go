@@ -152,7 +152,13 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			item.Size.add(footprint{content, estimate - content})
 		}
-		if item.Kind == ToolCache && (item.Tool == "uv" || item.Tool == "brew") {
+		if item.Kind == ToolCache && item.Tool == "xcode-derived" && (item.LastActivity.IsZero() || time.Since(item.LastActivity) < 7*24*time.Hour) {
+			item.DeleteMode = ReportOnly
+			if item.Protected == "" {
+				item.Protected = "最近七天仍有使用或时间未知"
+			}
+		}
+		if item.Kind == ToolCache && (item.Tool == "uv" || item.DeleteMode == ReportOnly) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)
 		}

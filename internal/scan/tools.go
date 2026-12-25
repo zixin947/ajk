@@ -19,6 +19,7 @@ func (s *scanner) tools() {
 	if e != nil {
 		return
 	}
+	s.extraTools(home)
 	var checked, supported bool
 	for tool, path := range appdir.ToolCaches(home) {
 		info, e := os.Lstat(path)

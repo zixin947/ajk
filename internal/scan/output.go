@@ -195,7 +195,13 @@ func (i Item) OutputValidContext(ctx context.Context) bool {
 	return ok && k == i.Kind
 }
 func (i *Item) EntryReason(name string) string {
-	if i.AgentCleanup() {
+	if i.DirectCleanup() {
+		if i.Tool == "cargo-checkouts" && name == ".git" {
+			return ""
+		}
+		if i.Tool == "xcode-derived" && (name == "build.db" || name == "build.db-shm" || name == "build.db-wal") {
+			return ""
+		}
 		n := strings.ToLower(name)
 		switch n {
 		case "auth.json", "credentials.json", "credentials.toml", "login.json", "settings.json", "config.toml", "cookies", "cookies-journal", "local storage", "session storage", "indexeddb", "memory.md", "history.json", "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa":
