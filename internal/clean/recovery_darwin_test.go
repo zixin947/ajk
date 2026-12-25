@@ -172,3 +172,29 @@ func TestAutoDependencyDatabase(t *testing.T) {
 		t.Fatal(e, i.Result)
 	}
 }
+
+func TestAutoBuildDatabase(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	checked(t, e)
+	paths, e := appdir.Resolve()
+	checked(t, e)
+	cfg, e := paths.ReadConfig()
+	checked(t, e)
+	cfg.Preferences.AutoClean.Enabled = true
+	checked(t, paths.SaveConfig(cfg))
+	root := filepath.Join(h, "code")
+	dir := filepath.Join(root, "demo", ".next")
+	checked(t, os.MkdirAll(dir, 0700))
+	checked(t, os.WriteFile(filepath.Join(filepath.Dir(dir), "package.json"), []byte("{}"), 0600))
+	r := scan.RunWithDiscovery(h, cfg, []string{root}, false)
+	i := r.Items[0]
+	i.DefaultSelected = true
+	p := Plan{Summary: history.Summary{RunID: "build"}, Items: []Choice{{Item: i, Selected: true}}}
+	f := filepath.Join(dir, "user.db")
+	checked(t, os.WriteFile(f, []byte("keep"), 0600))
+	checked(t, os.Chtimes(dir, i.Fingerprint.Modified, i.Fingerprint.Modified))
+	checked(t, p.ExecuteAutoLocked(t.Context(), paths, safety.Policy{Home: h, Roots: r.Roots}, cfg.Scope()))
+	if _, e := os.Stat(f); e != nil || p.Success != 0 || !strings.Contains(p.Items[0].Result.Error, "数据库") {
+		t.Fatal(e, p.Items[0].Result)
+	}
+}

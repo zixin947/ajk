@@ -256,6 +256,7 @@ const one = {
 
 // The backend explains protection in Chinese. Known reasons have an English form.
 const reasons = [
+  [/^构建目录最外层含数据库或旁文件/, "Database or database sidecar file at the top level of the build folder"],
   [/^依赖目录最外层含数据库或旁文件/, "Database or database sidecar file at the top level of the dependency folder"],
   [/^密钥或环境文件/, "Contains keys or an .env file"], [/^Git 跟踪文件/, "Contains files tracked by Git"], [/^正被占用/, "In use by a running program"],
   [/^白名单/, "On your Never clean list"], [/^等待复核/, "Waiting for the next check"], [/^嵌套 Git 仓库/, "Contains another Git repository"], [/^存在未提交或未跟踪改动/, "Has uncommitted changes"],

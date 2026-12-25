@@ -49,8 +49,7 @@ func TestLeftoverDependencyStage(t *testing.T) {
 		write(t, filepath.Join(p, "user.db"), "data")
 		r := Result{Items: []Item{{Kind: Build, Path: p, Rebuildable: true}}}
 		measure(&r, func(int) {})
-		want := name != "dist" && name != "build"
-		if (r.Items[0].Protected != "") != want {
+		if r.Items[0].Protected == "" || r.Items[0].DefaultSelected {
 			t.Errorf("%s: %q", name, r.Items[0].Protected)
 		}
 	}

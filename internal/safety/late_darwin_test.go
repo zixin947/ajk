@@ -146,3 +146,76 @@ func TestDependencyStagedSecret(t *testing.T) {
 		t.Fatal(e, got)
 	}
 }
+
+func TestBuildDatabaseLate(t *testing.T) {
+	for _, mode := range []string{"late", "staged", "collision", "swift"} {
+		t.Run(mode, func(t *testing.T) {
+			h, e := filepath.EvalSymlinks(testenv.Home(t))
+			must(t, e)
+			project := filepath.Join(h, "code", "demo")
+			name, manifest := ".next", "package.json"
+			if mode == "swift" {
+				name, manifest = ".build", "Package.swift"
+			}
+			target := filepath.Join(project, name)
+			must(t, os.MkdirAll(target, 0700))
+			must(t, os.WriteFile(filepath.Join(project, manifest), []byte("{}"), 0600))
+			if mode == "swift" {
+				must(t, os.WriteFile(filepath.Join(target, "build.db"), []byte("data"), 0600))
+			}
+			r := scan.RunWithDiscovery(h, appdir.Config{}, []string{filepath.Dir(project)}, false)
+			if len(r.Items) != 1 || r.Items[0].Protected != "" {
+				t.Fatal(r)
+			}
+			i := r.Items[0]
+			add := func(dir string) {
+				must(t, os.WriteFile(filepath.Join(dir, "keep.sqlite"), []byte("keep"), 0600))
+				must(t, os.Chtimes(dir, i.Fingerprint.Modified, i.Fingerprint.Modified))
+			}
+			if mode == "late" {
+				add(target)
+			}
+			b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
+			b.rename = func(root *os.Root, src, dst string) error {
+				must(t, root.Rename(src, dst))
+				if mode == "staged" || mode == "collision" {
+					add(filepath.Join(project, dst))
+				}
+				if mode == "collision" {
+					must(t, os.Mkdir(target, 0700))
+					must(t, os.WriteFile(filepath.Join(target, "new"), nil, 0600))
+				}
+				return nil
+			}
+			got := b.DeleteRecorded(t.Context(), i, func(Result) error { return nil })
+			if mode == "swift" {
+				if got.Error != "" || got.Bytes != 4 {
+					t.Fatal(got)
+				}
+				return
+			}
+			if !strings.Contains(got.Error, "数据库") {
+				t.Fatal(got)
+			}
+			if mode == "collision" {
+				if _, e := os.Stat(filepath.Join(target, "new")); e != nil {
+					t.Fatal(e)
+				}
+				target = got.StagingPath
+				again := scan.RunWithDiscovery(h, appdir.Config{}, []string{filepath.Dir(project)}, false)
+				found := false
+				for _, x := range again.Items {
+					if x.Path == target && x.Protected != "" && !x.DefaultSelected {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatal(again)
+				}
+			}
+			if _, e = os.Stat(filepath.Join(target, "keep.sqlite")); e != nil {
+				t.Fatal(e)
+			}
+		})
+	}
+}

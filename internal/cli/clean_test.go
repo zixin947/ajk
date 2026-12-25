@@ -278,3 +278,15 @@ func TestDependencyPackageFixtures(t *testing.T) {
 	f.clean(0, "", "--id", p.Items[0].ID, "--yes")
 	f.exists(dir, false)
 }
+
+func TestBuildDatabasePreview(t *testing.T) {
+	f := setupClean(t)
+	dir := f.add(".next", "store.sqlite", true)
+	var p plan
+	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--dry-run", "--safe", "--json")), &p))
+	if p.Planned != 0 || len(p.Protected) != 1 || p.Protected[0].DefaultSelected {
+		t.Fatal(p)
+	}
+	f.clean(0, "", "--yes", "--safe")
+	f.exists(filepath.Join(dir, "store.sqlite"), true)
+}
