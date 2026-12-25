@@ -75,8 +75,11 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 	if e != nil || !filepath.IsAbs(target) || !samePath(filepath.Clean(target), root) {
 		return 0, errors.New("工具报告的缓存路径不匹配")
 	}
-	if npx && (!scan.NpxSupported(ctx, home, bin) || cacheProcessBusy(ctx, i.Path)) {
-		return 0, errors.New("npx 正在使用、占用未知或命令不支持")
+	if npx && !scan.NpxSupported(ctx, home, bin) {
+		return 0, errors.New("不支持 npx 清理命令")
+	}
+	if npx && cacheProcessBusy(ctx, i.Path) {
+		return 0, errNpxBusy
 	}
 	before := i.Size.Estimate()
 	if tool == "uv" {
@@ -111,6 +114,7 @@ func cacheProcessBusy(ctx context.Context, path string) bool {
 	return err != nil || len(out) == 0 || strings.Contains(commands, strings.TrimPrefix(path, "/private")+"/")
 }
 
+var errNpxBusy = errors.New("npx 副本正在使用或占用状态未知")
 var errUVBusy = errors.New("uv 正在运行或占用状态未知")
 
 func uvBusy(ctx context.Context) bool {

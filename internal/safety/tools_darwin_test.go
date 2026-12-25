@@ -78,8 +78,8 @@ func TestNpxRunning(t *testing.T) {
 	c := exec.Command("/bin/sh", "-c", "while :; do /bin/sleep 1; done", filepath.Join(i.Path, "script"))
 	must(t, c.Start())
 	defer func() { c.Process.Kill(); c.Wait() }()
-	if _, err := owner(t.Context(), h, i); err == nil {
-		t.Fatal("busy npx")
+	if r := (Policy{Home: h}).Delete(t.Context(), i); !r.Skipped || r.Error == "" {
+		t.Fatal("busy npx", r)
 	}
 	if _, err := os.Stat(filepath.Join(h, "ran")); !os.IsNotExist(err) {
 		t.Fatal("ran cleanup")
