@@ -209,8 +209,12 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err != nil {
 			return err
 		}
-		if item.Kind == scan.Dependency {
+		if item.ChecksRootFiles() {
 			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := inspectRootFiles(ctx, item); err != nil {
+				result.Skipped = true
 				return err
 			}
 			return verify(item)
@@ -289,20 +293,24 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		if item.Kind == scan.Dependency {
+		if item.ChecksRootFiles() {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}
-			if !item.RecoveryMatches(staged.Path) {
+			reason := inspectRootFiles(ctx, staged)
+			if reason == nil && !item.RecoveryMatches(staged.Path) {
+				reason = errors.New(RecoveryChanged)
+			}
+			if reason != nil {
 				if err := sameStage(root, stage, staged); err != nil {
 					return stageFailure(err)
 				}
 				if err := restoreStage(root, stage, name); err != nil {
-					return stageFailure(fmt.Errorf("%s，暂存目录无法改回原名：%w", RecoveryChanged, err))
+					return stageFailure(fmt.Errorf("%s，暂存目录无法改回原名：%w", reason, err))
 				}
 				result.StagingPath = ""
 				result.Skipped = true
-				return fail(errors.New(RecoveryChanged))
+				return fail(reason)
 			}
 		}
 		if err := verify(staged); err != nil {

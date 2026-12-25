@@ -257,6 +257,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 	if e := item.CheckPackages(ctx); e != nil {
 		return e
 	}
+	checkRoot := item.ChecksRootFiles()
 	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -271,6 +272,11 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 			info, e := d.Info()
 			if e != nil || time.Since(info.ModTime()) < 7*24*time.Hour {
 				return errors.New("Xcode 构建数据最近七天有变化")
+			}
+		}
+		if checkRoot && filepath.Dir(path) == item.Path {
+			if reason := item.RootFileReason(d); reason != "" {
+				return errors.New(reason)
 			}
 		}
 		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
@@ -319,4 +325,20 @@ func (p Policy) validateItem(i scan.Item) error {
 		}
 	}
 	return p.Validate(i.Path)
+}
+
+func inspectRootFiles(ctx context.Context, item scan.Item) error {
+	entries, err := os.ReadDir(item.Path)
+	if err != nil {
+		return err
+	}
+	for _, d := range entries {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if reason := item.RootFileReason(d); reason != "" {
+			return errors.New(reason)
+		}
+	}
+	return ctx.Err()
 }

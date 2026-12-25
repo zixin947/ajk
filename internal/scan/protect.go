@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 var stagedPattern = regexp.MustCompile(`^\..+\.ajk-deleting-[A-Z2-7]{26}$`)
@@ -64,4 +65,34 @@ func ProjectRoot(path string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+func (i *Item) ChecksRootFiles() bool { return i.Kind == Dependency || i.Kind == Build }
+
+// RootFileReason only examines direct children. Keep the existing recursive
+// build checks in EntryReasonAt, including for recovered staging folders.
+func (i *Item) RootFileReason(d os.DirEntry) string {
+	if !i.ChecksRootFiles() || !d.Type().IsRegular() {
+		return ""
+	}
+	if i.Kind == Dependency {
+		if reason := check.Entry(d.Name(), true); reason != "" {
+			return reason
+		}
+	}
+	db := check.DatabaseName(d.Name())
+	if db == "" {
+		return ""
+	}
+	name := filepath.Base(i.Path)
+	for staged(name) {
+		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
+	}
+	if i.Kind == Build && name == ".build" && db == "build.db" {
+		return ""
+	}
+	if r, ok := lookupRule(name); i.Kind == Dependency || ok && r.kind == Dependency {
+		return "依赖目录最外层含数据库或旁文件"
+	}
+	return "构建目录最外层含数据库或旁文件"
 }
