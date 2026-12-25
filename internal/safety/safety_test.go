@@ -288,3 +288,19 @@ func TestLostIgnoreBeforeDelete(t *testing.T) {
 	must(t, os.WriteFile(file, nil, 0600))
 	reject(t, p, item, "没有被 Git 忽略，可能有你自己放的文件")
 }
+
+func TestReportOnlyToolReasons(t *testing.T) {
+	ins := &Inspector{}
+	for _, tool := range []string{"xcode-derived", "brew", "gradle", "playwright", "npm", "npx"} {
+		for _, reason := range []string{"无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", ""} {
+			item := scan.Item{Kind: scan.ToolCache, Tool: tool, DeleteMode: scan.ReportOnly, Protected: reason}
+			want := reason
+			if want == "" {
+				want = "仅报告项不可删除"
+			}
+			if got := ins.InspectAll(context.Background(), []scan.Item{item})[0]; got != want {
+				t.Errorf("%s: got %q, want %q", tool, got, want)
+			}
+		}
+	}
+}
