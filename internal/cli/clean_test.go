@@ -242,3 +242,39 @@ func TestOwnFiles(t *testing.T) {
 	f.exists(d, true)
 	f.exists(b, true)
 }
+
+func TestDependencySecretsSafe(t *testing.T) {
+	f := setupClean(t)
+	dir := f.add("node_modules", "private.key", true)
+	var p plan
+	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--dry-run", "--json", "--safe")), &p))
+	if p.Planned != 0 || len(p.Protected) != 1 || p.Protected[0].DefaultSelected {
+		t.Fatal(p)
+	}
+	f.clean(0, "", "--safe", "--yes")
+	f.exists(filepath.Join(dir, "private.key"), true)
+}
+
+func TestDependencyPackageFixtures(t *testing.T) {
+	f := setupClean(t)
+	dir := filepath.Join(f.root, "node_modules")
+	for _, file := range []string{
+		".package-lock.json", "npm-pkg/package.json", "npm-pkg/test/private.key",
+		".modules.yaml", ".pnpm/example@1.0.0/node_modules/example/package.json", ".pnpm/example@1.0.0/node_modules/example/test.sqlite",
+		".yarn-integrity", ".yarn-state.yml", "@scope/pkg/package.json", "@scope/pkg/fixtures/.env",
+	} {
+		path := filepath.Join(dir, file)
+		mustClean(t, os.MkdirAll(filepath.Dir(path), 0700))
+		mustClean(t, os.WriteFile(path, []byte("{}"), 0600))
+	}
+	if os.PathSeparator != '\\' {
+		mustClean(t, os.Symlink(".pnpm/example@1.0.0/node_modules/example", filepath.Join(dir, "example")))
+	}
+	var p plan
+	mustClean(t, json.Unmarshal([]byte(f.clean(0, "", "--dry-run", "--json")), &p))
+	if len(p.Items) != 1 || len(p.Protected) != 0 {
+		t.Fatal(p)
+	}
+	f.clean(0, "", "--id", p.Items[0].ID, "--yes")
+	f.exists(dir, false)
+}

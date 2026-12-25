@@ -69,3 +69,27 @@ func Entry(name string, build bool) string {
 	}
 	return ""
 }
+
+// DependencyFile is only for direct children. Package contents commonly
+// include certificates and database fixtures. Never follow a package link.
+func DependencyFile(d os.DirEntry) string {
+	if !d.Type().IsRegular() {
+		return ""
+	}
+	if reason := Entry(d.Name(), true); reason != "" {
+		return reason
+	}
+	n := strings.ToLower(d.Name())
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if strings.HasSuffix(n, suffix) {
+			n = strings.TrimSuffix(n, suffix)
+			break
+		}
+	}
+	for _, ext := range []string{".db", ".sqlite", ".sqlite3", ".db3"} {
+		if strings.HasSuffix(n, ext) {
+			return "依赖目录最外层含数据库或旁文件"
+		}
+	}
+	return ""
+}

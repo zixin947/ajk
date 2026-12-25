@@ -273,6 +273,11 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
+		if item.Kind == scan.Dependency && filepath.Dir(path) == item.Path {
+			if reason := check.DependencyFile(d); reason != "" {
+				return errors.New(reason)
+			}
+		}
 		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
 			return errors.New(reason)
 		}
@@ -319,4 +324,20 @@ func (p Policy) validateItem(i scan.Item) error {
 		}
 	}
 	return p.Validate(i.Path)
+}
+
+func dependencyFiles(ctx context.Context, path string) error {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	for _, d := range entries {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if reason := check.DependencyFile(d); reason != "" {
+			return errors.New(reason)
+		}
+	}
+	return ctx.Err()
 }

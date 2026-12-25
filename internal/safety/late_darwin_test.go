@@ -123,3 +123,26 @@ func TestLateEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestDependencyStagedSecret(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	must(t, e)
+	project := filepath.Join(h, "code", "demo")
+	target := filepath.Join(project, "node_modules")
+	must(t, os.MkdirAll(target, 0700))
+	must(t, os.WriteFile(filepath.Join(project, "package.json"), []byte("{}"), 0600))
+	r := scan.RunWithDiscovery(h, appdir.Config{}, []string{filepath.Dir(project)}, false)
+	i := r.Items[0]
+	i.RestoreProof = i.RecoveryProof()
+	batch := (Policy{Home: h, Roots: r.Roots}).NewBatch()
+	batch.rename = func(root *os.Root, src, dst string) error {
+		must(t, root.Rename(src, dst))
+		path := filepath.Join(project, dst)
+		must(t, os.WriteFile(filepath.Join(path, "late.key"), []byte("keep"), 0600))
+		return os.Chtimes(path, i.Fingerprint.Modified, i.Fingerprint.Modified)
+	}
+	got := batch.DeleteRecorded(t.Context(), i, func(Result) error { return nil })
+	if _, e := os.Stat(filepath.Join(target, "late.key")); e != nil || !got.Skipped || !strings.Contains(got.Error, "密钥") {
+		t.Fatal(e, got)
+	}
+}

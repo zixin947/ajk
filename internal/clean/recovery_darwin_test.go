@@ -155,3 +155,20 @@ func TestManualVenv(t *testing.T) {
 		t.Fatal("手动确认未生效", e, p)
 	}
 }
+
+func TestAutoDependencyDatabase(t *testing.T) {
+	p, paths, policy := fixture(t)
+	i := &p.Items[0]
+	i.DefaultSelected = true
+	f := filepath.Join(i.Path, "user.db")
+	checked(t, os.WriteFile(f, []byte("keep"), 0600))
+	checked(t, os.Chtimes(i.Path, i.Fingerprint.Modified, i.Fingerprint.Modified))
+	cfg, e := paths.ReadConfig()
+	checked(t, e)
+	cfg.Preferences.AutoClean.Enabled = true
+	checked(t, paths.SaveConfig(cfg))
+	checked(t, p.ExecuteAutoLocked(t.Context(), paths, policy, cfg.Scope()))
+	if _, e := os.Stat(f); e != nil || p.Success != 0 || !strings.Contains(i.Result.Error, "数据库") {
+		t.Fatal(e, i.Result)
+	}
+}
