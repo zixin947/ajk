@@ -241,7 +241,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -254,6 +254,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
   const state = {
+    ...(star && { star: { starred: false, dismissed: false, ...star } }), // only a newer backend, on the Mac, knows of it
     update: update && { status: "idle", version: "", checkedAt: "", done: 0, total: 0, error: "", ...update },
     schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
     result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
@@ -421,6 +422,16 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     settings(patch) { const { agents, autoClean: rules, personalFolders, ...rest } = patch; if (personalFolders !== undefined) { state.settings.personalFolders.enabled = personalFolders; elsewhere(); } if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
     "auto-clean"({ action }) { if (action !== "cancel") throw refuse(400, "action", "操作无效"); state.settings.autoClean.preview = null; return bump(); },
     reveal: () => state,
+    // gh: whether the one on this computer gets it done. web: whether a browser opens. broken: AJK itself fails.
+    async star({ action }) {
+      if (!state.star) throw refuse(404, "missing", "接口不存在");
+      if (!["star", "open", "dismiss"].includes(action)) throw refuse(400, "action", "未知操作");
+      await new Promise((done) => setTimeout(done, action === "star" ? starMs : 0));
+      if (broken) throw refuse(500, "config", "配置不可读");
+      const ok = action === "star" ? gh : action === "open" ? web : true, next = { ...state.star, ...(ok && { [action === "star" ? "starred" : "dismissed"]: true }) };
+      if (next.starred !== state.star.starred || next.dismissed !== state.star.dismissed) { state.star = next; state.rev++; }
+      return { ...state.star, ok };
+    },
     // Answers at once. What happens next is read from progress, like the real one.
     update({ action }) {
       const u = state.update;

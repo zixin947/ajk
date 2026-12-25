@@ -5,12 +5,13 @@ import { inApp, shell } from "../api.js";
 import { logo } from "../logos.js";
 import { store, send } from "../store.js";
 import { updateRow } from "../update.js";
+import { starRow } from "../star.js";
 
 const GB = 1e9;
 const rules = ({ enabled, intervalDays, idleDays }) => ({ enabled, intervalDays, idleDays });
 
 export function settingsView() {
-  const fresh = updateRow();
+  const fresh = updateRow(), star = starRow();
   let seen = "";
   const save = (patch, control, back) => send("settings", patch).catch(() => { if (control.set) control.set(back); else control.checked = back; });
   const choice = (options, value, patch, label) => { const seg = segmented(options, value, (v) => save(patch(v), seg, value), label); return seg; };
@@ -77,7 +78,7 @@ export function settingsView() {
 
   function draw() {
     const s = store.state.settings || {}, updates = store.state.update && s.updates;
-    const key = JSON.stringify([s, store.state.version, Boolean(updates), document.documentElement.lang]);
+    const key = JSON.stringify([s, store.state.version, Boolean(updates), Boolean(store.state.star), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     const at = el.scrollTop;
@@ -105,14 +106,16 @@ export function settingsView() {
         auto.enabled && auto.skipped ? row(t("auto.skipped"), skipped(auto.skipped)) : auto.enabled && auto.lastRunAt && row(t("auto.last"), "", h("span", { class: "num" }, clock(auto.lastRunAt)))),
       section(t("set.about"), "", row(t("set.version"), t("set.local"), h("span", { class: "num" }, store.state.version)),
         updates && fresh.el,
-        updates && row(t("up.auto"), t("up.autoSub"), toggle(updates.auto, (auto, input) => save({ updates: { auto } }, input, updates.auto), t("up.auto")))),
+        updates && row(t("up.auto"), t("up.autoSub"), toggle(updates.auto, (auto, input) => save({ updates: { auto } }, input, updates.auto), t("up.auto"))),
+        store.state.star && star.el),
     ]));
     el.scrollTop = at;
   }
   return {
     el,
-    update(change) { if (change.full) draw(); fresh.draw(); },
-    shown() { draw(); fresh.draw(); },
+    update(change) { if (change.full) draw(); fresh.draw(); star.draw(); },
+    shown() { draw(); fresh.draw(); star.draw(); },
+    left: star.left,
     // Where a click on "new version" leads.
     reveal() { fresh.el.scrollIntoView({ block: "center" }); fresh.el.focus({ preventScroll: true }); },
   };

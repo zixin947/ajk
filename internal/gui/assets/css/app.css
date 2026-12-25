@@ -62,7 +62,7 @@ ul { list-style: none; }
 .tool:disabled { opacity: .45; }
 .tool:active:not(:disabled) { transform: scale(.92); }
 
-.seg { position: relative; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
+.seg { position: relative; isolation: isolate; display: inline-flex; padding: 2px; border-radius: 9px; background: var(--track); }
 .seg button { position: relative; z-index: 1; height: 26px; padding: 0 12px; border-radius: 7px; color: var(--ink-3); white-space: nowrap; transition: color .18s, transform .12s var(--ease); }
 .seg button:active:not(:disabled) { transform: scale(.96); }
 /* It shrinks away from a pointer at its very edge. The press has to end where it
@@ -141,6 +141,22 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .skips { background: var(--card); }
 .skips .why { color: var(--ink-2); }
 .say { color: var(--ink-2); font-size: 12px; }
+/* Asked once under the result: a line, not a window */
+.star-ask { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .26s var(--ease), opacity .2s; }
+.star-ask.open { grid-template-rows: 1fr; opacity: 1; }
+.star-ask > .clip { min-height: 0; overflow: hidden; }
+.star-line { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 8px 12px; margin-top: 4px; padding: 9px 9px 9px 16px; }
+.star-line p { flex: 1 1 200px; min-width: 0; }
+.star-line .controls { margin-left: auto; }
+.btn[aria-disabled="true"] { opacity: .55; }
+.mark-star { flex: none; overflow: visible; color: var(--ink-3); transition: color .2s; }
+.mark-star path { transform-box: fill-box; transform-origin: center; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.mark-star .rim { fill: none; }
+.mark-star .light { fill: currentColor; stroke: none; opacity: 0; }
+.mark-star.lit { color: var(--star); }
+.mark-star.lit .light { opacity: 1; }
+.mark-star.going .rim { animation: breathe 1.2s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .3; } }
 /* Where files are. The path is looked up by hand, so none of it is cut off. */
 .place { display: flex; align-items: center; gap: 10px; margin: 5px 0; padding: 5px 5px 5px 10px; border-radius: 8px; background: var(--control); }
 .failures .place { background: var(--card); }
@@ -336,7 +352,9 @@ span.hint { color: var(--ink-3); font-size: 12px; }
 .adder > .icon { color: var(--ink-3); }
 .controls { flex: none; display: flex; gap: 4px; }
 .controls:empty { display: none; }
-.update { outline: none; }
+:is(.update, .setting.star) { outline: none; }
+.setting.star .name { white-space: normal; }
+.setting.star .btn { flex: none; }
 .load { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--control); overflow: hidden; }
 .load i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width .35s linear; }
 .btn.news { background: var(--control-hover); height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; }

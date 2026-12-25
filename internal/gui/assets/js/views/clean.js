@@ -8,6 +8,7 @@ import { logo, common, outdated, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { confirmStop, heldBy } from "../stop.js";
 import { command, left } from "../place.js";
+import { askLine } from "../star.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
 const toolOf = new Map(); // which tool a cache belongs to, once it is out of the list
@@ -35,7 +36,8 @@ export function cleanView() {
   const top = h("section", { class: "summary" });
   const list = h("div", { class: "lists" });
   const dock = h("div", { class: "dock", hidden: true });
-  const el = h("main", { class: "view clean", id: "view" }, h("div", { class: "column" }, top, list), dock);
+  const ask = askLine(() => top.querySelector(".actions .btn"));
+  const el = h("main", { class: "view clean", id: "view" }, h("div", { class: "column" }, h("div", {}, top, ask.el), list), dock);
 
   let items = [], branches = [], idx, chosen = new Set(), rows = [], seen = null;
   let board = null, handoff;
@@ -627,6 +629,7 @@ export function cleanView() {
     }
     if (store.state.scan?.status !== "running") board = null;
     summary();
+    ask.draw();
     lists();
     if (on) [...list.querySelectorAll("[data-keep]")].find((b) => b.dataset.keep === on)?.focus({ preventScroll: true });
     el.classList.toggle("locked", store.state.run?.status === "running");
@@ -640,6 +643,7 @@ export function cleanView() {
     el,
     update(change) { if (change.progress) live?.(); else if (store.state !== seen) draw(); },
     shown() { redraw(); el.scrollTop = ui.scroll; },
+    left: ask.left,
     find() { search.focus(); search.select(); },
   };
 }

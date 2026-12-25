@@ -210,6 +210,14 @@ export function fade(box, close) {
   box.animate([{ transform, opacity }, { transform: "scale(.985)", opacity: 0 }], timing).finished.then(gone, gone);
 }
 
+// A star lights up: the light spreads from the middle, and it gives one small hop.
+export function light(star) {
+  star.classList.add("lit");
+  if (calm() || document.hidden) return;
+  star.animate([{ transform: "scale(.72) rotate(-16deg)" }, { transform: "scale(1.2) rotate(5deg)", offset: 0.5 }, { transform: "none" }], { duration: 460, easing: "ease-out" });
+  star.querySelector(".light").animate([{ transform: "scale(0)" }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" });
+}
+
 // Changes what a box holds, and lets it grow or shrink to fit.
 export function grow(box, change, fresh) {
   const from = box.offsetHeight;

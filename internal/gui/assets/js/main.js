@@ -18,6 +18,7 @@ const makers = { clean: cleanView, history: historyView, settings: settingsView 
 let views = {}, current = "clean", language = "", nav, rescan, banner, fresh;
 
 function open(name, focus) {
+  if (name !== current) views[current]?.left?.();
   current = name;
   nav?.set(name);
   if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
@@ -75,7 +76,7 @@ subscribe((change) => {
     else if (!store.state) add(app, [h("div", { class: "banner", role: "alert" }, icon("warn", 16), h("span", {}, change.offline))]);
     return;
   }
-  if (banner) banner.hidden = true;
+  if (banner && !store.offline) banner.hidden = true;
   if (document.documentElement.lang !== language) { build(); wake(); return; }
   chrome();
   (panel ? views.panel : views[current]).update(change);

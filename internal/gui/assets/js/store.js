@@ -84,6 +84,9 @@ export async function send(path, body, { quiet, signal } = {}) {
   }
 }
 
+// Part of the state came with an answer of its own, or something under way has ended.
+export function note(part) { Object.assign(store.state, part); emit({ part: true }); }
+
 // The answer can take a moment. Asking again meanwhile would only be refused.
 let asked = false;
 // A scan the page starts by itself may reuse what was measured a while ago.
