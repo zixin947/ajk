@@ -196,14 +196,14 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [] } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
   // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
   const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
   const token = "test-token";
-  let plan = null, check = null, halt = () => {};
+  let plan = null, check = null, halt = () => {}, finish = () => {};
   const calls = [];
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
@@ -266,8 +266,10 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       const steps = Math.max(8, Math.round(scanMs / 300));
       const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       step && step.unref(); // a test may be over before the scan is
-      const end = setTimeout(() => { clearInterval(step); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; }, scanMs);
-      end.unref();
+      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; };
+      // With untilTold the scan goes on, however slow the machine is, until the test calls finish().
+      const end = untilTold ? 0 : setTimeout(finish, scanMs);
+      end && end.unref();
       halt = () => { clearInterval(step); clearTimeout(end); if (state.scan.status === "running") { state.scan = idle(); state.rev++; } };
       return bump();
     },
@@ -420,7 +422,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, close: () => { server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, finish: () => finish(), close: () => { server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

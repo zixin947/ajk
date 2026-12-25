@@ -22,19 +22,24 @@ test("a slow answer to the first scan does not start, or complain about, a secon
 });
 
 test("the first scan fills the page with projects before their sizes are known", async () => {
-  const { page, done } = await visit({ scanned: false, scanMs: 4000 });
+  const { page, server, done } = await visit({ scanned: false, scanMs: 2400, untilTold: true });
   await page.locator(".board .group", { hasText: "ledger-engine" }).waitFor();
   assert.equal(await page.locator(".board input").count(), 0, "nothing can be ticked yet");
   assert.equal(await page.locator(".dock").isVisible(), false);
   await page.locator(".board .measured", { hasText: "ledger-engine" }).waitFor();
   const top = await page.locator(".board .group .name").first().textContent();
   assert.equal(top, "ledger-engine", "the largest one known so far is first");
-  const before = await page.locator(".board").first().evaluate((e) => e.getBoundingClientRect().top);
-  const side = () => page.locator(".summary .face").evaluate((e) => e.offsetLeft + e.offsetWidth), was = await side();
+  // Found and measured in one go. The page may be drawn again at any moment, and
+  // a mark that has just been replaced lies nowhere.
+  const lie = (list) => page.evaluate((list) => { const mark = document.querySelector(".summary .face"); return { side: mark.offsetLeft + mark.offsetWidth, top: document.querySelector(list).getBoundingClientRect().top }; }, list);
+  const before = await lie(".board");
+  assert.ok(before.side > 0);
+  assert.equal(server.state.scan.status, "running", "all of this was seen before the end");
+  server.finish();
   await page.locator(".dock-in").waitFor();
-  assert.equal(await side(), was, "the mark stays where it is");
-  const after = await page.locator(".lists .card").first().evaluate((e) => e.getBoundingClientRect().top);
-  assert.ok(Math.abs(before - after) < 2, `the list moved from ${before} to ${after}`);
+  const after = await lie(".lists .card");
+  assert.equal(after.side, before.side, "the mark stays where it is");
+  assert.ok(Math.abs(before.top - after.top) < 2, `the list moved from ${before.top} to ${after.top}`);
   assert.match(await dock(page).textContent(), /已选 8 项12\.0 GB/);
   await done();
 });
