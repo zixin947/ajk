@@ -118,6 +118,24 @@ test("while the tool is running its caches wait, and say what to end first", asy
   }
 });
 
+test("each reason the check of the packages gives stands on its row, in the language of the page", async () => {
+  const whys = ["无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "无法核实 Cargo 包解包标记或清单", "无法核实 Cargo Git 检出标记", "无法核实包的 Git 检出状态", "Cargo 缓存外层含未知文件或目录", "Swift 检出目录含额外内容", "包目录含符号链接", "缓存目录跨设备", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied"];
+  const one = builds().find((i) => i.project.name === "Lantern");
+  const items = whys.map((why, n) => ({ ...one, id: `why${n}`, path: `/Users/sam/Library/Developer/Xcode/DerivedData/Lantern${n}-a`, project: { root: `/Users/sam/code/Lantern${n}.xcodeproj`, name: `Lantern${n}`, agents: null }, deleteMode: "report-only", protected: why }));
+  for (const lang of ["zh", "en"]) {
+    const { page, done } = await visit({ items, lang });
+    try {
+      const box = await open(page);
+      for (const [n, why] of whys.entries()) {
+        const said = await row(page, `why${n}`).locator(".why").innerText();
+        assert.ok(said.length > 10, why);
+        assert.doesNotMatch(said, lang === "en" ? /[一-鿿]/ : /状态未知|检出|跨设备|远端|嵌套|普通目录|denied/, why);
+      }
+      assert.equal(await box.locator("input[type=checkbox]").count(), 0);
+    } finally { await done(); }
+  }
+});
+
 test("names and folders of projects stay text", async () => {
   const nasty = `<img src=x onerror="window.hacked=1">`, one = builds().find((i) => i.project.name === "Lantern");
   const { page, done } = await visit({ items: [one, { ...one, id: "odd", path: `/Users/sam/Library/Developer/Xcode/DerivedData/${nasty}-a`, project: { root: `/Users/sam/${nasty}.xcodeproj`, name: nasty, agents: null } }, { ...one, id: "why", deleteMode: "report-only", protected: nasty }] });

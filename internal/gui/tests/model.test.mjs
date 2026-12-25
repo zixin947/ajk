@@ -126,12 +126,12 @@ test("why something of an agent's own was left alone is said plainly, and whole"
 });
 
 test("why a cache AJK deletes by itself was left alone is said plainly, and whole", () => {
-  const whys = ["Cargo 正在运行", "Xcode 正在运行", "Xcode 运行状态未知", "仅显示占用", "仅报告项不可删除", "无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "Xcode 构建数据最近七天有变化", "缓存目录跨设备", "Cargo 缓存外层含未知文件或目录", "Cargo 包目录外有额外文件", "Cargo 下载缓存含非 crate 文件", "无法核实 Cargo Git 检出标记", "无法核实 Cargo 包解包标记或清单", "无法确认 Swift 包目录", "包目录不是本地真实目录", "包目录含符号链接", "包目录跨设备或含非普通文件", "无法核实包的 Git 检出状态", "Swift 检出目录含额外内容", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "context deadline exceeded"];
+  const whys = ["Cargo 正在运行", "Xcode 正在运行", "Xcode 运行状态未知", "仅显示占用", "仅报告项不可删除", "无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "Xcode 构建数据最近七天有变化", "缓存目录跨设备", "Cargo 缓存外层含未知文件或目录", "Cargo 包目录外有额外文件", "Cargo 下载缓存含非 crate 文件", "无法核实 Cargo Git 检出标记", "无法核实 Cargo 包解包标记或清单", "无法确认 Swift 包目录", "包目录不是本地真实目录", "包目录含符号链接", "包目录跨设备或含非普通文件", "无法核实包的 Git 检出状态", "Swift 检出目录含额外内容", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied", "open /Users/sam/.cargo/registry/src: operation not permitted", "context deadline exceeded"];
   for (const lang of ["zh", "en"]) {
     setLang(lang);
     for (const why of whys) {
       assert.notEqual(reason(why)[0], why);
-      assert.doesNotMatch(reason(why)[0], lang === "en" ? /[一-鿿]/ : /状态未知|检出|跨设备|远端|deadline/, why);
+      assert.doesNotMatch(reason(why)[0], lang === "en" ? /[一-鿿]/ : /状态未知|检出|跨设备|远端|嵌套|普通目录|denied|permitted|deadline/, why);
     }
     for (const id of ["cargo-registry-cache", "cargo-registry-src", "cargo-checkouts", "gradle", "playwright"]) { assert.notEqual(toolName(id), id); assert.ok(toolNote(id).length > 10, id); }
     assert.notEqual(toolName("xcode-derived"), "xcode-derived");
