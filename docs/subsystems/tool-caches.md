@@ -22,3 +22,5 @@ npm 和 T3 只量 `_cacache`，另列 `_npx`。旧快照中的 npm 父目录行�
 
 - [uv](https://docs.astral.sh/uv/reference/cli/#uv-cache-prune) 只识别 `~/.cache/uv`。核对 `uv cache dir` 后仅调用 `uv cache prune --offline --cache-dir <路径>`。检测到 uv、uvx 或进程检查失败时跳过。prune 没有预报释放字节数的选项，展示总占用，计划不计入，执行前后重新测量差值。
 - [Homebrew](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 只统计 `~/Library/Caches/Homebrew`。cleanup 的范围包括旧版本软件和锁文件，官方 dry-run 不能生成可交给执行命令的固定清单，缓存前后差值也无法核对安装目录释放量。因此只显示，不执行 brew，指定 ID 或改变删除模式也不能清理。
+
+macOS 的 npm 拆分改变了统计范围，趋势从升级后第一次完整扫描重新积累，不与旧口径比较。
