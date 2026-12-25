@@ -166,11 +166,30 @@ func (s *scanner) unavailableMain(path string) bool {
 	if realDir(filepath.Join(main, ".git")) {
 		return false
 	}
-	if missingLocal(s.home, main) || missingLocal(s.home, filepath.Join(main, ".git")) {
+	if missingRepository(s.home, main) {
 		s.reportTree(path, main, "missing-main", "原位置找不到主仓库，工作区可能是唯一副本")
 	}
 	return true
 }
+
+// A missing .git alone does not prove that the repository is gone. A bare
+// repository stores its metadata directly in main. Even a partial layout or
+// a failed lookup is enough to withhold the missing-main diagnosis.
+func missingRepository(home, main string) bool {
+	if missingLocal(home, main) {
+		return true
+	}
+	if !missingLocal(home, filepath.Join(main, ".git")) {
+		return false
+	}
+	for _, marker := range []string{"HEAD", "objects", "refs", "packed-refs", "config", "commondir", "gitdir", "worktrees", "reftable"} {
+		if _, err := os.Lstat(filepath.Join(main, marker)); !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
+}
+
 func lockText(path string) string {
 	var b strings.Builder
 	n := 0
