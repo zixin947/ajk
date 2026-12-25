@@ -40,7 +40,7 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 
 按 [Cargo registry 实现](https://github.com/rust-lang/cargo/blob/master/src/cargo/sources/registry/mod.rs) 和 [Git 检出结构](https://doc.rust-lang.org/stable/nightly-rustc/cargo/sources/git/source/struct.GitSource.html) 验证缓存，路径均相对 ~/.cargo。
 
-- registry/src 只接受注册表目录下有 Cargo.toml 和普通 .cargo-ok（JSON 的 v 为 1）的包名加版本目录。只有这个范围内的发布文件允许带证书、日志或数据库等名称。该标记表示 Cargo 完成解包，不证明每个文件此后都未修改。
+- registry/src 只接受注册表目录下有 Cargo.toml 和普通 .cargo-ok（JSON 的 v 为 1、精确的 ok 两字节或空文件），且清单的包名与版本匹配目录名的包名加版本目录。只有这个范围内的发布文件允许带证书、日志或数据库等名称。[Cargo 的 unpack_package 与 LockMetadata](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/registry/mod.rs.html) 说明 1.34 前标记为空，后来写入 ok，1.71 改用 JSON。空文件也可能表示中断，Cargo 会删除旧目录并重新解包。标记不证明文件此后未变，缺标记、其他内容或无法核实清单时仍保护。
 - registry/cache 只接受注册表目录下的包名加版本 .crate 普通文件。额外文件、跨设备、链接或无法检查时整项只读。
 - git/checkouts 只接受仓库名加哈希下与 HEAD 匹配的短提交号目录。根据 [Cargo Git 检出标记](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/git/utils.rs.html) 要求空的普通 .cargo-ok。只允许检出根的 .git 目录，检查本地引用及 HEAD、索引和工作区。忽略规则不豁免多余文件。
 

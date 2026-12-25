@@ -44,14 +44,27 @@ func TestRegistryPackages(t *testing.T) {
 	h, _ := filepath.EvalSymlinks(testenv.Home(t))
 	root := filepath.Join(h, ".cargo/registry/src")
 	pkg := filepath.Join(root, registryName, "ring-0.17.8")
-	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), "[package]")
+	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), `[package]
+name = "ring"
+version = "0.17.8"`)
 	for _, n := range packageExamples {
 		fixtureFile(t, filepath.Join(pkg, n), "published")
 	}
 	checkPackageItem(t, h, false)
 	ok := filepath.Join(pkg, ".cargo-ok")
+	for _, mark := range []string{"ok", "", "ok\n", "bad", `{"v":2}`} {
+		fixtureFile(t, ok, mark)
+		checkPackageItem(t, h, mark == "ok" || mark == "")
+	}
 	fixtureFile(t, ok, "ok")
+	manifest := filepath.Join(pkg, "Cargo.toml")
+	fixtureFile(t, manifest, `[package]
+name="another"
+version="0.17.8"`)
 	checkPackageItem(t, h, false)
+	fixtureFile(t, manifest, `[package]
+name="ring"
+version="0.17.8"`)
 	fixtureFile(t, ok, `{"v":1}`)
 	i := checkPackageItem(t, h, true)
 	fixtureFile(t, ok, `{"v":2}`)

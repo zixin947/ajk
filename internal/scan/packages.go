@@ -1,10 +1,12 @@
 package scan
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"github.com/zixin947/ajk/internal/safety/check"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -130,10 +132,7 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 		}
 		ok := filepath.Join(path, ".cargo-ok")
 		if i.Tool == "cargo-registry-src" {
-			var mark struct {
-				V int `json:"v"`
-			}
-			if !crateName.MatchString(d.Name()) || !marker(path, "Cargo.toml") || json.Unmarshal([]byte(pointer(ok)), &mark) != nil || mark.V != 1 {
+			if !crateName.MatchString(d.Name()) || !cargoSourceMark(ok) || !cargoManifest(path) {
 				return errors.New("无法核实 Cargo 包解包标记或清单")
 			}
 			return nil
@@ -154,4 +153,78 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// Cargo's unpack_package recreates older extractions. Only recognize the
+// documented historical forms, never a failed read or an unknown version.
+func cargoSourceMark(path string) bool {
+	st, e := os.Lstat(path)
+	if e != nil || !st.Mode().IsRegular() || st.Size() > 8192 {
+		return false
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	b, e := io.ReadAll(io.LimitReader(f, 8193))
+	if e != nil || int64(len(b)) != st.Size() {
+		return false
+	}
+	if len(b) == 0 || string(b) == "ok" {
+		return true
+	}
+	var m struct {
+		V uint32 `json:"v"`
+	}
+	return json.Unmarshal(b, &m) == nil && m.V == 1
+}
+
+// Published Cargo manifests normally have a normalized [package] table.
+// Reject unfamiliar syntax rather than interpreting arbitrary TOML.
+func cargoManifest(dir string) bool {
+	if !marker(dir, "Cargo.toml") {
+		return false
+	}
+	f, e := os.Open(filepath.Join(dir, "Cargo.toml"))
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	s := bufio.NewScanner(io.LimitReader(f, 64<<10))
+	var name, version string
+	inPackage := false
+	for s.Scan() {
+		l := strings.TrimSpace(s.Text())
+		if strings.HasPrefix(l, "[") {
+			if inPackage {
+				break
+			}
+			inPackage = l == "[package]"
+		}
+		if !inPackage {
+			continue
+		}
+		k, v, ok := strings.Cut(l, "=")
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		k = strings.TrimSpace(k)
+		if k != "name" && k != "version" {
+			continue
+		}
+		if len(v) < 3 || v[0] != v[len(v)-1] || v[0] != '"' && v[0] != 39 {
+			return false
+		}
+		if k == "name" {
+			name = v[1 : len(v)-1]
+		} else {
+			version = v[1 : len(v)-1]
+		}
+		if name != "" && version != "" {
+			return name+"-"+version == filepath.Base(dir)
+		}
+	}
+	return false
 }

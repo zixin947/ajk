@@ -23,7 +23,9 @@ func TestDirectToolScope(t *testing.T) {
 	}
 	fixtureFile(t, filepath.Join(h, ".cargo/registry/cache", registryName, "oauth-1.0.0.crate"), "data")
 	pkg := filepath.Join(h, ".cargo/registry/src", registryName, "oauth-1.0.0")
-	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), "[package]")
+	fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), `[package]
+name = "oauth"
+version = "1.0.0"`)
 	fixtureFile(t, filepath.Join(pkg, ".cargo-ok"), `{"v":1}`)
 	fixtureFile(t, filepath.Join(pkg, "src/token.rs"), "data")
 	checkoutFixture(t, h, false)
