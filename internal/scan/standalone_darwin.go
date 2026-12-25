@@ -10,11 +10,42 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-func init() { standaloneTargets = codexReleases }
+func init() {
+	standaloneTargets = codexReleases
+	releaseBoundary = codexBoundary
+}
+
+// Use birth time, not the mutable timestamp of the containing directory.
+// Finder can update directory times by adding .DS_Store. File ctime still
+// detects an edit followed by restoration of the original mtime.
+func codexBoundary(root string) (func(fs.DirEntry) bool, error) {
+	alias, e := os.Lstat(filepath.Join(root, "codex"))
+	if e != nil || alias.Mode()&fs.ModeSymlink == 0 {
+		return nil, errors.New("缺少安装链接")
+	}
+	ts := alias.Sys().(*syscall.Stat_t).Birthtimespec
+	if ts.Sec <= 0 {
+		return nil, errors.New("无法核实安装时间")
+	}
+	installed := time.Unix(ts.Sec, ts.Nsec)
+	return func(d fs.DirEntry) bool {
+		info, e := d.Info()
+		if e != nil {
+			return false
+		}
+		st := info.Sys().(*syscall.Stat_t)
+		born, changed := st.Birthtimespec, st.Ctimespec
+		if born.Sec <= 0 || time.Unix(born.Sec, born.Nsec).After(installed) {
+			return false
+		}
+		return d.IsDir() || changed.Sec > 0 && !time.Unix(changed.Sec, changed.Nsec).After(installed) && !info.ModTime().After(installed)
+	}, nil
+}
 
 var codexVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-alpha(\.[0-9]+){0,2}|-beta(\.[0-9]+)?)?$`)
 

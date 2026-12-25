@@ -2,7 +2,6 @@ package scan
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"io/fs"
 	"os"
@@ -11,19 +10,8 @@ import (
 	"strings"
 )
 
-// Relative paths from the official macOS standalone archive. The installer
-// also adds one "codex" symlink, whose target is checked independently.
-//
-//go:embed codex-layout.txt
-var codexLayout string
-
-var codexPaths = func() map[string]bool {
-	paths := map[string]bool{}
-	for _, name := range strings.Fields(codexLayout) {
-		paths[name] = true
-	}
-	return paths
-}()
+// The macOS installer creates its alias last, after extraction and chmod.
+var releaseBoundary func(string) (func(fs.DirEntry) bool, error)
 
 var chromiumEntry = regexp.MustCompile(`^(index|data_([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])|f_[0-9a-f]{6,7}|[a-f0-9]{16}_[01s]|todelete_[a-f0-9]{16}_[01s]_[0-9]+)$`)
 
@@ -64,11 +52,11 @@ func (i *Item) checkLayout(ctx context.Context) error {
 		}
 		for _, d := range entries {
 			switch d.Name() {
-			case "Build", "Logs", "Index.noindex", "SourcePackages":
+			case "Build", "Logs", "Index.noindex", "SourcePackages", "Index", "SymbolCache", "TextIndex", "XCBuildData":
 				if d.IsDir() {
 					continue
 				}
-			case "info.plist":
+			case "info.plist", ".DS_Store", "OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist":
 				if d.Type().IsRegular() {
 					continue
 				}
@@ -87,11 +75,21 @@ func (i *Item) checkLayout(ctx context.Context) error {
 		cache, _, _ = strings.Cut(cache[1:], ".ajk-deleting-")
 	}
 	reason := errors.New("网页缓存含不认识的文件、目录或链接")
-	if codex {
-		reason = errors.New("Codex 发行目录含不认识的文件、目录或链接")
-	}
+
 	if !realDir(i.Path) {
 		return reason
+	}
+	var original func(fs.DirEntry) bool
+	if codex {
+		reason = errors.New("Codex 发行目录含不认识的文件、目录或链接")
+		if releaseBoundary == nil {
+			return reason
+		}
+		var err error
+		original, err = releaseBoundary(i.Path)
+		if err != nil {
+			return reason
+		}
 	}
 	return filepath.WalkDir(i.Path, func(p string, d fs.DirEntry, e error) error {
 		if ctx.Err() != nil {
@@ -114,17 +112,30 @@ func (i *Item) checkLayout(ctx context.Context) error {
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return reason
 		}
+		if d.Name() == ".DS_Store" && d.Type().IsRegular() {
+			return nil
+		}
 		if desktop {
 			if !chromiumPath(cache, rel, d.IsDir()) {
 				return reason
 			}
-		} else {
-			if d.IsDir() {
-				rel += "/"
-			}
-			if !codexPaths[rel] {
+			return nil
+		}
+		first, _, nested := strings.Cut(rel, "/")
+		switch first {
+		case "bin", "codex-path", "codex-resources":
+			if !nested && !d.IsDir() {
 				return reason
 			}
+		case "codex-package.json":
+			if nested || d.IsDir() {
+				return reason
+			}
+		default:
+			return reason
+		}
+		if !original(d) {
+			return errors.New("Codex 发行目录含安装后新增或改动的文件")
 		}
 		return nil
 	})

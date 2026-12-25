@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
@@ -28,6 +29,23 @@ func TestPackageLayouts(t *testing.T) {
 			for _, file := range tc.files {
 				fixtureFile(t, filepath.Join(i.Path, file), "data")
 			}
+			if i.Kind == scan.AgentVersion {
+				if err := os.Symlink("bin/codex", filepath.Join(i.Path, "codex")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if e := i.CheckPackages(t.Context()); e != nil {
+				t.Fatal(e)
+			}
+			fixtureFile(t, filepath.Join(i.Path, ".DS_Store"), "finder")
+			if e := i.CheckPackages(t.Context()); e != nil {
+				t.Errorf("finder: %v", e)
+			}
+			if i.Tool == "xcode-derived" {
+				for _, name := range []string{"OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist", "Index/DataStore/test", "SymbolCache/data", "TextIndex/data", "XCBuildData/data"} {
+					fixtureFile(t, filepath.Join(i.Path, name), "data")
+				}
+			}
 			if e := i.CheckPackages(t.Context()); e != nil {
 				t.Fatal(e)
 			}
@@ -42,6 +60,21 @@ func TestPackageLayouts(t *testing.T) {
 				}
 				if e := os.Remove(extra); e != nil {
 					t.Fatal(e)
+				}
+			}
+			if i.Kind == scan.AgentVersion {
+				f := filepath.Join(i.Path, "bin/codex")
+				old, e := os.Stat(f)
+				if e != nil {
+					t.Fatal(e)
+				}
+				time.Sleep(2 * time.Millisecond)
+				fixtureFile(t, f, "edit")
+				if e = os.Chtimes(f, old.ModTime(), old.ModTime()); e != nil {
+					t.Fatal(e)
+				}
+				if i.CheckPackages(t.Context()) == nil {
+					t.Error("edited executable accepted")
 				}
 			}
 			link := filepath.Join(i.Path, "data_2")
