@@ -11,7 +11,7 @@ import (
 )
 
 func TestRebasedCommits(t *testing.T) {
-	for _, mode := range []string{"all", "missing", "changed", "merge", "empty", "limit"} {
+	for _, mode := range []string{"all", "mainmerge", "squash-main", "squash-topic", "missing", "changed", "merge", "empty", "limit"} {
 		t.Run(mode, func(t *testing.T) {
 			h, _ := filepath.EvalSymlinks(sandbox(t))
 			g := func(args ...string) string {
@@ -53,14 +53,31 @@ func TestRebasedCommits(t *testing.T) {
 			head := g("rev-parse", "HEAD")
 			g("switch", "main")
 			add("unrelated", "base")
-			g("cherry-pick", a)
-			if mode == "changed" {
-				add("b", "sec ond")
-			} else if mode != "missing" {
-				g("cherry-pick", b)
+			if mode == "mainmerge" || mode == "squash-main" {
+				g("switch", "-c", "other")
+				add("other", "test")
+				g("switch", "main")
+				g("merge", "--no-ff", "other", "-m", "other")
+			}
+			if mode == "squash-topic" {
+				g("switch", "test/topic")
+				g("merge", "--no-ff", "main", "-m", "sync")
+				head = g("rev-parse", "HEAD")
+				g("switch", "main")
+			}
+			if strings.HasPrefix(mode, "squash-") {
+				g("merge", "--squash", "test/topic")
+				g("commit", "-m", "squashed")
+			} else {
+				g("cherry-pick", a)
+				if mode == "changed" {
+					add("b", "sec ond")
+				} else if mode != "missing" {
+					g("cherry-pick", b)
+				}
 			}
 			got, _ := merged(t.Context(), h, head)
-			if (got == "yes") != (mode == "all") {
+			if (got == "yes") != (mode == "all" || mode == "mainmerge" || strings.HasPrefix(mode, "squash-")) {
 				t.Fatal(mode, got)
 			}
 			if mode == "all" {

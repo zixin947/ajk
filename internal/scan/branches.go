@@ -69,49 +69,18 @@ func merged(ctx context.Context, r, h string) (string, string) {
 			state = "no"
 			continue
 		}
+		// Preserve the original whole-patch proof even for non-linear histories.
+		if result := squashed(ctx, r, base, h, tip); result == "yes" {
+			return result, name
+		} else if result == "no" {
+			state = "no"
+		}
 		if runtime.GOOS == "darwin" {
-			source := linearHistory(ctx, r, base, h, 64)
-			if len(source) == 0 {
-				continue
-			}
-			if len(source) > 1 {
-				target := linearHistory(ctx, r, base, tip, 1000)
-				if len(target) == 0 {
-					continue
-				}
-				if rebased(ctx, r, base, h, tip, source, target) {
-					return "yes", name
-				}
-			}
-		}
-		files, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", base, h)
-		if e != nil || files == "" || len(files) > 128<<10 || strings.Count(files, "\x00") > 4096 {
-			continue
-		}
-		paths := strings.Split(strings.TrimSuffix(files, "\x00"), "\x00")
-		diff, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", base, h)
-		if e != nil || diff == "" || len(diff) > 8<<20 {
-			continue
-		}
-		id, e := gitInput(ctx, r, diff+"\n", "patch-id", "--stable")
-		if e != nil || len(strings.Fields(id)) != 2 {
-			continue
-		}
-		args := []string{"log", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", "-1001", base + ".." + tip, "--"}
-		log, e := git(ctx, r, append(args, paths...)...)
-		if e != nil || len(log) > 16<<20 || strings.Count("\n"+log, "\ncommit ") > 1000 {
-			continue
-		}
-		ids, e := gitInput(ctx, r, log+"\n", "patch-id", "--stable")
-		if e != nil {
-			continue
-		}
-		for _, line := range strings.Split(ids, "\n") {
-			if strings.HasPrefix(line, strings.Fields(id)[0]+" ") {
+			if source := linearHistory(ctx, r, base, h, 64); len(source) > 1 && rebased(ctx, r, base, h, tip, source) {
 				return "yes", name
 			}
 		}
-		state = "no"
+
 	}
 	return state, name
 }
@@ -238,11 +207,11 @@ func linearHistory(ctx context.Context, repo, base, tip string, limit int) []str
 }
 
 // Compare full commits, not just the paths touched on the topic branch.
-// Each matching patch consumes one target commit in the same order.
-func rebased(ctx context.Context, repo, base, head, tip string, source, target []string) bool {
+// Each matching patch consumes a distinct non-merge target commit.
+func rebased(ctx context.Context, repo, base, head, tip string, source []string) bool {
 	patches := func(to string, ids []string) []string {
-		log, err := git(ctx, repo, "log", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", base+".."+to, "--")
-		if err != nil || len(log) > 16<<20 {
+		log, err := git(ctx, repo, "log", "--no-merges", "-1001", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", base+".."+to, "--")
+		if err != nil || len(log) > 16<<20 || strings.Count("\n"+log, "\ncommit ") > 1000 {
 			return nil
 		}
 		out, err := gitInput(ctx, repo, log+"\n", "patch-id", "--verbatim")
@@ -252,12 +221,12 @@ func rebased(ctx context.Context, repo, base, head, tip string, source, target [
 		var result []string
 		for _, line := range strings.Split(out, "\n") {
 			f := strings.Fields(line)
-			if len(f) != 2 || len(result) >= len(ids) || f[1] != ids[len(result)] {
+			if len(f) != 2 || !oid.MatchString(f[1]) || ids != nil && (len(result) >= len(ids) || f[1] != ids[len(result)]) {
 				return nil
 			}
 			result = append(result, f[0])
 		}
-		if len(result) != len(ids) {
+		if ids != nil && len(result) != len(ids) {
 			return nil
 		}
 		return result
@@ -266,13 +235,46 @@ func rebased(ctx context.Context, repo, base, head, tip string, source, target [
 	if len(want) == 0 {
 		return false
 	}
-	for _, id := range patches(tip, target) {
-		if id == want[0] {
-			want = want[1:]
-			if len(want) == 0 {
-				return ctx.Err() == nil
-			}
+	available := map[string]int{}
+	for _, id := range patches(tip, nil) {
+		available[id]++
+	}
+	for _, id := range want {
+		if available[id] == 0 {
+			return false
+		}
+		available[id]--
+	}
+	return ctx.Err() == nil
+}
+
+func squashed(ctx context.Context, r, base, h, tip string) string {
+	files, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--name-only", "-z", base, h)
+	if e != nil || files == "" || len(files) > 128<<10 || strings.Count(files, "\x00") > 4096 {
+		return "unknown"
+	}
+	paths := strings.Split(strings.TrimSuffix(files, "\x00"), "\x00")
+	diff, e := git(ctx, r, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", base, h)
+	if e != nil || diff == "" || len(diff) > 8<<20 {
+		return "unknown"
+	}
+	id, e := gitInput(ctx, r, diff+"\n", "patch-id", "--stable")
+	if e != nil || len(strings.Fields(id)) != 2 {
+		return "unknown"
+	}
+	args := []string{"log", "--no-show-signature", "--no-renames", "--no-ext-diff", "--no-textconv", "--binary", "--format=commit %H", "-p", "-1001", base + ".." + tip, "--"}
+	log, e := git(ctx, r, append(args, paths...)...)
+	if e != nil || len(log) > 16<<20 || strings.Count("\n"+log, "\ncommit ") > 1000 {
+		return "unknown"
+	}
+	ids, e := gitInput(ctx, r, log+"\n", "patch-id", "--stable")
+	if e != nil {
+		return "unknown"
+	}
+	for _, line := range strings.Split(ids, "\n") {
+		if strings.HasPrefix(line, strings.Fields(id)[0]+" ") {
+			return "yes"
 		}
 	}
-	return false
+	return "no"
 }
