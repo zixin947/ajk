@@ -73,10 +73,12 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	previous := map[string]scan.Item{}
 	repos := map[string]bool{}
 	known := map[string]scan.Branch{}
-	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool { return i.Kind == scan.ToolCache && ids[i.ID] })
+	refresh = refresh || slices.ContainsFunc(old.Items, func(i scan.Item) bool {
+		return (i.Kind == scan.ToolCache || i.Unlockable || i.AgentCleanup()) && ids[i.ID]
+	})
 	for _, v := range old.Items {
 		if ids[v.ID] {
-			if v.WorkspaceState != "" || scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
+			if v.WorkspaceState != "" && !v.Unlockable || scan.IsRecord(v) || v.DeleteMode == scan.ReportOnly {
 				return nil, "id"
 			}
 			if refresh && v.ID != fmt.Sprintf("%x", sha256.Sum256([]byte(v.Path))) {
@@ -102,7 +104,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		var hints, projects []string
 		for _, v := range previous {
 			hints = append(hints, v.Path, v.Project.Root)
-			if wholeProjects && v.Kind != scan.ToolCache {
+			if wholeProjects && v.Kind != scan.ToolCache && !v.AgentCleanup() {
 				projects = append(projects, v.Project.Root)
 			}
 		}
@@ -115,7 +117,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		next.Roots = disk.Roots
 	}
-	plan := &clean.Plan{Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
+	plan := &clean.Plan{PackageProgress: progress, Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
 	changed := []change{}
 	valid := map[string]bool{}
 	reports := map[string]bool{}
@@ -133,6 +135,9 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		if before, ok := previous[v.ID]; ok {
 			if before.Path != v.Path || before.Kind != v.Kind {
+				return nil, "scan_expired"
+			}
+			if v.Kind == scan.Worktree && (v.WorkspaceState != before.WorkspaceState || v.LockReason != before.LockReason) {
 				return nil, "scan_expired"
 			}
 			if v.Kind == scan.Worktree && (v.Head != before.Head || v.Branch != before.Branch) {

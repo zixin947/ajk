@@ -25,7 +25,8 @@ type Choice struct {
 }
 
 type Plan struct {
-	OccupancyIncomplete bool `json:"-"`
+	PackageProgress     func(int, int) `json:"-"`
+	OccupancyIncomplete bool           `json:"-"`
 	history.Summary
 	Branches     []scan.Branch `json:"branches"`
 	Schema       int           `json:"schema"`
@@ -126,6 +127,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	if len(ids) > 0 {
 		return fmt.Errorf("指定 ID 不在本次扫描结果中")
 	}
+	p.CheckSelectedPackages(ctx)
 	p.Total()
 	return nil
 }
@@ -151,6 +153,21 @@ func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy
 	return p.execute(ctx, paths, policy, io.Discard, nil, scope)
 }
 func (p *Plan) orderOutputs() {
+	// The source checks need the matching .crate until staging is complete.
+	cache := -1
+	for n, c := range p.Items {
+		if !c.Selected {
+			continue
+		}
+		switch c.Tool {
+		case "cargo-registry-cache":
+			cache = n
+		case "cargo-registry-src":
+			if cache >= 0 {
+				p.Items[cache], p.Items[n] = p.Items[n], p.Items[cache]
+			}
+		}
+	}
 	// Preserve MSBuild evidence until the sibling bin has been checked.
 	objects := map[string]int{}
 	for n, c := range p.Items {
@@ -295,4 +312,26 @@ func formatSize(n int64) string {
 		value /= 1000
 	}
 	return ""
+}
+
+// CheckSelectedPackages also handles choices made by the interactive CLI
+// after Prepare. Never hash the unselected caches during a default scan.
+func (p *Plan) CheckSelectedPackages(ctx context.Context) {
+	p.Items = slices.DeleteFunc(p.Items, func(c Choice) bool {
+		if !c.Selected {
+			return false
+		}
+		err := c.CheckPackagesWithProgress(ctx, p.PackageProgress)
+		if err == nil {
+			return false
+		}
+		c.Protected = err.Error()
+		if errors.Is(err, context.DeadlineExceeded) {
+			c.Protected = "包内容核对超时，无法确认安全"
+		}
+		c.DeleteMode = scan.ReportOnly
+		c.DefaultSelected = false
+		p.Protected = append(p.Protected, c.Item)
+		return true
+	})
 }

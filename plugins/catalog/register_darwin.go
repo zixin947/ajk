@@ -46,6 +46,7 @@ func init() {
 				{Kind: "other", Path: ".gemini/tmp", Note: "Gemini CLI 项目临时数据，包含会话记录"},
 			}
 		case "opencode":
+			p.Private = append(p.Private, ".cache/opencode")
 			p.Storage = []agent.Storage{
 				{Kind: "snapshot", Path: ".local/share/opencode/snapshot", Note: "OpenCode 文件快照"},
 				{Kind: "database", Path: ".local/share/opencode/opencode.db", Note: "OpenCode 本地数据库"},

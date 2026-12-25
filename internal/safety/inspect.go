@@ -136,7 +136,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if ctx.Err() != nil {
 		return "占用状态未知"
 	}
-	if item.WorkspaceState != "" {
+	if item.WorkspaceState != "" && (!item.MayUnlock() || i.Incomplete()) {
 		if item.Protected != "" {
 			return item.Protected
 		}
@@ -153,7 +153,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
 	}
-	if item.DeleteMode == scan.ReportOnly && item.Kind == scan.ToolCache && item.Protected != "" {
+	if item.DeleteMode == scan.ReportOnly && (item.Kind == scan.ToolCache || item.DirectCleanup()) && item.Protected != "" {
 		return item.Protected
 	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
@@ -197,7 +197,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Size.Status != "complete" {
 		return "大小未知或不完整"
 	}
-	if item.Kind == scan.ToolCache {
+	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		if !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}
@@ -207,10 +207,13 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if err := verify(item); err != nil {
 		return err.Error()
 	}
+	if reason := agentProcess(ctx, item); reason != "" {
+		return reason
+	}
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
 	}
-	partialAllowed := item.Kind == scan.ToolCache || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind.BuildLike() || item.Kind == scan.Dependency)
+	partialAllowed := item.Kind == scan.ToolCache && !item.DirectCleanup() || !item.StrictOccupancy && item.DeleteMode == scan.Permanent && item.Rebuildable && (item.Kind.BuildLike() || item.Kind == scan.Dependency)
 	if i.unknown || ctx.Err() != nil || (i.Warning != "" && !partialAllowed) {
 		return "占用状态未知"
 	}
@@ -241,7 +244,7 @@ func verify(item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() {
+	if !info.IsDir() && !(item.Kind == scan.AgentVersion && item.Agent == "claudecode" && info.Mode().IsRegular()) {
 		return errors.New("不是目录")
 	}
 	if fp != item.Fingerprint {
@@ -251,6 +254,9 @@ func verify(item scan.Item) error {
 }
 
 func inspectTree(ctx context.Context, item scan.Item) error {
+	if e := item.CheckPackages(ctx); e != nil {
+		return e
+	}
 	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -261,7 +267,13 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
-		if reason := item.EntryReason(d.Name()); reason != "" {
+		if item.Tool == "xcode-derived" {
+			info, e := d.Info()
+			if e != nil || time.Since(info.ModTime()) < 7*24*time.Hour {
+				return errors.New("Xcode 构建数据最近七天有变化")
+			}
+		}
+		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {
@@ -278,6 +290,16 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
+	if i.DirectCleanup() {
+		if !scan.AgentAllowed(p.Home, i, "") {
+			return errors.New("程序版本、入口或缓存目录已变化")
+		}
+		// Only the exact independently derived direct caches can be inside Library.
+		if i.Kind == scan.ToolCache || i.Kind == scan.AgentCache && i.Agent != "opencode" {
+			return nil
+		}
+		return (Policy{Home: p.Home, Roots: []string{filepath.Dir(i.Path)}}).Validate(i.Path)
+	}
 	if agent.Private(p.Home, i.Path) && (i.LinkedRoot == "" || !(i.Kind == scan.Worktree && i.Path == i.LinkedRoot || below(i.LinkedRoot, i.Path))) {
 		return errors.New("Agent 数据目录")
 	}

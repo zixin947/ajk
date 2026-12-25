@@ -291,8 +291,8 @@ func TestLostIgnoreBeforeDelete(t *testing.T) {
 
 func TestReportOnlyToolReasons(t *testing.T) {
 	ins := &Inspector{}
-	for _, tool := range []string{"brew", "npm", "npx"} {
-		for _, reason := range []string{"找不到所属工具", "npm 不可用或不支持清理 npx 副本", ""} {
+	for _, tool := range []string{"xcode-derived", "brew", "gradle", "playwright", "npm", "npx"} {
+		for _, reason := range []string{"无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", ""} {
 			item := scan.Item{Kind: scan.ToolCache, Tool: tool, DeleteMode: scan.ReportOnly, Protected: reason}
 			want := reason
 			if want == "" {

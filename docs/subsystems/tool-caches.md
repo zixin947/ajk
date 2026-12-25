@@ -25,4 +25,35 @@ npm 和 T3 只量 `_cacache`，另列 `_npx`。旧快照中的 npm 父目录行�
 
 macOS 的 npm 拆分改变了统计范围，趋势从升级后第一次完整扫描重新积累，不与旧口径比较。
 
+## macOS 手选目录
+
+AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径、配置、进程、占用、目录身份和内容，改名暂存后再查一次。其余工具仍按原有命令处理。直接管理项不复用六小时估算，不默认选择，不自动清理。
+
+- [Cargo Home](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 明确允许缓存重新解包或下载。只认 ~/.cargo/registry/cache、registry/src、git/checkouts，后者包含 Cargo 自身的 Git 检出。cargo、rustc、rust-analyzer 运行时跳过。离线可能构建失败。凭据、配置、bin、git/db 和自定义根均不在范围内。
+- [Apple 的 Derived Data 说明](https://developer.apple.com/library/archive/documentation/Xcode/Conceptual/RN-Xcode-Archive/Chapters/xc4_release_notes.html)。只枚举 ~/Library/Developer/Xcode/DerivedData 的直接子目录。按本项目的保守规则用 plutil 提取普通 info.plist 中的 WorkspacePath，项目或工作区名须对应目录名前缀，路径必须在家目录且父目录可验证。原位置明确不存在时单独说明。路径无法核对、统计不完整或任意内容最近七天有修改时不允许清理。执行前后再次检查 Xcode、xcodebuild、构建服务和文件时间。不调用构建脚本，不涉及 Archives、模拟器和设备支持目录。
+- [Gradle caches](https://docs.gradle.org/current/userguide/directory_layout.html) 和 [Playwright 浏览器](https://playwright.dev/docs/browsers#managing-browser-binaries) 分别只显示 ~/.gradle/caches 和 ~/Library/Caches/ms-playwright。Docker 不接入。
+- [Homebrew 下载目录](https://docs.brew.sh/Tips-and-Tricks)含重命名后的下载文件。[官方清理实现](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/cleanup.rb)区分仍被引用的文件，并给未完成下载加锁；[手册](https://docs.brew.sh/Manpage)的 prune、scrub 没有授权直接移除整个 downloads。保留只读，不运行 brew。
+
 找不到 npm 时，npm 和 npx（含 T3 变体）都按 report-only 返回，并提供 protected 原因。
+
+### Cargo 包边界
+
+按 [Cargo registry 实现](https://github.com/rust-lang/cargo/blob/master/src/cargo/sources/registry/mod.rs) 和 [Git 检出结构](https://doc.rust-lang.org/stable/nightly-rustc/cargo/sources/git/source/struct.GitSource.html) 验证缓存，路径均相对 ~/.cargo。
+
+- registry/src 只接受注册表目录下有 Cargo.toml 和普通 .cargo-ok（JSON 的 v 为 1、精确的 ok 两字节或空文件），且清单的包名与版本匹配目录名的包名加版本目录。只有这个范围内的发布文件允许带证书、日志或数据库等名称。[Cargo 的 unpack_package 与 LockMetadata](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/registry/mod.rs.html) 说明 1.34 前标记为空，后来写入 ok，1.71 改用 JSON。空文件也可能表示中断，Cargo 会删除旧目录并重新解包。标记不证明文件此后未变，缺标记、其他内容或无法核实清单时仍保护。
+- registry/cache 只接受注册表目录下的包名加版本 .crate 普通文件。额外文件、跨设备、链接或无法检查时整项只读。
+- git/checkouts 只接受仓库名加哈希下与 HEAD 匹配的短提交号目录。根据 [Cargo Git 检出标记](https://doc.rust-lang.org/stable/nightly-rustc/src/cargo/sources/git/utils.rs.html) 要求空的普通 .cargo-ok。只允许检出根的 .git 目录，检查本地引用及 HEAD、索引和工作区。忽略规则不豁免多余文件。
+
+扫描只在统计大小时检查目录结构、标记、清单和 Git 元数据是否存在，不逐个仓库运行 Git。用户勾选后，确认计划、删除前和改名暂存后分别完整核实。使用现有受限 Git 参数，[ls-tree](https://git-scm.com/docs/git-ls-tree) 和 [ls-files](https://git-scm.com/docs/git-ls-files) 核对模式、路径与索引，[hash-object --no-filters](https://git-scm.com/docs/git-hash-object) 对比原始文件，不运行仓库钩子或内容过滤器。遇到 Git 操作未完成、子模块、浅克隆、外部对象库、无法核实或超时则不清。
+
+### Xcode 的 Swift 包
+
+只在 DerivedData 已核实项目内允许 SourcePackages/checkouts/包名/.git 这个位置的普通 Git 元数据目录。其他位置的 .git 仍受保护。按 [SwiftPM 的 Git 实现](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/SourceControl/GitRepository.swift) 同时考虑普通检出和共享克隆。共享对象库只能是本项目 SourcePackages/repositories 下的同卷镜像，不接受外部或串联对象库。暂存改名后，只有受限 Git 子进程使用复核过的暂存镜像路径，不写入仓库设置。
+
+检出适用与 Cargo 相同的文件、索引和提交检查。另用 [git rev-list](https://git-scm.com/docs/git-rev-list) 核对 HEAD 和各本地引用是否都能从本地远端跟踪引用到达。不联网，不把空的远端跟踪信息当成已同步。没有充分依据、出现局部修改、未跟踪文件或未同步提交时，确认计划的 protected 列表会写明原因并排除整项。未勾选时不会为此读取检出文件内容。包以外的文件名保护、七天限制及 Xcode 进程检查继续生效。
+
+#### Cargo 源码与下载包
+
+即使时间戳没有变化也不能证明源码未改。确认、实际清理和暂存后依据 [Cargo Home 的 cache 与 src 对应关系](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 读取同一注册表下的同名 .crate。流式读取 gzip/tar，不解压到磁盘，不用压缩包内的路径打开文件。对比相对路径与 SHA-256，允许 Cargo 标记和额外的普通 .DS_Store。新增、删除、改写、归档缺失或损坏都会拒绝整项，提示包名。每包压缩和展开分别限 512 MiB、10 万条、路径总长 16 MiB，拒绝链接、路径越界和异常类型。每次 Cargo 源码核对有 90 秒基础时限，每满 32 MiB 增加 1 秒，最多 30 分钟。串行处理，可取消。三次核对都重新读取，避免复用过期结果。两项同时选择时先清源码再清下载缓存。只清下载缓存会使保留的源码失去本地比对依据，需等 Cargo 重新下载。该比对以本地归档为基准，不验证远端签名。
+
+Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQuickly-ReferencedFrameworks.index-v1、.DS_Store 与 Build、Index.noindex、Index、Logs、SourcePackages、TextIndex、SymbolCache、XCBuildData 目录。依据包括前述 Apple Derived Data 说明、[Xcode 索引输出实测](https://github.com/awslabs/aws-sdk-swift/issues/2218)、[XCLogParser 的构建日志布局](https://github.com/MobileNativeFoundation/XCLogParser)及 SwiftPM 检出布局。[旧版 Index 与 Index.noindex](https://outskirts.dev/docs/getting-started/)、[TextIndex 目录](https://onmyway133.com/posts/how-to-use-derived-data-in-xcode/) 和[含 OpenQuickly 索引、scm.plist、SymbolCache、XCBuildData 的公开目录清单](https://lightbuzz.com/realsense-macos/)补充了不同版本的名称。未核实 TestResults 是默认根目录，因此保留保护。普通 .DS_Store 不触发陌生文件保护，原七天活跃限制仍生效。构建脚本可自行决定 Build 内部文件名，仍按原产物规则保护密钥、数据库等，普通自放文件会随产物删除。

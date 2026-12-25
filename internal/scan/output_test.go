@@ -120,3 +120,19 @@ func TestLinkedReportIgnored(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCachePackageNames(t *testing.T) {
+	for _, k := range []Kind{AgentVersion, AgentCache} {
+		i := Item{Kind: k}
+		for _, n := range []string{"js-tokens", "oauth", "session.js", "login.ts", "@auth", "logs.js", "history.js", "tokenizer"} {
+			if r := i.EntryReason(n); r != "" {
+				t.Errorf("%s: %s", n, r)
+			}
+		}
+		for _, n := range []string{"auth.json", "credentials.json", "config.toml", "settings.json", "data.db", "logs.sqlite-wal", ".env", "private.key", "id_rsa", "key.pem", "events.jsonl"} {
+			if i.EntryReason(n) == "" {
+				t.Errorf("allowed %s", n)
+			}
+		}
+	}
+}

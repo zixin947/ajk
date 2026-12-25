@@ -44,7 +44,7 @@ func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root,
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
-	if item.Kind == scan.ToolCache {
+	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
 		if reason := ins.Inspect(ctx, item); reason != "" {
@@ -65,7 +65,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		result.Bytes = n
 		return result
 	}
-	if item.WorkspaceState != "" || scan.IsRecord(item) || item.Kind == scan.AgentFile {
+	if item.WorkspaceState != "" && (!item.Unlockable || !item.MayUnlock()) || scan.IsRecord(item) || item.Kind == scan.AgentFile {
 		return fail(errors.New("仅报告项不可删除"))
 	}
 	if item.Kind == scan.Worktree {
@@ -128,7 +128,13 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(e)
 			}
 		}
-		if err := scan.RemoveWorktree(ctx, p.Home, item); err != nil {
+		if err := scan.RemoveWorktree(ctx, p.Home, item, func() error {
+			ins := NewInspector(ctx, p)
+			if ins.Incomplete() || ins.Occupied(item.Path) {
+				return errors.New("工作区正在使用或占用状态未知")
+			}
+			return ctx.Err()
+		}); err != nil {
 			return fail(err)
 		}
 		result.Bytes = item.Size.Estimate()
@@ -136,7 +142,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	switch item.DeleteMode {
 	case scan.Permanent:
-		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency) {
+		if !item.Rebuildable || (!item.Kind.BuildLike() && item.Kind != scan.Dependency && !item.DirectCleanup()) {
 			return fail(errors.New("禁止直接删除"))
 		}
 	case scan.Trash:
@@ -154,6 +160,14 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
+	}
+	if item.Kind == scan.AgentVersion && item.Agent == "codex" && lockCodex != nil {
+		unlock, e := lockCodex(item.Path)
+		if e != nil {
+			result.Skipped = true
+			return fail(e)
+		}
+		defer unlock()
 	}
 	// Only cross-item reuse has a deadline. A slow fresh read is valid
 	// for this item, but cannot be carried over to the next one.
@@ -179,6 +193,15 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	checkMove := func() error {
 		err := checkCurrent()
+		if item.DirectCleanup() {
+			if err == nil {
+				err = agentRecheck(ctx, p.Home, item, "")
+			}
+			if err != nil {
+				result.Skipped = true
+			}
+			return err
+		}
 		if !item.RecoveryMatches(item.Path) {
 			result.Skipped = true
 			return errors.New(RecoveryChanged)
@@ -250,6 +273,22 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			}
 			return fail(cause)
 		}
+		if item.DirectCleanup() {
+			if err := sameStage(root, stage, staged); err != nil {
+				return stageFailure(err)
+			}
+			if err := agentRecheck(ctx, p.Home, item, staged.Path); err != nil {
+				if checkErr := sameStage(root, stage, staged); checkErr != nil {
+					return stageFailure(checkErr)
+				}
+				if restoreErr := restoreStage(root, stage, name); restoreErr != nil {
+					return stageFailure(fmt.Errorf("%w；无法恢复原名：%v", err, restoreErr))
+				}
+				result.StagingPath = ""
+				result.Skipped = true
+				return fail(err)
+			}
+		}
 		if item.Kind == scan.Dependency {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
@@ -304,7 +343,7 @@ func sameStage(root *os.Root, name string, item scan.Item) error {
 	if err != nil {
 		return err
 	}
-	if !local.IsDir() || !os.SameFile(local, actual) || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode {
+	if (!local.IsDir() && !(item.Kind == scan.AgentVersion && local.Mode().IsRegular())) || !os.SameFile(local, actual) || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode {
 		return errors.New("暂存目录身份已变化")
 	}
 	return nil

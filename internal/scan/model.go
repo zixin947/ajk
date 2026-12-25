@@ -76,6 +76,10 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	Version                string `json:"version,omitempty"`
+	Unlockable             bool   `json:"unlockable,omitempty"`
+	lockPath               string
+	lockIdentity           check.Fingerprint
 	projectLogPrefix       string
 	WorkspaceState         string            `json:"workspaceState,omitempty"`
 	LockReason             string            `json:"lockReason,omitempty"`

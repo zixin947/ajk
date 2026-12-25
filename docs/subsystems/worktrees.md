@@ -38,4 +38,12 @@ macOS 也读取扫描到的仓库的 .git/worktrees/*/gitdir，发现家目录�
 
 工作区移动、复制或反向登记错指其他工作区时，不授权移除整棵工作树。内部依赖仍按正向指针选中的 Git 索引单独检查，已跟踪或仅暂存的文件均受保护，查询失败也拒绝清理。主仓库的 .git 为有效符号链接时同样处理。
 
+macOS 在普通祖先关系之外，按 [git rev-list](https://git-scm.com/docs/git-rev-list) 核对单亲提交链，然后用 [git patch-id --verbatim](https://git-scm.com/docs/git-patch-id) 逐个比较完整补丁，保留空白差异。主题分支最多 64 个提交，目标最多 1000 个，逐提交日志每侧最多 16 MiB，沿用 3 秒总时限。每个主题补丁消耗一个不同的目标非合并提交，目标侧跳过合并节点。主题侧含合并、缺失补丁或超限时不据此放行。整体压缩合并先独立核对，不受逐提交判断限制。工作树和旧分支使用同一判断。
+
+### Claude Code 遗留锁的手动移除例外
+
+[官方工作区说明](https://code.claude.com/docs/en/worktrees)说明创建 Agent 工作区时加锁，后台会话运行时保留锁，后续清扫可释放已退出进程留下的锁，非交互退出时可能保留。静态核对 [Anthropic 官方 macOS arm64 包 2.1.358](https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.358.tgz) 中的锁解析格式，限 claude agent 或 claude session、名称、括号内 pid 和可选 start。仅限已确认双向登记的主仓库 .claude/worktrees 子目录，原文必须完整匹配，截断、控制字符或空原因均拒绝。锁文本没有签名，手工完全仿写同一格式无法仅凭文本鉴别。
+
+仅当 PID 查询明确返回 ESRCH 才继续，仍存在、PID 复用、权限或占用不明都拒绝。工作树无其他保护且占用复核通过才返回 unlockable=true。默认不选，不参与自动清理。执行前重验锁指纹、原因和进程，再用 [git worktree unlock](https://git-scm.com/docs/git-worktree) 解锁。解锁后再次检查占用并走原移除流程。失败时用原原因重新加锁，恢复失败也报告。Git 不提供原子解锁加删除操作，执行期间仍应避免并发修改。
+
 当内部依赖或产物的主仓库不可访问，扫描时即标记 Git 状态未知并取消选择。工作区和内部项仍按原规则分别显示、去重。

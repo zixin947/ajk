@@ -31,3 +31,27 @@ func TestLiveProjects(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+func TestLiveAgentCleanup(t *testing.T) {
+	items := []Item{{Kind: ToolCache}, {Kind: AgentCache, Agent: "codex"}, {Kind: AgentVersion, Agent: "cursor"}}
+	for _, done := range []map[int]int64{nil, {0: 10, 1: 20, 2: 30}} {
+		rows := liveProjects(items, done)
+		if len(rows) != 2 {
+			t.Fatal(rows)
+		}
+		for _, p := range rows {
+			switch p.Root {
+			case "agent":
+				if p.Items != 2 || p.Bytes != done[1]+done[2] || p.Kinds["agent"] != p.Bytes || p.Kinds["cache"] != 0 || len(p.Agents) != 2 {
+					t.Fatal(p)
+				}
+			case "cache":
+				if p.Items != 1 || p.Bytes != done[0] || p.Kinds["cache"] != p.Bytes || len(p.Agents) != 0 {
+					t.Fatal(p)
+				}
+			default:
+				t.Fatal(p)
+			}
+		}
+	}
+}

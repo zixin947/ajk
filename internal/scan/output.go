@@ -195,6 +195,22 @@ func (i Item) OutputValidContext(ctx context.Context) bool {
 	return ok && k == i.Kind
 }
 func (i *Item) EntryReason(name string) string {
+	if i.DirectCleanup() {
+		if i.Tool == "xcode-derived" && (name == "build.db" || name == "build.db-shm" || name == "build.db-wal") {
+			return ""
+		}
+		n := strings.ToLower(name)
+		switch n {
+		case "auth.json", "credentials.json", "credentials.toml", "login.json", "settings.json", "config.toml", "cookies", "cookies-journal", "local storage", "session storage", "indexeddb", "memory.md", "history.json", "id_rsa", "id_dsa", "id_ed25519", "id_ecdsa":
+			return "含可能的用户数据"
+		}
+		base := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(n, "-wal"), "-shm"), "-journal")
+		switch filepath.Ext(base) {
+		case ".db", ".sqlite", ".sqlite3", ".db3", ".jsonl", ".log", ".mdb", ".kdbx", ".pfx", ".der", ".gpg", ".asc", ".env":
+			return "含可能的用户数据"
+		}
+		return check.Entry(name, true)
+	}
 	if i.Kind == TestOutput {
 		n := strings.ToLower(name)
 		if filepath.Base(i.Path) == "coverage" {

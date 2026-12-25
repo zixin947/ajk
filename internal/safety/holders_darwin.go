@@ -24,11 +24,16 @@ func (i *Inspector) Occupied(path string) bool { return occupied(i.paths, path) 
 func (i *Inspector) Attach(v *scan.Item) {
 	v.Holders = nil
 	if v.WorkspaceState == "locked" {
+		v.Unlockable = false
 		v.ProgramState = "unknown"
 		if i.Occupied(v.Path) {
 			v.ProgramState = "running"
 		} else if !i.Incomplete() {
 			v.ProgramState = "stopped"
+			v.Unlockable = v.Protected == "" && v.MayUnlock()
+		}
+		if !v.Unlockable {
+			v.DeleteMode = scan.ReportOnly
 		}
 		return
 	}

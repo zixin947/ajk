@@ -20,7 +20,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
 
-- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
+- 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache、agent。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。Agent 旧版本和缓存合并到 root 为 agent 的独立行，字节数记在 kinds.agent。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
 - 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error、skipped。skipped 为布尔值，与 run.items 中同名字段相同。seq 从 1 开始，对应当时的 done。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
 
@@ -96,4 +96,10 @@ macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按
 
 macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
 
+macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组、默认不勾选，使用 permanent，不能撤销。旧快照没有这些字段时不得据缺省值推断授权。
+
+trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net、days、spike 及增量最大的 storageKind。没有可比基线时不返回对应行；项目趋势尚无日基线而 Agent 可以比较时，trend.days 为 0，projects 和 points 为空。显示突增与实际系统通知分开，后者还受提醒开关、冷却和系统权限限制。
+
 清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。
+
+核对 Cargo 源码期间，/api/progress 的 check.done、check.total 改为本阶段已核实包数与总包数。切换阶段时计数可从零重新开始。中止 /api/plan 请求会取消核对，不产生可执行计划。

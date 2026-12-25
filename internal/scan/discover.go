@@ -451,9 +451,10 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 		s.evidence()
 		s.tools()
+		s.agentCleanup()
 		for k := range s.result.Items {
 			i := &s.result.Items[k]
-			if i.Kind != ToolCache {
+			if i.Kind != ToolCache || i.DirectCleanup() {
 				continue
 			}
 			old := prior[i.Path]
@@ -597,7 +598,12 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				item.WorkspaceState = v.WorkspaceState
 				item.LockReason = v.LockReason
 				item.ProgramState = v.ProgramState
-				item.DeleteMode = ReportOnly
+				item.lockPath, item.lockIdentity = v.lockPath, v.lockIdentity
+				if v.Protected != "" || item.Protected != "" || !item.MayUnlock() {
+					item.DeleteMode = ReportOnly
+				} else {
+					item.Notice = "确认后先解除 Claude Code 遗留的锁，再移除工作区"
+				}
 				item.DefaultSelected = false
 			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto

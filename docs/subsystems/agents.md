@@ -135,3 +135,30 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 - [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
 
 Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
+
+## 手选旧版程序和可重建缓存（macOS）
+
+不从 PATH 猜安装位置，不执行 Agent 或安装脚本。只识别下列默认布局。旧版按版本排序，保留当前和前一版。当前不是最高版、入口断开、多入口不一致、构建日期重复、出现临时目录或版本不完整时不列候选。正在占用、无法核验、含疑似凭据、会话、设置、日志或数据库时不删。只手选，直接删除，无法撤销。复核时重新解析入口，检查白名单和目录内容，改名暂存后再查一次版本、进程与文件身份，若发现切换则尝试无覆盖恢复。新项不在只读汇总目录中。
+
+- **Claude Code**。[官方包 2.1.101](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.101.tgz) 的 package/cli.js 原生安装器使用数据目录的 claude/versions、缓存目录的 claude/staging 和 ~/.local/bin/claude。仅识别 ~/.local/share/claude/versions 中三段数字的普通可执行文件，检查多级入口的最终目标，暂存区非空时保留。可按[官方安装说明](https://code.claude.com/docs/en/setup)更新或指定版本重新安装，不清理 staging、锁、配置或插件。
+- **Cursor CLI**。[官方安装脚本](https://cursor.com/install) 静态核对构建 2026.12.23-045d656，先在 versions 内临时解包再切换 agent 和 cursor-agent 两个链接。仅识别 ~/.local/share/cursor-agent/versions/日期-提交号，要求两入口最终指向同一版本的 cursor-agent。官方脚本也会回收旧版本，未核实可靠的官方降级命令，不承诺可以回滚。排除桌面版、编辑器状态及未证实可重建的缓存。
+- **OpenCode**。[路径定义](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/global/index.ts)和[缺包重装逻辑](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/bun/index.ts)说明依赖可按需重装。只列 ~/.cache/opencode/node_modules，要求同级 version 和 package.json 为普通文件。进程在运行时跳过，保留清单、锁、数据库和其他数据。离线时不能立即重建。[upgrade target](https://github.com/anomalyco/opencode/blob/v1.2.0/packages/opencode/src/cli/cmd/upgrade.ts) 可请求具体版本，安装方式不同，不推断旧二进制目录。
+- **Codex**。[官方 npm 包 0.180.0](https://registry.npmjs.org/@openai/codex/-/codex-0.180.0.tgz) 的 bin/codex.js 解析平台包及 vendor，升级或降级由包管理器选择版本。没有从中确认独立可删的旧版本树或纯缓存目录，不列。
+- **Copilot CLI**。[官方安装与更新](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli)及[官方 npm 包 1.0.129](https://registry.npmjs.org/@github/copilot/-/copilot-1.0.129.tgz)的 npm-loader.js 指向平台包。未确认自更新后回退版本的完整选择规则或可单独删除的纯缓存目录，不列。
+- **Gemini CLI**。[安装方式](https://geminicli.com/docs/get-started/installation/)包括 npm、npx 等。可通过安装器选择发布版本，不能把包管理器的全局数据当作独立旧版本。其 [tmp 包含会话](https://geminicli.com/docs/cli/session-management/)，不列为可清缓存。
+
+缓存和旧版本按实际敏感文件名、数据库及其旁文件、JSONL、环境变量和密钥后缀保护。包名或源码名含 auth、token、session 等普通词不构成拦截依据。与依赖项一样识别嵌套 Git 仓库和同步目录，清理前和暂存后都再查一次。
+
+### Codex 独立安装版（macOS）
+
+依据 [OpenAI 安装脚本](https://github.com/openai/codex/blob/main/scripts/install/install.sh) 的独立发行目录与选版历史。只识别默认 ~/.codex/packages/standalone/releases，要求本地卷、current 与 selection-history 中版本和链接身份一致。按选版历史保留当前和上一次选择，不能拿版本号排序替代。逐包核对 codex-package.json、版本、平台、bin/codex 和唯一允许的 codex → bin/codex 别名，拒绝特殊文件、其他链接和跨设备内容。缺失或不一致时保守保留。安装目录锁存在时不授权，执行时还要非阻塞独占现有 install.lock。结合 ps、lsof 和原路径、暂存路径复查占用；无法排除其他用户正在用相关程序时保留。不写 current 或选版历史，不处理 daemon、npm、其他 CODEX_HOME 或其他 ~/.codex 内容。
+
+### macOS 桌面网页缓存
+
+[Electron 的 appData、userData 与 sessionData](https://www.electronjs.org/docs/latest/api/app#appgetpathname) 在 macOS 默认以 ~/Library/Application Support 和应用名定位；会话目录还含 Cookie 和本地存储，不能整体清理。只列三个直接子目录 Cache、Code Cache、GPUCache，退出应用后才能手选，拒绝链接和其他位置。目录名依据为 [Claude 官方支持](https://support.claude.com/en/articles/13947068-what-happened-to-dispatch-in-claude-cowork)、[Cursor 支持论坛](https://forum.cursor.com/t/cursor-latest-version-3-1-broken-agents-window-and-update-requests/157604)、[Codex 应用](https://developers.openai.com/codex/app/)和[公开的 macOS 路径实测](https://github.com/openai/codex/issues/24253)。后者是用户报告，与 Electron 默认路径相符，非 OpenAI 的删除指南。Local Storage、Cookies、IndexedDB、Session Storage 和其余应用目录不在白名单内。
+
+### 确认及暂存时的内容检查
+
+- Cursor 安装脚本在解包、移动之后 touch 版本目录，官方 SHA-256 校验的是下载压缩包。新增文件也会改写父目录时间，安装后没有可据以核对整个目录的持久清单。旧版 Cursor CLI 只展示占用，指定 ID 或篡改删除方式也不能清理。此限制不影响 Cursor 的桌面缓存。
+- Codex 独立版核对 [0.133.0 安装器](https://github.com/openai/codex/blob/rust-v0.133.0/scripts/install/install.sh) 与[当前安装器](https://github.com/openai/codex/blob/main/scripts/install/install.sh)。解包并设置权限后才建立 codex → bin/codex，之后移动整个目录。因此只接受 bin、codex-path、codex-resources、codex-package.json 和该链接。逐项检查创建时间，普通文件再查修改时间及状态变更时间，不得晚于链接创建时间。目录时间可因访达或暂存改名变化，不作为文件修改依据。复制、迁移或元数据改变可能触发保护；时间检查依赖原始安装链接，不能验证被重新创建链接之前的内容或检测所有缺失文件。
+- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。Codex 与网页缓存均忽略访达生成的普通 .DS_Store。识别路径不等于验证文件内容。OpenCode 的 node_modules 保留现有依赖目录规则，普通自放文件可能随依赖一起删除。

@@ -1,7 +1,10 @@
 package safety
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 	"os"
@@ -80,5 +83,39 @@ func TestUnavailableMainChildren(t *testing.T) {
 				t.Fatal("Git ran in unavailable worktree")
 			}
 		})
+	}
+}
+
+func TestAgentVersionRollbackOnSwitch(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	must(t, e)
+	dir := filepath.Join(h, ".local/share/claude/versions")
+	link := filepath.Join(h, ".local/bin/claude")
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.MkdirAll(filepath.Dir(link), 0700))
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2"} {
+		must(t, os.WriteFile(filepath.Join(dir, v), []byte("test"), 0700))
+	}
+	must(t, os.Symlink(filepath.Join(dir, "1.0.2"), link))
+	path := filepath.Join(dir, "1.0.0")
+	fp, e := check.Capture(path)
+	must(t, e)
+	i := scan.Item{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: scan.AgentVersion, Agent: "claudecode", Path: path, Version: "1.0.0", Fingerprint: fp, Size: scan.Size{Status: "complete"}, DeleteMode: scan.Permanent, Rebuildable: true}
+	p := Policy{Home: h}
+	b := p.NewBatch()
+	b.rename = func(root *os.Root, old, next string) error {
+		must(t, root.Rename(old, next))
+		must(t, os.Remove(link))
+		must(t, os.Symlink(path, link))
+		return nil
+	}
+	result := p.applyBatch(t.Context(), i, (*os.Root).RemoveAll, b, func(Result) error { return nil })
+	if !result.Skipped || result.StagingPath != "" {
+		t.Fatal(result)
+	}
+	data, e := os.ReadFile(link)
+	must(t, e)
+	if string(data) != "test" {
+		t.Fatal("active version lost")
 	}
 }

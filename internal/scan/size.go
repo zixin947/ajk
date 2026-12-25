@@ -152,11 +152,20 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			item.Size.add(footprint{content, estimate - content})
 		}
-		if item.Kind == ToolCache && (item.Tool == "uv" || item.Tool == "brew") {
+		if item.Kind == ToolCache && item.Tool == "xcode-derived" && (item.LastActivity.IsZero() || time.Since(item.LastActivity) < 7*24*time.Hour) {
+			item.DeleteMode = ReportOnly
+			if item.Protected == "" {
+				item.Protected = "最近七天仍有使用或时间未知"
+			}
+		}
+		if item.Kind == ToolCache && item.DirectCleanup() && (item.Protected != "" || item.Size.Status != "complete") {
+			item.DeleteMode = ReportOnly
+		}
+		if item.Kind == ToolCache && (item.Tool == "uv" || item.DeleteMode == ReportOnly) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)
 		}
-		item.DefaultSelected = item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
+		item.DefaultSelected = !item.AgentCleanup() && item.Kind != ToolCache && item.Rebuildable && item.Protected == "" && item.Size.Status == "complete" && (staged(filepath.Base(item.Path)) || !item.LastActivity.After(cutoff))
 		if IsRecord(*item) {
 			item.DefaultSelected = false
 		}
@@ -258,7 +267,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 			return
 		}
 		t.merge(&part)
-	case IsRecord(*item) || item.Kind == AgentFile:
+	case IsRecord(*item) || item.Kind == AgentFile || item.Kind == AgentVersion:
 		part := tally{item: item, shared: links{}}
 		part.entry(item.Path, fs.FileInfoToDirEntry(info), 0)
 		t.merge(&part)
@@ -377,7 +386,11 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		}
 	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		if reason := item.EntryReason(d.Name()); reason != "" && (t.reason == "" || path < t.where) {
+		reason := item.EntryReasonAt(path, d.Name())
+		if depth > 0 && reason == "" && item.Kind == ToolCache {
+			reason = item.scanPackageEntry(path, d, depth)
+		}
+		if reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path
 		}
 	}
