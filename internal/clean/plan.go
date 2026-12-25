@@ -25,7 +25,8 @@ type Choice struct {
 }
 
 type Plan struct {
-	OccupancyIncomplete bool `json:"-"`
+	PackageProgress     func(int, int) `json:"-"`
+	OccupancyIncomplete bool           `json:"-"`
 	history.Summary
 	Branches     []scan.Branch `json:"branches"`
 	Schema       int           `json:"schema"`
@@ -320,7 +321,7 @@ func (p *Plan) CheckSelectedPackages(ctx context.Context) {
 		if !c.Selected {
 			return false
 		}
-		err := c.CheckPackages(ctx)
+		err := c.CheckPackagesWithProgress(ctx, p.PackageProgress)
 		if err == nil {
 			return false
 		}

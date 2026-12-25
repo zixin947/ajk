@@ -117,7 +117,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		next.Roots = disk.Roots
 	}
-	plan := &clean.Plan{Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
+	plan := &clean.Plan{PackageProgress: progress, Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
 	changed := []change{}
 	valid := map[string]bool{}
 	reports := map[string]bool{}

@@ -3,6 +3,8 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
+	"errors"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/safety"
@@ -161,5 +163,32 @@ func TestCleanCrateAndSource(t *testing.T) {
 	}
 	if e = p.Execute(t.Context(), paths, safety.Policy{Home: h}, io.Discard, nil); e != nil || p.Success != 2 || p.Bytes != p.PlannedBytes {
 		t.Fatal(e, p)
+	}
+}
+
+func TestCrateProgressCancel(t *testing.T) {
+	h, _ := filepath.EvalSymlinks(testenv.Home(t))
+	root := filepath.Join(h, ".cargo/registry/src")
+	for _, name := range []string{"demo", "other"} {
+		pkg := filepath.Join(root, registryName, name+"-1.2.3")
+		fixtureFile(t, filepath.Join(pkg, "Cargo.toml"), "[package]\nname=\""+name+"\"\nversion=\"1.2.3\"\n")
+		fixtureFile(t, filepath.Join(pkg, ".cargo-ok"), "ok")
+		archiveFixture(t, pkg)
+	}
+	i := scan.Item{Kind: scan.ToolCache, Tool: "cargo-registry-src", Path: root}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	last := -1
+	err := i.CheckPackagesWithProgress(ctx, func(done, total int) {
+		if done != last+1 || total != 2 {
+			t.Fatal(done, total)
+		}
+		last = done
+		if done == 1 {
+			cancel()
+		}
+	})
+	if !errors.Is(err, context.Canceled) || last != 1 {
+		t.Fatal(err, last)
 	}
 }

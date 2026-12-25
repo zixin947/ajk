@@ -122,6 +122,9 @@ func crateInventory(ctx context.Context, archive, name string) (map[string][32]b
 }
 
 func verifyCrate(ctx context.Context, root, pkg string, dev uint64) error {
+	if !realDir(pkg) || !sameVolume(root, pkg) {
+		return crateMismatch
+	}
 	name := filepath.Base(pkg)
 	archive := filepath.Join(filepath.Dir(root), "cache", filepath.Base(filepath.Dir(pkg)), name+".crate")
 	files, err := crateInventory(ctx, archive, name)
@@ -195,5 +198,5 @@ func checkCrate(ctx context.Context, root, pkg string, dev uint64) error {
 	if err != nil {
 		return fmt.Errorf("Cargo 包 %s：%w", filepath.Base(pkg), err)
 	}
-	return filepath.SkipDir
+	return nil
 }

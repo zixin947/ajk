@@ -101,3 +101,5 @@ macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且
 trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net、days、spike 及增量最大的 storageKind。没有可比基线时不返回对应行；项目趋势尚无日基线而 Agent 可以比较时，trend.days 为 0，projects 和 points 为空。显示突增与实际系统通知分开，后者还受提醒开关、冷却和系统权限限制。
 
 清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。
+
+核对 Cargo 源码期间，/api/progress 的 check.done、check.total 改为本阶段已核实包数与总包数。切换阶段时计数可从零重新开始。中止 /api/plan 请求会取消核对，不产生可执行计划。

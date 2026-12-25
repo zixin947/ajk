@@ -43,7 +43,19 @@ func (i *Item) EntryReasonAt(path, name string) string {
 }
 
 func (i *Item) CheckPackages(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	return i.CheckPackagesWithProgress(ctx, nil)
+}
+
+func (i *Item) CheckPackagesWithProgress(ctx context.Context, progress func(int, int)) error {
+	if i.packageRoot() == "" && !i.AgentCleanup() {
+		return nil
+	}
+	limit := 30 * time.Second
+	if i.Tool == "cargo-registry-src" {
+		// Include fixed per-entry overhead on large trees of tiny files.
+		limit = 90*time.Second + time.Duration(min(max(i.Size.Bytes, 0)/(32<<20), 1710))*time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if err := i.checkLayout(ctx); err != nil {
 		return err
@@ -71,7 +83,7 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 	if !realDir(root) || !sameVolume(filepath.Dir(i.Path), i.Path) {
 		return errors.New("包目录不是本地真实目录")
 	}
-	var repos []string
+	var repos, packages []string
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -93,7 +105,8 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 			return err
 		}
 		if i.Tool == "cargo-registry-src" && d.IsDir() && filepath.Dir(filepath.Dir(path)) == root {
-			return checkCrate(ctx, root, path, info.Device)
+			packages = append(packages, path)
+			return filepath.SkipDir
 		}
 		if i.checkoutRoot(root, path) {
 			repos = append(repos, path)
@@ -102,6 +115,20 @@ func (i *Item) CheckPackages(ctx context.Context) error {
 	})
 	if err != nil {
 		return err
+	}
+	if len(packages) > 0 && progress != nil {
+		progress(0, len(packages))
+	}
+	for n, pkg := range packages {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := checkCrate(ctx, root, pkg, info.Device); err != nil {
+			return err
+		}
+		if progress != nil {
+			progress(n+1, len(packages))
+		}
 	}
 	for _, repo := range repos {
 		err := verifyCheckout(ctx, repo, i.Tool == "cargo-checkouts")
