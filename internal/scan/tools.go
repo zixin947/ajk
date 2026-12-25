@@ -56,6 +56,9 @@ func (s *scanner) tools() {
 				i.Protected = "npm 不可用或不支持清理 npx 副本"
 			}
 		} else if p, e := exec.LookPath(bin); e != nil || !filepath.IsAbs(p) {
+			if bin == "npm" {
+				i.DeleteMode = ReportOnly
+			}
 			i.Protected = "找不到所属工具"
 		}
 		s.result.Items = append(s.result.Items, i)

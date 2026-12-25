@@ -13,9 +13,10 @@ import (
 )
 
 type activity struct {
-	visible bool
-	latest  time.Time
-	bad     bool
+	visible     bool
+	latest      time.Time
+	bad         bool
+	unavailable bool
 }
 
 func (a *activity) add(t time.Time) {
@@ -34,6 +35,11 @@ func (a *activity) git(ctx context.Context, root string) {
 		return
 	}
 	if !st.IsDir() {
+		if MainUnavailable(root) {
+			a.bad = true
+			a.unavailable = true
+			return
+		}
 		dir, e = git(ctx, root, "rev-parse", "--absolute-git-dir")
 		if e != nil {
 			a.bad = true
@@ -116,6 +122,10 @@ func (s *scanner) activity() {
 				platformActivity(s, root, &a)
 			}
 			cache[root] = a
+		}
+		if a.unavailable && i.Kind != Worktree && i.Protected == "" {
+			i.Protected = "Git 状态未知"
+			i.DefaultSelected = false
 		}
 		if !a.bad && !a.latest.IsZero() {
 			i.ProjectActivity = a.latest.UTC().Format(time.RFC3339Nano)

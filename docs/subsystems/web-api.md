@@ -99,3 +99,5 @@ macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session�
 macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组、默认不勾选，使用 permanent，不能撤销。旧快照没有这些字段时不得据缺省值推断授权。
 
 trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net、days、spike 及增量最大的 storageKind。没有可比基线时不返回对应行；项目趋势尚无日基线而 Agent 可以比较时，trend.days 为 0，projects 和 points 为空。显示突增与实际系统通知分开，后者还受提醒开关、冷却和系统权限限制。
+
+清理结果 run.items、运行中 run.recent 和历史详情的条目增加 tool 字符串，取值沿用扫描项，如 npm、npx、uv。非工具项可为空，旧记录缺省时按原有 kind 和 path 展示。

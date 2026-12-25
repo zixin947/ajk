@@ -202,7 +202,7 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 			}
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
-		event := history.Event{ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		event := history.Event{Tool: c.Tool, ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
 		if c.Kind == "branch" {
 			event.Repo = c.Path
 			event.Branch = c.Branch

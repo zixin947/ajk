@@ -182,3 +182,12 @@ func TestUVBusy(t *testing.T) {
 		t.Fatal("ran cleanup")
 	}
 }
+
+func TestMissingNpmReadOnly(t *testing.T) {
+	_, items := toolFixture(t, "npm", "", map[string]int{".npm/_cacache": 3, ".npm/_npx": 7})
+	for _, key := range []string{"npm", "npx"} {
+		if i := items[key]; i.DeleteMode != scan.ReportOnly || i.Protected == "" || i.DefaultSelected {
+			t.Fatal(key, i)
+		}
+	}
+}

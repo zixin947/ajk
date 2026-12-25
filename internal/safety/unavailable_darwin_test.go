@@ -68,6 +68,9 @@ func TestUnavailableMainChildren(t *testing.T) {
 					want = i.Size.Bytes
 					continue
 				}
+				if mode == "deleted" && i.Protected != "Git 状态未知" {
+					t.Error("scan missed protection", i.Path)
+				}
 				reason := inspector.Inspect(t.Context(), i)
 				if i.Size.Bytes != 5 || i.DefaultSelected || mode == "link" && reason != "" || mode != "link" && reason != "Git 状态未知" {
 					t.Fatal(i, reason)

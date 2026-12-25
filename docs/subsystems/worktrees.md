@@ -45,3 +45,5 @@ macOS 在普通祖先关系之外，按 [git rev-list](https://git-scm.com/docs/
 [官方工作区说明](https://code.claude.com/docs/en/worktrees)说明创建 Agent 工作区时加锁，后台会话运行时保留锁，后续清扫可释放已退出进程留下的锁，非交互退出时可能保留。静态核对 [Anthropic 官方 macOS arm64 包 2.1.358](https://registry.npmjs.org/@anthropic-ai/claude-code-darwin-arm64/-/claude-code-darwin-arm64-2.1.358.tgz) 中的锁解析格式，限 claude agent 或 claude session、名称、括号内 pid 和可选 start。仅限已确认双向登记的主仓库 .claude/worktrees 子目录，原文必须完整匹配，截断、控制字符或空原因均拒绝。锁文本没有签名，手工完全仿写同一格式无法仅凭文本鉴别。
 
 仅当 PID 查询明确返回 ESRCH 才继续，仍存在、PID 复用、权限或占用不明都拒绝。工作树无其他保护且占用复核通过才返回 unlockable=true。默认不选，不参与自动清理。执行前重验锁指纹、原因和进程，再用 [git worktree unlock](https://git-scm.com/docs/git-worktree) 解锁。解锁后再次检查占用并走原移除流程。失败时用原原因重新加锁，恢复失败也报告。Git 不提供原子解锁加删除操作，执行期间仍应避免并发修改。
+
+当内部依赖或产物的主仓库不可访问，扫描时即标记 Git 状态未知并取消选择。工作区和内部项仍按原规则分别显示、去重。

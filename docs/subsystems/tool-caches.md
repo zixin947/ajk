@@ -33,3 +33,5 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 - [Apple 的 Derived Data 说明](https://developer.apple.com/library/archive/documentation/Xcode/Conceptual/RN-Xcode-Archive/Chapters/xc4_release_notes.html)。只枚举 ~/Library/Developer/Xcode/DerivedData 的直接子目录。按本项目的保守规则用 plutil 提取普通 info.plist 中的 WorkspacePath，项目或工作区名须对应目录名前缀，路径必须在家目录且父目录可验证。原位置明确不存在时单独说明。路径无法核对、统计不完整或任意内容最近七天有修改时不允许清理。执行前后再次检查 Xcode、xcodebuild、构建服务和文件时间。不调用构建脚本，不涉及 Archives、模拟器和设备支持目录。
 - [Gradle caches](https://docs.gradle.org/current/userguide/directory_layout.html) 和 [Playwright 浏览器](https://playwright.dev/docs/browsers#managing-browser-binaries) 分别只显示 ~/.gradle/caches 和 ~/Library/Caches/ms-playwright。Docker 不接入。
 - [Homebrew 下载目录](https://docs.brew.sh/Tips-and-Tricks)含重命名后的下载文件。[官方清理实现](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/cleanup.rb)区分仍被引用的文件，并给未完成下载加锁；[手册](https://docs.brew.sh/Manpage)的 prune、scrub 没有授权直接移除整个 downloads。保留只读，不运行 brew。
+
+找不到 npm 时，npm 和 npx（含 T3 变体）都按 report-only 返回，并提供 protected 原因。
