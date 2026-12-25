@@ -125,8 +125,8 @@ ajk web                  # 在浏览器里用同样的界面
 | 测试产物 | 覆盖率报告、测试报告、`.pytest_cache` | 闲置超过 7 天 | 直接删除，重新测试 |
 | 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
 | 本地旧分支 | Agent 建的、已合并、30 天没动 | 不勾选 | 只删本地分支，可以撤销 |
-| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go | 不勾选 | 用各工具自己的命令清理 |
-| 会话和日志 | Claude Code、Codex、Cursor | 不能勾选 | 只显示占用 |
+| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv、Homebrew | 不勾选，Homebrew 不能勾选 | 用各工具自己的命令清理，Homebrew 只显示占用 |
+| Agent 自己的数据 | 会话和日志，macOS 上还有文件快照、数据库、虚拟机 | 不能勾选 | 只显示占用 |
 | Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 
 “闲置”要求整个项目和这一项都没动过。完整规则见[扫描规则](docs/subsystems/scan.md)。
