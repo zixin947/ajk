@@ -83,6 +83,7 @@ func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 // it.
 func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 	folders := map[string]string{}
+	home = scanned(home, items)
 	for _, i := range items {
 		if i.Kind == scan.AgentSession && (i.Agent == "codex" || i.Agent == "claudecode") {
 			folders[strings.ToLower(i.Path)] = i.Project.Root
@@ -128,6 +129,26 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 		}
 	}
 	return out, nil
+}
+
+// scanned is home by the name the scan has for it. It may be given by another, a
+// short one or that of a link, and then each session would be heard twice.
+func scanned(home string, items []scan.Item) string {
+	names := []string{home}
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		names = append(names, real)
+	}
+	if real, err := finalPath(home); err == nil {
+		names = append(names, strings.TrimPrefix(real, `\\?\`))
+	}
+	for _, name := range names {
+		if slices.ContainsFunc(items, func(i scan.Item) bool {
+			return i.Kind == scan.AgentSession && under(strings.ToLower(name), strings.ToLower(i.Path))
+		}) {
+			return name
+		}
+	}
+	return home
 }
 
 var errDeaf = errors.New("有些会话文件夹读不出来")

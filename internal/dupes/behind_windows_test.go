@@ -28,7 +28,17 @@ func init() {
 }
 
 func TestBehind(t *testing.T) {
-	home := testenv.Home(t)
+	t.Run("home", func(t *testing.T) { testBehind(t, testenv.Home(t)) })
+	t.Run("home by another name", func(t *testing.T) {
+		link := filepath.Join(t.TempDir(), "h")
+		junction(t, link, testenv.Home(t))
+		t.Setenv("HOME", link)
+		t.Setenv("USERPROFILE", link)
+		testBehind(t, link)
+	})
+}
+
+func testBehind(t *testing.T, home string) {
 	root := testenv.Left(t, home)
 	paths, err := appdir.Resolve()
 	must(t, err)

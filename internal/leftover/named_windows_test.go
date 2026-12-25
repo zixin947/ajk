@@ -14,7 +14,6 @@ import (
 	"unsafe"
 
 	"github.com/klauspost/compress/zstd"
-	"golang.org/x/sys/windows"
 
 	"github.com/zixin947/ajk/internal/testenv"
 )
@@ -276,8 +275,17 @@ func TestWhatLeadsThere(t *testing.T) {
 		}},
 	} {
 		for _, n := range c.naming {
+			// A Chinese text is one on an English Windows, too.
+			if strings.HasPrefix(n.text, "GBK:") {
+				c.naming = append(c.naming, naming{n.name + ", in English", n.file, n.text})
+			}
+		}
+		for _, n := range c.naming {
 			// One after the other, or it would all lie on the disk at once.
 			t.Run(n.name, func(t *testing.T) {
+				if strings.HasSuffix(n.name, ", in English") {
+					set(t, 1252)
+				}
 				j := newJob(t, "claudecode")
 				j.run(c.run)
 				for name, mb := range c.files {
@@ -399,9 +407,17 @@ func TestShortcut(t *testing.T) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
-	if windows.GetACP() == 936 {
-		if got := Decode([]byte{0xb9, 0xa4, 0xbe, 0xdf}); got != "工具" {
-			t.Errorf("%q", got)
+	for page, want := range map[uint32]string{936: "工具", 65001: "工具", 1252: "¹¤¾ß"} {
+		set(t, page)
+		if got := Decode([]byte{0xb9, 0xa4, 0xbe, 0xdf}); got != want {
+			t.Errorf("%d: %q", page, got)
 		}
 	}
+}
+
+// set makes this computer one of another country.
+func set(t *testing.T, page uint32) {
+	was := codePage
+	codePage = func() uint32 { return page }
+	t.Cleanup(func() { codePage = was })
 }

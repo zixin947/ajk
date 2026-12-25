@@ -173,7 +173,7 @@ func TestWindowsDeepClean(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "p")
 	twins(t, root)
 	_, a := newHandler(Options{Version: "test"})
-	d := &deep{a: a, view: deepView{Status: "idle"}}
+	d, _ := lists(a)
 	wait := func() deepView {
 		for range 400 {
 			d.mu.Lock()

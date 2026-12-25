@@ -8,6 +8,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// codePage is what this computer writes old texts in.
+var codePage = windows.GetACP
+
 // Decode reads a text in any of the ways programs on Windows write one: UTF-8,
 // two bytes for each letter, or what this computer is set to.
 func Decode(b []byte) string {
@@ -21,10 +24,26 @@ func Decode(b []byte) string {
 	case len(b) == 0 || utf8.Valid(b):
 		return string(b)
 	}
-	page := windows.GetACP()
+	page := codePage()
 	if page == 65001 {
-		page = 936
+		page = chinese
 	}
+	return paged(b, page)
+}
+
+const chinese = 936
+
+// readings is Decode, and what a Chinese computer would read where that may be
+// something else. A script that was written on one is in use all the same.
+func readings(b []byte) string {
+	text := Decode(b)
+	if page := codePage(); page != chinese && page != 65001 && len(b) > 0 && !utf8.Valid(b) && !bytes.HasPrefix(b, []byte{0xff, 0xfe}) && !bytes.HasPrefix(b, []byte{0xfe, 0xff}) {
+		text += "\n" + paged(b, chinese)
+	}
+	return text
+}
+
+func paged(b []byte, page uint32) string {
 	u := make([]uint16, len(b))
 	n, err := windows.MultiByteToWideChar(page, 0, &b[0], int32(len(b)), &u[0], int32(len(u)))
 	if err != nil {

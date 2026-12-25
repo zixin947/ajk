@@ -349,7 +349,7 @@ func (s *scene) read(ctx context.Context, w *woods) {
 		var text string
 		if strings.EqualFold(filepath.Ext(n.name), ".lnk") {
 			text = shortcut(b)
-		} else if text = Decode(b); strings.IndexByte(text[:min(len(text), 4096)], 0) >= 0 {
+		} else if text = readings(b); strings.IndexByte(text[:min(len(text), 4096)], 0) >= 0 {
 			return
 		}
 		low := slashes(strings.ToLower(plain(text)), false)
