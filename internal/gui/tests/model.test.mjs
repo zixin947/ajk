@@ -259,12 +259,13 @@ test("a command is only offered where it is known to be safe", () => {
 });
 
 test("why a worktree is left alone is said in plain words of one language, whole", () => {
-  const said = ["原位置找不到主仓库，工作区可能是唯一副本", "只剩 Git 登记，原位置找不到工作区目录", "主仓库不可访问", "只读工作区", "工作树已锁定", "工作树已锁定；存在未提交或未跟踪改动"];
+  const said = ["原位置找不到主仓库，工作区可能是唯一副本", "只剩 Git 登记，原位置找不到工作区目录", "主仓库不可访问", "只读工作区", "工作树已锁定", "工作树已锁定；存在未提交或未跟踪改动", "内部产物：Git 状态未知；内部产物：正被占用", '内部产物：忽略的非产物 "notes.txt"'];
   try {
     setLang("en");
     for (const text of said) assert.doesNotMatch(reason(text).join(" "), /[一-鿿，；]/, text);
     setLang("zh");
-    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /工作树|唯一副本|不可访问|只读/, text);
+    for (const text of said) assert.doesNotMatch(reason(text).join(" "), /工作树|唯一副本|不可访问|只读|产物/, text);
+    assert.deepEqual(reason(said.at(-1)), ["里面有东西不能清理：notes.txt 被 Git 忽略，可能是唯一的一份"]);
     assert.deepEqual(reason(said[1]), ["文件夹已经不在了，只剩 Git 里的一条登记"]);
   } finally { setLang("zh"); }
 });
