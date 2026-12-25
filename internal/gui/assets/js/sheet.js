@@ -1,4 +1,4 @@
-import { active, direct, estimate, kindOf, later, takes, unlocks } from "./model.js";
+import { active, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, fullName, listing, reason, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -72,6 +72,8 @@ export function confirmClean(pick, from) {
     const locked = worktrees.filter(unlocks).length;
     const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
     const caches = items.filter((i) => i.kind === "tool-cache" && !direct(i)), cargo = items.filter((i) => direct(i) && i.tool?.startsWith("cargo-")), xcode = items.filter((i) => direct(i) && i.tool === "xcode-derived");
+    // Sources that were ticked too go along, or have just been found unfit.
+    const alone = cargo.some(downloads) && unpacked(store.state.result?.items || []) && !unpacked([...items, ...dropped]);
     const total = (of) => of.reduce((sum, i) => sum + estimate(i), 0), cacheBytes = total(caches);
     const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...own];
     const others = items.filter((i) => !apart.includes(i));
@@ -89,7 +91,7 @@ export function confirmClean(pick, from) {
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
       way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache") && t("sheet.ownCaches")), size(total(own)), own, ""),
-      way(t("sheet.cargo"), t("sheet.cargoWhy"), size(total(cargo)), cargo, ""),
+      way(t("sheet.cargo"), sentences(t("sheet.cargoWhy"), alone && t("cargo.both")), size(total(cargo)), cargo, ""),
       way(t("sheet.xcode"), t("sheet.xcodeWhy"), size(total(xcode)), xcode, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
         : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),

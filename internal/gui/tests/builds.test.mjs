@@ -201,6 +201,55 @@ test("a check that does not say how far it is shows no numbers, and no word of C
   } finally { await done(); }
 });
 
+// The sources can only be compared with the downloads.
+test("clearing only what Cargo downloaded says to clear its sources along with it", async () => {
+  const id = "cargo-registry-cache-cache", src = "cargo-registry-src-src";
+  for (const [lang, go, stop, tip] of [["zh", "清理…", "取消", "源码要靠下载缓存核对，只清下载缓存，源码就清不掉了。想清源码的话，和它一起清。"], ["en", "Clean up…", "Cancel", "The sources are checked against the downloads. Clear only the downloads, and the sources can no longer be cleaned. To clean the sources too, clear both together."]]) {
+    const { page, done } = await visit({ items: builds(), lang });
+    try {
+      const box = await open(page), said = box.getByText(tip, { exact: true }), ask = async () => { await dock(page).getByRole("button", { name: go }).click(); await sheet(page).locator(".danger").waitFor(); };
+      const leave = async () => { await sheet(page).getByRole("button", { name: stop }).click(); await sheet(page).waitFor({ state: "detached" }); };
+      assert.equal(await said.count(), 1);
+      assert.equal(await row(page, id).getByText(tip, { exact: true }).isVisible(), true, "in its own row, before anything is ticked");
+      await row(page, id).locator("input").check();
+      await ask();
+      assert.ok((await sheet(page).innerText()).includes(tip));
+      await leave();
+      await row(page, src).locator("input").check();
+      assert.equal(await said.isVisible(), false, "nothing to say once both go");
+      await ask();
+      assert.ok(!(await sheet(page).innerText()).includes(tip));
+      await leave();
+      await row(page, src).locator("input").uncheck();
+      assert.equal(await said.isVisible(), true);
+      await row(page, id).locator("input").uncheck();
+      await row(page, "cargo-checkouts-checkouts").locator("input").check();
+      await ask();
+      assert.ok(!(await sheet(page).innerText()).includes(tip), "only where the downloads go");
+    } finally { await done(); }
+    const bare = await visit({ items: builds().filter((i) => i.id !== src), lang });
+    try {
+      const box = await open(bare.page);
+      await row(bare.page, id).locator("input").check();
+      assert.equal(await box.getByText(tip, { exact: true }).isVisible(), false, "there are no sources");
+      await dock(bare.page).getByRole("button", { name: go }).click();
+      await sheet(bare.page).locator(".danger").waitFor();
+      assert.ok(!(await sheet(bare.page).innerText()).includes(tip));
+    } finally { await bare.done(); }
+  }
+});
+
+test("sources that were ticked and turned out unfit are not asked for again in the same breath", async () => {
+  const { page, done } = await visit({ items: builds(), unfit: { "cargo-registry-src-src": "Cargo 包 serde_json-1.0.145：源码与下载包不一致" } });
+  try {
+    await open(page);
+    for (const id of ["cargo-registry-src-src", "cargo-registry-cache-cache"]) await row(page, id).locator("input").check();
+    await clean(page).click();
+    await sheet(page).locator(".way.kept").waitFor();
+    assert.doesNotMatch(await sheet(page).innerText(), /和它一起清/);
+  } finally { await done(); }
+});
+
 test("a package that is not as it was downloaded is named once its sources are picked, and nothing goes", async () => {
   const id = "cargo-registry-src-src", nasty = `<img src=x onerror="window.hacked=1">-1.0.0`;
   for (const [name, why, lang, says] of [
@@ -252,5 +301,6 @@ test("more tool caches read well in both languages and themes, at every width", 
     assert.doesNotMatch(await box.innerText(), NONE);
     for (const name of await box.locator(".name").all()) assert.equal(await name.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, `${await name.innerText()} is there in full`);
   });
-  await everywhere({ items: items.map((i) => (i.kind === "tool-cache" && !i.protected ? { ...i, defaultSelected: true } : i)) }, async (page, lang) => { await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click(); await sheet(page).locator(".danger").waitFor(); return sheet(page); });
+  // Without the sources, so that the word about them is there too.
+  await everywhere({ items: items.map((i) => (i.kind === "tool-cache" && !i.protected && i.tool !== "cargo-registry-src" ? { ...i, defaultSelected: true } : i)) }, async (page, lang) => { await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click(); await sheet(page).locator(".danger").waitFor(); return sheet(page); });
 });

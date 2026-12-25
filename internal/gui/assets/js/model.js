@@ -42,6 +42,10 @@ export const selectable = (item) => !item.protected && !reportOnly(item);
 
 // Caches AJK deletes by itself. The others are cleared by their own tool.
 export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
+// What Cargo unpacked can only be checked against what it downloaded. Once the
+// downloads are gone on their own, the sources cannot be cleaned any more.
+export const unpacked = (items) => items.find((i) => i.tool === "cargo-registry-src");
+export const downloads = (item) => item.tool === "cargo-registry-cache";
 // The project some build data belongs to. Where the backend could not tell, the
 // place it gives is only the folder all of them are in.
 export const builtFor = (item) => (item.tool === "xcode-derived" && /\.(xcodeproj|xcworkspace)$/.test(item.project.root) ? item.project.root : "");
