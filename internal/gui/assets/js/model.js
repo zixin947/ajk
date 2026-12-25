@@ -1,9 +1,9 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
 // uv only clears what nothing uses, and does not say beforehand how much that
-// is. Homebrew is never cleaned. Their estimate is a plain 0, which means "not
-// known" there, so what they take has to be read from their size.
-export const unsized = (item) => item.kind === "tool-cache" && ["uv", "brew"].includes(item.tool);
+// is. Homebrew and some others are never cleaned. Their estimate is a plain 0,
+// which means "not known" there, so what they take has to be read from their size.
+export const unsized = (item) => item.kind === "tool-cache" && (["uv", "brew"].includes(item.tool) || reportOnly(item));
 export const later = (item) => unsized(item) && selectable(item);
 export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
 
@@ -22,26 +22,43 @@ export const eased = (before, now) => before.map((b) => ({ name: b.name, a: b.fr
 // No DOM here, so the arithmetic is tested on its own.
 
 // What the space bar tells apart. A kind the page does not know is still shown.
-export const KINDS = ["dependency", "build", "worktree", "test", "cache"];
+export const KINDS = ["dependency", "build", "worktree", "test", "cache", "agent"];
 
 export function kindOf(item) {
   if (item.kind === "agent-log" || item.kind === "agent-session") return "session";
   if (item.kind === "agent-storage") return "storage";
   if (item.kind === "tool-cache") return "cache";
   if (item.kind === "test-output") return "test";
+  // Old copies of an agent's own program, and what its app can fetch again.
+  if (item.kind === "agent-version" || item.kind === "agent-cache") return "agent";
   return item.kind;
 }
 
-export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item));
+// A lock Claude Code left behind when it quit. Whether that is so only the
+// backend can tell. If anything it says is missing, the lock stands.
+export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
+export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
 export const selectable = (item) => !item.protected && !reportOnly(item);
+
+// Caches AJK deletes by itself. The others are cleared by their own tool.
+export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
+// What Cargo unpacked can only be checked against what it downloaded. Once the
+// downloads are gone on their own, the sources cannot be cleaned any more.
+export const unpacked = (items) => items.find((i) => i.tool === "cargo-registry-src");
+export const downloads = (item) => item.tool === "cargo-registry-cache";
+// The project some build data belongs to. Where the backend could not tell, the
+// place it gives is only the folder all of them are in.
+export const builtFor = (item) => (item.tool === "xcode-derived" && /\.(xcodeproj|xcworkspace)$/.test(item.project.root) ? item.project.root : "");
+export const orphaned = (item) => Boolean(builtFor(item)) && /^项目已不在/.test(item.notice || "");
 
 // Kept only because a program has it open. Once that program is closed the
 // folder can go like any other, so this is no lasting protection.
 export const inUse = (item) => item.protected === "正被占用" && !reportOnly(item);
 
 // Worktrees that need a word of explanation: the main repository is gone, only
-// Git's entry is left, or someone locked it. AJK leaves all three alone.
-export const stray = (item) => (item.kind === "worktree" && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
+// Git's entry is left, or someone locked it. AJK leaves all three alone, but
+// for a lock it can take off itself.
+export const stray = (item) => (item.kind === "worktree" && !unlocks(item) && ["missing-main", "registration-only", "locked"].includes(item.workspaceState) ? item.workspaceState : "");
 
 // A path as one word for the shell, whatever is in it. With characters that
 // would do something to the terminal it is spelled out instead.
@@ -107,7 +124,7 @@ export function totals(items, selected, idx) {
   const unknown = [];
   let chosen = 0, count = 0, all = 0;
   for (const item of items) {
-    if (reportOnly(item)) continue;
+    if (reportOnly(item) && kindOf(item) !== "agent") continue; // an old version that has to stay was still found
     if (later(item) && selected.has(item.id)) unknown.push(item.tool);
     const bytes = idx.own.get(item.id);
     const kind = kindOf(item);
@@ -175,6 +192,7 @@ export function groupBy(items, by) {
     let key, name, path = "";
     if (by === "agent") { key = maker(item); name = key; }
     else if (by === "kind") { key = kindOf(item); name = key; }
+    else if (["cache", "agent"].includes(kindOf(item))) { key = kindOf(item); name = item.project.name; } // no project's, wherever they are
     else if (!item.project.root) { key = ""; name = ""; }
     else { key = item.project.root; name = item.project.name; path = item.project.root; }
     if (!groups.has(key)) groups.set(key, { key, name, path, items: [] });

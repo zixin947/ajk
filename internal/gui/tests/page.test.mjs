@@ -276,8 +276,13 @@ test("nothing spills sideways in a narrow window, in either language", async () 
   for (const lang of ["zh", "en"]) for (const path of ["", "#history", "#settings"]) {
     const preview = { runAfter: new Date().toISOString(), bytes: 3.4e9, items: [{ id: "a", path: "/a", kind: "build", bytes: 3.4e9 }] };
     const { page, done } = await visit({ lang, items: richer(), twigs: branches(), autoClean: { enabled: true, preview } }, { path, viewport: { width: 420, height: 700 } });
-    const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
-    assert.ok(wide <= room + 1, `${lang} ${path}: ${wide} > ${room}`);
+    for (const [width, by] of [[420, 0], [420, 0.15], [320, 0], [320, 0.15], [640, 0.15]]) {
+      await widen(page, by);
+      await page.setViewportSize({ width, height: 700 });
+      const [wide, room] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)), innerWidth]);
+      assert.ok(wide <= room + 1, `${lang} ${path} ${width}${by ? " wide" : ""}: ${wide} > ${room}`);
+      assert.deepEqual(await page.locator(".setting:has(.seg) .name").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), [], `${lang} ${width}: cut short`);
+    }
     await done();
   }
 });
@@ -299,7 +304,7 @@ test("the last results can be cleaned at once, and the scan carries on afterward
     const button = dock(page).getByRole("button", { name: "清理…" });
     assert.equal(await button.isEnabled(), true, "nobody waits for the scan");
     await button.click();
-    await sheet(page).getByText(/^[1-8] \/ 8 项$/).waitFor({ timeout: 3000 });
+    await sheet(page).getByText(/^[1-8] \/ 8$/).waitFor({ timeout: 3000 });
     assert.equal(server.state.scan.status, "idle", "the scan makes way");
     await sheet(page).locator(".danger").click();
     await page.getByText("清理了 8 项").waitFor();
@@ -325,7 +330,7 @@ test("closing the sheet during the check lets the scan go on", async () => {
   const { page, server, done } = await visit({ stale: true, scanMs: 900, planMs: 1500 });
   try {
     await dock(page).getByRole("button", { name: "清理…" }).click();
-    await sheet(page).getByText(/^\d \/ 8 项$/).waitFor({ timeout: 3000 });
+    await sheet(page).getByText(/^\d \/ 8$/).waitFor({ timeout: 3000 });
     await page.waitForTimeout(300);
     assert.equal(server.calls.filter((c) => c.name === "scan").length, 1, "not while the sheet is open");
     await page.keyboard.press("Escape");
@@ -1400,6 +1405,46 @@ test("history says what was cut short, where to look, and promises nothing", asy
   } finally { await done(); }
 });
 
+test("undo covers nothing of its run, however narrow the window, and works by keyboard", async () => {
+  const past = [{ runId: "R9", time: "2026-12-25T12:53:00+08:00", bytes: 17.8e9, success: 41, failed: 2, skipped: 3, complete: true, undoable: true, trigger: "auto", items: [] }];
+  for (const lang of ["zh", "en"]) {
+    const { page, server, done } = await visit({ past, lang }, { path: "#history" });
+    try {
+      const undo = page.getByRole("button", { name: lang === "zh" ? "撤销" : "Undo" });
+      await undo.nth(1).waitFor();
+      for (const [width, wide] of [[320], [360], [400], [480], [640], [1080], [320, true], [400, true]]) {
+        if (wide) await widen(page);
+        await page.setViewportSize({ width, height: 740 });
+        await still(page);
+        const faults = await page.evaluate(() => [...document.querySelectorAll(".group-row:has(> .undo)")].flatMap((row) => {
+          const over = row.querySelector(".undo").getBoundingClientRect(), edge = row.getBoundingClientRect(), bad = [];
+          if (over.left < edge.left || over.right > edge.right || over.top < edge.top || over.bottom > edge.bottom) bad.push("undo sticks out");
+          for (const e of row.querySelectorAll(".name, .path, em, .num, .group-head > .icon")) {
+            const words = document.createRange();
+            words.selectNodeContents(e);
+            for (const at of e.matches(".icon, em") ? [e.getBoundingClientRect()] : words.getClientRects()) if (at.left < over.right && at.right > over.left && at.top < over.bottom && at.bottom > over.top) bad.push(`covered: ${e.textContent}`);
+            if (e.scrollWidth > e.clientWidth + 1 && !e.matches("em, .icon")) bad.push(`cut: ${e.textContent}`);
+            if (e.matches(".name")) { words.selectNode(e.firstChild); if (words.getClientRects().length > 1) bad.push(`the date is broken: ${e.textContent}`); }
+          }
+          return bad;
+        }));
+        assert.deepEqual(faults, [], `${lang} ${width}${wide ? " wide" : ""}`);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `${lang} ${width}`);
+        // With room for it, it stays on the line, ahead of the size.
+        const [button, size] = await page.evaluate(() => [".undo", ".num"].map((s) => { const at = document.querySelector(`.group-row:has(> .undo) ${s}`).getBoundingClientRect(); return { middle: (at.top + at.bottom) / 2, left: at.left, right: at.right }; }));
+        if (width >= 640) assert.ok(Math.abs(button.middle - size.middle) < 2 && button.right < size.left, `${lang} ${width}`);
+      }
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.locator(".group-head").first().focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await undo.first().evaluate((e) => e === document.activeElement), true);
+      const sent = page.waitForRequest((r) => r.url().endsWith("/api/undo"));
+      await page.keyboard.press("Enter");
+      assert.equal((await sent).postDataJSON().runId, "R9");
+    } finally { await done(); }
+  }
+});
+
 test("undo is still offered for the rest of such a run, and says it leaves these alone", async () => {
   const { page, done } = await visit({ past: [{ ...interrupted(), undoable: true }] }, { path: "#history" });
   try {
@@ -1438,12 +1483,12 @@ test("long paths stay inside the page, wherever it says where files are", async 
     try {
       await cleanAll(page);
       await page.locator(".failures .place").waitFor({ timeout: 3000 });
-      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result`);
+      for (const by of [0.15, 0]) { await widen(page, by); assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} result, letters ${by} wider`); }
       if (lang === "en") assert.doesNotMatch(await page.locator(".summary").innerText(), /[一-鿿]/);
       await page.evaluate(() => { location.hash = "history"; });
       await page.locator(".group-head").filter({ hasText: lang === "zh" ? "需要核对" : "to check" }).click();
       await page.locator(".item.check .place").first().waitFor();
-      assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history`);
+      for (const by of [0.15, 0]) { await widen(page, by); assert.deepEqual(await page.evaluate(wide), [0], `${lang} ${width} history, letters ${by} wider`); }
       if (lang === "en") assert.doesNotMatch(await words(page, page.locator(".group.open")), /[一-鿿]/);
     } finally { await done(); }
   }
@@ -1660,9 +1705,23 @@ test("in a very narrow window the bar at the foot folds, and its button stays in
     const over = () => page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, Math.max(0, document.querySelector(".dock-in .btn.ink").getBoundingClientRect().right - innerWidth)]; });
     try {
       await dock(page).waitFor();
-      assert.deepEqual(await over(), [0, 0], `${lang} ${width}`);
+      const fits = async (when) => { for (const by of [0, 0.05, 0.15]) { await widen(page, by); assert.deepEqual(await over(), [0, 0], `${lang} ${width}${when}, letters ${by} wider`); } };
+      await fits("");
       await cleanAll(page);
-      assert.deepEqual(await over(), [0, 0], `${lang} ${width}, with a result`);
+      await fits(", with a result");
+    } finally { await done(); }
+  }
+});
+
+test("in a very narrow window the bar at the top keeps its button inside, in wider letters too", async () => {
+  for (const lang of ["en", "zh"]) for (const path of ["", "#history", "#settings"]) {
+    const { page, done } = await visit({ lang }, { path, viewport: { width: 320, height: 740 } });
+    try {
+      for (const wide of [false, true]) {
+        if (wide) await widen(page);
+        const over = await page.evaluate(() => { const [logo, nav, end] = [".top .face, .top .brand", ".top .nav", ".top-end"].map((s) => document.querySelector(s).getBoundingClientRect()); return [document.documentElement.scrollWidth - innerWidth, Math.max(0, end.right - innerWidth), Math.max(0, nav.right - end.left), Math.max(0, logo.left - nav.left)]; });
+        assert.deepEqual(over, [0, 0, 0, 0], `${lang} ${path}${wide ? " wide" : ""}`);
+      }
     } finally { await done(); }
   }
 });

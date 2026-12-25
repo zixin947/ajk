@@ -1,6 +1,6 @@
-import { active, estimate, later, takes } from "./model.js";
+import { active, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
-import { t, listing, reason, sentences, toolName } from "./i18n.js";
+import { t, fullName, listing, reason, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
@@ -24,7 +24,8 @@ export function confirmClean(pick, from) {
     const { scanId, ids, branches } = pick();
     const fill = h("i"), count = h("span", { class: "num" }), bar = h("div", { class: "measure", vars: { visibility: "hidden" } }, h("div", { class: "progress" }, fill), count);
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
-    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub")), bar));
+    const sources = (store.state.result?.items || []).some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
+    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub")), sources && h("p", {}, t("sheet.checkingCargo")), bar));
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel);
     cancel.focus();
@@ -35,7 +36,7 @@ export function confirmClean(pick, from) {
         if (gone || !total) return;
         bar.style.visibility = "";
         fill.style.width = (done / total) * 100 + "%";
-        count.textContent = t("run.progress", { done, total });
+        count.textContent = t("sheet.checked", { done, total }); // of items at first, then of the packages in them: no word for either
       });
       const plan = await answer;
       waiting = false;
@@ -68,23 +69,30 @@ export function confirmClean(pick, from) {
     const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
     title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(!open.length ? "sheet.title" : plan.plannedBytes ? "sheet.titleAlso" : "sheet.titleLater", { n, size: size(plan.plannedBytes), names });
     const worktrees = items.filter((i) => i.kind === "worktree");
+    const locked = worktrees.filter(unlocks).length;
     const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
-    const caches = items.filter((i) => i.kind === "tool-cache");
-    const cacheBytes = caches.reduce((sum, i) => sum + estimate(i), 0);
-    const others = items.filter((i) => i.kind !== "worktree" && i.kind !== "tool-cache");
-    const direct = Math.max(0, plan.permanentBytes - treeBytes - cacheBytes);
+    const caches = items.filter((i) => i.kind === "tool-cache" && !direct(i)), cargo = items.filter((i) => direct(i) && i.tool?.startsWith("cargo-")), xcode = items.filter((i) => direct(i) && i.tool === "xcode-derived");
+    // Sources that were ticked too go along, or have just been found unfit.
+    const alone = cargo.some(downloads) && unpacked(store.state.result?.items || []) && !unpacked([...items, ...dropped]);
+    const total = (of) => of.reduce((sum, i) => sum + estimate(i), 0), cacheBytes = total(caches);
+    const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...own];
+    const others = items.filter((i) => !apart.includes(i));
+    const rest = Math.max(0, plan.permanentBytes - total(apart));
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
       h("div", { class: "way-head" }, h("h3", {}, name), h("span", { class: "num" }, bytes)),
       h("p", {}, why), preview(items));
     const busy = [...new Map(items.filter((i) => active(i)).map((i) => [i.project.root, i.project.name])).values()], bare = items.filter((i) => i.restore === "none" && !i.notice).length;
     // Items that are not dependencies bring their own reason.
-    const own = new Map();
-    for (const i of items) if (i.restore === "none" && i.notice) own.set(i.notice, (own.get(i.notice) || 0) + 1);
+    const notes = new Map();
+    for (const i of items) if (i.restore === "none" && i.notice) notes.set(i.notice, (notes.get(i.notice) || 0) + 1);
     body.replaceChildren();
     add(body, [
-      (busy.length > 0 || bare > 0 || own.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...own].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
-      way(t("sheet.worktree"), t("sheet.worktreeWhy"), size(treeBytes), worktrees, "care"),
-      way(t("sheet.permanent"), t("sheet.permanentWhy"), size(direct), others, ""),
+      (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
+      way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
+      way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
+      way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache") && t("sheet.ownCaches")), size(total(own)), own, ""),
+      way(t("sheet.cargo"), sentences(t("sheet.cargoWhy"), alone && t("cargo.both")), size(total(cargo)), cargo, ""),
+      way(t("sheet.xcode"), t("sheet.xcodeWhy"), size(total(xcode)), xcode, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
         : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),
       twigs.length > 0 && h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("sheet.branches"))), h("p", {}, t("sheet.branchesWhy")),
@@ -149,10 +157,10 @@ export function showList(name, items, from) {
   done.focus();
 }
 
-function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : size(estimate(i)))) {
+function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : [unlocks(i) && t("sheet.unlockFirst"), size(estimate(i))].filter(Boolean).join(" · "))) {
   const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
-  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : tilde(i.path)), side(i));
+  const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : kindOf(i) === "agent" ? fullName(i) : i.tool === "xcode-derived" ? i.path.split("/").pop() : tilde(i.path)), side(i));
   add(list, sorted.slice(0, 4).map(row));
   if (sorted.length > 4) {
     const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));

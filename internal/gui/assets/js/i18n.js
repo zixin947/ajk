@@ -18,7 +18,7 @@ const zh = {
   "place.copy": "复制路径", "place.copied": "已复制", "place.copiedMac": "已复制。在访达里按 ⇧⌘G，粘贴就能打开", "place.copiedWindows": "已复制。粘贴到文件资源管理器的地址栏就能打开", "place.notCopied": "没能复制。路径已经选中，请手动复制",
   "place.before": "原来的位置", "place.maybe": "也可能在", "place.repo": "所在的仓库", "place.bin": "系统回收站",
 
-  "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.test": "测试产物", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件",
+  "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.test": "测试产物", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件", "kind.agent": "Agent 旧版本和缓存",
   "kind.tool-cache": "工具缓存",
   "kind.filterOn": "只看{kind}", "kind.of": "已选 {a}，共 {b}",
 
@@ -27,8 +27,14 @@ const zh = {
   "cache.title": "开发工具缓存", "cache.sub": "所有项目共用，清掉后会重新下载",
   "tool.npm": "npm", "tool.npm-t3": "npm（T3 自带）", "tool.npm-t3-codex": "npm（T3 自带）", "tool.pnpm": "pnpm 存储 {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go 构建缓存", "tool.go-mod": "Go 模块", "tool.note.go-mod": "清掉后，离线时可能无法构建", "tool.note.pnpm": "pnpm 只清掉没有项目在用的部分，实际腾出的会比这个少", "tool.note.bun": "清掉后，可能要重新安装依赖",
   "tool.npx": "npx 副本", "tool.npx-t3": "npx 副本（T3 自带）", "tool.npx-t3-codex": "npx 副本（T3 自带）", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.cargo-registry-cache": "Cargo 下载缓存", "tool.cargo-registry-src": "Cargo 依赖源码", "tool.cargo-checkouts": "Cargo 的 Git 依赖", "tool.xcode-derived": "Xcode 构建数据", "tool.gradle": "Gradle 缓存", "tool.playwright": "Playwright 浏览器",
+  "tool.note.cargo-registry-cache": "下载过的依赖包，清掉后会重新下载", "tool.note.cargo-registry-src": "从依赖包里解出来的源码，清掉后会重新解包或下载", "tool.note.cargo-checkouts": "从 Git 仓库取来的依赖，清掉后会重新取一份", "tool.note.gradle": "只显示占用。所有 Gradle 项目共用，没法只挑出没在用的，所以 AJK 不清理它", "tool.note.playwright": "只显示占用。里面是跑测试用的浏览器，别的项目可能还在用，所以 AJK 不清理它",
+  "xcode.why": "Xcode 会重新生成这些构建数据和索引，清掉后下次构建会慢一些。项目本身不会动。", "xcode.at": "项目在 {path}", "xcode.was": "项目原来在 {path}", "xcode.gone": "项目已不在", "cache.subBuilds": "清掉后会重新下载或生成",
   "tool.note.npx": "运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载", "tool.note.uv": "这是总占用。只会清掉没在用的部分，能腾出多少要清完才知道，所以没有算进可清理的里面", "tool.note.brew": "只显示占用。Homebrew 的清理命令还会删掉旧版软件，没法只清缓存，所以 AJK 不清理它",
   "cache.subStill": "所有项目共用，只显示占用",
+  "own.title": "Agent 的旧版本和缓存", "own.can": "可以清理", "own.sub": "直接删除，不能撤销", "own.subStill": "都不能清理，展开看原因", "own.some": "{n} 项不能清理", "own.none": "不能清理", "own.versions": "{n} 个旧版本", "own.caches": "{n} 份缓存", "own.kept": "正在用的版本和它前一个版本会留着，没有列在这里。",
+  "own.version": "旧版本 {v}", "own.Cache": "网页缓存（Cache）", "own.Code Cache": "脚本缓存（Code Cache）", "own.GPUCache": "显卡缓存（GPUCache）", "own.node_modules": "自带依赖（node_modules）",
+  "own.note.Cache": "{app} 桌面版存下的网页内容。清掉后会重新下载，下次打开可能慢一点", "own.note.Code Cache": "{app} 桌面版提前处理好的网页脚本。清掉后会重新生成，下次打开可能慢一点", "own.note.GPUCache": "{app} 桌面版画界面时存下的显卡数据。清掉后会重新生成", "own.note.node_modules": "{app} 自己下载的依赖。清掉后，用到时会重新下载，离线时可能用不了",
   "later.takes": "共占用 {size}", "later.known": "清完才知道", "later.figure": "能腾出多少，清完才知道", "later.only": "能腾出多少，清完才知道", "later.also": "{names} 另算，清完才知道", "later.picked": "已选 {n} 项，{names} 能腾出多少要清完才知道", "later.sum": "{size}，{names} 另算", "later.freed": "其中 {name} 腾出 {size}", "later.none": "{name} 没有找到用不上的缓存，所以没有腾出空间",
   "group.project": "项目", "group.agent": "Agent", "group.kind": "类型", "sort.size": "占用最大", "sort.idle": "最久没动",
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
@@ -53,21 +59,23 @@ const zh = {
   "state.missing-main": "在原来的位置找不到它的主仓库了，可能删了，也可能挪走了。这里可能有唯一一份没提交的代码，先打开看看，把要留的复制出来。",
   "state.registration-only": "文件夹已经不在了，只剩 Git 里的一条登记，几乎不占空间，留着也没关系。", "state.prune": "想清掉它，就在 {dir} 里运行下面的命令。这个仓库里同样的登记会一起清掉：",
   "state.locked": "被锁住了，Git 不让移除它。", "state.lockReason": "锁的原因：", "state.lockNone": "加锁时没有写原因。",
-  "state.running": "现在有程序在用它，先别解锁。等用完再重新扫描。", "state.runningBy": "{names} 正在用它，先别解锁。等用完再重新扫描。", "state.unknown": "看不出有没有程序在用它，先别解锁。过一会儿重新扫描再看。", "state.stopped": "没有发现程序在用它。", "state.unlock": "确认没人在用，再到 {dir} 里运行下面的命令解锁，然后重新扫描：",
+  "state.running": "现在有程序在用它，先别解锁。等用完再重新扫描。", "state.runningBy": "{names} 正在用它，先别解锁。等用完再重新扫描。", "state.unknown": "看不出有没有程序在用它，先别解锁。过一会儿重新扫描再看。", "state.stopped": "没有发现程序在用它。", "state.left": "Claude Code 留下的锁，程序已经退出。清理时会先解锁，再移除", "state.unlock": "确认没人在用，再到 {dir} 里运行下面的命令解锁，然后重新扫描：",
   "cmd.copy": "复制命令", "cmd.copied": "已复制。在终端里进入那个文件夹，粘贴后按回车", "cmd.notCopied": "没能复制。命令已经选中，请手动复制",
   "records.title": "Agent 的会话和日志", "records.sub": "共 {size}。以后可能还要用，AJK 只显示占用，不清理", "records.files": "{n} 个文件",
   "store.title": "Agent 自己的数据", "store.view": "只看不删", "store.sub": "{takes}，不算在可清理的里面。以后可能还要用，AJK 只显示，不会删", "store.takes": "占用 {size}", "store.least": "至少占用 {size}", "store.blank": "大小未知",
-  "store.session": "会话", "store.log": "日志", "store.snapshot": "快照", "store.vm": "虚拟机", "store.database": "数据库", "store.other": "其他",
+  "store.session": "会话", "store.log": "日志", "store.snapshot": "快照", "store.vm": "虚拟机", "store.database": "数据库", "store.other": "其他", "store.rest": "其他数据",
   "store.note.session": "以前的对话。接着聊，或者回头查内容，都要用到", "store.note.log": "运行时记下的细节，出问题时用来查原因", "store.note.snapshot": "改文件之前留的副本，用来退回到以前的样子", "store.note.vm": "它干活用的虚拟电脑，里面可能有别处没有的文件", "store.note.database": "它保存自己数据的地方", "store.note.other": "它留着自己用的其他数据",
   "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
-  "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
+  "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用", "sheet.checkingCargo": "Cargo 依赖源码要逐个包对照，可能要等一会儿", "sheet.checked": "{done} / {total}",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖、构建产物和测试产物。以后用到要重新安装、构建或测试，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。",
-  "sheet.worktree": "移除工作区", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
+  "sheet.own": "删除 Agent 的旧版本和缓存", "sheet.ownWhy": "直接删除，不能撤销。", "sheet.ownVersions": "正在用的和前一个版本会留着。", "sheet.ownCaches": "缓存以后会重新下载或生成。",
+  "sheet.cargo": "删除 Cargo 缓存", "cargo.both": "源码要靠下载缓存核对，只清下载缓存，源码就清不掉了。想清源码的话，和它一起清。", "sheet.cargoWhy": "直接删除，不能撤销。以后用到会重新下载，离线时可能无法构建。", "sheet.xcode": "删除 Xcode 构建数据", "sheet.xcodeWhy": "直接删除，不能撤销。Xcode 会重新生成，下次构建会慢一些。项目本身不会动。",
+  "sheet.worktree": "移除工作区", "sheet.unlock": "其中 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockAll": "这 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockFirst": "先解锁", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
   "sheet.changed": "有变化的已取消勾选，还想清理的话，可以在列表里重新勾上。", "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
   "sheet.active": "这些项目最近还在改", "sheet.activeWhy": "{names}。清理后，接着开发前要重新安装或构建。", "sheet.noRestore": "{n} 项没有依赖清单，删了可能装不回一样的。", "sheet.notice": "{n} 项：{why}。",
   "sheet.branches": "删除分支", "sheet.branchesWhy": "改动已经在默认分支里。只删本机的分支，可以在历史里撤销。", "sheet.branchTitle": "删除 {n} 个分支？", "sheet.branchGo": "删除 {n} 个分支",
@@ -76,7 +84,7 @@ const zh = {
 
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
   "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理", "his.none": "还没有腾出空间", "his.records": "{n} 条记录", "his.sumNone": "还没有腾出空间，{n} 条记录", "his.idle": "没有清理",
-  "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.chart": "占用变化",
+  "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.agentsSub": "会话、日志、快照这类数据的变化。只给你看，AJK 不会删，也不算在可清理的里面。", "grow.now": "现在 {size}", "grow.mostly": "涨的主要是{kind}", "grow.up": "{n} 天涨了 {size}", "grow.down": "{n} 天少了 {size}", "grow.spike": "涨得很快", "grow.chart": "占用变化",
   "his.noDetail": "这次没有逐项记录", "his.skipped": "跳过了，没有删。{why}", "his.skips": "{n} 项跳过", "his.untouched": "还在原来的位置", "his.gone": "已经不在了", "his.replaced": "原来的那份已经不在了，现在这里是新的，不用管", "his.cache": "清理到一半停下了。缺了会自动重新下载，不用管", "his.unclear": "清理到这里时停下了，可以打开原来的位置看一看",
   "his.pending": "{n} 项需要核对", "his.pendingTitle": "这 {n} 项不确定有没有删掉", "his.pendingWhy": "清理到这里时中断了，AJK 没有等到结果。请打开下面的位置看一看。AJK 不会自动移动它们，“撤销”也不包括它们。",
   "check.files": "两个位置都看一看。原来的位置如果有东西，可能是后来新装的。另一个位置里是剩下的文件，可能已经不完整：不用了就重新扫描，再清理一次；还要用就重新安装或构建。", "check.plain": "看看原来的位置。里面的文件可能已经不完整，也可能是后来新装的。还要用的话，重新安装或构建最稳妥。",
@@ -91,7 +99,7 @@ const zh = {
   "set.more": "另外 {n} 个自动找到的", "set.personal": "桌面、文稿和下载", "set.personalSub": "默认不看。打开后，macOS 会问你是否允许。", "set.personalSkipped": "最近打开过的文件夹里，有 {n} 个在这里，还没有看。打开后，macOS 会问你是否允许。", "set.personalDenied": "macOS 没有允许 AJK 看{names}。可以在“系统设置 › 隐私与安全性 › 文件与文件夹”里打开。", "place.Desktop": "桌面", "place.Documents": "文稿", "place.Downloads": "下载",
   "set.protect": "永不清理", "set.protectSub": "这些项目和文件夹，无论如何都不会动。", "set.protectNone": "还没有添加。在清理列表里也可以直接把项目加进来。",
   "set.agents": "Agent", "set.agentsSub": "关掉后，不再查找它留下的东西。",
-  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
+  "set.remind": "定期提醒", "set.remindSub": "定期扫描，垃圾太多时通知你。只提醒，不删除。", "set.remindAgents": "某个 Agent 自己的数据一天里突然变大时，也会提醒。", "set.interval": "扫描间隔", "set.threshold": "超过多少时提醒", "set.lowDisk": "磁盘快满时提醒", "set.lowDiskSub": "空间不多，又有能清的，才会通知",
   "unit.hours": "每 {n} 小时", "unit.day": "每天", "unit.week": "每周", "unit.twoWeeks": "每两周", "unit.month": "每月", "unit.days": "{n} 天",
   "auto.title": "自动清理", "auto.sub": "只清能重新生成的依赖、构建产物和测试产物，不碰工作区、分支和工具缓存。先通知你，至少一天后才清理，只清通知过的。", "auto.web": "只在桌面应用开着时运行。",
   "auto.interval": "多久一次", "auto.idle": "项目多久没动才清理", "auto.next": "下次检查", "auto.last": "上次清理", "auto.skipped": "上次没有清理",
@@ -130,7 +138,7 @@ const en = {
   "place.copy": "Copy path", "place.copied": "Copied", "place.copiedMac": "Copied. In Finder, press ⇧⌘G and paste to open it", "place.copiedWindows": "Copied. Paste it into the address bar of File Explorer to open it", "place.notCopied": "Could not copy. The path is selected, so you can copy it yourself",
   "place.before": "Where it was", "place.maybe": "It may be in", "place.repo": "Its repository", "place.bin": "the Recycle Bin",
 
-  "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.test": "Test output", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents",
+  "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.test": "Test output", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents", "kind.agent": "Old agent versions and caches",
   "kind.tool-cache": "Tool cache",
   "kind.filterOn": "Show only {kind}", "kind.of": "{a} selected of {b}",
 
@@ -139,8 +147,14 @@ const en = {
   "cache.title": "Developer tool caches", "cache.sub": "shared by every project, downloaded again when needed",
   "tool.npm": "npm", "tool.npm-t3": "npm (bundled with T3)", "tool.npm-t3-codex": "npm (bundled with T3)", "tool.pnpm": "pnpm store {v}", "tool.yarn": "Yarn", "tool.bun": "Bun", "tool.pip": "pip", "tool.go": "Go build cache", "tool.go-mod": "Go modules", "tool.note.go-mod": "Builds may fail offline afterwards", "tool.note.pnpm": "pnpm only removes what no project uses, so less than this will be freed", "tool.note.bun": "Dependencies may need installing again",
   "tool.npx": "npx copies", "tool.npx-t3": "npx copies (bundled with T3)", "tool.npx-t3-codex": "npx copies (bundled with T3)", "tool.uv": "uv", "tool.brew": "Homebrew",
+  "tool.cargo-registry-cache": "Cargo downloads", "tool.cargo-registry-src": "Cargo dependency sources", "tool.cargo-checkouts": "Cargo Git dependencies", "tool.xcode-derived": "Xcode build data", "tool.gradle": "Gradle cache", "tool.playwright": "Playwright browsers",
+  "tool.note.cargo-registry-cache": "Packages it has downloaded. Downloaded again when needed", "tool.note.cargo-registry-src": "Sources unpacked from those packages. Unpacked or downloaded again when needed", "tool.note.cargo-checkouts": "Dependencies fetched from Git repositories. Fetched again when needed", "tool.note.gradle": "Shown for its size only. Every Gradle project shares it, and what is unused cannot be told apart, so AJK leaves it alone", "tool.note.playwright": "Shown for its size only. These are browsers for running tests, and other projects may still use them, so AJK leaves them alone",
+  "xcode.why": "Xcode makes this build data and its index again, so the next build takes longer. The projects themselves are not touched.", "xcode.at": "project at {path}", "xcode.was": "project was at {path}", "xcode.gone": "project is gone", "cache.subBuilds": "downloaded or made again when needed",
   "tool.note.npx": "Left by MCP servers and commands you ran. Downloaded again the next time they run", "tool.note.uv": "This is all it takes. Only what is not in use is cleared, and how much that frees is known afterwards, so it is not counted as cleanable", "tool.note.brew": "Shown for its size only. Homebrew’s own clean-up also removes old versions of apps and cannot be limited to the cache, so AJK leaves it alone",
   "cache.subStill": "shared by every project, shown for their size only",
+  "own.title": "Old agent versions and caches", "own.can": "cleanable", "own.sub": "deleted for good, this cannot be undone", "own.subStill": "None can be cleaned. Open to see why", "own.some": "{n} cannot be cleaned", "own.none": "cannot be cleaned", "own.versions": "{n} old versions", "own.caches": "{n} caches", "own.kept": "The version in use and the one before it are kept, and are not listed here.",
+  "own.version": "Old version {v}", "own.Cache": "Web cache (Cache)", "own.Code Cache": "Script cache (Code Cache)", "own.GPUCache": "Graphics cache (GPUCache)", "own.node_modules": "Its own dependencies (node_modules)",
+  "own.note.Cache": "Web content the {app} app has stored. Downloaded again afterwards, so the app may open a little slower next time", "own.note.Code Cache": "Web scripts the {app} app has prepared in advance. Made again afterwards, so the app may open a little slower next time", "own.note.GPUCache": "Graphics data the {app} app keeps for drawing its windows. Made again afterwards", "own.note.node_modules": "Dependencies {app} downloaded for itself. Downloaded again when needed, so it may not work offline",
   "later.takes": "takes {size}", "later.known": "known afterwards", "later.figure": "You will see how much once it is done", "later.only": "you will see how much once it is done", "later.also": "plus {names}, known afterwards", "later.picked": "{n} items selected. How much {names} frees is known afterwards", "later.sum": "{size}, plus {names}", "later.freed": "{size} of it from {name}", "later.none": "{name} found nothing unused, so nothing was freed",
   "group.project": "Project", "group.agent": "Agent", "group.kind": "Kind", "sort.size": "Largest", "sort.idle": "Longest idle",
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
@@ -164,22 +178,24 @@ const en = {
   "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.", "prot.inside": "Something inside cannot be cleaned: {why}",
   "state.missing-main": "Its main repository is not where it was. It may have been deleted or moved. This folder may hold the only copy of code that was never committed, so open it and copy out what you want to keep.",
   "state.registration-only": "The folder is gone. Only an entry in Git is left. It takes next to no space and does no harm.", "state.prune": "To clear it, run this in {dir}. Other entries like it in that repository are cleared too:",
-  "state.locked": "It is locked, so Git will not remove it.", "state.lockReason": "Reason given: ", "state.lockNone": "No reason was given.",
+  "state.left": "Claude Code left this lock and has quit. It is unlocked first, then removed", "state.locked": "It is locked, so Git will not remove it.", "state.lockReason": "Reason given: ", "state.lockNone": "No reason was given.",
   "state.running": "Something is using it now, so leave it locked. Scan again once that is done.", "state.runningBy": "In use by {names}, so leave it locked. Scan again once that is done.", "state.unknown": "AJK could not tell whether anything is using it, so leave it locked. Scan again in a while.", "state.stopped": "Nothing was found using it.", "state.unlock": "Make sure nobody is, then run this in {dir} to unlock it, and scan again:",
   "cmd.copy": "Copy command", "cmd.copied": "Copied. In Terminal, go to that folder, paste and press Return", "cmd.notCopied": "Could not copy. The command is selected, so you can copy it yourself",
   "records.title": "Agent sessions and logs", "records.sub": "{size} in total. You may need them later, so AJK only shows the size and never cleans them", "records.files": "{n} files",
   "store.title": "Agents’ own data", "store.view": "view only", "store.sub": "{takes}, not counted as cleanable. You may need it later, so AJK only shows it and never deletes it", "store.takes": "Takes {size}", "store.least": "Takes at least {size}", "store.blank": "Size unknown",
-  "store.session": "Sessions", "store.log": "Logs", "store.snapshot": "Snapshots", "store.vm": "Virtual machine", "store.database": "Database", "store.other": "Other",
+  "store.session": "Sessions", "store.log": "Logs", "store.snapshot": "Snapshots", "store.vm": "Virtual machine", "store.database": "Database", "store.other": "Other", "store.rest": "other data",
   "store.note.session": "Past conversations, needed to pick one up again or look something up", "store.note.log": "Details written down while it ran, for finding out what went wrong", "store.note.snapshot": "Copies kept before files were changed, so you can go back", "store.note.vm": "The virtual computer it works in. It may hold files that are nowhere else", "store.note.database": "Where it keeps its own data", "store.note.other": "Other data it keeps for itself",
   "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 
-  "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
+  "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use", "sheet.checkingCargo": "The sources Cargo keeps are compared package by package, which can take a while", "sheet.checked": "{done} of {total}",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies, build output and test output. You will need to install, build or test again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.",
-  "sheet.worktree": "Remove worktrees", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
+  "sheet.own": "Delete old agent versions and caches", "sheet.ownWhy": "Deleted for good. This cannot be undone.", "sheet.ownVersions": "The version in use and the one before it are kept.", "sheet.ownCaches": "Caches are downloaded or made again later.",
+  "sheet.cargo": "Delete Cargo caches", "cargo.both": "The sources are checked against the downloads. Clear only the downloads, and the sources can no longer be cleaned. To clean the sources too, clear both together.", "sheet.cargoWhy": "Deleted for good. This cannot be undone. Downloaded again when needed, so builds may fail offline.", "sheet.xcode": "Delete Xcode build data", "sheet.xcodeWhy": "Deleted for good. This cannot be undone. Xcode makes it again, so the next build takes longer. The projects themselves are not touched.",
+  "sheet.worktree": "Remove worktrees", "sheet.unlock": "{n} of them are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockAll": "All {n} are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockFirst": "unlock first", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
   "sheet.changed": "What has changed is no longer ticked. Tick it again in the list if you still want it gone.", "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
   "sheet.active": "You are still working on these", "sheet.activeWhy": "{names}. You will need to install or build again before you continue.", "sheet.noRestore": "{n} items have no list of dependencies. You may not get the same versions back.", "sheet.notice": "{n} items: {why}.",
   "sheet.branches": "Delete branches", "sheet.branchesWhy": "Their changes are already in the default branch. Only the local branch goes, and you can undo this from History.", "sheet.branchTitle": "Delete {n} branches?", "sheet.branchGo": "Delete {n} branches",
@@ -188,7 +204,7 @@ const en = {
 
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
   "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups", "his.none": "No space freed yet", "his.records": "{n} records", "his.sumNone": "No space freed yet, {n} records", "his.idle": "Not cleaned",
-  "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.chart": "Space taken over time",
+  "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.agentsSub": "How sessions, logs, snapshots and the like have changed. This is for your information: AJK never deletes them, and they do not count as cleanable.", "grow.now": "now {size}", "grow.mostly": "growth mostly from {kind}", "grow.up": "up {size} in {n} days", "grow.down": "down {size} in {n} days", "grow.spike": "growing fast", "grow.chart": "Space taken over time",
   "his.noDetail": "No item records for this run", "his.skipped": "Skipped, not deleted. {why}", "his.skips": "{n} skipped", "his.untouched": "It is still where it was", "his.gone": "It is gone", "his.replaced": "The old one is gone. What is here now is new, so there is nothing to do", "his.cache": "The clean-up stopped part way. What is missing is downloaded again, so there is nothing to do", "his.unclear": "The clean-up stopped here. You can open the place and look",
   "his.pending": "{n} items to check", "his.pendingTitle": "AJK cannot tell whether these {n} items were deleted", "his.pendingWhy": "The clean-up was cut short here, and AJK never got an answer. Please open the places below and look. AJK does not move anything by itself, and Undo leaves these alone.",
   "check.files": "Please look in both places. If there is something where it was, it may have been installed later. The other place holds what is left, which may be incomplete: scan again and clean it once more, or install or build it again if you need it.", "check.plain": "Please look where it was. The files there may be incomplete, or may have been installed later. If you need them, it is safest to install or build them again.",
@@ -203,7 +219,7 @@ const en = {
   "set.more": "{n} more found automatically", "set.personal": "Desktop, Documents and Downloads", "set.personalSub": "Not scanned by default. macOS will ask for your permission.", "set.personalSkipped": "{n} folders you opened recently are in there and have not been scanned. macOS will ask for your permission.", "set.personalDenied": "macOS does not let AJK read {names}. You can allow it in System Settings › Privacy & Security › Files and Folders.", "place.Desktop": "Desktop", "place.Documents": "Documents", "place.Downloads": "Downloads",
   "set.protect": "Never clean", "set.protectSub": "These projects and folders are never touched.", "set.protectNone": "Nothing here yet. You can also add a project from the clean-up list.",
   "set.agents": "Agents", "set.agentsSub": "Turn one off to stop looking for what it leaves behind.",
-  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
+  "set.remind": "Reminders", "set.remindSub": "Scan regularly and notify you when junk piles up. This only reminds you and deletes nothing.", "set.remindAgents": "You are also told when an agent’s own data suddenly grows within a day.", "set.interval": "Scan", "set.threshold": "Remind me above", "set.lowDisk": "Remind me when the disk is nearly full", "set.lowDiskSub": "Only when room is short and there is something to clean",
   "unit.hours": "Every {n} hours", "unit.day": "Every day", "unit.week": "Every week", "unit.twoWeeks": "Every 2 weeks", "unit.month": "Every month", "unit.days": "{n} days",
   "auto.title": "Automatic clean-up", "auto.sub": "Only dependencies, build output and test output that can be made again. Never worktrees, branches or tool caches. You are told first, nothing is removed for at least a day, and only what you were told about goes.", "auto.web": "Runs only while the desktop app is open.",
   "auto.interval": "How often", "auto.idle": "Project untouched for", "auto.next": "Next check", "auto.last": "Last clean-up", "auto.skipped": "Last time nothing was cleaned",
@@ -226,10 +242,12 @@ const en = {
 const one = {
   "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned", "run.skipped": "1 item was skipped", "run.skippedAll": "1 item was skipped. No files were deleted", "his.pending": "1 item to check", "his.pendingTitle": "AJK cannot tell whether this item was deleted",
   "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
+  "sheet.unlock": "1 of them is still locked. Claude Code left the lock and has quit. Once you confirm, it is unlocked first and then removed.", "sheet.unlockAll": "It is still locked. Claude Code left the lock and has quit. Once you confirm, it is unlocked first and then removed.",
+  "own.versions": "1 old version", "own.caches": "1 cache",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
   "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
-  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
+  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "grow.up": "up {size} in 1 day", "grow.down": "down {size} in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 
 // The backend explains protection in Chinese. Known reasons have an English form.
@@ -250,7 +268,7 @@ const plain = [
   [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
   [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
-  [/^改回失败[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
+  [/^改回失败[^]*|^无法恢复原名[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
   [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
   [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
@@ -259,11 +277,54 @@ const plain = [
   [/^原位置找不到主仓库[^]*/, "在原来的位置找不到它的主仓库了，里面可能是唯一的一份", "Its main repository is not where it was, so this may be the only copy"],
   [/^只剩 Git 登记[^]*/, "文件夹已经不在了，只剩 Git 里的一条登记", "The folder is gone and only an entry in Git is left"],
   [/^主仓库不可访问$/, "它的主仓库现在打不开", "Its main repository cannot be opened right now"],
+  [/^锁状态已变化$|^工作树锁已变化$/, "它的锁在扫描之后变了，所以没有动它。重新扫描再看", "Its lock has changed since the scan, so it was left alone. Scan again"],
+  [/^工作区正在使用或占用状态未知$/, "有程序在用这个工作区，或者看不出有没有在用", "Something is using this worktree, or AJK could not tell"],
+  [/^恢复工作树锁失败：[^]*/, "解锁以后没能移除，也没能重新锁上", "It was unlocked but could not be removed, and could not be locked again"],
   [/^只读工作区$/, "这个工作区只供查看，AJK 不会清理它", "This worktree is only shown. AJK does not clean it"],
   [/^uv 正在运行或占用状态未知$/, "uv 正在运行，或者看不出它有没有在运行。等它结束后再清理", "uv is running, or AJK could not tell whether it is. Clean it once uv is done"],
   [/^npx 副本正在使用或占用状态未知$/, "有程序正在用这些副本，比如还开着的 MCP 服务，或者看不出有没有在用。等它结束后再清理", "Something is using these copies, such as an MCP server that is still running, or AJK could not tell. Clean them once it is done"],
   [/^不支持 npx 清理命令$|^npm 不可用或不支持清理 npx 副本$/, "没有找到 npm，或者它的版本不能单独清理这些副本", "npm was not found, or this version of it cannot clear these copies on their own"],
   [/^找不到所属工具$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
+  [/^(Claude|Codex|Cursor|OpenCode) 正在运行$/, "$1 正在运行。先退出它，再重新扫描", "$1 is running. Quit it, then scan again"],
+  [/^(Claude|Codex|Cursor|OpenCode|Cargo|Xcode) 运行状态未知$/, "看不出 $1 有没有在运行，所以先不清理。过一会儿重新扫描再看", "AJK could not tell whether $1 is running, so it was left alone. Scan again in a while"],
+  [/^Cargo 正在运行$/, "Cargo 正在运行，编辑器里的 rust-analyzer 也算。等它结束后，再重新扫描", "Cargo is running, or rust-analyzer in your editor. Once it is done, scan again"],
+  [/^Xcode 正在运行$/, "Xcode 正在运行。先退出它，再重新扫描", "Xcode is running. Quit it, then scan again"],
+  [/^仅显示占用$|^仅报告项不可删除$/, "只显示占用，AJK 不清理它", "Shown for its size only. AJK does not clean it"],
+  [/^无法核实 Xcode 工作区路径$/, "核实不了它属于哪个项目，所以不清理", "AJK could not verify which project this belongs to, so it is left alone"],
+  [/^最近七天仍有使用或时间未知$/, "最近 7 天还用过，或者看不出上次什么时候用的，所以不清理", "Used in the last 7 days, or AJK could not tell when it was last used, so it is left alone"],
+  [/^Xcode 构建数据最近七天有变化$/, "最近 7 天有变化，可能还在用，所以没有清理", "It changed in the last 7 days and may still be in use, so it was left alone"],
+  [/^缓存目录跨设备$/, "它放在另一块磁盘上，所以不清理", "It is on another disk, so it is left alone"],
+  [/^嵌套 Git 仓库$/, "里面还有别的 Git 仓库，那里的改动可能只有这一份，所以不清理", "It holds another Git repository, whose changes may be nowhere else, so it is left alone"],
+  [/^同步盘$/, "它在同步盘里，清掉会连别的设备上的一起没了，所以不清理", "It is in a cloud-synced folder. Cleaning it would remove it from your other devices too, so it is left alone"],
+  [/^不是普通目录$/, "它不是普通的文件夹，AJK 不认得，所以不清理", "It is not an ordinary folder, so it is left alone"],
+  [/^(lstat|stat|open|readdirent|fdopendir) [^]+: (permission denied|operation not permitted)$/, "AJK 没有权限读里面的东西，所以不清理", "AJK is not allowed to read what is in it, so it is left alone"],
+  [/^Cargo (缓存外层含未知文件或目录|包目录外有额外文件|下载缓存含非 crate 文件)$/, "里面有不是 Cargo 放的文件，可能是你自己的，所以不清理", "It holds files Cargo did not put there. They may be yours, so it is left alone"],
+  [/^无法核实 Cargo (Git 检出标记|包解包标记或清单)$/, "里面有些依赖包不完整，核实不了，所以不清理", "Some of the packages in it are not complete and could not be verified, so it is left alone"],
+  [/^无法确认 Swift 包目录$|^包目录(不是本地真实目录|含符号链接|含非普通文件|跨设备|跨设备或含非普通文件)$|^无法核实包的 Git 检出状态$/, "里面的依赖包核实不了，所以不清理", "The packages in it could not be verified, so it is left alone"],
+  [/^Swift 检出目录含额外内容$/, "Swift 包的文件夹里有别的文件，可能是你自己的，所以不清理", "The Swift package folder holds other files. They may be yours, so it is left alone"],
+  [/^包检出有未提交改动或额外文件$/, "里面有依赖包被改过，或者多了文件，清掉就没了，所以不清理", "A package in it was changed or has extra files, which would be lost, so it is left alone"],
+  [/^检出含本地提交或缺少远端跟踪依据$/, "里面的依赖包可能有只存在这台电脑上的提交，所以不清理", "A package in it may have commits that are only on this computer, so it is left alone"],
+  [/^包内容核对超时，无法确认安全$/, "核实里面的依赖包花的时间太长，没有核实完，所以不清理。可以稍后再试", "Checking the packages in it took too long and did not finish, so it is left alone. You can try again later"],
+  [/^context deadline exceeded$/, "检查花的时间太长，没有查完", "The check took too long and did not finish"],
+  [/^旧版本正在使用$/, "有程序还在用这个旧版本。等它结束后，再重新扫描", "Something is still using this old version. Once it is done, scan again"],
+  [/^旧版本占用状态未知$/, "看不出有没有程序在用这个旧版本，所以先不清理", "AJK could not tell whether anything is using this old version, so it was left alone"],
+  [/^Codex 发行包正在使用或占用未知$/, "有程序在用 Codex，或者看不出有没有在用。等它结束后，再重新扫描", "Something is using Codex, or AJK could not tell. Once it is done, scan again"],
+  [/^Codex 正在更新或安装锁不可用$|^无法核对 Codex 安装锁$/, "Codex 可能正在更新，所以没有清理。等它更新完再试", "Codex may be updating, so it was left alone. Try again once that is done"],
+  [/^程序版本、入口或缓存目录已变化$|^暂存期间程序版本或缓存位置变化$/, "扫描之后，程序的版本或文件夹变了，所以没有清理。重新扫描再看", "The program's version or folder has changed since the scan, so it was left alone. Scan again"],
+  [/^Agent 已停用$/, "你在设置里关掉了这个 Agent，所以没有清理", "This agent is turned off in Settings, so it was left alone"],
+  [/^原位置已重新生成$/, "清理时，原来的位置又有了新文件，所以停下了", "Something new appeared in its place during the clean-up, so AJK stopped"],
+  [/^暂存项被占用或占用未知$/, "有程序在用它，或者看不出有没有在用", "Something is using it, or AJK could not tell"],
+  [/^含可能的用户数据$|^未知发行包内容$/, "里面有认不出的文件，可能是你自己的，所以不清理", "It holds files AJK does not recognise. They may be yours, so it is left alone"],
+  [/^网页缓存含不认识的文件、目录或链接$/, "里面有不属于这份缓存的东西，可能是你自己放的或改过的，所以不清理", "It holds something that is not part of this cache. You may have put it there or changed it, so it is left alone"],
+  [/^Codex 发行目录含不认识的文件、目录或链接$/, "里面有不属于 Codex 的东西，可能是你自己放的或改过的，所以不清理", "It holds something that did not come with Codex. You may have put it there or changed it, so it is left alone"],
+  [/^Codex 发行目录含安装后新增或改动的文件$/, "里面有些文件是装好以后才加进来或改动的，可能是你自己放的或改的，所以不清理", "Some files in it were added or changed after it was installed. You may have done that, so it is left alone"],
+  [/^无法核实 Cursor 旧版目录是否改动$/, "Cursor 没有留下可以对照的文件清单，看不出里面有没有你自己放的或改过的东西，所以只显示，不清理", "Cursor leaves no list of files to check against, so AJK cannot tell whether you put something in it or changed it. It is only shown, never cleaned"],
+  [/^无法核实 Xcode 项目目录$/, "这个项目的构建数据读不出来，看不出里面有没有你自己放的东西，所以不清理", "The build data of this project could not be read, so AJK cannot tell whether it holds something of yours, and it is left alone"],
+  [/^Xcode 项目目录含不认识的文件或目录$/, "里面有不是 Xcode 放的东西，可能是你自己放的或改过的，所以不清理", "It holds something Xcode did not put there. You may have put it there or changed it, so it is left alone"],
+  [/^Cargo 包 ([^]+)：源码与下载包不一致$/, "$1 的源码和下载时的不一样，可能是你改过，或者往里面放了东西，清掉就没了，所以不清理", "The source of $1 is not as it was downloaded. You may have changed it or put something in it, which would be lost, so it is left alone"],
+  [/^Cargo 包 ([^]+)：缺少可核实的下载包$/, "$1 的下载包不在了，没法对照源码有没有被你改过，所以不清理。先别清“Cargo 下载缓存”，对照时要用到它", "The download of $1 is gone, so AJK cannot tell whether you changed its source, and it is left alone. Do not clear “Cargo downloads” first: AJK needs them to compare"],
+  [/^Cargo 包 ([^]+)：下载包损坏、格式异常或超过核对上限$/, "$1 的下载包坏了，或者太大，没法对照源码有没有被你改过，所以不清理", "The download of $1 is damaged or too large, so AJK cannot tell whether you changed its source, and it is left alone"],
+  [/^Cargo 包 ([^]+)：核对超时或被取消$/, "检查 $1 花的时间太长，或者中途停了，没有查完，所以不清理。可以稍后再试", "Checking $1 took too long or was stopped, so it is left alone. You can try again later"],
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
 ];
@@ -278,6 +339,8 @@ const places = [
   [/桌面版虚拟机/, "Claude 桌面版干活用的虚拟电脑，里面可能有别处没有的文件。这里写的是实际占用", "The virtual computer Claude Desktop works in. It may hold files that are nowhere else. This is the space it really takes"],
   [/^Gemini CLI 项目临时数据/, "每个项目的临时文件，对话也在里面", "Temporary files for each project, conversations included"],
 ];
+// The kind of data in the middle of a sentence.
+export const storeName = (kind) => { const known = ["session", "log", "snapshot", "vm", "database"].includes(kind); return known ? (current === "zh" ? t("store." + kind) : t("store." + kind).toLowerCase()) : t("store.rest"); };
 const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库)$/; // says no more than its heading
 export function storeNote(kind, notice = "") {
   const known = places.find(([pattern]) => pattern.test(notice));
@@ -339,6 +402,22 @@ export const toolNote = (id) => {
   const key = "tool.note." + (/^(pnpm|npx)-/.exec(id)?.[1] || id), note = t(key);
   return note === key ? "" : note;
 };
+// What a row is called. Versions and folders come from elsewhere: they are only
+// ever written as text.
+const last = (path, n = 1) => path.split(/[\\/]/).slice(-n).join("/");
+const saved = (item, key = "own.") => { const text = item.kind === "agent-cache" && t(key + last(item.path), { app: /^(Claude|Codex|Cursor) 桌面版/.exec(item.notice)?.[1] || agentName(item.agent) }); return text && !text.startsWith("own.") ? text : ""; };
+export function itemName(item) {
+  if (item.tool === "xcode-derived") return item.project.name || last(item.path);
+  if (item.kind === "tool-cache") return toolName(item.tool);
+  if (item.kind === "agent-version" && item.version) return t("own.version", { v: item.version });
+  return saved(item) || last(item.path, item.kind === "worktree" ? 2 : 1);
+}
+// The same where nothing around it says which agent or tool it belongs to.
+export function fullName(item) {
+  const of = ["agent-version", "agent-cache"].includes(item.kind) ? agentName(item.agent) : item.tool === "xcode-derived" ? toolName(item.tool) : "";
+  return [of, itemName(item)].filter(Boolean).join(" · ");
+}
+export const cacheNote = (item) => saved(item, "own.note.");
 export const sentences = (...parts) => parts.filter(Boolean).join(current === "zh" ? "" : " ");
 export const listing = (names) => names.join(current === "zh" ? "、" : ", ");
 export const dictionaries = { zh, en };

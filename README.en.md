@@ -85,11 +85,11 @@ On macOS, a folder that is in use says which program has it open. If you no long
 
 AJK checks every item again before you confirm. What has changed since the scan is unticked, and projects you are still working on are called out.
 
-The fox shows how full your disk is. The less room is left, the more it frowns. When the disk is nearly full and there is something to clean, the app sends you a notice.
+The fox shows how full your disk is. The less room is left, the more it frowns. When the disk is nearly full and there is something to clean, the app sends you a notice. On macOS you are also told when an agent’s own data suddenly grows within a day.
 
 ### 4. See what is growing
 
-History shows how much was added and cleaned in the last few days, and which projects grew most.
+History shows how much was added and cleaned in the last few days, and which projects grew most. On macOS it also says how much each agent’s own data grew, and which kind grew most. That part is only shown, never deleted.
 
 <img src="docs/images/growth.en.png" alt="11.4 GB added in 7 days and 8.9 GB cleaned, with the projects that grew most listed below">
 
@@ -121,7 +121,10 @@ ajk web                  # the same interface in your browser
 | Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
-| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx, uv and Homebrew | Never. Homebrew cannot be ticked | With each tool's own command. Homebrew is size only |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | Never | With each tool's own command |
+| Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Never. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
+| Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
+| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
@@ -133,11 +136,11 @@ Dependencies and build output left by other agents are found as well, only witho
 
 ## Safety
 
-Dependencies, build output and test output are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
+Dependencies, build output, test output, old agent versions and caches, Cargo caches and Xcode build data are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
 - **Never deleted:** files tracked by Git, nested repositories, build folders holding keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.
-- **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores.
+- **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
 AJK cannot recognise every file of your own inside a build folder. Look over the list before you clean, and do not keep anything important in folders such as `dist` or `build`.

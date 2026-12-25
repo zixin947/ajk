@@ -28,7 +28,7 @@ export function panelView() {
     const sums = model.totals(items, chosen, idx);
     const [n, unit] = sizeParts(sums.chosen);
     const groups = model.sortGroups(model.groupBy(items.filter(model.selectable), "project"), "size", idx).slice(0, 5);
-    const kinds = model.KINDS.filter((k) => sums.byKind.get(k)?.all > 0);
+    const kinds = [...new Set([...model.KINDS, ...sums.byKind.keys()])].filter((k) => sums.byKind.get(k)?.all > 0);
     const word = news();
     head.classList.toggle("busy", busy());
     if (fresh.textContent !== word) fresh.textContent = word;
@@ -42,8 +42,8 @@ export function panelView() {
     blank.after(add(document.createDocumentFragment(), [
       result && h("p", { class: "label" }, result.stale || busy() ? t("scan.refresh") : t("sum.ready")),
       result && h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)),
-      kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k})` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
-      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, g.items[0].kind === "tool-cache" ? common() : team([...new Set(g.items.flatMap((i) => [...(i.project.agents || []), i.agent]))]), h("div", { class: "what" }, h("span", { class: "name" }, g.name)), h("span", { class: "num" }, size(g.bytes))))),
+      kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k}, var(--ink-3))` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
+      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, model.kindOf(g.items[0]) === "cache" ? common() : team([...new Set(g.items.flatMap((i) => [...(i.project.agents || []), i.agent]))]), h("div", { class: "what" }, h("span", { class: "name" }, { cache: t("cache.title"), agent: t("own.title") }[g.key] || g.name)), h("span", { class: "num" }, size(g.bytes))))),
     ]));
   }
   return { el, update: draw, shown: draw };

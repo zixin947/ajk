@@ -32,6 +32,7 @@
   --k-test: #d1487f;
   --claude: #c8623f;
   --k-cache: #6d5bd0;
+  --k-agent: var(--ink-3);
 
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;

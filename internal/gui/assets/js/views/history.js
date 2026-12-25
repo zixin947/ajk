@@ -56,9 +56,10 @@ export function historyView() {
     looks.clear();
     column.replaceChildren();
     // With something to compare, what grew comes first and the runs follow it.
-    if (trend) column.append(...growth(trend));
+    const grown = trend ? growth(trend) : [];
+    column.append(...grown);
     const block = (sub, ...rest) => h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("his.title")), sub && h("p", {}, sub)), rest);
-    if (trend && (broken || !runs.length)) {
+    if (grown.length && (broken || !runs.length)) {
       column.append(block("", h("div", { class: "card empty" }, h("p", {}, t(broken ? "his.broken" : "his.empty")), h("p", { class: "sub" }, t(broken ? "his.brokenSub" : "his.emptySub")), broken && h("p", { class: "why" }, broken))));
       return;
     }
@@ -101,7 +102,7 @@ export function historyView() {
       card.append(wrap);
       if (open.has(run.runId)) toggle(true);
     }
-    if (trend) column.append(block(freed ? t("his.sum", { size: size(freed), ...count }) : t("his.sumNone", count), card));
+    if (grown.length) column.append(block(freed ? t("his.sum", { size: size(freed), ...count }) : t("his.sumNone", count), card));
     else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", count))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, t("his.records", count))])), card]);
   }
   // Where files are is looked up when asked, and nobody tells AJK when someone

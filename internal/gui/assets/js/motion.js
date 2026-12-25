@@ -5,7 +5,7 @@ import { h, add, mark } from "./dom.js";
 import { t, agentName, listing } from "./i18n.js";
 import { size, sizeParts, tilde } from "./format.js";
 import { KINDS } from "./model.js";
-import { common, team } from "./logos.js";
+import { common, outdated, team } from "./logos.js";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const colour = (kind) => (KINDS.includes(kind) ? `var(--k-${kind})` : "var(--ink-3)");
@@ -33,6 +33,10 @@ export function count(el, to, show, { from, ms = 320 } = {}) {
 
 export const countFigure = (number, unit, to, options) => count(number, to, (v) => { [number.textContent, unit.textContent] = sizeParts(v); }, options);
 
+// Rows that are no project. Each has a card of its own, called what it will be
+// called once the scan is over.
+const SHARED = { cache: { name: "cache.title", sub: "cache.sub", lead: common }, agent: { name: "own.title", sub: "own.sub", whole: true, lead: outdated } };
+
 // The first scan. Projects are named as soon as they are found, then each one
 // gets its size, and the largest rise to the top. What is on the page when the
 // scan ends is already the result.
@@ -46,15 +50,18 @@ export function scanBoard() {
     const key = h("span", { class: "key quiet", vars: { "--k": colour(kind) } }, h("i"), h("span", {}, t("kind." + kind)), amount);
     track.append(part);
     legend.append(key);
+    // Not every backend tells this one apart. No room is kept for what never comes.
+    if (kind === "agent") part.hidden = key.hidden = true;
     return [kind, { part, key, amount }];
   }));
-  const card = h("section", { class: "card board", hidden: true }), shared = h("section", { class: "card board", hidden: true });
+  const card = h("section", { class: "card board", hidden: true });
+  const homes = new Map(Object.keys(SHARED).map((root) => [root, h("section", { class: "card board shared", hidden: true })]));
   const rows = new Map();
 
   function make(p) {
-    const name = p.root === "cache" ? t("cache.title") : p.rest ? t("scan.rest") : p.name || t("group.none");
-    const row = { bytes: 0, lead: h("span"), path: h("span", { class: "path" }), meter: h("span", { class: "meter" }), size: h("span", { class: "num" }), bars: new Map() };
-    for (const kind of KINDS) { const bar = h("i", { vars: { "--k": colour(kind), "--g": 0 } }); row.bars.set(kind, bar); row.meter.append(bar); }
+    const own = SHARED[p.root], name = own ? t(own.name) : p.rest ? t("scan.rest") : p.name || t("group.none");
+    const row = { bytes: 0, lead: h("span"), path: h("span", { class: "path" + (own?.whole ? " whole" : "") }), meter: h("span", { class: "meter" }), size: h("span", { class: "num" }), bars: new Map() };
+    for (const kind of own ? [p.root] : KINDS) { const bar = h("i", { vars: { "--k": colour(kind), "--g": 0 } }); row.bars.set(kind, bar); row.meter.append(bar); }
     row.el = h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box ghost", "aria-hidden": "true" }),
       h("div", { class: "group-head" }, row.lead, h("span", { class: "what" }, h("span", { class: "name" }, name), row.path), row.meter, h("span", { class: "picked" }), row.size, h("span", { class: "chevron-gap" }))));
     return row;
@@ -70,7 +77,7 @@ export function scanBoard() {
   const board = {
     total: 0,
     top: [h("div", { class: "lead" }, h("p", { class: "label" }, t("scan.soFar")), h("p", { class: "figure" }, number, unit), h("p", { class: "sub" }, note, now)), face, h("div", { class: "space" }, track, legend)],
-    lists: [card, shared],
+    projects: card, shared: [...homes.values()],
     update(scan, words) {
       note.textContent = words.note;
       now.textContent = words.now;
@@ -80,7 +87,7 @@ export function scanBoard() {
       let active = null, gain = 0, fresh = 0;
       for (const p of projects) {
         const key = p.rest ? "rest" : p.root;
-        const home = p.root === "cache" ? shared : card;
+        const own = SHARED[p.root], home = homes.get(p.root) || card;
         if (!rows.has(key)) {
           const row = make(p);
           rows.set(key, row);
@@ -89,18 +96,18 @@ export function scanBoard() {
           if (!calm()) row.el.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: Math.min(fresh++, 12) * 35, easing: "ease-out", fill: "backwards" });
         }
         const row = rows.get(key);
-        const who = p.root === "cache" ? "cache" : (p.agents || []).join();
-        if (who !== row.who) { row.who = who; const next = who === "cache" ? common() : team(p.agents || []); row.lead.replaceWith(next); row.lead = next; }
-        row.path.textContent = [t("list.items", { n: p.items }), p.root === "cache" ? t("cache.sub") : p.root && p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
+        const who = own ? p.root : (p.agents || []).join();
+        if (who !== row.who) { row.who = who; const next = own ? own.lead() : team(p.agents || []); row.lead.replaceWith(next); row.lead = next; }
+        row.path.textContent = [t("list.items", { n: p.items }), own ? t(own.sub) : p.root && p.agents?.length ? t("list.workedHere", { agents: listing(p.agents.map(agentName)) }) : p.root && !p.rest && tilde(p.root)].filter(Boolean).join(" · ");
         if (p.bytes - row.bytes > gain) { gain = p.bytes - row.bytes; active = row; }
         row.bytes = p.bytes;
         row.el.classList.toggle("measured", p.done >= p.items && scan.total > 0);
         row.el.classList.toggle("waiting", !p.bytes);
         if (p.bytes) count(row.size, p.bytes, (v) => { row.size.textContent = size(v); }); else row.size.textContent = "…";
-        for (const kind of KINDS) { const bytes = p.kinds?.[kind] || 0; sums[kind] += bytes; row.bars.get(kind).style.setProperty("--g", bytes); }
+        for (const kind of KINDS) { const bytes = p.kinds?.[kind] || 0; sums[kind] += bytes; row.bars.get(kind)?.style.setProperty("--g", bytes); }
       }
-      const largest = Math.max(1, ...projects.filter((p) => p.root !== "cache").map((p) => p.bytes));
-      for (const p of projects) rows.get(p.rest ? "rest" : p.root).meter.style.setProperty("--w", (p.bytes ? Math.max(2, (p.root === "cache" ? 1 : p.bytes / largest) * 100) : 0) + "%");
+      const largest = Math.max(1, ...projects.filter((p) => !SHARED[p.root]).map((p) => p.bytes));
+      for (const p of projects) rows.get(p.rest ? "rest" : p.root).meter.style.setProperty("--w", (p.bytes ? Math.max(2, (SHARED[p.root] ? 1 : p.bytes / largest) * 100) : 0) + "%");
 
       board.total = KINDS.reduce((sum, k) => sum + sums[k], 0);
       countFigure(number, unit, board.total);
@@ -108,6 +115,7 @@ export function scanBoard() {
       // divided is what that turned out to be.
       const reach = scan.total ? scan.done / scan.total : 0;
       track.setAttribute("aria-valuenow", Math.round(reach * 100));
+      if (rows.has("agent") || sums.agent) { const { part, key } = kinds.get("agent"); part.hidden = key.hidden = false; }
       for (const [kind, k] of kinds) {
         k.part.style.width = (board.total ? (sums[kind] / board.total) * reach * 100 : 0) + "%";
         k.key.classList.toggle("in", sums[kind] > 0);

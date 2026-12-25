@@ -61,3 +61,5 @@ export function team(ids) {
 
 // What every project shares has no one agent to show.
 export const common = () => h("span", { class: "team none", "aria-hidden": "true" }, icon("box", 18));
+// Nor has what agents left of themselves: it is told apart by agent further in.
+export const outdated = () => h("span", { class: "team none", "aria-hidden": "true" }, icon("clock", 18));
