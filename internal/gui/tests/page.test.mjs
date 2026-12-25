@@ -1,36 +1,7 @@
-import test, { after, before } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
-import * as playwright from "playwright";
-import { branches, fixture, holding, interrupted, mock, richer, settled, sourced, trend } from "./mock.mjs";
-
-// The desktop app draws with WebKit on macOS and Linux, Chromium on Windows.
-const engine = process.env.AJK_ENGINE || "chromium";
-const channel = process.env.AJK_CHANNEL || undefined;
-let browser;
-const servers = new Set();
-before(async () => { browser = await playwright[engine].launch({ channel }); });
-// A failed test may never reach done(). A server left open would keep the whole run from ending.
-after(async () => { for (const server of servers) server.close(); await browser.close(); });
-
-async function visit(options = {}, { path = "", ...view } = {}) {
-  const server = await mock(options);
-  servers.add(server);
-  const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
-  page.setDefaultTimeout(10000);
-  const errors = [];
-  page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(server.url + path);
-  await page.locator("main").waitFor();
-  return { page, server, async done() { await page.close(); server.close(); assert.deepEqual(errors, []); } };
-}
-const dock = (page) => page.locator(".dock-in");
-const sheet = (page) => page.locator("dialog.sheet");
-// Numbers count up to where they stop, and rows slide. Wait until all is still.
-const still = (page) => page.waitForFunction(() => {
-  const now = document.querySelector("main").textContent, same = now === window.was;
-  window.was = now;
-  return same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
-}, null, { polling: 60, timeout: 5000 });
+import { browser, dock, engine, sheet, still, visit } from "./browser.mjs";
+import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
   const { page, server, done } = await visit({ scanned: false, scanMs: 300 });

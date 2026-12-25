@@ -47,6 +47,10 @@ const zh = {
   "stop.why.system": "这是系统程序，通常过一会儿就会用完。", "stop.why.self": "AJK 自己正在用它。", "stop.why.terminal": "有个终端窗口停在这个文件夹里。请关掉那个窗口。", "stop.why.editor": "请在 {name} 里关掉这个项目。", "stop.why.agent": "{name} 正在这里工作。请等它做完，或者结束那个会话。", "stop.why.other_user": "这是电脑上另一个用户的程序。", "stop.why.unknown": "看不出这是什么程序，AJK 不会停止它。", "stop.why.other": "关掉其他程序后，AJK 可以停止它。",
   "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因",
   "records.title": "Agent 的会话和日志", "records.sub": "共 {size}。以后可能还要用，AJK 只显示占用，不清理", "records.files": "{n} 个文件",
+  "store.title": "Agent 自己的数据", "store.view": "只看不删", "store.sub": "{takes}，不算在可清理的里面。以后可能还要用，AJK 只显示，不会删", "store.takes": "占用 {size}", "store.least": "至少占用 {size}", "store.blank": "大小未知",
+  "store.session": "会话", "store.log": "日志", "store.snapshot": "快照", "store.vm": "虚拟机", "store.database": "数据库", "store.other": "其他",
+  "store.note.session": "以前的对话。接着聊，或者回头查内容，都要用到", "store.note.log": "运行时记下的细节，出问题时用来查原因", "store.note.snapshot": "改文件之前留的副本，用来退回到以前的样子", "store.note.vm": "它干活用的虚拟电脑，里面可能有别处没有的文件", "store.note.database": "它保存自己数据的地方", "store.note.other": "它留着自己用的其他数据",
+  "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
@@ -145,6 +149,10 @@ const en = {
   "stop.why.system": "This is part of macOS and is usually done after a while.", "stop.why.self": "AJK itself is using it.", "stop.why.terminal": "A terminal window is open in this folder. Close that window.", "stop.why.editor": "Close this project in {name}.", "stop.why.agent": "{name} is working here. Wait until it is done, or end that session.", "stop.why.other_user": "This program belongs to another user of this Mac.", "stop.why.unknown": "AJK cannot tell what this program is, so it leaves it alone.", "stop.why.other": "AJK can stop this one once the others are closed.",
   "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.",
   "records.title": "Agent sessions and logs", "records.sub": "{size} in total. You may need them later, so AJK only shows the size and never cleans them", "records.files": "{n} files",
+  "store.title": "Agents’ own data", "store.view": "view only", "store.sub": "{takes}, not counted as cleanable. You may need it later, so AJK only shows it and never deletes it", "store.takes": "Takes {size}", "store.least": "Takes at least {size}", "store.blank": "Size unknown",
+  "store.session": "Sessions", "store.log": "Logs", "store.snapshot": "Snapshots", "store.vm": "Virtual machine", "store.database": "Database", "store.other": "Other",
+  "store.note.session": "Past conversations, needed to pick one up again or look something up", "store.note.log": "Details written down while it ran, for finding out what went wrong", "store.note.snapshot": "Copies kept before files were changed, so you can go back", "store.note.vm": "The virtual computer it works in. It may hold files that are nowhere else", "store.note.database": "Where it keeps its own data", "store.note.other": "Other data it keeps for itself",
+  "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
@@ -229,6 +237,23 @@ const plain = [
   [/^无法核对恢复依据：([^]+) 不可读或读取期间发生变化$/, "$1 读不出来，或者正在被改动，不确定删了能不能装回来", "$1 could not be read or was being changed, so it may not be possible to install it again"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
 ];
+// What the backend says about a place an agent keeps things in. The same goes
+// for these: known words are said plainly, in both languages.
+const places = [
+  [/cleanupPeriodDays/, "以前的对话，还有子 Agent 的记录和工具输出。留多少天，可以在 Claude Code 里用 cleanupPeriodDays 设置", "Past conversations, sub-agent records and tool output. How many days they are kept can be set in Claude Code with cleanupPeriodDays"],
+  [/的预写日志$/, "同名数据库还没收进去的部分，程序会自己处理", "What the database of the same name has not taken in yet. The program does that by itself"],
+  [/已归档会话$/, "你归档过的对话", "Conversations you archived"],
+  [/诊断日志数据库$/, "运行时记下的细节，出问题时用来查原因", "Details written down while it ran, for finding out what went wrong"],
+  [/^OpenCode 本地数据库$/, "它保存自己数据的地方，对话也在里面", "Where it keeps its own data, conversations included"],
+  [/桌面版虚拟机/, "Claude 桌面版干活用的虚拟电脑，里面可能有别处没有的文件。这里写的是实际占用", "The virtual computer Claude Desktop works in. It may hold files that are nowhere else. This is the space it really takes"],
+  [/^Gemini CLI 项目临时数据/, "每个项目的临时文件，对话也在里面", "Temporary files for each project, conversations included"],
+];
+const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库)$/; // says no more than its heading
+export function storeNote(kind, notice = "") {
+  const known = places.find(([pattern]) => pattern.test(notice));
+  if (known) return known[current === "zh" ? 1 : 2];
+  return notice && !terse.test(notice) && (current === "zh" || !/[\u4e00-\u9fff]/.test(notice)) ? notice : t("store.note." + kind);
+}
 const plainly = (part) => { const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
 
 let current = "zh";

@@ -1,5 +1,5 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
-import { t, agentName, listing, reason, toolName, toolNote } from "../i18n.js";
+import { t, agentName, listing, reason, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
@@ -20,6 +20,13 @@ function made(item) {
   const known = m?.agent === agent && m.how === "command" && ["install", "build", "test", "venv"].includes(m.what);
   return known ? by(agent, t("made." + m.what, { agent: agentName(agent) }), t("made.proof", { agent: agentName(agent), when: clock(m.at) })) : by(agent, undefined, item.kind === "worktree" || item.kind === "agent-file" ? undefined : t("made.place", { agent: agentName(agent) }));
 }
+
+// How much a row or a sum takes. Not measured is not the same as nothing there.
+const said = ({ bytes, status }) => (status !== "complete" && !bytes ? t("size.unknown") : status === "complete" ? size(bytes) : t("size.least", { size: size(bytes) }));
+const taken = ({ bytes, status }) => h("span", { class: "num" }, status !== "complete" && !bytes ? t("size.unknown") : [size(bytes), status !== "complete" && h("small", {}, t("list.partial"))]);
+// Always there, unlike the buttons of a row that can be cleaned: going to look
+// is all there is to do here. keep brings the keyboard back to it.
+const reveal = (item) => h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), data: { keep: `reveal ${item.id}` }, onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15));
 
 export function cleanView() {
   const top = h("section", { class: "summary" });
@@ -357,24 +364,44 @@ export function cleanView() {
 
   const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, h("span", { class: "num" }, size(model.estimate(i))));
 
-  // Rows the page only explains: nothing in them can be ticked.
-  function quietCard(key, name, title, sub, rowsOf, box) {
+  // A line that opens to show what is in it.
+  function folded(key, { lead, title, sub, side, box, row }, rowsOf) {
     const open = ui.open.has(key);
     const inner = h("div", { class: "items" });
     let built = false;
     const build = () => { if (!built) { built = true; add(inner, rowsOf()); } };
-    const wrap = h("div", { class: "group" + (open ? " open" : "") });
-    const head = h("button", { type: "button", class: "group-head quiet", "aria-expanded": String(open), onclick: () => {
+    const wrap = h("div", { class: "group" + (open ? " open" : ""), data: { ...(row && { row: key }) } });
+    const head = h("button", { type: "button", class: "group-head quiet", "aria-expanded": String(open), data: { keep: key }, onclick: () => {
       const now = head.getAttribute("aria-expanded") !== "true";
       if (now) { build(); ui.open.add(key); } else ui.open.delete(key);
       head.setAttribute("aria-expanded", String(now));
       wrap.classList.toggle("open", now);
       inner.inert = !now;
-    } }, h("span", { class: "team none", "aria-hidden": "true" }, icon(name, 18)), h("span", { class: "what" }, h("span", { class: "name" }, title), h("span", { class: "path" }, sub)), icon("chevron", 16));
+    } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title), sub), side, icon("chevron", 16));
     inner.inert = !open;
     if (open) build();
-    add(wrap, [h("div", { class: "group-row" }, box || h("span", { class: "box none", "aria-hidden": "true" }), head), h("div", { class: "fold" }, inner)]);
-    return h("section", { class: "card", data: { row: key } }, wrap);
+    return add(wrap, [h("div", { class: "group-row" }, box, head), h("div", { class: "fold" }, inner)]);
+  }
+
+  // Rows the page only explains: nothing in them can be ticked.
+  function quietCard(key, name, title, sub, rowsOf, box) {
+    return h("section", { class: "card", data: { row: key } }, folded(key, {
+      lead: h("span", { class: "team none", "aria-hidden": "true" }, icon(name, 18)), title,
+      sub: typeof sub === "string" ? h("span", { class: "path" }, sub) : sub,
+      box: box || h("span", { class: "box none", "aria-hidden": "true" }),
+    }, rowsOf));
+  }
+
+  // What agents keep for themselves. It is here to be seen: how much each of them
+  // takes, what that is, and where. AJK never deletes any of it.
+  function storeCard(all) {
+    const bytes = all.reduce((sum, a) => sum + a.bytes, 0), how = { complete: "takes", partial: "least", unknown: "blank" }[model.measured(all)];
+    return quietCard("records", "eye", [t("store.title"), h("em", {}, t("store.view"))], h("span", { class: "path whole" }, t("store.sub", { takes: t("store." + how, { size: size(bytes) }) })), () => all.map((a) => {
+      const parts = a.kinds.map((k) => `${t("store." + k.kind)} ${said(k)}`).join(" · ");
+      return folded(`records ${a.agent}`, { row: true, lead: team([a.agent]), title: agentName(a.agent), sub: h("span", { class: "path", title: parts }, parts), side: h("span", { class: "num" }, said(a)) }, () => a.rows.map((r) =>
+        h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, t("store." + r.kind)), h("span", { class: "path", title: r.item.path }, r.files ? t("records.files", { n: r.files }) : tilde(r.item.path))), reveal(r.item), taken(r),
+          h("div", { class: "words" }, h("p", { class: "say" }, storeNote(r.kind, r.files ? "" : r.item.notice))))));
+    }));
   }
 
   const search = h("input", { type: "search", class: "field", id: "search", placeholder: t("list.search"), "aria-label": t("list.search"), autocomplete: "off", spellcheck: "false", oninput: () => { ui.query = search.value.trim(); draw(); } });
@@ -409,6 +436,8 @@ export function cleanView() {
     const used = store.state.platform === "darwin" ? shown.filter(model.inUse) : [];
     const held = shown.filter((i) => i.protected && !model.reportOnly(i) && !used.includes(i));
     const reports = shown.filter((i) => i.kind === "agent-file"), records = shown.filter((i) => model.kindOf(i) === "session");
+    // An older list only has sessions and logs, one by one.
+    const kept = items.some((i) => model.kindOf(i) === "storage") ? model.stores(items, shown) : null;
     const parts = [], auto = store.state.settings?.autoClean;
     const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
     if (auto?.enabled && auto.preview && store.state.run?.status !== "running") parts.push(pendingCard(auto));
@@ -417,11 +446,12 @@ export function cleanView() {
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     parts.push(missing());
     if (caches.length) parts.push(cacheCard(caches));
-    if (!open.length && !used.length && !held.length && !reports.length && !records.length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (!open.length && !used.length && !held.length && !reports.length && !(kept || records).length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
     if (used.length) parts.push(quietCard("used", "power", t("held.title"), t("held.sub", { n: used.length, size: size(used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0)) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));
     if (held.length) parts.push(quietCard("held", "shield", t("prot.title"), t("prot.sub", { n: held.length }), () => held.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, reason(i.protected).join(" · ")))));
-    if (records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
+    if (kept?.length) parts.push(storeCard(kept));
+    if (!kept && records.length) parts.push(quietCard("records", "eye", t("records.title"), t("records.sub", { size: size(records.reduce((sum, i) => sum + model.estimate(i), 0)) }), () => model.records(records).map((r) =>
       h("div", { class: "item still" }, h("span", { class: "box none", "aria-hidden": "true" }), team([r.agent]), h("div", { class: "what" }, h("span", { class: "name" }, agentName(r.agent)), h("span", { class: "path" }, t("records.files", { n: r.files }))), h("span", { class: "num" }, size(r.bytes))))));
     if (reports.length) parts.push(quietCard("report", "eye", t("report.title"), t("report.sub", { n: reports.length }), () => reports.map((i) =>
       h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.path.split(/[\\/]/).pop(), by(i.agent)), h("span", { class: "path", title: i.path }, tilde(i.path))), h("span", { class: "age" }, ago(i.lastActivity)), h("span", { class: "num" }, size(model.estimate(i)))))));
@@ -475,7 +505,7 @@ export function cleanView() {
   const draw = () => glide(el, list, redraw);
   function redraw() {
     read();
-    const at = el.scrollTop;
+    const at = el.scrollTop, on = list.contains(document.activeElement) && document.activeElement.dataset.keep;
     const run = store.state.run, cleaning = run?.status === "running";
     if (cleaning && run.runId !== ran) {
       ran = run.runId; played = 0; gone = new Set(); missed = new Set();
@@ -493,6 +523,7 @@ export function cleanView() {
     if (store.state.scan?.status !== "running") board = null;
     summary();
     lists();
+    if (on) [...list.querySelectorAll("[data-keep]")].find((b) => b.dataset.keep === on)?.focus({ preventScroll: true });
     el.classList.toggle("locked", store.state.run?.status === "running");
     refresh();
     if (!cleaning) el.scrollTop = at;

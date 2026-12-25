@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { fixture } from "./mock.mjs";
+import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { fixture, stored } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -46,6 +46,50 @@ test("sessions are summed by agent, never chosen, and never part of a total", ()
   const everything = model.selection(items, new Map(items.map((i) => [i.id, true])));
   assert.equal(items.some((i) => model.kindOf(i) === "session" && everything.has(i.id)), false);
   assert.equal(model.totals(items, everything, idx).byKind.has("session"), false);
+});
+
+test("what agents keep is summed once, though sessions and logs are also listed one by one", () => {
+  const all = [...items, ...stored()], byAgent = Object.fromEntries(model.stores(all).map((a) => [a.agent, a]));
+  assert.deepEqual(model.stores(all).map((a) => [a.agent, a.bytes, a.status]), [["claudecode", 15.46e9, "partial"], ["codex", 4.37e9, "complete"], ["cursor", 1.805e9, "complete"], ["t3", 90e6, "complete"], ["gemini", 46e6, "complete"], ["opencode", 0, "unknown"]]);
+  assert.deepEqual(byAgent.claudecode.kinds.map((k) => k.kind), ["vm", "session", "snapshot", "log"], "the largest first");
+  // In none of the sums, so they still have a line of their own.
+  assert.deepEqual(byAgent.cursor.rows.map((r) => [r.kind, r.files, r.bytes]), [["database", undefined, 1.8e9], ["session", 2, 5e6]]);
+  assert.equal(byAgent.cursor.rows[1].item.path.endsWith("2d/meta.json"), true, "the larger one is the one to look at");
+  // A search leaves the sum out. Its files do not come back on their own then.
+  assert.deepEqual(model.stores(all, all.filter((i) => model.matches(i, "rollout"))), []);
+  // A place that only shares the start of its name holds nothing of the other.
+  const [sum] = stored(), near = { ...items.find((i) => i.kind === "agent-session"), agent: "pi", path: sum.path + "-old/1.jsonl" };
+  assert.equal(model.stores([sum, near]).length, 2);
+});
+
+test("nothing agents keep can be chosen, or is part of a total", () => {
+  const all = [...items, ...stored()], stray = { ...stored()[0], id: "stray", protected: "", deleteMode: "permanent", defaultSelected: true }, everything = [...all, stray];
+  const chosen = model.selection(everything, new Map(everything.map((i) => [i.id, true])));
+  assert.equal(everything.some((i) => i.kind === "agent-storage" && chosen.has(i.id)), false, "not even when it is sent without a word of protection");
+  assert.deepEqual(model.totals(everything, chosen, model.index(everything)), model.totals(items, chosen, idx));
+});
+
+test("a sum of what was only half measured says so", () => {
+  const part = (bytes, status) => ({ bytes, status });
+  assert.equal(model.measured([part(1, "complete"), part(0, "complete")]), "complete");
+  assert.equal(model.measured([part(1, "complete"), part(0, "unknown")]), "partial");
+  assert.equal(model.measured([part(0, "complete"), part(0, "unknown")]), "unknown", "nothing known is not nothing there");
+});
+
+test("what the backend says about a place is put plainly, in both languages", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const { storageKind, notice } of stored().filter((i) => i.storageKind)) {
+      const said = storeNote(storageKind, notice);
+      if (lang === "en") assert.doesNotMatch(said, /[一-鿿]/, notice);
+      assert.doesNotMatch(said, /预写日志|调试日志|磁盘块/, notice);
+    }
+    assert.match(storeNote("session", stored()[0].notice), /cleanupPeriodDays/);
+  }
+  assert.equal(storeNote("other", "以后新增的说明"), "Other data it keeps for itself", "words it cannot translate are left out");
+  setLang("zh");
+  assert.equal(storeNote("other", "以后新增的说明"), "以后新增的说明");
+  assert.equal(storeNote("vm"), t("store.note.vm"));
 });
 
 test("search looks at project, path, agent and branch, all words together", () => {

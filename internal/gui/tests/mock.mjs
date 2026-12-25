@@ -74,6 +74,30 @@ export function sourced(now = Date.now()) {
   own("target", "build", 310e6, { restore: undefined, restoreCommand: undefined, restoreDir: undefined });
   return items;
 }
+// What agents keep for themselves, as a newer backend sums it up. The sessions
+// and logs of the fixture are still listed one by one. Those of Cursor and T3
+// are in none of the sums.
+export function stored(now = Date.now(), home = "/Users/sam") {
+  const support = `${home}/Library/Application Support`, old = (agent, kind, path, bytes) => ({ ...only(`old-${path}`, kind, path, bytes), agent });
+  const only = (id, kind, path, bytes, status = "complete") => ({ id, path, kind, agent: "", project: { root: "", name: "", agents: null }, size: { bytes, status }, lastActivity: new Date(now - day).toISOString(), rebuildable: false, defaultSelected: false, protected: "仅显示占用", deleteMode: "report-only" });
+  const sum = (agent, storageKind, path, bytes, notice, status) => ({ ...only(`sum-${path}`, "agent-storage", path, bytes, status), agent, storageKind, notice });
+  return [
+    sum("claudecode", "session", `${home}/.claude/projects`, 2.1e9, "项目会话、子 Agent 记录和工具输出。会话保留天数可在 Claude Code 中用 cleanupPeriodDays 设置。"),
+    sum("claudecode", "log", `${home}/.claude/debug`, 860e6, "Claude Code 调试日志"),
+    sum("claudecode", "snapshot", `${home}/.claude/file-history`, 1.3e9, "Claude Code 文件历史快照", "partial"),
+    sum("claudecode", "vm", `${support}/Claude/vm_bundles`, 11.2e9, "Claude 桌面版虚拟机，按已分配磁盘块统计"),
+    sum("codex", "session", `${home}/.codex/sessions`, 640e6, "Codex 会话记录"),
+    sum("codex", "session", `${home}/.codex/archived_sessions`, 120e6, "Codex 已归档会话"),
+    sum("codex", "database", `${home}/.codex/logs_2.sqlite`, 3.4e9, "Codex 诊断日志数据库"),
+    sum("codex", "database", `${home}/.codex/logs_2.sqlite-wal`, 210e6, "Codex 诊断日志数据库的预写日志"),
+    sum("cursor", "database", `${support}/Cursor/User/globalStorage/state.vscdb`, 1.8e9, "Cursor 全局状态数据库"),
+    sum("opencode", "snapshot", `${home}/.local/share/opencode/snapshot`, 0, "OpenCode 文件快照", "unknown"),
+    sum("gemini", "other", `${home}/.gemini/tmp`, 46e6, "Gemini CLI 项目临时数据，包含会话记录"),
+    old("gemini", "agent-session", `${home}/.gemini/tmp/9f2c/chats/session-1.json`, 5e6),
+    old("cursor", "agent-session", `${home}/.cursor/chats/7a/1c/meta.json`, 2e6), old("cursor", "agent-session", `${home}/.cursor/chats/7a/2d/meta.json`, 3e6),
+    old("t3", "agent-log", `${home}/.t3/userdata/logs/provider/events.a1.log`, 90e6),
+  ];
+}
 export function branches(now = Date.now()) {
   const make = (id, name, repo, agent, days, merged, extra = {}) => ({ id, name, repo: `/Users/sam/code/${repo}`, agent, head: "9f2c1e7", updatedAt: new Date(now - days * day).toISOString(), merged, mergedInto: "main", protected: "", ...extra });
   return [make("b1", "codex/cart-rounding", "storefront", "codex", 41, "yes"), make("b2", "claude/fix-login", "storefront", "claudecode", 58, "yes"), make("b3", "codex/fx-spike", "ledger-engine", "codex", 77, "no"), make("b4", "t3/old-idea", "notes-app", "t3", 90, "unknown")];

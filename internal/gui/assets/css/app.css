@@ -11,6 +11,7 @@ ul { list-style: none; }
 .gap { flex: 1; }
 .icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .path { color: var(--ink-3); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+.path.whole { white-space: normal; }
 .path.wrap { white-space: normal; color: var(--warn); font-size: 13px; }
 .why { color: var(--warn); font-size: 12px; }
 
@@ -159,7 +160,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .group-head:focus-visible { outline-offset: -3px; border-radius: 10px; }
 .group-head > .icon { color: var(--ink-3); }
 .group-head > .icon:last-child { transition: transform .2s var(--ease); }
-.group.open .group-head > .icon:last-child { transform: rotate(90deg); }
+.group.open > .group-row > .group-head > .icon:last-child { transform: rotate(90deg); }
 .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .name { font-size: 13.500px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name em { margin-left: 8px; padding: 1px 6px; border-radius: 5px; background: var(--control); color: var(--ink-3); font-style: normal; font-weight: 400; font-size: 11.500px; }
@@ -185,7 +186,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s var(--ease); }
 .group.open > .fold { grid-template-rows: 1fr; }
 .items { min-height: 0; overflow: hidden; background: var(--well); }
-.group.open .items { border-top: 1px solid var(--line-soft); }
+.group.open > .fold > .items { border-top: 1px solid var(--line-soft); }
 .item { background: var(--well); display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 6px 44px 6px 30px; }
 .item + .item { border-top: 1px solid var(--line-soft); }
 .item:not(.still):hover { background: var(--control); }
@@ -195,6 +196,16 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .item small { color: var(--warn); font-size: 11px; }
 .item .age { color: var(--ink-3); font-size: 12px; min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
 .item.still { padding-left: 32px; }
+/* It explains itself: the words go under the first line and have its whole width. */
+.item.tell { flex-wrap: wrap; row-gap: 2px; padding-block: 9px; }
+.item.tell > .tool { margin-block: -6px; }
+.words { flex: 1 0 100%; min-width: 0; }
+.words .say { overflow-wrap: anywhere; }
+/* A group in a group: its name stands where the rows' names do. */
+.items > .group { background: var(--well); }
+.items > .group > .group-row { padding-left: 58px; }
+.items > .group > .group-row:hover { background: var(--control); }
+.items > .group > .fold > .items > .item { padding-left: 118px; }
 .item.ask { background: var(--warn-soft); }
 .item.check .what { padding-block: 5px; }
 .item.still:has(> .box) { padding-left: 30px; }
@@ -342,8 +353,12 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .summary.grown { grid-template-columns: minmax(0, 1fr); }
   .item, .item.still:has(> .box) { padding-left: 20px; padding-right: 16px; }
   .lists .item.still:not(:has(> .box)) { padding-left: 32px; }
+  .items > .group > .group-row { padding-left: 14px; }
+  .items > .group > .fold > .items > .item { padding-left: 32px; }
   .item > .dot { margin-inline: 2px; }
   .item .age { display: none; }
+  .name:has(+ .path.whole) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; white-space: normal; overflow-wrap: anywhere; } /* where all is said in full, so is what stands beside the name */
+  .name:has(+ .path.whole) em { margin-left: 0; }
   .facts { align-items: flex-start; grid-column: 1 / -1; grid-row: 2; flex-flow: row wrap; gap: 0 12px; }
   .facts + .face { grid-area: 1 / 3; }
   .dock-in { padding-inline: 16px; }
