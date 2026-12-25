@@ -129,14 +129,14 @@ export function builds(now = Date.now(), home = "/Users/sam", more = 0) {
 // their apps make again. Codex's app is running, so its caches have to wait.
 export function spares(now = Date.now(), home = "/Users/sam") {
   const one = (kind, agent, path, bytes, days, extra) => ({ id: `spare-${agent}-${path.split("/").pop()}`, path: `${home}/${path}`, kind, agent, project: { root: home, name: "Agent 程序和缓存", agents: null }, size: { bytes, status: "complete" }, lastActivity: new Date(now - days * day).toISOString(), rebuildable: true, defaultSelected: false, protected: "", deleteMode: "permanent", ...extra });
-  const old = (agent, path, version, bytes, days) => one("agent-version", agent, path, bytes, days, { version, notice: "旧版程序，删除后无法撤销" });
+  const old = (agent, path, version, bytes, days, extra) => one("agent-version", agent, path, bytes, days, { version, notice: "旧版程序，删除后无法撤销", ...extra });
   const app = (agent, name, sizes, extra) => ["Cache", "Code Cache", "GPUCache"].map((dir, i) => one("agent-cache", agent, `Library/Application Support/${name}/${dir}`, sizes[i], 1, { notice: `${name} 桌面版网页缓存，退出应用后可清理`, ...extra }));
   return [
     old("claudecode", ".local/share/claude/versions/2.1.9", "2.1.9", 214e6, 41), old("claudecode", ".local/share/claude/versions/2.1.101", "2.1.101", 221e6, 20),
     ...app("claudecode", "Claude", [380e6, 62e6, 9e6]),
     old("codex", ".codex/packages/standalone/releases/0.1.0-aarch64-apple-darwin", "0.1.0", 96e6, 33),
     ...app("codex", "Codex", [120e6, 31e6, 4e6], { protected: "Codex 正在运行" }),
-    old("cursor", ".local/share/cursor-agent/versions/2026.10.01-fff1111", "2026.10.01-fff1111", 158e6, 60),
+    old("cursor", ".local/share/cursor-agent/versions/2026.10.01-fff1111", "2026.10.01-fff1111", 158e6, 60, { deleteMode: "report-only", protected: "无法核实 Cursor 旧版目录是否改动", notice: "没有可核实的安装完成时间或本地文件清单" }),
     one("agent-cache", "opencode", ".cache/opencode/node_modules", 87e6, 12, { notice: "OpenCode 会按需重新下载依赖，离线时可能无法使用" }),
   ];
 }
@@ -241,7 +241,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -279,7 +279,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   }
   // What the contract calls scan.projects: named when found, then measured.
   function projects(found, done) {
-    const all = items.filter((i) => !reportOnly(i)), { own } = index(all), out = new Map();
+    const all = items.filter((i) => !reportOnly(i) || kindOf(i) === "agent"), { own } = index(all), out = new Map();
     all.slice(0, found).forEach((i, n) => {
       // lumped: what an older backend does with an agent's old versions and caches.
       const kind = lumped && kindOf(i) === "agent" ? "cache" : kindOf(i), root = ["cache", "agent"].includes(kind) ? kind : i.project.root;
@@ -328,8 +328,16 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       while (Date.now() - begun < planMs) {
         await new Promise((done) => setTimeout(done, Math.min(50, planMs)));
         if (check !== mine) throw refuse(409, "superseded", "已重新核对");
+        if (uncounted) continue;
         mine.total = ids.length + wanted.length;
         mine.done = Math.min(mine.total, Math.floor(((Date.now() - begun) / planMs) * mine.total));
+      }
+      // Then every package Cargo keeps the source of is counted, in the same two numbers.
+      const sources = crates && items.some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
+      for (let n = 0; sources && n < crates; n += Math.ceil(crates / 20)) {
+        Object.assign(mine, { done: n, total: crates });
+        await new Promise((done) => setTimeout(done, planMs / 10));
+        if (check !== mine) throw refuse(409, "superseded", "已重新核对");
       }
       check = null;
       // unfit: what is inside a cache is looked into only once it is picked.

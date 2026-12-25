@@ -128,7 +128,7 @@ ajk web                  # 在浏览器里用同样的界面
 | 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv | 不勾选 | 用各工具自己的命令清理 |
 | Cargo 缓存和 Xcode 构建数据（macOS） | `~/.cargo` 里下载和解包的依赖，Xcode 的 DerivedData，每个项目一行 | 不勾选，最近 7 天用过或核实不了项目的 Xcode 数据不能勾选 | 直接删除，以后重新下载或生成 |
 | 只看大小的工具缓存（macOS） | Homebrew、Gradle、Playwright 浏览器 | 不能勾选 | 只显示占用 |
-| Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖 | 不勾选，程序正在运行时不能勾选 | 直接删除，正在用的和前一个版本会留着 |
+| Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖。Cursor 的旧版程序只显示占用，不清理 | 不勾选，程序正在运行时不能勾选 | 直接删除，正在用的和前一个版本会留着 |
 | Agent 自己的数据 | 会话和日志，macOS 上还有文件快照、数据库、虚拟机 | 不能勾选 | 只显示占用 |
 | Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 

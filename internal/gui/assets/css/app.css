@@ -268,7 +268,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .sheet-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 22px 18px; }
 .sheet-foot .btn { height: 32px; padding: 0 16px; }
 .foot-error { flex: 1; color: var(--danger); }
-.checking { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 0 0; color: var(--ink-3); }
+.checking { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 0 0; color: var(--ink-3); text-align: center; }
 .measure { width: 220px; display: grid; gap: 8px; justify-items: center; font-size: 12px; }
 .measure .progress { width: 100%; height: 4px; margin: 0; }
 .way { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }

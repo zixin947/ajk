@@ -32,7 +32,7 @@ const zh = {
   "xcode.why": "Xcode 会重新生成这些构建数据和索引，清掉后下次构建会慢一些。项目本身不会动。", "xcode.at": "项目在 {path}", "xcode.was": "项目原来在 {path}", "xcode.gone": "项目已不在", "cache.subBuilds": "清掉后会重新下载或生成",
   "tool.note.npx": "运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载", "tool.note.uv": "这是总占用。只会清掉没在用的部分，能腾出多少要清完才知道，所以没有算进可清理的里面", "tool.note.brew": "只显示占用。Homebrew 的清理命令还会删掉旧版软件，没法只清缓存，所以 AJK 不清理它",
   "cache.subStill": "所有项目共用，只显示占用",
-  "own.title": "Agent 的旧版本和缓存", "own.can": "可以清理", "own.sub": "直接删除，不能撤销", "own.subStill": "现在都不能清理，展开看原因", "own.versions": "{n} 个旧版本", "own.caches": "{n} 份缓存", "own.kept": "正在用的版本和它前一个版本会留着，没有列在这里。",
+  "own.title": "Agent 的旧版本和缓存", "own.can": "可以清理", "own.sub": "直接删除，不能撤销", "own.subStill": "都不能清理，展开看原因", "own.some": "{n} 项不能清理", "own.none": "不能清理", "own.versions": "{n} 个旧版本", "own.caches": "{n} 份缓存", "own.kept": "正在用的版本和它前一个版本会留着，没有列在这里。",
   "own.version": "旧版本 {v}", "own.Cache": "网页缓存（Cache）", "own.Code Cache": "脚本缓存（Code Cache）", "own.GPUCache": "显卡缓存（GPUCache）", "own.node_modules": "自带依赖（node_modules）",
   "own.note.Cache": "{app} 桌面版存下的网页内容。清掉后会重新下载，下次打开可能慢一点", "own.note.Code Cache": "{app} 桌面版提前处理好的网页脚本。清掉后会重新生成，下次打开可能慢一点", "own.note.GPUCache": "{app} 桌面版画界面时存下的显卡数据。清掉后会重新生成", "own.note.node_modules": "{app} 自己下载的依赖。清掉后，用到时会重新下载，离线时可能用不了",
   "later.takes": "共占用 {size}", "later.known": "清完才知道", "later.figure": "能腾出多少，清完才知道", "later.only": "能腾出多少，清完才知道", "later.also": "{names} 另算，清完才知道", "later.picked": "已选 {n} 项，{names} 能腾出多少要清完才知道", "later.sum": "{size}，{names} 另算", "later.freed": "其中 {name} 腾出 {size}", "later.none": "{name} 没有找到用不上的缓存，所以没有腾出空间",
@@ -70,7 +70,7 @@ const zh = {
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
-  "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
+  "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用", "sheet.checkingCargo": "Cargo 依赖源码要逐个包对照，可能要等一会儿", "sheet.checked": "{done} / {total}",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖、构建产物和测试产物。以后用到要重新安装、构建或测试，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。",
   "sheet.own": "删除 Agent 的旧版本和缓存", "sheet.ownWhy": "直接删除，不能撤销。", "sheet.ownVersions": "正在用的和前一个版本会留着。", "sheet.ownCaches": "缓存以后会重新下载或生成。",
@@ -152,7 +152,7 @@ const en = {
   "xcode.why": "Xcode makes this build data and its index again, so the next build takes longer. The projects themselves are not touched.", "xcode.at": "project at {path}", "xcode.was": "project was at {path}", "xcode.gone": "project is gone", "cache.subBuilds": "downloaded or made again when needed",
   "tool.note.npx": "Left by MCP servers and commands you ran. Downloaded again the next time they run", "tool.note.uv": "This is all it takes. Only what is not in use is cleared, and how much that frees is known afterwards, so it is not counted as cleanable", "tool.note.brew": "Shown for its size only. Homebrew’s own clean-up also removes old versions of apps and cannot be limited to the cache, so AJK leaves it alone",
   "cache.subStill": "shared by every project, shown for their size only",
-  "own.title": "Old agent versions and caches", "own.can": "cleanable", "own.sub": "deleted for good, this cannot be undone", "own.subStill": "None can be cleaned right now. Open to see why", "own.versions": "{n} old versions", "own.caches": "{n} caches", "own.kept": "The version in use and the one before it are kept, and are not listed here.",
+  "own.title": "Old agent versions and caches", "own.can": "cleanable", "own.sub": "deleted for good, this cannot be undone", "own.subStill": "None can be cleaned. Open to see why", "own.some": "{n} cannot be cleaned", "own.none": "cannot be cleaned", "own.versions": "{n} old versions", "own.caches": "{n} caches", "own.kept": "The version in use and the one before it are kept, and are not listed here.",
   "own.version": "Old version {v}", "own.Cache": "Web cache (Cache)", "own.Code Cache": "Script cache (Code Cache)", "own.GPUCache": "Graphics cache (GPUCache)", "own.node_modules": "Its own dependencies (node_modules)",
   "own.note.Cache": "Web content the {app} app has stored. Downloaded again afterwards, so the app may open a little slower next time", "own.note.Code Cache": "Web scripts the {app} app has prepared in advance. Made again afterwards, so the app may open a little slower next time", "own.note.GPUCache": "Graphics data the {app} app keeps for drawing its windows. Made again afterwards", "own.note.node_modules": "Dependencies {app} downloaded for itself. Downloaded again when needed, so it may not work offline",
   "later.takes": "takes {size}", "later.known": "known afterwards", "later.figure": "You will see how much once it is done", "later.only": "you will see how much once it is done", "later.also": "plus {names}, known afterwards", "later.picked": "{n} items selected. How much {names} frees is known afterwards", "later.sum": "{size}, plus {names}", "later.freed": "{size} of it from {name}", "later.none": "{name} found nothing unused, so nothing was freed",
@@ -190,7 +190,7 @@ const en = {
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 
-  "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
+  "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use", "sheet.checkingCargo": "The sources Cargo keeps are compared package by package, which can take a while", "sheet.checked": "{done} of {total}",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies, build output and test output. You will need to install, build or test again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.",
   "sheet.own": "Delete old agent versions and caches", "sheet.ownWhy": "Deleted for good. This cannot be undone.", "sheet.ownVersions": "The version in use and the one before it are kept.", "sheet.ownCaches": "Caches are downloaded or made again later.",
@@ -315,6 +315,16 @@ const plain = [
   [/^原位置已重新生成$/, "清理时，原来的位置又有了新文件，所以停下了", "Something new appeared in its place during the clean-up, so AJK stopped"],
   [/^暂存项被占用或占用未知$/, "有程序在用它，或者看不出有没有在用", "Something is using it, or AJK could not tell"],
   [/^含可能的用户数据$|^未知发行包内容$/, "里面有认不出的文件，可能是你自己的，所以不清理", "It holds files AJK does not recognise. They may be yours, so it is left alone"],
+  [/^网页缓存含不认识的文件、目录或链接$/, "里面有不属于这份缓存的东西，可能是你自己放的或改过的，所以不清理", "It holds something that is not part of this cache. You may have put it there or changed it, so it is left alone"],
+  [/^Codex 发行目录含不认识的文件、目录或链接$/, "里面有不属于 Codex 的东西，可能是你自己放的或改过的，所以不清理", "It holds something that did not come with Codex. You may have put it there or changed it, so it is left alone"],
+  [/^Codex 发行目录含安装后新增或改动的文件$/, "里面有些文件是装好以后才加进来或改动的，可能是你自己放的或改的，所以不清理", "Some files in it were added or changed after it was installed. You may have done that, so it is left alone"],
+  [/^无法核实 Cursor 旧版目录是否改动$/, "Cursor 没有留下可以对照的文件清单，看不出里面有没有你自己放的或改过的东西，所以只显示，不清理", "Cursor leaves no list of files to check against, so AJK cannot tell whether you put something in it or changed it. It is only shown, never cleaned"],
+  [/^无法核实 Xcode 项目目录$/, "这个项目的构建数据读不出来，看不出里面有没有你自己放的东西，所以不清理", "The build data of this project could not be read, so AJK cannot tell whether it holds something of yours, and it is left alone"],
+  [/^Xcode 项目目录含不认识的文件或目录$/, "里面有不是 Xcode 放的东西，可能是你自己放的或改过的，所以不清理", "It holds something Xcode did not put there. You may have put it there or changed it, so it is left alone"],
+  [/^Cargo 包 ([^]+)：源码与下载包不一致$/, "$1 的源码和下载时的不一样，可能是你改过，或者往里面放了东西，清掉就没了，所以不清理", "The source of $1 is not as it was downloaded. You may have changed it or put something in it, which would be lost, so it is left alone"],
+  [/^Cargo 包 ([^]+)：缺少可核实的下载包$/, "$1 的下载包不在了，没法对照源码有没有被你改过，所以不清理。先别清“Cargo 下载缓存”，对照时要用到它", "The download of $1 is gone, so AJK cannot tell whether you changed its source, and it is left alone. Do not clear “Cargo downloads” first: AJK needs them to compare"],
+  [/^Cargo 包 ([^]+)：下载包损坏、格式异常或超过核对上限$/, "$1 的下载包坏了，或者太大，没法对照源码有没有被你改过，所以不清理", "The download of $1 is damaged or too large, so AJK cannot tell whether you changed its source, and it is left alone"],
+  [/^Cargo 包 ([^]+)：核对超时或被取消$/, "检查 $1 花的时间太长，或者中途停了，没有查完，所以不清理。可以稍后再试", "Checking $1 took too long or was stopped, so it is left alone. You can try again later"],
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
 ];

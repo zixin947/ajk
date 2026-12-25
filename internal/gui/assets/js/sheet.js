@@ -24,7 +24,8 @@ export function confirmClean(pick, from) {
     const { scanId, ids, branches } = pick();
     const fill = h("i"), count = h("span", { class: "num" }), bar = h("div", { class: "measure", vars: { visibility: "hidden" } }, h("div", { class: "progress" }, fill), count);
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
-    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub")), bar));
+    const sources = (store.state.result?.items || []).some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
+    body.replaceChildren(h("div", { class: "checking busy" }, mark(40), h("p", {}, note || t("sheet.checkingSub")), sources && h("p", {}, t("sheet.checkingCargo")), bar));
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel);
     cancel.focus();
@@ -35,7 +36,7 @@ export function confirmClean(pick, from) {
         if (gone || !total) return;
         bar.style.visibility = "";
         fill.style.width = (done / total) * 100 + "%";
-        count.textContent = t("run.progress", { done, total });
+        count.textContent = t("sheet.checked", { done, total }); // of items at first, then of the packages in them: no word for either
       });
       const plan = await answer;
       waiting = false;

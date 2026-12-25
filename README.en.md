@@ -124,7 +124,7 @@ ajk web                  # the same interface in your browser
 | Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | Never | With each tool's own command |
 | Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Never. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
 | Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
-| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
+| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 

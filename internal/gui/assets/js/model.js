@@ -120,7 +120,7 @@ export function totals(items, selected, idx) {
   const unknown = [];
   let chosen = 0, count = 0, all = 0;
   for (const item of items) {
-    if (reportOnly(item)) continue;
+    if (reportOnly(item) && kindOf(item) !== "agent") continue; // an old version that has to stay was still found
     if (later(item) && selected.has(item.id)) unknown.push(item.tool);
     const bytes = idx.own.get(item.id);
     const kind = kindOf(item);

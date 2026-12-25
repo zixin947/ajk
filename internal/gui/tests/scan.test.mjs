@@ -34,7 +34,8 @@ test("old versions and caches of agents have a line of their own from the first 
       const before = await looks(row(page, NAME[lang])), said = await legend(page), sum = await page.locator(".figure").innerText();
       assert.equal(server.state.scan.status, "running", "all of this was seen before the end");
       await finish(page, server);
-      assert.deepEqual(await looks(card(page, "own").locator(".group").first()), before, `${lang} ${reducedMotion}`);
+      const after = await looks(card(page, "own").locator(".group").first()), kept = lang === "zh" ? " · 4 项不能清理" : " · 4 cannot be cleaned";
+      assert.deepEqual(after, { ...before, about: before.about + kept }, `${lang} ${reducedMotion}: only what cannot go is known afterwards`);
       assert.deepEqual(await legend(page), said, "the kinds and what each takes");
       assert.ok((await page.locator(".facts").innerText()).includes(sum.replace(/\s+/, " ")), `${sum} was found, and still is`);
     } finally { await done(); }

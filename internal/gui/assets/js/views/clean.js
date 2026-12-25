@@ -298,9 +298,11 @@ export function cleanView() {
   // the app makes again. Nothing here is part of the card that is only for looking.
   function ownCard(own) {
     const free = own.some(model.selectable), agents = model.sortGroups(model.groupBy(own, "agent"), ui.sort, idx);
-    const group = { key: "own", name: t("own.title"), badge: free && t("own.can"), items: own, sub: t(free ? "own.sub" : "own.subStill"), lead: outdated(), rows: () => agents.map(({ key, items }) => {
+    // A box takes only what can go, so what it leaves behind is said next to it.
+    const left = (items) => { const n = items.filter((i) => !model.selectable(i)).length; return n > 0 && t(n === items.length ? "own.none" : "own.some", { n }); };
+    const group = { key: "own", name: t("own.title"), badge: free && t("own.can"), items: own, sub: free ? [t("own.sub"), left(own)].filter(Boolean).join(" · ") : t("own.subStill"), lead: outdated(), rows: () => agents.map(({ key, items }) => {
       const old = items.filter((i) => i.kind === "agent-version"), caches = items.length - old.length;
-      return bundle(`own ${key}`, { lead: team([key]), title: agentName(key), sub: [old.length > 0 && t("own.versions", { n: old.length }), caches > 0 && t("own.caches", { n: caches })].filter(Boolean).join(" · "), items: [...old, ...items.filter((i) => !old.includes(i))], note: old.length > 0 && t("own.kept") });
+      return bundle(`own ${key}`, { lead: team([key]), title: agentName(key), sub: [old.length > 0 && t("own.versions", { n: old.length }), caches > 0 && t("own.caches", { n: caches }), left(items)].filter(Boolean).join(" · "), items: [...old, ...items.filter((i) => !old.includes(i))], note: old.length > 0 && t("own.kept") });
     }) };
     model.sortGroups([group], ui.sort, idx);
     return groupCard([group], "own");

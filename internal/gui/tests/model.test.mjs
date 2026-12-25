@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
 import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
-import { AWKWARD, caches, fixture, stored, strays } from "./mock.mjs";
+import { AWKWARD, caches, fixture, spares, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const items = fixture();
@@ -111,7 +111,7 @@ test("why a cache was left alone is said plainly, in both languages", () => {
 });
 
 test("why something of an agent's own was left alone is said plainly, and whole", () => {
-  const whys = ["Claude 正在运行", "OpenCode 正在运行", "Cursor 运行状态未知", "旧版本正在使用", "旧版本占用状态未知", "Codex 发行包正在使用或占用未知", "Codex 正在更新或安装锁不可用", "无法核对 Codex 安装锁", "程序版本、入口或缓存目录已变化", "Agent 已停用", "原位置已重新生成", "暂存项被占用或占用未知", "暂存期间程序版本或缓存位置变化", "含可能的用户数据", "未知发行包内容", "无法恢复原名：rename /a /b: file exists", "锁状态已变化", "工作树锁已变化", "工作区正在使用或占用状态未知", "恢复工作树锁失败：exit status 128"];
+  const whys = ["Claude 正在运行", "OpenCode 正在运行", "Cursor 运行状态未知", "旧版本正在使用", "旧版本占用状态未知", "Codex 发行包正在使用或占用未知", "Codex 正在更新或安装锁不可用", "无法核对 Codex 安装锁", "程序版本、入口或缓存目录已变化", "Agent 已停用", "原位置已重新生成", "暂存项被占用或占用未知", "暂存期间程序版本或缓存位置变化", "含可能的用户数据", "未知发行包内容", "网页缓存含不认识的文件、目录或链接", "Codex 发行目录含不认识的文件、目录或链接", "Codex 发行目录含安装后新增或改动的文件", "无法核实 Cursor 旧版目录是否改动", "无法恢复原名：rename /a /b: file exists", "锁状态已变化", "工作树锁已变化", "工作区正在使用或占用状态未知", "恢复工作树锁失败：exit status 128"];
   for (const lang of ["zh", "en"]) {
     setLang(lang);
     for (const why of whys) {
@@ -126,7 +126,7 @@ test("why something of an agent's own was left alone is said plainly, and whole"
 });
 
 test("why a cache AJK deletes by itself was left alone is said plainly, and whole", () => {
-  const whys = ["Cargo 正在运行", "Xcode 正在运行", "Xcode 运行状态未知", "仅显示占用", "仅报告项不可删除", "无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "Xcode 构建数据最近七天有变化", "缓存目录跨设备", "Cargo 缓存外层含未知文件或目录", "Cargo 包目录外有额外文件", "Cargo 下载缓存含非 crate 文件", "无法核实 Cargo Git 检出标记", "无法核实 Cargo 包解包标记或清单", "无法确认 Swift 包目录", "包目录不是本地真实目录", "包目录含符号链接", "包目录跨设备或含非普通文件", "包目录跨设备", "包目录含非普通文件", "包内容核对超时，无法确认安全", "无法核实包的 Git 检出状态", "Swift 检出目录含额外内容", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied", "open /Users/sam/.cargo/registry/src: operation not permitted", "context deadline exceeded"];
+  const whys = ["Cargo 正在运行", "Xcode 正在运行", "Xcode 运行状态未知", "仅显示占用", "仅报告项不可删除", "无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "Xcode 构建数据最近七天有变化", "缓存目录跨设备", "Cargo 缓存外层含未知文件或目录", "Cargo 包目录外有额外文件", "Cargo 下载缓存含非 crate 文件", "无法核实 Cargo Git 检出标记", "无法核实 Cargo 包解包标记或清单", "无法确认 Swift 包目录", "包目录不是本地真实目录", "包目录含符号链接", "包目录跨设备或含非普通文件", "包目录跨设备", "包目录含非普通文件", "包内容核对超时，无法确认安全", "无法核实包的 Git 检出状态", "Swift 检出目录含额外内容", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "嵌套 Git 仓库", "同步盘", "不是普通目录", "无法核实 Xcode 项目目录", "Xcode 项目目录含不认识的文件或目录", "lstat /Users/sam/.cargo/registry/src: permission denied", "open /Users/sam/.cargo/registry/src: operation not permitted", "context deadline exceeded"];
   for (const lang of ["zh", "en"]) {
     setLang(lang);
     for (const why of whys) {
@@ -137,6 +137,31 @@ test("why a cache AJK deletes by itself was left alone is said plainly, and whol
     assert.notEqual(toolName("xcode-derived"), "xcode-derived");
   }
   setLang("zh");
+});
+
+test("a package whose source is not what was downloaded is named, and each reason has words of its own", () => {
+  const whys = ["源码与下载包不一致", "缺少可核实的下载包", "下载包损坏、格式异常或超过核对上限", "核对超时或被取消"];
+  for (const lang of ["zh", "en"]) for (const name of ["serde_json-1.0.145", "wasi-0.11.1+wasi-snapshot-preview1", `<img src=x onerror="hacked=1">$&-1.0.0`]) {
+    setLang(lang);
+    const said = whys.map((why) => reason(`Cargo 包 ${name}：${why}`));
+    assert.deepEqual(said.map((s) => s.length), [1, 1, 1, 1]);
+    assert.equal(new Set(said.flat()).size, whys.length);
+    for (const [line] of said) {
+      assert.ok(line.includes(name), line);
+      assert.doesNotMatch(line.replace(name, ""), lang === "en" ? /[一-鿿]/ : /核对|核实|不一致|异常|上限/);
+    }
+    for (const [line] of said.slice(0, 3)) assert.match(line, lang === "en" ? /you changed|You may have changed/ : /你(可能)?改过|被你改过/, line);
+    assert.match(said[1][0], lang === "en" ? /Do not clear “Cargo downloads” first/ : /先别清“Cargo 下载缓存”/);
+  }
+  setLang("zh");
+});
+
+test("an old version that is only shown counts as found, never as something to clean", () => {
+  const old = spares().filter((i) => i.agent === "cursor"), sums = model.totals(old, new Set(old.map((i) => i.id)), model.index(old));
+  assert.equal(old.length, 1);
+  assert.equal(old.some(model.selectable), false);
+  assert.equal(model.selection(old, new Map(old.map((i) => [i.id, true]))).size, 0, "not even when it is asked for");
+  assert.deepEqual([sums.all, sums.byKind.get("agent").all], [158e6, 158e6], "the same as while it was scanning");
 });
 
 test("what the backend says about a place is put plainly, in both languages", () => {

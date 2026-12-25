@@ -299,7 +299,7 @@ test("the last results can be cleaned at once, and the scan carries on afterward
     const button = dock(page).getByRole("button", { name: "清理…" });
     assert.equal(await button.isEnabled(), true, "nobody waits for the scan");
     await button.click();
-    await sheet(page).getByText(/^[1-8] \/ 8 项$/).waitFor({ timeout: 3000 });
+    await sheet(page).getByText(/^[1-8] \/ 8$/).waitFor({ timeout: 3000 });
     assert.equal(server.state.scan.status, "idle", "the scan makes way");
     await sheet(page).locator(".danger").click();
     await page.getByText("清理了 8 项").waitFor();
@@ -325,7 +325,7 @@ test("closing the sheet during the check lets the scan go on", async () => {
   const { page, server, done } = await visit({ stale: true, scanMs: 900, planMs: 1500 });
   try {
     await dock(page).getByRole("button", { name: "清理…" }).click();
-    await sheet(page).getByText(/^\d \/ 8 项$/).waitFor({ timeout: 3000 });
+    await sheet(page).getByText(/^\d \/ 8$/).waitFor({ timeout: 3000 });
     await page.waitForTimeout(300);
     assert.equal(server.calls.filter((c) => c.name === "scan").length, 1, "not while the sheet is open");
     await page.keyboard.press("Escape");

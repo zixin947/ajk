@@ -119,7 +119,7 @@ test("while the tool is running its caches wait, and say what to end first", asy
 });
 
 test("each reason the check of the packages gives stands on its row, in the language of the page", async () => {
-  const whys = ["无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "无法核实 Cargo 包解包标记或清单", "无法核实 Cargo Git 检出标记", "无法核实包的 Git 检出状态", "Cargo 缓存外层含未知文件或目录", "Swift 检出目录含额外内容", "包目录含符号链接", "包目录跨设备", "包目录含非普通文件", "包内容核对超时，无法确认安全", "缓存目录跨设备", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied"];
+  const whys = ["无法核实 Xcode 工作区路径", "最近七天仍有使用或时间未知", "包检出有未提交改动或额外文件", "检出含本地提交或缺少远端跟踪依据", "无法核实 Cargo 包解包标记或清单", "无法核实 Cargo Git 检出标记", "无法核实包的 Git 检出状态", "Cargo 缓存外层含未知文件或目录", "Swift 检出目录含额外内容", "包目录含符号链接", "包目录跨设备", "包目录含非普通文件", "包内容核对超时，无法确认安全", "无法核实 Xcode 项目目录", "Xcode 项目目录含不认识的文件或目录", "缓存目录跨设备", "嵌套 Git 仓库", "同步盘", "不是普通目录", "lstat /Users/sam/.cargo/registry/src: permission denied"];
   const one = builds().find((i) => i.project.name === "Lantern");
   const items = whys.map((why, n) => ({ ...one, id: `why${n}`, path: `/Users/sam/Library/Developer/Xcode/DerivedData/Lantern${n}-a`, project: { root: `/Users/sam/code/Lantern${n}.xcodeproj`, name: `Lantern${n}`, agents: null }, deleteMode: "report-only", protected: why }));
   for (const lang of ["zh", "en"]) {
@@ -161,6 +161,72 @@ test("what turns out unfit once it is picked is left out, and both the confirmat
   }
 });
 
+test("while the packages are compared the sheet says how far it is, and leaving it changes nothing", async () => {
+  for (const [lang, go, stop, says, count] of [["zh", "清理…", "取消", "Cargo 依赖源码要逐个包对照，可能要等一会儿", /^\d+ \/ 412$/], ["en", "Clean up…", "Cancel", "The sources Cargo keeps are compared package by package, which can take a while", /^\d+ of 412$/]]) {
+    const { page, server, done } = await visit({ items: builds(), planMs: 500, crates: 412, lang }, lang === "en" ? { reducedMotion: "reduce" } : {});
+    try {
+      const box = await open(page), ticked = () => box.locator(".item input:checked").count();
+      for (const id of ["cargo-registry-src-src", "cargo-registry-cache-cache"]) await row(page, id).locator("input").check();
+      await dock(page).getByRole("button", { name: go }).click();
+      const wait = sheet(page).locator(".checking");
+      await wait.getByText(says).waitFor();
+      await wait.getByText(count).waitFor();
+      const how = () => wait.locator(".progress i").evaluate((e) => parseFloat(e.style.width)), at = await how();
+      await page.waitForFunction((was) => { const e = document.querySelector(".checking .progress i"); return !e || parseFloat(e.style.width) > was; }, at);
+      assert.equal(await sheet(page).locator(".danger").count(), 0, "nothing can be confirmed yet");
+      await sheet(page).getByRole("button", { name: stop }).click();
+      await sheet(page).waitFor({ state: "detached" });
+      await page.waitForFunction(async () => !(await (await fetch("api/progress", { headers: { "X-AJK": "1" } })).json()).check);
+      assert.equal(server.calls.some((c) => c.name === "clean"), false);
+      assert.equal(await ticked(), 2, "what was picked still is");
+      assert.equal(await page.locator(".toast").count(), 0);
+      await dock(page).getByRole("button", { name: go }).click();
+      await sheet(page).locator(".danger").waitFor();
+    } finally { await done(); }
+  }
+});
+
+test("a check that does not say how far it is shows no numbers, and no word of Cargo without its sources", async () => {
+  const { page, done } = await visit({ items: builds(), planMs: 900, uncounted: true });
+  try {
+    await open(page);
+    await row(page, "cargo-registry-cache-cache").locator("input").check();
+    await clean(page).click();
+    const wait = sheet(page).locator(".checking");
+    await wait.waitFor();
+    await page.waitForTimeout(600);
+    assert.equal(await wait.locator("p").innerText(), "确认它们没有新改动，也没有被程序占用");
+    assert.equal(await wait.locator(".measure").isVisible(), false);
+    await sheet(page).locator(".danger").waitFor();
+  } finally { await done(); }
+});
+
+test("a package that is not as it was downloaded is named once its sources are picked, and nothing goes", async () => {
+  const id = "cargo-registry-src-src", nasty = `<img src=x onerror="window.hacked=1">-1.0.0`;
+  for (const [name, why, lang, says] of [
+    ["serde_json-1.0.145", "源码与下载包不一致", "zh", "serde_json-1.0.145 的源码和下载时的不一样，可能是你改过，或者往里面放了东西，清掉就没了，所以不清理"],
+    ["serde_json-1.0.145", "缺少可核实的下载包", "en", "The download of serde_json-1.0.145 is gone, so AJK cannot tell whether you changed its source, and it is left alone. Do not clear “Cargo downloads” first: AJK needs them to compare"],
+    [nasty, "下载包损坏、格式异常或超过核对上限", "zh", `${nasty} 的下载包坏了，或者太大，没法对照源码有没有被你改过，所以不清理`],
+    ["wasi-0.11.1+wasi-snapshot-preview1", "核对超时或被取消", "en", "Checking wasi-0.11.1+wasi-snapshot-preview1 took too long or was stopped, so it is left alone. You can try again later"],
+  ]) {
+    const { page, done } = await visit({ items: builds(), unfit: { [id]: `Cargo 包 ${name}：${why}` }, lang });
+    try {
+      await open(page);
+      await row(page, id).locator("input").check();
+      await row(page, "cargo-registry-cache-cache").locator("input").check();
+      await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click();
+      await sheet(page).locator(".way.kept").waitFor();
+      assert.ok((await sheet(page).locator(".way.kept").innerText()).includes(says), await sheet(page).locator(".way.kept").innerText());
+      await sheet(page).getByRole("button", { name: lang === "zh" ? "取消" : "Cancel" }).click();
+      await sheet(page).waitFor({ state: "detached" });
+      await row(page, id).locator(".why", { hasText: says }).waitFor();
+      assert.equal(await row(page, id).locator("input").count(), 0);
+      assert.equal(await page.locator("main img, dialog img").count(), 0);
+      assert.equal(await page.evaluate(() => window.hacked), undefined);
+    } finally { await done(); }
+  }
+});
+
 test("names and folders of projects stay text", async () => {
   const nasty = `<img src=x onerror="window.hacked=1">`, one = builds().find((i) => i.project.name === "Lantern");
   const { page, done } = await visit({ items: [one, { ...one, id: "odd", path: `/Users/sam/Library/Developer/Xcode/DerivedData/${nasty}-a`, project: { root: `/Users/sam/${nasty}.xcodeproj`, name: nasty, agents: null } }, { ...one, id: "why", deleteMode: "report-only", protected: nasty }] });
@@ -178,7 +244,8 @@ test("names and folders of projects stay text", async () => {
 
 test("more tool caches read well in both languages and themes, at every width", async () => {
   const deep = "/Users/sam/" + "a-rather-long-folder-name/".repeat(4).slice(0, -1), size = { "gradle-caches": { bytes: 0, status: "unknown", freeable: 0 }, "cargo-registry-src-src": { bytes: 2.4e9, status: "partial" } };
-  const items = [...fixture(), ...builds(undefined, deep).map((i) => ({ ...i, size: size[i.id] || i.size }))];
+  const odd = { ...builds(undefined, deep).find((i) => i.tool === "cargo-registry-src"), id: "odd", deleteMode: "report-only", protected: `Cargo 包 ${"a_rather_long_package_name_".repeat(3)}-1.0.145+build.20260101：缺少可核实的下载包` };
+  const items = [...fixture(), ...builds(undefined, deep).map((i) => ({ ...i, size: size[i.id] || i.size })), odd];
   await everywhere({ items }, (page) => open(page), async (page, box, lang) => {
     assert.equal(await row(page, "gradle-caches").locator(".num").innerText(), lang === "zh" ? "大小未知" : "size unknown");
     assert.equal(await row(page, "cargo-registry-src-src").locator(".num").innerText(), lang === "zh" ? "2.4 GB\n大小未测完" : "2.4 GB\nsize incomplete");
