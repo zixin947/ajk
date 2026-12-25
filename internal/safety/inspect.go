@@ -153,6 +153,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.StrictOccupancy && i.ProjectBusy(item) {
 		return "项目正在使用"
 	}
+	if item.DeleteMode == scan.ReportOnly && item.Kind == scan.ToolCache && item.Protected != "" {
+		return item.Protected
+	}
 	if item.Kind == scan.AgentFile || item.DeleteMode == scan.ReportOnly {
 		return "仅报告项不可删除"
 	}
