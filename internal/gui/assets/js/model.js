@@ -22,7 +22,7 @@ export const eased = (before, now) => before.map((b) => ({ name: b.name, a: b.fr
 // No DOM here, so the arithmetic is tested on its own.
 
 // What the space bar tells apart. A kind the page does not know is still shown.
-export const KINDS = ["dependency", "build", "worktree", "test", "cache"];
+export const KINDS = ["dependency", "build", "worktree", "test", "cache", "agent"];
 
 export function kindOf(item) {
   if (item.kind === "agent-log" || item.kind === "agent-session") return "session";

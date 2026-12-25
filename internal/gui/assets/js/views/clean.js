@@ -4,7 +4,7 @@ import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
 import * as model from "../model.js";
-import { logo, common, team } from "../logos.js";
+import { logo, common, outdated, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
 import { confirmStop, heldBy } from "../stop.js";
 import { command, left } from "../place.js";
@@ -117,6 +117,7 @@ export function cleanView() {
 
   // Room before and after, when the disk says it made a difference. The system
   // may hold on to what was deleted for a while, in its own snapshots.
+  const space = () => { const { disk, disks } = store.state; return disks?.length > 1 ? drives(disks) : disk && h("span", { class: short(disk), title: total(disk) }, t("disk.left", { size: size(disk.free) })); };
   const roomOn = ({ freeBefore }) => { const free = store.state.disk?.free; return free > 0 && h("span", {}, freeBefore > 0 && free - freeBefore > 50e6 ? t("disk.change", { a: size(freeBefore), b: size(free) }) : t("disk.left", { size: size(free) })); };
   const room = (run) => {
     const { disks } = store.state;
@@ -159,7 +160,8 @@ export function cleanView() {
     if (!result && s?.status === "running") {
       top.classList.add("scanning");
       board ||= scanBoard();
-      top.replaceChildren(...board.top);
+      // In a narrow window the facts take a line of their own once it is over. Their place is kept, so the list stays where it is.
+      top.replaceChildren(...board.top, h("p", { class: "facts", "aria-hidden": "true" }, space(), h("span", {}, t("sum.found", { size: size(88.8e9) })), h("span", {}, t("sum.scanned", { ago: ago(new Date().toISOString()) }))));
       live = () => {
         const p = store.state.scan;
         // Looking through folders never pauses for long. When it does, the system
@@ -219,7 +221,7 @@ export function cleanView() {
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
     const { disk, disks, trend } = store.state, tight = model.strain(disk?.strain);
-    const facts = h("p", { class: "facts" }, disks?.length > 1 ? drives(disks) : disk && h("span", { class: short(disk), title: total(disk) }, t("disk.left", { size: size(disk.free) })), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const facts = h("p", { class: "facts" }, space(), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx);
@@ -296,7 +298,7 @@ export function cleanView() {
   // the app makes again. Nothing here is part of the card that is only for looking.
   function ownCard(own) {
     const free = own.some(model.selectable), agents = model.sortGroups(model.groupBy(own, "agent"), ui.sort, idx);
-    const group = { key: "own", name: t("own.title"), badge: free && t("own.can"), items: own, sub: t(free ? "own.sub" : "own.subStill"), lead: h("span", { class: "team none", "aria-hidden": "true" }, icon("clock", 18)), rows: () => agents.map(({ key, items }) => {
+    const group = { key: "own", name: t("own.title"), badge: free && t("own.can"), items: own, sub: t(free ? "own.sub" : "own.subStill"), lead: outdated(), rows: () => agents.map(({ key, items }) => {
       const old = items.filter((i) => i.kind === "agent-version"), caches = items.length - old.length;
       return bundle(`own ${key}`, { lead: team([key]), title: agentName(key), sub: [old.length > 0 && t("own.versions", { n: old.length }), caches > 0 && t("own.caches", { n: caches })].filter(Boolean).join(" · "), items: [...old, ...items.filter((i) => !old.includes(i))], note: old.length > 0 && t("own.kept") });
     }) };
@@ -510,7 +512,14 @@ export function cleanView() {
     const scanning = !store.state.result && store.state.scan?.status === "running";
     list.classList.toggle("scanning", scanning);
     tools.inert = scanning || store.state.run?.status === "running";
-    if (scanning) { list.replaceChildren(tools, ...board.lists); return; }
+    if (scanning) {
+      // What comes between them afterwards has its place already.
+      const later = missing();
+      later.inert = true;
+      later.style.visibility = "hidden";
+      list.replaceChildren(tools, board.projects, later, ...board.shared);
+      return;
+    }
     if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(...(store.state.result ? [missing()] : [])); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);

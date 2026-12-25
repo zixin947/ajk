@@ -241,7 +241,7 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {} } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false } = {}) {
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -281,13 +281,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   function projects(found, done) {
     const all = items.filter((i) => !reportOnly(i)), { own } = index(all), out = new Map();
     all.slice(0, found).forEach((i, n) => {
-      const root = i.kind === "tool-cache" ? "cache" : i.project.root;
-      if (!out.has(root)) out.set(root, { root, name: root === "cache" ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.map((k) => [k, 0])) });
+      // lumped: what an older backend does with an agent's old versions and caches.
+      const kind = lumped && kindOf(i) === "agent" ? "cache" : kindOf(i), root = ["cache", "agent"].includes(kind) ? kind : i.project.root;
+      if (!out.has(root)) out.set(root, { root, name: root === kind ? "" : i.project.name, agents: [], items: 0, done: 0, bytes: 0, kinds: Object.fromEntries(KINDS.filter((k) => !lumped || k !== "agent").map((k) => [k, 0])) });
       const p = out.get(root);
       p.items++;
-      p.agents = [...new Set([...p.agents, ...i.project.agents])].sort();
+      p.agents = [...new Set([...p.agents, ...(i.project.agents || []), i.agent])].filter(Boolean).sort();
       if (n >= done) return;
-      p.done++; p.bytes += own.get(i.id); p.kinds[kindOf(i)] += own.get(i.id);
+      p.done++; p.bytes += own.get(i.id); p.kinds[kind] += own.get(i.id);
     });
     return [...out.values()];
   }
