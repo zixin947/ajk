@@ -9,9 +9,21 @@ import { light } from "./motion.js";
 // of a star, and then none of this is shown.
 const ENOUGH = 1e9, READING = 4000, MOMENT = 400;
 
+// A double click is one press, and so is a key held down. What follows the first
+// part counts for nothing, wherever it lands: by then the button may offer
+// something else, or the list may have moved to its place. How far apart two
+// clicks can be is for the system to say, and the browser counts them that way.
+let ours = false;
+const once = (e, more) => {
+  const here = Boolean(e.target.closest?.(".star-line .btn, .setting.star .btn"));
+  if (!more) ours = here;
+  else if (ours || here) { e.preventDefault(); e.stopImmediatePropagation(); }
+};
+document.addEventListener("click", (e) => once(e, e.detail > 1), true);
+document.addEventListener("keydown", (e) => { if (e.key === "Enter") once(e, e.repeat); }, true);
+
 // What was pressed and has no answer yet, whichever row it was in. A star takes
-// a moment even when the answer is there at once: the second half of a double
-// click must not land on what the button offers next.
+// a moment even when the answer is there at once, or the words would only flicker.
 let going = "";
 async function act(action) {
   going = action;
@@ -26,8 +38,7 @@ async function act(action) {
 // One button whose name changes with what it does, so the keyboard keeps its
 // place. For the same reason it is never really disabled.
 function changing(press) {
-  const label = h("span"), el = h("button", { type: "button", class: "btn plain", onclick: () => { if (!going) press(); },
-    onkeydown: (e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); } }, label); // held down, it would press again and again
+  const label = h("span"), el = h("button", { type: "button", class: "btn plain", onclick: () => { if (!going) press(); } }, label);
   return { el, name(text) { label.textContent = going === "star" ? t("star.going") : text; el.setAttribute("aria-disabled", String(Boolean(going))); } };
 }
 

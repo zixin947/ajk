@@ -171,6 +171,62 @@ test("when gh cannot do it, the page on GitHub is offered, and only opened by a 
   assert.equal(await line(page).count(), 0, "it is up to them now");
 });
 
+// Presses in one place, so many ms apart, counted the way the system counts a double click.
+async function series(page, target, ms, count) {
+  await target.scrollIntoViewIfNeeded();
+  const at = await target.boundingBox();
+  await page.evaluate(() => { window.loose ??= document.addEventListener("click", (e) => { if (e.detail > 1) window.loose.push(e.target.textContent); }) || []; });
+  await page.mouse.move(at.x + at.width - 14, at.y + at.height / 2);
+  for (let n = 1; n <= count; n++) { await page.mouse.down({ clickCount: n }); await page.mouse.up({ clickCount: n }); await page.waitForTimeout(n < count ? ms : 700); }
+}
+const places = {
+  "under the result": [{}, async (page) => { await clean(page); return line(page); }],
+  "in the settings": [{ path: "#settings" }, async (page) => { await row(page).waitFor(); return row(page); }],
+};
+for (const [where, [view, show]] of Object.entries(places)) for (const count of [2, 3]) {
+  test(`${count} quick presses are one, ${where}, however far apart the system lets them be`, async (t) => {
+    await Promise.all([60, 460, 490].map(async (ms) => {
+      const { page, server } = await open(t, { gh: false, starMs: 0 }, view), at = await show(page), button = (name) => at.getByRole("button", { name, exact: true }), says = `${ms} ms apart`;
+      const star = { action: "star" }, web = { action: "open" };
+      await series(page, button("点个 star"), ms, count);
+      await button("打开 GitHub").waitFor();
+      assert.deepEqual([sent(server), server.state.star.dismissed], [[star], false], says);
+      await series(page, button("打开 GitHub"), ms, count); // after a rest it is a press of its own
+      assert.deepEqual([sent(server), server.state.star.dismissed], [[star, web], true], says);
+      assert.deepEqual(await page.evaluate(() => window.loose), [], `${says}: nothing that moved to this place was pressed`);
+    }));
+  });
+}
+
+test("no thanks said twice is said once, and presses nothing that takes its place", async (t) => {
+  await Promise.all([60, 460, 490].map(async (ms) => {
+    const { page, server } = await open(t);
+    await clean(page);
+    await series(page, press(page, "不用了"), ms, 3);
+    assert.equal(await line(page).count(), 0);
+    assert.deepEqual(sent(server), [{ action: "dismiss" }]);
+    assert.deepEqual(await page.evaluate(() => window.loose), [], `${ms} ms apart`);
+    const box = card(page, "junk").locator(".box").first(); // a double click elsewhere is nobody's business
+    await box.dblclick();
+    assert.equal((await page.evaluate(() => window.loose)).length > 0, true);
+  }));
+});
+
+test("a key held down presses once, also when its button is gone", async (t) => {
+  for (const [name, action, options] of [["不用了", "dismiss", {}], ["点个 star", "star", {}]]) {
+    const { page, server } = await open(t, options);
+    await clean(page);
+    await press(page, name).focus();
+    for (let n = 0; n < 14; n++) { await page.keyboard.down("Enter"); await page.waitForTimeout(60); }
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "完成");
+    assert.equal(await page.locator(".summary.finished").count(), 1, "the button that has the keyboard now was not pressed");
+    await page.keyboard.up("Enter");
+    assert.deepEqual(sent(server), [{ action }]);
+    await page.keyboard.press("Enter");
+    await page.locator(".summary.finished").waitFor({ state: "detached" });
+  }
+});
+
 test("the list below stays where it is when the thanks take the place of the buttons, and the bar at the foot stays on top", async (t) => {
   for (const [width, lang, by = 0] of [[1080, "zh"], [640, "en"], [320, "en"], [320, "en", 0.25]]) {
     const { page } = await open(t, { lang, starMs: 700 }, { viewport: { width, height: 740 } });
