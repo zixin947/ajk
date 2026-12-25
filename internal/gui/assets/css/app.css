@@ -147,7 +147,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .star-ask > .clip { min-height: 0; overflow: hidden; }
 .star-line { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 8px 12px; margin-top: 4px; padding: 9px 9px 9px 16px; }
 .star-line p { flex: 1 1 200px; min-width: 0; }
-.star-line .controls { margin-left: auto; }
+.star-line .controls { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; } /* one under the other when a narrow window has no room for both */
 .btn[aria-disabled="true"] { opacity: .55; }
 .mark-star { flex: none; overflow: visible; color: var(--ink-3); transition: color .2s; }
 .mark-star path { transform-box: fill-box; transform-origin: center; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
@@ -353,8 +353,10 @@ span.hint { color: var(--ink-3); font-size: 12px; }
 .controls { flex: none; display: flex; gap: 4px; }
 .controls:empty { display: none; }
 :is(.update, .setting.star) { outline: none; }
+.setting.star { flex-wrap: wrap; gap: 8px 12px; }
+.setting.star .what { flex-basis: 170px; min-width: min-content; } /* with less than this left over, the star and its button go below */
 .setting.star .name { white-space: normal; }
-.setting.star .btn { flex: none; }
+.setting.star .controls { align-items: center; gap: 12px; margin-left: auto; }
 .load { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--control); overflow: hidden; }
 .load i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transition: width .35s linear; }
 .btn.news { background: var(--control-hover); height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; }

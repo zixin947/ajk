@@ -53,22 +53,25 @@ export function askLine(next) {
     no.setAttribute("aria-disabled", String(Boolean(going)));
     mark.classList.toggle("going", going === "star");
   }
+  // What it says under way is shorter, and the thanks have no buttons. Both take as much room, so the list below stays where it is.
+  const hold = () => { card.style.minHeight = card.getBoundingClientRect().height + "px"; };
   function show(now, says) {
     step = now;
     clearTimeout(timer);
     if ((!step || step === "thanks") && controls.contains(document.activeElement)) next()?.focus({ preventScroll: true });
     inner.inert = !step;
     el.classList.toggle("open", Boolean(step));
-    // The thanks are shorter and have no buttons. They take as much room, so the list below stays where it is.
-    if (step) card.style.minHeight = step === "thanks" ? card.getBoundingClientRect().height + "px" : "";
+    if (step === "thanks") hold(); else if (step) card.style.minHeight = "";
     if (step) { words.textContent = says; controls.hidden = step === "thanks"; } else timer = setTimeout(() => { words.textContent = ""; }, 300);
     if (step === "ask") mark.classList.remove("lit");
     paint();
   }
   async function press() {
     const action = step === "failed" ? "open" : "star", answer = act(action);
+    hold();
     paint();
     const ok = await answer.catch(() => null), here = el.isConnected; // null: AJK did not answer, and that has been said
+    if (!ok) card.style.minHeight = "";
     paint();
     if (action === "open") { if (ok) show(""); else if (ok === false) toast(t("err.http"), "bad"); }
     else if (ok && here) { show("thanks", t("star.thanks")); light(mark); timer = setTimeout(() => show(""), READING); }
@@ -107,7 +110,7 @@ export function starRow() {
     else if (ok === false) toast(t("err.http"), "bad");
     draw();
   });
-  const el = h("div", { class: "setting star", tabindex: "-1" }, h("div", { class: "what" }, name, sub), mark, main.el);
+  const el = h("div", { class: "setting star", tabindex: "-1" }, h("div", { class: "what" }, name, sub), h("div", { class: "controls" }, mark, main.el));
   const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
   function draw() {

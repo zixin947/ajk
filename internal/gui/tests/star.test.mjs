@@ -172,15 +172,18 @@ test("when gh cannot do it, the page on GitHub is offered, and only opened by a 
 });
 
 test("the list below stays where it is when the thanks take the place of the buttons, and the bar at the foot stays on top", async (t) => {
-  for (const [width, lang] of [[1080, "zh"], [640, "en"], [320, "en"]]) {
-    const { page } = await open(t, { lang }, { viewport: { width, height: 740 } });
+  for (const [width, lang, by = 0] of [[1080, "zh"], [640, "en"], [320, "en"], [320, "en", 0.25]]) {
+    const { page } = await open(t, { lang, starMs: 700 }, { viewport: { width, height: 740 } });
+    await widen(page, by);
     await clean(page);
     const top = () => page.locator(".lists").evaluate((list) => list.getBoundingClientRect().top + document.querySelector("main").scrollTop);
     const before = await top();
     await line(page).locator(".btn").first().click();
+    await line(page).locator(".going").waitFor();
+    assert.equal(await top(), before, `${lang} ${width} ${by}, under way`);
     await line(page).locator(".lit").waitFor();
     await still(page);
-    assert.equal(await top(), before, `${lang} ${width}`);
+    assert.equal(await top(), before, `${lang} ${width} ${by}`);
     // In a window so low that the bar lies over the choices of the list, they are under it.
     const button = page.locator(".listbar .seg button").first(), bar = page.locator(".dock");
     await page.setViewportSize({ width, height: Math.round((await button.boundingBox()).y + (await bar.boundingBox()).height - 12) });
@@ -381,6 +384,29 @@ test("an answer given in another window counts here at once", async (t) => {
   await page.waitForFunction((s) => !document.querySelector(s + ".open"), LINE, { timeout: 6000 });
 });
 
+// Letters wider than any font is known to have them, so that a few pixels never decide.
+// Every word is there in full, and stays inside the lines around it.
+async function roomy(page, box, lang) {
+  if (await page.evaluate(() => document.documentElement.dataset.theme === "dark")) return; // colours take no room
+  for (const by of [0.15, 0.2, 0.25, 0.3]) for (const width of [320, 360, 640]) {
+    await widen(page, by);
+    await page.setViewportSize({ width, height: 740 });
+    await still(page);
+    const faults = await box.evaluate((root) => {
+      const main = document.querySelector("main"), card = root.querySelector(".star-line") || root, edge = card.getBoundingClientRect(), pad = parseFloat(getComputedStyle(card).paddingRight), bad = [];
+      if (main.scrollWidth > main.clientWidth) bad.push("the page is too wide");
+      for (const e of root.querySelectorAll("p, .what, .name, .hint, .controls, .btn, .btn span, .mark-star")) {
+        const at = e.getBoundingClientRect();
+        if (!at.width) continue;
+        if (getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1) bad.push(`cut: ${e.textContent}`);
+        if (at.left < edge.left - 0.5 || at.right > edge.right - pad + 0.5 || at.bottom > edge.bottom + 0.5) bad.push(`out: ${e.textContent || "the star"}`);
+      }
+      return bad;
+    });
+    assert.deepEqual(faults, [], `${lang} ${width} letters ${by} wider`);
+  }
+}
+
 const steps = {
   ask: [{}, async () => {}, { zh: /7\.4 GB。觉得有用的话/, en: /You just got 7\.4 GB back/ }],
   waiting: [{ starMs: 60000 }, (page) => line(page).locator(".btn").first().click(), { zh: /正在点…/, en: /Starring…/ }],
@@ -395,31 +421,18 @@ for (const [name, [options, step, words]] of Object.entries(steps)) {
       await step(page);
       assert.match(await line(page).innerText(), words[lang]);
       return line(page);
-    }, async (page, box, lang) => {
-      await widen(page);
-      for (const width of [320, 640]) {
-        await page.setViewportSize({ width, height: 740 });
-        await still(page);
-        const cut = await box.evaluate((root) => [...root.querySelectorAll("p, .btn, .btn span")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" || b.right > root.getBoundingClientRect().right + 0.5); }).map((e) => e.textContent));
-        assert.deepEqual([cut, await page.evaluate(() => document.querySelector("main").scrollWidth - document.querySelector("main").clientWidth)], [[], 0], `${lang} ${width} wide`);
-      }
-    });
+    }, roomy);
   });
 }
 
-test("the row in the settings fits everywhere, before, after and when it did not work", async () => {
-  for (const [options, step] of [[{ star: {} }], [{ star: { starred: true } }], [{ star: {}, gh: false }, async (page) => { await row(page).locator(".btn").click(); await row(page).getByRole("button", { name: /^(打开|Open) GitHub$/ }).waitFor(); }]]) {
+test("the row in the settings fits everywhere, before, meanwhile, after and when it did not work", async () => {
+  const tap = (page) => row(page).locator(".btn").click();
+  for (const [options, step] of [[{ star: {} }], [{ star: {}, starMs: 60000 }, tap], [{ star: { starred: true } }], [{ star: {}, gh: false }, async (page) => { await tap(page); await row(page).getByRole("button", { name: /^(打开|Open) GitHub$/ }).waitFor(); }]]) {
     await everywhere(options, async (page) => {
       await go(page, "settings");
       await row(page).waitFor();
       await step?.(page);
       return row(page);
-    }, async (page, box, lang) => {
-      await widen(page);
-      await page.setViewportSize({ width: 320, height: 740 });
-      await still(page);
-      const cut = await box.evaluate((root) => [...root.querySelectorAll(".name, .hint, .btn")].filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
-      assert.deepEqual([cut, await page.evaluate(() => document.querySelector("main").scrollWidth - document.querySelector("main").clientWidth)], [[], 0], lang);
-    });
+    }, roomy);
   }
 });
