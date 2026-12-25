@@ -1491,6 +1491,43 @@ test("history says how many were skipped before a run is opened", async () => {
   } finally { await done(); }
 });
 
+// A run by what became of it. All of these were finished.
+const outcome = (runId, extra) => ({ runId, time: "2026-12-25T12:53:00+08:00", bytes: 0, success: 0, failed: 0, complete: true, undoable: false, trigger: "manual", ...extra });
+const past = async (page, server, runs, grown = null) => { Object.assign(server.state, { history: runs, trend: grown }); await page.reload(); await page.locator(".group-head").nth(runs.length - 1).waitFor(); };
+
+test("a run that skipped everything says so instead of 0 B", async () => {
+  for (const [lang, none] of [["zh", "没有清理"], ["en", "Not cleaned"]]) {
+    const { page, server, done } = await visit({ lang }, { path: "#history" });
+    try {
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, skipped: 1, bytes: 1.2e9 }), outcome("c", { success: 2 }), outcome("d", { failed: 1, skipped: 1 }), outcome("e", { skipped: 1, complete: false, pending: 2 })]);
+      // Branches free nothing, a failure is no skip, and of a run cut short nobody knows yet.
+      assert.deepEqual(await page.locator(".group-head .num").allInnerTexts(), [none, "1.2 GB", "0 B", "0 B", "0 B"]);
+      for (const width of [1080, 400, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        assert.deepEqual(await page.evaluate(() => { const main = document.querySelector("main"); return [main.scrollWidth - main.clientWidth, ...[...document.querySelectorAll(".group-head, .group-head .name")].map((e) => e.scrollWidth - e.clientWidth)].filter(Boolean); }), [], `${lang} ${width}: too wide, or cut short`);
+      }
+    } finally { await done(); }
+  }
+});
+
+test("while no run has freed anything, a sentence stands where the sum would be", async () => {
+  for (const [lang, none, two, one] of [["zh", "还没有腾出空间", "2 条记录", "1 条记录"], ["en", "No space freed yet", "2 records", "1 record"]]) {
+    const { page, server, done } = await visit({ lang }, { path: "#history" });
+    try {
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { failed: 1 })]);
+      assert.equal(await page.locator(".summary .figure").count(), 0, "no large 0");
+      assert.deepEqual((await page.locator(".summary").innerText()).split(/\n+/), [none, two]);
+      await past(page, server, [outcome("a", { skipped: 1 })]);
+      assert.deepEqual((await page.locator(".summary").innerText()).split(/\n+/), [none, one]);
+      await past(page, server, [outcome("a", { skipped: 1 })], { ...trend(), projects: [] });
+      const head = page.locator(".block-head", { hasText: lang === "zh" ? "清理记录" : "Clean-ups" });
+      assert.match(await head.innerText(), new RegExp(`${none}[^\\d]+${one}$`), "the same below what has grown");
+      await past(page, server, [outcome("a", { skipped: 1 }), outcome("b", { success: 1, bytes: 640e6 })]);
+      assert.match(await page.locator(".summary").innerText(), /640\s*MB/, "once something was freed the sum is back");
+    } finally { await done(); }
+  }
+});
+
 test("while cleaning, what is skipped does not look like a failure", async () => {
   const { page, done } = await visit({ skip: ["id-1"], fail: ["id-7"], stepMs: 500 });
   try {
