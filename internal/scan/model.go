@@ -76,6 +76,7 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	projectLogPrefix       string
 	WorkspaceState         string            `json:"workspaceState,omitempty"`
 	LockReason             string            `json:"lockReason,omitempty"`
 	ProgramState           string            `json:"programState,omitempty"`

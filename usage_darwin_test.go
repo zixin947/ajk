@@ -53,3 +53,28 @@ func TestUsageDetails(t *testing.T) {
 		t.Fatalf("storage=%d total=%d allocated=%d", n, r.TotalBytes, allocated)
 	}
 }
+
+func TestClaudeMCPStorage(t *testing.T) {
+	h, e := filepath.EvalSymlinks(testenv.Home(t))
+	if e != nil {
+		t.Fatal(e)
+	}
+	base := filepath.Join(h, "Library/Caches/claude-cli-nodejs")
+	for _, name := range []string{"demo/mcp-logs-one/out", "app/mcp-logs-two/sub/log", "demo/messages/out", "app/errors/out", "other/config.json", "mcp-logs-outside/file"} {
+		path := filepath.Join(base, name)
+		if os.MkdirAll(filepath.Dir(path), 0700) != nil || os.WriteFile(path, []byte("data"), 0600) != nil {
+			t.Fatal(path)
+		}
+	}
+	if e := os.Symlink(filepath.Join(base, "app/errors"), filepath.Join(base, "demo/mcp-logs-link")); e != nil {
+		t.Fatal(e)
+	}
+	r := scan.Run(h, appdir.Config{}, nil)
+	if len(r.Items) != 1 || r.TotalBytes != 8 || r.ReclaimableBytes != 0 {
+		t.Fatal(r)
+	}
+	i := r.Items[0]
+	if i.Kind != scan.AgentStorage || i.StorageKind != "log" || i.Agent != "claudecode" || i.Path != base || i.DeleteMode != scan.ReportOnly || i.DefaultSelected || i.Size.Status != "complete" {
+		t.Fatal(i)
+	}
+}

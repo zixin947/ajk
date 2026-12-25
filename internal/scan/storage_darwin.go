@@ -34,7 +34,7 @@ func init() {
 					if suffix != "" {
 						note += "的预写日志"
 					}
-					rows.Items = append(rows.Items, Item{Kind: AgentStorage, StorageKind: loc.Kind, Agent: p.ID, Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte("storage\x00"+path))), DeleteMode: ReportOnly, Protected: "仅显示占用", Notice: note})
+					rows.Items = append(rows.Items, Item{Kind: AgentStorage, projectLogPrefix: loc.ProjectLogPrefix, StorageKind: loc.Kind, Agent: p.ID, Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte("storage\x00"+path))), DeleteMode: ReportOnly, Protected: "仅显示占用", Notice: note})
 				}
 			}
 		}

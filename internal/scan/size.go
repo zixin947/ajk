@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -370,6 +371,11 @@ func (t *tally) merge(part *tally) {
 // entry adds one file or folder and says whether to look inside it.
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
+	if prefix := item.projectLogPrefix; prefix != "" && (depth == 1 || depth == 2) {
+		if !d.IsDir() || depth == 2 && !strings.HasPrefix(d.Name(), prefix) {
+			return false
+		}
+	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
 		if reason := item.EntryReason(d.Name()); reason != "" && (t.reason == "" || path < t.where) {
 			t.reason, t.where = reason, path

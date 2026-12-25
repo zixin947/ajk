@@ -133,3 +133,5 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 - OpenCode 的 [snapshot 源码](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/snapshot/index.ts) 和[数据库文档](https://opencode.ai/docs/troubleshooting/)对应 `~/.local/share/opencode/{snapshot,opencode.db}`。
 - Cursor 全局状态文件 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 的位置依据[公开脚本](https://gist.github.com/jameslk/a26297fc78205978858a035ada1a42e4)，不读取键值。
 - [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
+
+Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
