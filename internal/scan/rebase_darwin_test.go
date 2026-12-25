@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 func TestRebasedCommits(t *testing.T) {
@@ -17,7 +18,7 @@ func TestRebasedCommits(t *testing.T) {
 			g := func(args ...string) string {
 				t.Helper()
 				c := exec.Command("git", append([]string{"-C", h, "-c", "user.name=test", "-c", "user.email=test@example.org"}, args...)...)
-				c.Env = append(os.Environ(), "GIT_AUTHOR_DATE=2001-01-01T00:00:00Z", "GIT_COMMITTER_DATE=2001-01-01T00:00:00Z")
+				c.Env = append(os.Environ(), "GIT_AUTHOR_DATE=1999-01-01T00:00:00Z", "GIT_COMMITTER_DATE=1999-01-01T00:00:00Z")
 				b, e := c.CombinedOutput()
 				if e != nil {
 					t.Fatal(e, string(b))
@@ -76,21 +77,25 @@ func TestRebasedCommits(t *testing.T) {
 					g("cherry-pick", b)
 				}
 			}
-			got, _ := merged(t.Context(), h, head)
-			if (got == "yes") != (mode == "all" || mode == "mainmerge" || strings.HasPrefix(mode, "squash-")) {
-				t.Fatal(mode, got)
-			}
-			if mode == "all" {
-				ctx, cancel := context.WithCancel(t.Context())
-				cancel()
-				if v, _ := merged(ctx, h, head); v == "yes" {
-					t.Fatal("cancelled")
+			// Keep the synthetic commits older than the test clock's 2000 epoch.
+			// Exercise the real Git proof without charging host scheduling time.
+			synctest.Test(t, func(t *testing.T) {
+				got, _ := merged(t.Context(), h, head)
+				if (got == "yes") != (mode == "all" || mode == "mainmerge" || strings.HasPrefix(mode, "squash-")) {
+					t.Fatal(mode, got)
 				}
-				branches := newScanner().oldBranches(t.Context(), h, appdir.Config{})
-				if len(branches) != 1 || branches[0].Protected != "" || branches[0].Merged != "yes" {
-					t.Fatal(branches)
+				if mode == "all" {
+					ctx, cancel := context.WithCancel(t.Context())
+					cancel()
+					if v, _ := merged(ctx, h, head); v == "yes" {
+						t.Fatal("cancelled")
+					}
+					branches := newScanner().oldBranches(t.Context(), h, appdir.Config{})
+					if len(branches) != 1 || branches[0].Protected != "" || branches[0].Merged != "yes" {
+						t.Fatal(branches)
+					}
 				}
-			}
+			})
 		})
 	}
 }

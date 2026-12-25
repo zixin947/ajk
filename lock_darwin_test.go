@@ -11,9 +11,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 )
 
 func TestClaudeLock(t *testing.T) {
+	// Git and occupancy probes must reach the injected remove failure even
+	// on a busy runner. Only the test clock controls their deadlines.
+	synctest.Test(t, testClaudeLock)
+}
+
+func testClaudeLock(t *testing.T) {
 	h, _ := filepath.EvalSymlinks(testenv.Home(t))
 	repo := filepath.Join(h, "code", "repo")
 	wt := filepath.Join(repo, ".claude/worktrees/demo")
