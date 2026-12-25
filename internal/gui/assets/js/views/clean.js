@@ -1,5 +1,5 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
-import { t, agentName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
+import { t, agentName, cacheNote, fullName, itemName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
@@ -248,21 +248,20 @@ export function cleanView() {
   const unsure = (item) => store.state.platform === "darwin" && !store.state.result.stale && ["dependency", "build", "test-output"].includes(item.kind) && !model.maker(item);
 
   function itemRow(item) {
-    const covered = () => model.included(item, chosen, idx), can = !model.reportOnly(item);
-    const name = item.kind === "tool-cache" ? toolName(item.tool) : item.kind === "worktree" ? item.path.split(/[\\/]/).slice(-2).join("/") : item.path.split(/[\\/]/).pop();
+    const covered = () => model.included(item, chosen, idx), can = model.selectable(item), name = itemName(item);
     const box = h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectItem", { name }), onchange: () => pick([item.id], box.checked) });
     const note = h("span", { class: "cover" });
-    const kind = model.kindOf(item);
+    const kind = model.kindOf(item), shared = ["cache", "agent"].includes(kind); // in no project, so its whole path is given
     const where = item.kind === "worktree"
       ? (item.branch && item.branch !== "HEAD" ? t("list.branch", { name: item.branch }) : t("list.detached"))
-      : tilde(item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
+      : tilde(!shared && item.project.root && model.within(item.project.root, item.path) && ui.by === "project" ? item.path.slice(item.project.root.length + 1) : item.path);
     // Which folder to run it in, unless that is the project the row stands under.
     const root = ui.by === "project" ? item.project.root : "", dir = item.restoreDir || root;
     const restore = item.restoreCommand && (dir === root ? t("list.restore", { cmd: item.restoreCommand }) : t("list.restoreIn", { cmd: item.restoreCommand, dir: root && model.within(root, dir) ? dir.slice(root.length + 1) : tilde(dir) }));
-    const about = item.tool && toolNote(item.tool);
-    const el = h("div", { class: "item" + (can ? "" : " still"), data: { row: item.id }, onclick: (e) => { if (!can || e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
+    const about = item.tool ? toolNote(item.tool) : cacheNote(item);
+    const el = h("div", { class: "item" + (can ? "" : " still off"), data: { row: item.id }, onclick: (e) => { if (!can || e.target.closest("button, input") || box.disabled || getSelection().toString()) return; box.click(); } },
       can ? box : h("span", { class: "box none", "aria-hidden": "true" }), h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: /^(npx|uv|brew)/.test(item.tool) ? "say" : "why" }, about), !can && item.tool !== "brew" && item.protected && h("span", { class: "why" }, reason(item.protected).join(" · "))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto }))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew)/.test(item.tool) ? "say" : "why" }, about), !can && item.tool !== "brew" && item.protected && h("span", { class: "why" }, reason(item.protected).join(" · "))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: t("act.reveal"), "aria-label": t("act.reveal"), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         can && h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {}) }, icon("shield", 15))),
@@ -289,6 +288,46 @@ export function cleanView() {
     return groupCard([group], "caches");
   }
 
+  // What agents have left of themselves: old copies of the program, and caches
+  // the app makes again. Nothing here is part of the card that is only for looking.
+  function ownCard(own) {
+    const free = own.some(model.selectable), agents = model.sortGroups(model.groupBy(own, "agent"), ui.sort, idx);
+    const group = { key: "own", name: t("own.title"), badge: free && t("own.can"), items: own, sub: t(free ? "own.sub" : "own.subStill"), lead: h("span", { class: "team none", "aria-hidden": "true" }, icon("clock", 18)), rows: () => agents.map(({ key, items }) => {
+      const old = items.filter((i) => i.kind === "agent-version"), caches = items.length - old.length;
+      return bundle(`own ${key}`, { lead: team([key]), title: agentName(key), sub: [old.length > 0 && t("own.versions", { n: old.length }), caches > 0 && t("own.caches", { n: caches })].filter(Boolean).join(" · "), items: [...old, ...items.filter((i) => !old.includes(i))], note: old.length > 0 && t("own.kept") });
+    }) };
+    model.sortGroups([group], ui.sort, idx);
+    return groupCard([group], "own");
+  }
+
+  // Ticked, half ticked or not, going by the rows it stands for.
+  function settle(box, free) {
+    const on = free.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
+    box.checked = on > 0 && on === free.length;
+    box.indeterminate = on > 0 && on < free.length;
+    box.disabled = store.state.run?.status === "running" || !free.length;
+    return on;
+  }
+  const sum = (of) => ({ bytes: of.reduce((n, i) => n + model.takes(i, idx.own.get(i.id)), 0), status: model.measured(of.map((i) => ({ bytes: i.size.bytes, status: i.size.status }))) });
+
+  // A line inside a card that stands for several of its rows, and opens to show them.
+  function bundle(key, { lead, title, sub, items: all, note }) {
+    const free = all.filter(model.selectable), amount = h("span", { class: "num" }), built = [];
+    const box = free.length > 0 && h("input", { type: "checkbox", class: "box", "aria-label": t("list.selectGroup", { name: title }), onchange: () => pick(free.map((i) => i.id), box.checked) });
+    const el = folded(key, { row: true, lead, title, sub: h("span", { class: "path whole" }, sub), side: amount, box: box || h("span", { class: "box none", "aria-hidden": "true" }) }, () => {
+      built.push(...all.map(itemRow));
+      for (const row of built) row.update();
+      return [note && h("div", { class: "item still hint" }, h("p", { class: "say" }, note)), ...built.map((row) => row.el)];
+    });
+    return { el, update() {
+      const left = all.filter((i) => !isGone(i));
+      for (const row of built) row.update();
+      if (!left.length) return bin.fold(el);
+      amount.textContent = said(sum(left));
+      if (box) settle(box, free.filter((i) => !isGone(i)));
+    } };
+  }
+
   function groupCard(groups, key = "junk") {
     const max = Math.max(...groups.map((g) => g.bytes), 1);
     const card = h("section", { class: "card", data: { row: key } });
@@ -301,7 +340,7 @@ export function cleanView() {
       const inner = h("div", { class: "items" });
       const shell = h("div", { class: "fold" }, inner);
       let built = null;
-      const build = () => { if (!built) { built = group.items.map(itemRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
+      const build = () => { if (!built) { built = group.rows ? group.rows() : group.items.map(itemRow); add(inner, built.map((r) => r.el)); } for (const r of built) r.update(); };
       const meter = h("span", { class: "meter", vars: { "--w": Math.max(2, (group.bytes / max) * 100) + "%" }, "aria-hidden": "true" });
       const shares = (of) => { const sums = new Map(); for (const i of of) sums.set(model.kindOf(i), (sums.get(model.kindOf(i)) || 0) + model.takes(i, idx.own.get(i.id))); return sums; };
       const all = shares(group.items), bars = new Map();
@@ -310,19 +349,19 @@ export function cleanView() {
         bars.set(k, part);
         meter.append(part);
       }
-      const picked = h("span", { class: "picked" }), amount = h("span", { class: "num" }, size(group.bytes)), about = h("span", { class: "path", title: group.path });
+      const picked = h("span", { class: "picked" }), told = (of, bytes) => (group.sub ? said(sum(of)) : size(bytes)), amount = h("span", { class: "num" }, told(group.items, group.bytes)), about = h("span", { class: "path" + (group.badge !== undefined ? " whole" : ""), title: group.path });
       for (const i of group.items) places.set(i.id, { ...places.get(i.id), group: meter });
       // An agent that left a worktree here worked here too, session or not.
       const agents = [...new Set(group.items.flatMap((i) => [...(i.project.agents || []), i.agent]).filter(Boolean))].sort();
       const worked = ui.by === "project" && group.key && agents.length > 0 && t("list.workedHere", { agents: listing(agents.map(agentName)) });
-      const lead = group.sub ? common() : ui.by === "kind" ? h("span", { class: "team", "aria-hidden": "true" }, h("span", { class: "dot big", vars: { "--k": `var(--k-${group.key}, var(--ink-3))` } })) : team(ui.by === "agent" ? [group.key] : agents);
+      const lead = group.lead ? group.lead : group.sub ? common() : ui.by === "kind" ? h("span", { class: "team", "aria-hidden": "true" }, h("span", { class: "dot big", vars: { "--k": `var(--k-${group.key}, var(--ink-3))` } })) : team(ui.by === "agent" ? [group.key] : agents);
       const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(open), onclick: () => {
         const now = head.getAttribute("aria-expanded") !== "true";
         if (now) { build(); ui.open.add(ui.by + group.key); } else ui.open.delete(ui.by + group.key);
         head.setAttribute("aria-expanded", String(now));
         wrap.classList.toggle("open", now);
         inner.inert = !now;
-      } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title, ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
+      } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title, group.badge && h("em", {}, group.badge), ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
         meter, picked, amount, icon("chevron", 16));
       const words = (n) => { about.textContent = [t("list.items", { n }), group.sub || worked || (ui.by === "project" && group.items.every((i) => i.noRecord) && t("list.noRecord")) || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
@@ -337,14 +376,11 @@ export function cleanView() {
         if (left.length !== group.items.length) {
           const now = shares(left), bytes = [...now.values()].reduce((a, b) => a + b, 0);
           words(left.length);
-          amount.textContent = size(bytes);
+          amount.textContent = told(left, bytes);
           meter.style.setProperty("--w", Math.max(2, (bytes / max) * 100) + "%");
           for (const [k, part] of bars) { part.style.setProperty("--g", now.get(k) || 0); if (!now.get(k)) part.style.minWidth = 0; }
         }
-        const on = still.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length;
-        box.checked = on > 0 && on === still.length;
-        box.indeterminate = on > 0 && on < still.length;
-        box.disabled = store.state.run?.status === "running" || !free.length;
+        const on = settle(box, still);
         picked.textContent = on ? `${on}/${still.length}` : "";
       } });
       card.append(wrap);
@@ -387,7 +423,7 @@ export function cleanView() {
       button(t("auto.show"), (e) => showList(t("auto.list", { n: preview.items.length }), preview.items, e.currentTarget), { kind: "quiet" }), cancel);
   }
 
-  const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.tool ? toolName(i.tool) : i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, taken({ bytes: model.takes(i), status: i.size.status }));
+  const keptRow = (i, why, act) => h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name" }, i.tool || model.kindOf(i) === "agent" ? fullName(i) : i.project.name, h("em", {}, t("kind." + model.kindOf(i)))), h("span", { class: "path", title: i.path }, tilde(i.path)), h("span", { class: "why" }, why)), act, taken({ bytes: model.takes(i), status: i.size.status }));
 
   // A worktree with something to explain: how things are, and what can be done
   // about it. What the lock says was written by someone else and stays text.
@@ -476,8 +512,10 @@ export function cleanView() {
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
     const used = store.state.platform === "darwin" ? shown.filter(model.inUse) : [];
+    // One that cannot go yet stays with the others of its agent, and says why.
+    const own = shown.filter((i) => model.kindOf(i) === "agent" && !used.includes(i));
     // A worktree AJK only explains is no less there than one it could clean.
-    const held = shown.filter((i) => (i.kind === "worktree" ? i.protected || model.reportOnly(i) : i.protected && !model.reportOnly(i)) && !used.includes(i));
+    const held = shown.filter((i) => (i.kind === "worktree" ? i.protected || model.reportOnly(i) : i.protected && !model.reportOnly(i)) && !used.includes(i) && !own.includes(i));
     const reports = shown.filter((i) => i.kind === "agent-file"), records = shown.filter((i) => model.kindOf(i) === "session");
     // An older list only has sessions and logs, one by one.
     const kept = items.some((i) => model.kindOf(i) === "storage") ? model.stores(items, shown) : null;
@@ -485,11 +523,12 @@ export function cleanView() {
     const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
     if (auto?.enabled && auto.preview && store.state.run?.status !== "running") parts.push(pendingCard(auto));
     if (items.length) parts.push(tools);
-    const caches = shown.filter((i) => i.kind === "tool-cache" && (model.selectable(i) || model.reportOnly(i))), junk = open.filter((i) => i.kind !== "tool-cache");
+    const caches = shown.filter((i) => i.kind === "tool-cache" && (model.selectable(i) || model.reportOnly(i))), junk = open.filter((i) => !["cache", "agent"].includes(model.kindOf(i)));
     if (junk.length) parts.push(groupCard(model.sortGroups(model.groupBy(junk, ui.by), ui.sort, idx)));
     parts.push(missing());
     if (caches.length) parts.push(cacheCard(caches));
-    if (!open.length && !caches.length && !used.length && !held.length && !reports.length && !(kept || records).length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (own.length) parts.push(ownCard(own));
+    if (!open.length && !caches.length && !own.length && !used.length && !held.length && !reports.length && !(kept || records).length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
     const free = used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0);
     if (used.length) parts.push(quietCard("used", "power", t("held.title"), t(!free && used.some(model.unsized) ? "held.subLater" : "held.sub", { n: used.length, size: size(free) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));

@@ -18,7 +18,7 @@ const zh = {
   "place.copy": "复制路径", "place.copied": "已复制", "place.copiedMac": "已复制。在访达里按 ⇧⌘G，粘贴就能打开", "place.copiedWindows": "已复制。粘贴到文件资源管理器的地址栏就能打开", "place.notCopied": "没能复制。路径已经选中，请手动复制",
   "place.before": "原来的位置", "place.maybe": "也可能在", "place.repo": "所在的仓库", "place.bin": "系统回收站",
 
-  "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.test": "测试产物", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件",
+  "kind.dependency": "依赖", "kind.build": "构建产物", "kind.worktree": "临时工作区", "kind.test": "测试产物", "kind.cache": "工具缓存", "kind.agent-file": "Agent 写的文件", "kind.agent": "Agent 旧版本和缓存",
   "kind.tool-cache": "工具缓存",
   "kind.filterOn": "只看{kind}", "kind.of": "已选 {a}，共 {b}",
 
@@ -29,6 +29,9 @@ const zh = {
   "tool.npx": "npx 副本", "tool.npx-t3": "npx 副本（T3 自带）", "tool.npx-t3-codex": "npx 副本（T3 自带）", "tool.uv": "uv", "tool.brew": "Homebrew",
   "tool.note.npx": "运行过的 MCP 服务和命令留下的，清掉后下次运行会重新下载", "tool.note.uv": "这是总占用。只会清掉没在用的部分，能腾出多少要清完才知道，所以没有算进可清理的里面", "tool.note.brew": "只显示占用。Homebrew 的清理命令还会删掉旧版软件，没法只清缓存，所以 AJK 不清理它",
   "cache.subStill": "所有项目共用，只显示占用",
+  "own.title": "Agent 的旧版本和缓存", "own.can": "可以清理", "own.sub": "直接删除，不能撤销", "own.subStill": "现在都不能清理，展开看原因", "own.versions": "{n} 个旧版本", "own.caches": "{n} 份缓存", "own.kept": "正在用的版本和它前一个版本会留着，没有列在这里。",
+  "own.version": "旧版本 {v}", "own.Cache": "网页缓存（Cache）", "own.Code Cache": "脚本缓存（Code Cache）", "own.GPUCache": "显卡缓存（GPUCache）", "own.node_modules": "自带依赖（node_modules）",
+  "own.note.Cache": "{app} 桌面版存下的网页内容。清掉后会重新下载，下次打开可能慢一点", "own.note.Code Cache": "{app} 桌面版提前处理好的网页脚本。清掉后会重新生成，下次打开可能慢一点", "own.note.GPUCache": "{app} 桌面版画界面时存下的显卡数据。清掉后会重新生成", "own.note.node_modules": "{app} 自己下载的依赖。清掉后，用到时会重新下载，离线时可能用不了",
   "later.takes": "共占用 {size}", "later.known": "清完才知道", "later.figure": "能腾出多少，清完才知道", "later.only": "能腾出多少，清完才知道", "later.also": "{names} 另算，清完才知道", "later.picked": "已选 {n} 项，{names} 能腾出多少要清完才知道", "later.sum": "{size}，{names} 另算", "later.freed": "其中 {name} 腾出 {size}", "later.none": "{name} 没有找到用不上的缓存，所以没有腾出空间",
   "group.project": "项目", "group.agent": "Agent", "group.kind": "类型", "sort.size": "占用最大", "sort.idle": "最久没动",
   "list.items": "{n} 项", "list.none": "没有符合条件的项", "list.clearFilter": "清除筛选",
@@ -67,6 +70,7 @@ const zh = {
   "sheet.title": "清理 {n} 项，腾出约 {size}？", "sheet.checking": "正在重新检查 {n} 项", "sheet.checkingSub": "确认它们没有新改动，也没有被程序占用",
   "sheet.permanent": "直接删除", "sheet.permanentWhy": "依赖、构建产物和测试产物。以后用到要重新安装、构建或测试，不能撤销。",
   "sheet.cache": "清空工具缓存", "sheet.cacheWhy": "由 npm、Go 等工具自己的命令清理。以后用到时会重新下载，不能撤销。",
+  "sheet.own": "删除 Agent 的旧版本和缓存", "sheet.ownWhy": "直接删除，不能撤销。", "sheet.ownVersions": "正在用的和前一个版本会留着。", "sheet.ownCaches": "缓存以后会重新下载或生成。",
   "sheet.worktree": "移除工作区", "sheet.unlock": "其中 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockAll": "这 {n} 个还锁着。锁是 Claude Code 留下的，程序已经退出。确认后会先解锁，再移除。", "sheet.unlockFirst": "先解锁", "sheet.worktreeWhy": "提交仍在仓库里，但绑定这个工作区的 Agent 会话可能无法继续。远端状态以本地记录为准。",
   "sheet.changed": "有变化的已取消勾选，还想清理的话，可以在列表里重新勾上。", "sheet.dropped": "重新检查后，{n} 项不再清理", "sheet.go": "清理 {size}", "sheet.empty": "选中的项现在都不能清理", "sheet.expired": "检查结果已过期，请重新确认",
   "sheet.active": "这些项目最近还在改", "sheet.activeWhy": "{names}。清理后，接着开发前要重新安装或构建。", "sheet.noRestore": "{n} 项没有依赖清单，删了可能装不回一样的。", "sheet.notice": "{n} 项：{why}。",
@@ -130,7 +134,7 @@ const en = {
   "place.copy": "Copy path", "place.copied": "Copied", "place.copiedMac": "Copied. In Finder, press ⇧⌘G and paste to open it", "place.copiedWindows": "Copied. Paste it into the address bar of File Explorer to open it", "place.notCopied": "Could not copy. The path is selected, so you can copy it yourself",
   "place.before": "Where it was", "place.maybe": "It may be in", "place.repo": "Its repository", "place.bin": "the Recycle Bin",
 
-  "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.test": "Test output", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents",
+  "kind.dependency": "Dependencies", "kind.build": "Build output", "kind.worktree": "Worktrees", "kind.test": "Test output", "kind.cache": "Tool caches", "kind.agent-file": "Files written by agents", "kind.agent": "Old agent versions and caches",
   "kind.tool-cache": "Tool cache",
   "kind.filterOn": "Show only {kind}", "kind.of": "{a} selected of {b}",
 
@@ -141,6 +145,9 @@ const en = {
   "tool.npx": "npx copies", "tool.npx-t3": "npx copies (bundled with T3)", "tool.npx-t3-codex": "npx copies (bundled with T3)", "tool.uv": "uv", "tool.brew": "Homebrew",
   "tool.note.npx": "Left by MCP servers and commands you ran. Downloaded again the next time they run", "tool.note.uv": "This is all it takes. Only what is not in use is cleared, and how much that frees is known afterwards, so it is not counted as cleanable", "tool.note.brew": "Shown for its size only. Homebrew’s own clean-up also removes old versions of apps and cannot be limited to the cache, so AJK leaves it alone",
   "cache.subStill": "shared by every project, shown for their size only",
+  "own.title": "Old agent versions and caches", "own.can": "cleanable", "own.sub": "deleted for good, this cannot be undone", "own.subStill": "None can be cleaned right now. Open to see why", "own.versions": "{n} old versions", "own.caches": "{n} caches", "own.kept": "The version in use and the one before it are kept, and are not listed here.",
+  "own.version": "Old version {v}", "own.Cache": "Web cache (Cache)", "own.Code Cache": "Script cache (Code Cache)", "own.GPUCache": "Graphics cache (GPUCache)", "own.node_modules": "Its own dependencies (node_modules)",
+  "own.note.Cache": "Web content the {app} app has stored. Downloaded again afterwards, so the app may open a little slower next time", "own.note.Code Cache": "Web scripts the {app} app has prepared in advance. Made again afterwards, so the app may open a little slower next time", "own.note.GPUCache": "Graphics data the {app} app keeps for drawing its windows. Made again afterwards", "own.note.node_modules": "Dependencies {app} downloaded for itself. Downloaded again when needed, so it may not work offline",
   "later.takes": "takes {size}", "later.known": "known afterwards", "later.figure": "You will see how much once it is done", "later.only": "you will see how much once it is done", "later.also": "plus {names}, known afterwards", "later.picked": "{n} items selected. How much {names} frees is known afterwards", "later.sum": "{size}, plus {names}", "later.freed": "{size} of it from {name}", "later.none": "{name} found nothing unused, so nothing was freed",
   "group.project": "Project", "group.agent": "Agent", "group.kind": "Kind", "sort.size": "Largest", "sort.idle": "Longest idle",
   "list.items": "{n} items", "list.none": "Nothing matches", "list.clearFilter": "Clear filters",
@@ -179,6 +186,7 @@ const en = {
   "sheet.title": "Clean {n} items and free about {size}?", "sheet.checking": "Checking {n} items again", "sheet.checkingSub": "Making sure nothing changed and nothing is in use",
   "sheet.permanent": "Delete", "sheet.permanentWhy": "Dependencies, build output and test output. You will need to install, build or test again. This cannot be undone.",
   "sheet.cache": "Clear tool caches", "sheet.cacheWhy": "Cleared with each tool's own command. Downloaded again when needed. This cannot be undone.",
+  "sheet.own": "Delete old agent versions and caches", "sheet.ownWhy": "Deleted for good. This cannot be undone.", "sheet.ownVersions": "The version in use and the one before it are kept.", "sheet.ownCaches": "Caches are downloaded or made again later.",
   "sheet.worktree": "Remove worktrees", "sheet.unlock": "{n} of them are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockAll": "All {n} are still locked. Claude Code left the locks and has quit. Once you confirm, they are unlocked first and then removed.", "sheet.unlockFirst": "unlock first", "sheet.worktreeWhy": "Commits stay in the repository, but agent sessions tied to a worktree may not resume. Remote status is from your local records.",
   "sheet.changed": "What has changed is no longer ticked. Tick it again in the list if you still want it gone.", "sheet.dropped": "{n} items will be left alone after the new check", "sheet.go": "Clean {size}", "sheet.empty": "None of the selected items can be cleaned now", "sheet.expired": "The check has expired. Please confirm again.",
   "sheet.active": "You are still working on these", "sheet.activeWhy": "{names}. You will need to install or build again before you continue.", "sheet.noRestore": "{n} items have no list of dependencies. You may not get the same versions back.", "sheet.notice": "{n} items: {why}.",
@@ -227,6 +235,7 @@ const one = {
   "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned", "run.skipped": "1 item was skipped", "run.skippedAll": "1 item was skipped. No files were deleted", "his.pending": "1 item to check", "his.pendingTitle": "AJK cannot tell whether this item was deleted",
   "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
   "sheet.unlock": "1 of them is still locked. Claude Code left the lock and has quit. Once you confirm, it is unlocked first and then removed.", "sheet.unlockAll": "It is still locked. Claude Code left the lock and has quit. Once you confirm, it is unlocked first and then removed.",
+  "own.versions": "1 old version", "own.caches": "1 cache",
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
   "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
@@ -251,7 +260,7 @@ const plain = [
   [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
   [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
-  [/^改回失败[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
+  [/^改回失败[^]*|^无法恢复原名[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
   [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
   [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
@@ -268,6 +277,17 @@ const plain = [
   [/^npx 副本正在使用或占用状态未知$/, "有程序正在用这些副本，比如还开着的 MCP 服务，或者看不出有没有在用。等它结束后再清理", "Something is using these copies, such as an MCP server that is still running, or AJK could not tell. Clean them once it is done"],
   [/^不支持 npx 清理命令$|^npm 不可用或不支持清理 npx 副本$/, "没有找到 npm，或者它的版本不能单独清理这些副本", "npm was not found, or this version of it cannot clear these copies on their own"],
   [/^找不到所属工具$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
+  [/^(Claude|Codex|Cursor|OpenCode) 正在运行$/, "$1 正在运行。先退出它，再重新扫描", "$1 is running. Quit it, then scan again"],
+  [/^(Claude|Codex|Cursor|OpenCode|Cargo|Xcode) 运行状态未知$/, "看不出 $1 有没有在运行，所以先不清理。过一会儿重新扫描再看", "AJK could not tell whether $1 is running, so it was left alone. Scan again in a while"],
+  [/^旧版本正在使用$/, "有程序还在用这个旧版本。等它结束后，再重新扫描", "Something is still using this old version. Once it is done, scan again"],
+  [/^旧版本占用状态未知$/, "看不出有没有程序在用这个旧版本，所以先不清理", "AJK could not tell whether anything is using this old version, so it was left alone"],
+  [/^Codex 发行包正在使用或占用未知$/, "有程序在用 Codex，或者看不出有没有在用。等它结束后，再重新扫描", "Something is using Codex, or AJK could not tell. Once it is done, scan again"],
+  [/^Codex 正在更新或安装锁不可用$|^无法核对 Codex 安装锁$/, "Codex 可能正在更新，所以没有清理。等它更新完再试", "Codex may be updating, so it was left alone. Try again once that is done"],
+  [/^程序版本、入口或缓存目录已变化$|^暂存期间程序版本或缓存位置变化$/, "扫描之后，程序的版本或文件夹变了，所以没有清理。重新扫描再看", "The program's version or folder has changed since the scan, so it was left alone. Scan again"],
+  [/^Agent 已停用$/, "你在设置里关掉了这个 Agent，所以没有清理", "This agent is turned off in Settings, so it was left alone"],
+  [/^原位置已重新生成$/, "清理时，原来的位置又有了新文件，所以停下了", "Something new appeared in its place during the clean-up, so AJK stopped"],
+  [/^暂存项被占用或占用未知$/, "有程序在用它，或者看不出有没有在用", "Something is using it, or AJK could not tell"],
+  [/^含可能的用户数据$|^未知发行包内容$/, "里面有认不出的文件，可能是你自己的，所以不清理", "It holds files AJK does not recognise. They may be yours, so it is left alone"],
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
 ];
@@ -341,6 +361,18 @@ export const toolNote = (id) => {
   const key = "tool.note." + (/^(pnpm|npx)-/.exec(id)?.[1] || id), note = t(key);
   return note === key ? "" : note;
 };
+// What a row is called. Versions and folders come from elsewhere: they are only
+// ever written as text.
+const last = (path, n = 1) => path.split(/[\\/]/).slice(-n).join("/");
+const saved = (item, key = "own.") => { const text = item.kind === "agent-cache" && t(key + last(item.path), { app: /^(Claude|Codex|Cursor) 桌面版/.exec(item.notice)?.[1] || agentName(item.agent) }); return text && !text.startsWith("own.") ? text : ""; };
+export function itemName(item) {
+  if (item.kind === "tool-cache") return toolName(item.tool);
+  if (item.kind === "agent-version" && item.version) return t("own.version", { v: item.version });
+  return saved(item) || last(item.path, item.kind === "worktree" ? 2 : 1);
+}
+// The same where nothing around it says which agent it belongs to.
+export const fullName = (item) => (["agent-version", "agent-cache"].includes(item.kind) ? `${agentName(item.agent)} · ${itemName(item)}` : itemName(item));
+export const cacheNote = (item) => saved(item, "own.note.");
 export const sentences = (...parts) => parts.filter(Boolean).join(current === "zh" ? "" : " ");
 export const listing = (names) => names.join(current === "zh" ? "、" : ", ");
 export const dictionaries = { zh, en };

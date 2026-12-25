@@ -29,6 +29,8 @@ export function kindOf(item) {
   if (item.kind === "agent-storage") return "storage";
   if (item.kind === "tool-cache") return "cache";
   if (item.kind === "test-output") return "test";
+  // Old copies of an agent's own program, and what its app can fetch again.
+  if (item.kind === "agent-version" || item.kind === "agent-cache") return "agent";
   return item.kind;
 }
 
@@ -179,6 +181,7 @@ export function groupBy(items, by) {
     let key, name, path = "";
     if (by === "agent") { key = maker(item); name = key; }
     else if (by === "kind") { key = kindOf(item); name = key; }
+    else if (["cache", "agent"].includes(kindOf(item))) { key = kindOf(item); name = item.project.name; } // no project's, wherever they are
     else if (!item.project.root) { key = ""; name = ""; }
     else { key = item.project.root; name = item.project.name; path = item.project.root; }
     if (!groups.has(key)) groups.set(key, { key, name, path, items: [] });

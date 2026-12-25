@@ -108,6 +108,21 @@ export function caches(home = "/Users/sam", old = false) {
     one("brew", "Library/Caches/Homebrew", { bytes: 1.1e9, freeable: 0 }, { protected: "仅显示 Homebrew 缓存占用", deleteMode: "report-only", notice: "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内" }),
   ];
 }
+// What agents have left of themselves: old copies of their programs, and caches
+// their apps make again. Codex's app is running, so its caches have to wait.
+export function spares(now = Date.now(), home = "/Users/sam") {
+  const one = (kind, agent, path, bytes, days, extra) => ({ id: `spare-${agent}-${path.split("/").pop()}`, path: `${home}/${path}`, kind, agent, project: { root: home, name: "Agent 程序和缓存", agents: null }, size: { bytes, status: "complete" }, lastActivity: new Date(now - days * day).toISOString(), rebuildable: true, defaultSelected: false, protected: "", deleteMode: "permanent", ...extra });
+  const old = (agent, path, version, bytes, days) => one("agent-version", agent, path, bytes, days, { version, notice: "旧版程序，删除后无法撤销" });
+  const app = (agent, name, sizes, extra) => ["Cache", "Code Cache", "GPUCache"].map((dir, i) => one("agent-cache", agent, `Library/Application Support/${name}/${dir}`, sizes[i], 1, { notice: `${name} 桌面版网页缓存，退出应用后可清理`, ...extra }));
+  return [
+    old("claudecode", ".local/share/claude/versions/2.1.9", "2.1.9", 214e6, 41), old("claudecode", ".local/share/claude/versions/2.1.101", "2.1.101", 221e6, 20),
+    ...app("claudecode", "Claude", [380e6, 62e6, 9e6]),
+    old("codex", ".codex/packages/standalone/releases/0.1.0-aarch64-apple-darwin", "0.1.0", 96e6, 33),
+    ...app("codex", "Codex", [120e6, 31e6, 4e6], { protected: "Codex 正在运行" }),
+    old("cursor", ".local/share/cursor-agent/versions/2026.10.01-fff1111", "2026.10.01-fff1111", 158e6, 60),
+    one("agent-cache", "opencode", ".cache/opencode/node_modules", 87e6, 12, { notice: "OpenCode 会按需重新下载依赖，离线时可能无法使用" }),
+  ];
+}
 // Worktrees that are only explained. One of them stands in a folder whose name
 // means something to a shell.
 export const AWKWARD = `/Users/sam/My Code/sam's "big" $HOME \`idea\` \\ 100%;&/tree`;

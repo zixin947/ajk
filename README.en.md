@@ -122,6 +122,7 @@ ajk web                  # the same interface in your browser
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
 | Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx, uv and Homebrew | Never. Homebrew cannot be ticked | With each tool's own command. Homebrew is size only |
+| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
@@ -133,7 +134,7 @@ Dependencies and build output left by other agents are found as well, only witho
 
 ## Safety
 
-Dependencies, build output and test output are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
+Dependencies, build output, test output, and old agent versions and caches are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
 - **Never deleted:** files tracked by Git, nested repositories, build folders holding keys or an `.env` file, icons and signing files for packaging Electron apps, system folders, cloud-synced folders, and projects you told AJK never to clean.

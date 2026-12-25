@@ -110,6 +110,21 @@ test("why a cache was left alone is said plainly, in both languages", () => {
   assert.equal(toolName("npx-t3"), "npx 副本（T3 自带）");
 });
 
+test("why something of an agent's own was left alone is said plainly, and whole", () => {
+  const whys = ["Claude 正在运行", "OpenCode 正在运行", "Cursor 运行状态未知", "旧版本正在使用", "旧版本占用状态未知", "Codex 发行包正在使用或占用未知", "Codex 正在更新或安装锁不可用", "无法核对 Codex 安装锁", "程序版本、入口或缓存目录已变化", "Agent 已停用", "原位置已重新生成", "暂存项被占用或占用未知", "暂存期间程序版本或缓存位置变化", "含可能的用户数据", "未知发行包内容", "无法恢复原名：rename /a /b: file exists", "锁状态已变化", "工作树锁已变化", "工作区正在使用或占用状态未知", "恢复工作树锁失败：exit status 128"];
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const why of whys) {
+      const [said, ...more] = reason(why);
+      assert.deepEqual(more, []);
+      assert.notEqual(said, why);
+      assert.doesNotMatch(said, lang === "en" ? /[一-鿿]/ : /占用未知|状态未知|暂存|rename|exit status/, why);
+    }
+    assert.match(reason("Codex 正在运行")[0], /Codex/, "it says which one to quit");
+  }
+  setLang("zh");
+});
+
 test("what the backend says about a place is put plainly, in both languages", () => {
   for (const lang of ["zh", "en"]) {
     setLang(lang);
