@@ -1,7 +1,7 @@
 // What agents keep for themselves: seen by agent and by kind, and never cleaned.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, dock, everywhere, press, still, visit } from "./browser.mjs";
+import { card, dock, everywhere, press, still, unfold, visit } from "./browser.mjs";
 import { fixture, stored } from "./mock.mjs";
 
 test("what agents keep is shown by agent, by kind, and never as something to clean", async () => {
@@ -16,11 +16,11 @@ test("what agents keep is shown by agent, by kind, and never as something to cle
     const box = card(page, "records");
     await box.getByText("只看不删").waitFor();
     await box.getByText("至少占用 21.8 GB，不算在可清理的里面。以后可能还要用，AJK 只显示，不会删").waitFor();
-    await press(page, box.locator(".group-head").first());
+    await unfold(page, box.locator(".group-head").first());
     assert.deepEqual(await box.locator(".items .group-head .name").allInnerTexts(), ["Claude Code", "Codex", "Cursor", "T3 Code", "Gemini CLI", "OpenCode"]);
     assert.deepEqual(await box.locator(".items .group-head .num").allInnerTexts(), ["至少 15.5 GB", "4.4 GB", "1.8 GB", "90.0 MB", "46.0 MB", "大小未知"]);
     await box.getByText("虚拟机 11.2 GB · 会话 2.1 GB · 快照 至少 1.3 GB · 日志 860 MB").waitFor();
-    await press(page, box.locator(".group-head", { hasText: "Claude Code" }), " ");
+    await unfold(page, box.locator(".group-head", { hasText: "Claude Code" }), " ");
     const rows = box.locator(".item");
     assert.deepEqual(await rows.locator(".name").allInnerTexts(), ["虚拟机", "会话", "快照", "日志"]);
     assert.deepEqual(await rows.locator(".num").allInnerTexts(), ["11.2 GB", "2.1 GB", "1.3 GB\n大小未测完", "860 MB"]);

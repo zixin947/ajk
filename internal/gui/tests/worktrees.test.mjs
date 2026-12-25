@@ -6,13 +6,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { card, dock, everywhere, press, sheet, visit, watchCopies } from "./browser.mjs";
+import { card, dock, everywhere, press, sheet, unfold, visit, watchCopies } from "./browser.mjs";
 import { AWKWARD, fixture, strays } from "./mock.mjs";
 
 const all = () => [...fixture(), ...strays()], COPY = { name: "复制命令" }, SHOW = { name: "在文件夹中显示" };
 const row = (page, path) => card(page, "held").locator(".item", { has: page.getByTitle(path, { exact: true }) });
 const at = (page, id) => row(page, strays().find((i) => i.id === `stray-${id}`).path);
-const open = async (page) => { await press(page, card(page, "held").locator(".group-head")); return card(page, "held"); };
+const open = async (page) => { await unfold(page, card(page, "held").locator(".group-head")); return card(page, "held"); };
 
 test("each state says what it is and what can be done, ahead of what is merely protected", async () => {
   const { page, done } = await visit({ items: all() });

@@ -36,6 +36,11 @@ export const still = (page) => page.waitForFunction(() => {
 export const card = (page, key) => page.locator(`.card[data-row="${key}"]`);
 // Opens a line the way someone without a mouse does.
 export const press = async (page, target, key = "Enter") => { await target.focus(); await page.keyboard.press(key); };
+// The same, and waits until what was folded away can be seen. It starts out with
+// no height at all, and WebKit reads no words from it until it has some.
+export const unfold = async (page, target, key) => { await press(page, target, key); await still(page); };
+// Letters as wide as those of the fonts Linux has, a third more than on a Mac.
+export const widen = (page) => page.evaluate(() => { const wide = new CSSStyleSheet(); wide.replaceSync("* { letter-spacing: .15em !important; }"); document.adoptedStyleSheets = [wide]; });
 
 // What the page put on the clipboard. The desktop app's page may not have one, and copies the older way.
 export const watchCopies = (page, modern) => page.evaluate((modern) => {
