@@ -44,9 +44,15 @@ func (f *finder) up(p string, do func(string) bool) {
 func pool(ctx context.Context, n, k int, do func(int)) {
 	var wg sync.WaitGroup
 	var next atomic.Int64
+	var broke atomic.Pointer[any]
 	for range min(n, k) {
 		wg.Go(func() {
-			for ctx.Err() == nil {
+			defer func() {
+				if p := recover(); p != nil {
+					broke.CompareAndSwap(nil, &p)
+				}
+			}()
+			for ctx.Err() == nil && broke.Load() == nil {
 				i := int(next.Add(1)) - 1
 				if i >= n {
 					return
@@ -56,6 +62,10 @@ func pool(ctx context.Context, n, k int, do func(int)) {
 		})
 	}
 	wg.Wait()
+	// Only here somebody can deal with it.
+	if p := broke.Load(); p != nil {
+		panic(*p)
+	}
 }
 
 type stoppable struct {
@@ -176,14 +186,23 @@ func (f *finder) report(units []*Unit, places []Place) *Report {
 	return &Report{Root: f.root, Bytes: f.total, Files: len(f.files), Units: units, Places: places, Warnings: append([]string{}, f.warnings...)}
 }
 
+// Whereabouts says where a folder really is, or why it may not be looked at.
+func Whereabouts(home, root string) (string, error) {
+	real, err := scan.ValidateRoot(home, root)
+	if err != nil {
+		return "", fmt.Errorf("不能检查这个文件夹: %w", err)
+	}
+	if agent.Holds(home, real) || agent.Private(home, real) {
+		return "", errors.New("Agent 数据目录")
+	}
+	return long(real), nil
+}
+
 // survey lists the files and what may not be touched. Nothing is read yet.
 func survey(ctx context.Context, root string, o Options) (*finder, error) {
-	real, err := scan.ValidateRoot(o.Home, root)
+	real, err := Whereabouts(o.Home, root)
 	if err != nil {
-		return nil, fmt.Errorf("不能检查这个文件夹: %w", err)
-	}
-	if agent.Holds(o.Home, real) || agent.Private(o.Home, real) {
-		return nil, errors.New("Agent 数据目录")
+		return nil, err
 	}
 	if o.least == 0 {
 		o.least = least
@@ -191,7 +210,7 @@ func survey(ctx context.Context, root string, o Options) (*finder, error) {
 	if o.Progress == nil {
 		o.Progress = func(string, int64, int64) {}
 	}
-	f := &finder{ctx: ctx, o: o, root: long(real), byLow: map[string]*file{}, real: map[string]string{}, linked: map[string]bool{}, concealed: map[string]bool{}, badDir: map[string]bool{}, born: map[string]int64{}}
+	f := &finder{ctx: ctx, o: o, root: real, byLow: map[string]*file{}, real: map[string]string{}, linked: map[string]bool{}, concealed: map[string]bool{}, badDir: map[string]bool{}, born: map[string]int64{}}
 	f.lroot = strings.ToLower(f.root)
 	o.Progress("walk", 0, 0)
 	if o.given || o.quick {
@@ -265,7 +284,7 @@ func (f *finder) walk() error {
 		x.bad = distant(i)
 		f.files = append(f.files, x)
 		if f.o.quick && len(f.files) > crowd {
-			return errors.New("文件太多，请用深入检查单独看")
+			return errCrowd
 		}
 		f.byLow[low] = x
 		f.total += x.size

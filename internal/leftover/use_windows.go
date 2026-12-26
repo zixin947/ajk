@@ -2,7 +2,6 @@ package leftover
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -82,15 +81,18 @@ func (h *hearer) top() *node {
 }
 
 // lists are commands that go through a folder, but only for the names.
-var lists = regexp.MustCompile(`get-childitem|\bgci\b|-recurse\b`)
+var lists = compile(`get-childitem|\bgci\b|-recurse\b`)
 
 // makes is a command that plays, copies or makes something.
-var makes = regexp.MustCompile(works[render].String() + `|` + works[copying].String() + `|whisper|transcri|\b(?:start|open) `)
+var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open) `)
 
-var oneByOne = regexp.MustCompile(`-exec\b|\bxargs\b|foreach-object|\| *% *\{`)
+var oneByOne = compile(`-exec\b|\bxargs\b|foreach-object|\| *% *\{`)
 
 // ownWalk is a script that goes through the folder it lies in.
-var ownWalk = regexp.MustCompile(`\bparent\.(?:r?glob|iterdir)\(|\b(?:walk|listdir|scandir|glob)\((?:os\.path\.)?dirname\(|\breaddir(?:sync)?\(__dirname\b|(?:get-childitem|\bgci)\s+(?:-path\s+)?["']?\$psscriptroot["'\s|]|%~dp0\*`)
+var ownWalk = compile(`
+	\bparent\.(?:r?glob|iterdir)\(|\b(?:walk|listdir|scandir|glob)\((?:os\.path\.)?dirname\(
+	|\breaddir(?:sync)?\(__dirname\b|(?:get-childitem|\bgci)\s+(?:-path\s+)?["']?\$psscriptroot["'\s|]|%~dp0\*
+`)
 
 // swept says that a text goes through the folder of that name.
 func swept(low, name string) bool {
@@ -134,8 +136,8 @@ var (
 		cat type get-content gc head tail less more sed awk jq get-childitem gci get-item gi get-itemproperty test-path resolve-path measure-object measure select-object select sort-object format-table ft format-list fl out-string out-null out-host
 		group-object group where-object foreach-object write-host write-output set-location sl push-location pop-location get-location select-string get-date
 		for foreach if elseif else do done then fi in while until function param begin process end try catch finally`)
-	pieces = regexp.MustCompile("[;|&\n(){}`]+") // of each the first word says what it is
-	gives  = regexp.MustCompile(`^\s*(?:(?:do|then|else|time|sudo|command)\s+|\$?[\w:]+\s*\+?=\s*)*`)
+	pieces = compile("[;|&\n(){}`]+") // of each the first word says what it is
+	gives  = compile(`^\s*(?:(?:do|then|else|time|sudo|command)\s+|\$?[\w:]+\s*\+?=\s*)*`)
 )
 
 func listed(s string) map[string]bool {
@@ -159,21 +161,25 @@ func busily(low string) string {
 }
 
 var (
-	thens = regexp.MustCompile(`\n|;|&&|\|\|`)
+	thens = compile(`\n|;|&&|\|\|`)
 	leads = listed(`cd pushd popd sl set-location push-location pop-location for foreach if elseif else do then while until`) // what follows goes by it
 )
 
 // shells run what follows. Codex often sends every command through one.
-var shells = regexp.MustCompile(`(?:^|[\s;&|"'(])(?:[^\s"']*[\\/])?(?:cmd(?:\.exe)?(?: +/{1,2}[dsq])* +/{1,2}c|(?:powershell|pwsh)(?:\.exe)?(?: +-(?:noprofile|nop|nologo|noninteractive|noni|(?:executionpolicy|ep|ex) +\w+))* +-c(?:ommand)?|(?:ba|z)?sh(?:\.exe)? +-l?c) `)
+var shells = compile(`
+	(?:^|[\s;&|"'(])(?:[^\s"']*[\\/])?(?:cmd(?:\.exe)?(?: +/{1,2}[dsq])* +/{1,2}c
+	|(?:powershell|pwsh)(?:\.exe)?(?: +-(?:noprofile|nop|nologo|noninteractive|noni
+			|(?:executionpolicy|ep|ex) +\w+))* +-c(?:ommand)?|(?:ba|z)?sh(?:\.exe)? +-l?c)[ ]
+`)
 
 // unwrap is a command without the shell it was given to.
 func unwrap(low string) string { return shells.ReplaceAllString(low, " ") }
 
 // saves is where what a command says goes to.
-var saves = regexp.MustCompile(`(?:^|[^0-9&>=-])>{1,2}\s*["']?([^\s"'&>;|)]+)|\b(?:out-file|set-content|export-csv|tee)\b`)
+var saves = compile(`(?:^|[^0-9&>=-])>{1,2}\s*["']?([^\s"'&>;|)]+)|\b(?:out-file|set-content|export-csv|tee)\b`)
 
 // heads is what a column is called, as in @{n='MB';e={$_.Length/1MB}}.
-var heads = regexp.MustCompile(`@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']*'|"[^"]*")`)
+var heads = compile(`@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']*'|"[^"]*")`)
 
 // glance says that a command does no more than that. A list that goes into a file
 // is for the next one.
@@ -201,7 +207,7 @@ func glance(low string) bool {
 }
 
 // lister is a tool that only says what is there, or passes on words.
-var lister = regexp.MustCompile(`(?:^|_)(?:web)?(?:glob|grep|search|list|tree|stat|info|exists|task|agent|send|message|start_session|plan|todo)|_(?:tree|info|exists|search)$`)
+var lister = compile(`(?:^|_)(?:web)?(?:glob|grep|search|list|tree|stat|info|exists|task|agent|send|message|start_session|plan|todo)`)
 
 // tool hears one that is given a path, such as one that looks at a video.
 func (h *hearer) tool(tool string, input any) {
@@ -248,7 +254,7 @@ func arguments(s string) (out map[string]any) {
 // taken lists when n was used, or something in it, or all of a folder it is in.
 func (n *node) taken() (out []use) {
 	n.each(func(k *node) { out = append(out, k.uses...) })
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		for _, u := range d.uses {
 			if u.all {
 				out = append(out, u)

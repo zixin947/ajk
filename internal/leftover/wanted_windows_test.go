@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,14 +82,14 @@ func nothingOf(t *testing.T, days int, ask string, list []wish) {
 // handed over, the film is not the last word, or the user spoke of them.
 func TestTakesSomebodyWants(t *testing.T) {
 	const day = 24 * time.Hour
-	nothingOf(t, 20, "录一段演示视频", []wish{
+	list := []wish{
 		// Handed over themselves, in a way that is not heard.
 		{"the takes were asked for as 素材", `temp\takes\01.mp4`, func(j *job) {
 			j.lines = nil
 			j.ask("帮我录六段产品操作的素材，另外拼一条样片")
 			usual(j, "六段素材都在 `temp/takes`，样片在 `成片/演示.mp4`。")
 		}},
-		{"in English", `temp\takes\01.mp4`, func(j *job) {
+		{"the raw ones were asked for in English", `temp\takes\01.mp4`, func(j *job) {
 			j.lines = nil
 			j.ask("Record six raw clips of the product for our editor, plus one sample film")
 			usual(j, "The six raw clips are in `temp/takes`, the sample film is `成片/演示.mp4`.")
@@ -148,7 +149,7 @@ func TestTakesSomebodyWants(t *testing.T) {
 			usual(j, handedOver)
 			j.next(time.Hour, "节奏太慢了，整条重新剪一版", "", "好的。我打算每段只留操作部分，总长压到 40 秒，你看这样行吗？")
 		}},
-		{"in English", `temp\takes\01.mp4`, func(j *job) {
+		{"to be cut again in English", `temp\takes\01.mp4`, func(j *job) {
 			usual(j, handedOver)
 			j.next(time.Hour, "Too slow. Recut it to 40 seconds, I will send you the music next week.", "", "Got it, waiting for the music.")
 		}},
@@ -200,7 +201,7 @@ func TestTakesSomebodyWants(t *testing.T) {
 			usual(j, handedOver)
 			j.next(day, "可以，月底用同样的素材再出一版英文的", "", "好的，到时候叫我。")
 		}},
-		{"in English", `temp\takes\01.mp4`, func(j *job) {
+		{"I will cut them, in English", `temp\takes\01.mp4`, func(j *job) {
 			usual(j, handedOver)
 			j.next(day, "Great. I'll recut the raw clips myself next month.", "", "Sounds good.")
 		}},
@@ -225,7 +226,7 @@ func TestTakesSomebodyWants(t *testing.T) {
 			usual(j, handedOver)
 			j.next(day, "原始录像还要用", "", "好的。")
 		}},
-		{"in English", `temp\takes\01.mp4`, func(j *job) {
+		{"to be kept, in English", `temp\takes\01.mp4`, func(j *job) {
 			usual(j, handedOver)
 			j.next(day, "The clips should be kept", "", "Sure.")
 		}},
@@ -242,9 +243,36 @@ func TestTakesSomebodyWants(t *testing.T) {
 		}},
 		{"a turn that works on them later", `temp\takes\01.mp4`, func(j *job) {
 			usual(j, handedOver)
-			j.next(18*day, "把鼠标点击的位置都标出来，做成数据集", "python tools/label.py temp/takes/01.mp4 temp/takes/02.mp4", "先标了两段，剩下的下次继续。")
+			j.next(4*day, "把鼠标点击的位置都标出来，做成数据集", "python tools/label.py temp/takes/01.mp4 temp/takes/02.mp4", "先标了两段，剩下的下次继续。")
 		}},
-	})
+	}
+	nothingOf(t, 6, "录一段演示视频", list)
+	// Once nobody came back for a week some are shown, but not ticked.
+	shown := strings.Split("the takes were asked for as 素材|the raw ones were asked for in English|only a sample was made|the second part waits"+
+		"|recorded for the next film, after this one, in the same turn|another film of the same turn|another film of another agent at the same time"+
+		"|I will cut them|for another version|I will cut them, in English|to be cut again in English|might need|the third is the best", "|")
+	for _, c := range list {
+		j := ago(t, 20, "录一段演示视频")
+		c.do(j)
+		got := "hidden"
+		for _, l := range j.find(0, nil, j.more...) {
+			if p := j.path(c.keep); strings.HasPrefix(p, l.Path+`\`) {
+				got = "shown"
+				if l.Tick {
+					got = "ticked"
+				}
+			}
+		}
+		want := "hidden"
+		if slices.Contains(shown, c.name) {
+			want = "shown"
+		} else if c.name == "to be cut again" || c.name == "a turn that works on them later" { // and nobody went on with it
+			want = "ticked"
+		}
+		if got != want {
+			t.Errorf("%s: after three weeks %s, want %s", c.name, got, want)
+		}
+	}
 }
 
 // Something else needs them, or may.

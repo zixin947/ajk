@@ -86,10 +86,9 @@ func testBehind(t *testing.T, home string) {
 	must(t, err)
 	defer locked.Close()
 	must(t, windows.LockFileEx(windows.Handle(locked.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1<<30, 0, &windows.Overlapped{}))
-	r := look(root)
-	want(r)
-	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "1 个会话读不出来") {
-		t.Fatal(r.Warnings)
+	r, err := Behind(t.Context(), Options{Home: home, Paths: paths}, []string{root}, scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items)
+	if r != nil || err == nil || !strings.HasPrefix(err.Error(), "读不出这个会话") || !strings.HasSuffix(err.Error(), filepath.Base(other)) {
+		t.Fatal(r, err)
 	}
 	must(t, windows.UnlockFileEx(windows.Handle(locked.Fd()), 0, 1<<30, 0, &windows.Overlapped{}))
 	want(look(root), "temp")
@@ -164,6 +163,9 @@ func TestBehindMissesNoSession(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(other, "s.jsonl"), line(root, "temp 不要删"), 0600))
 			junction(t, filepath.Join(home, dir, "other"), other)
 		}, false, true},
+		"its folder for notes is a link": {func(t *testing.T, home, root string) {
+			junction(t, filepath.Join(home, dir, "film", "memory"), t.TempDir())
+		}, true, false},
 		"all of them are elsewhere": {func(t *testing.T, home, root string) {
 			moved := filepath.Join(t.TempDir(), "claude")
 			must(t, os.Rename(filepath.Join(home, ".claude"), moved))
@@ -186,8 +188,14 @@ func TestBehindMissesNoSession(t *testing.T) {
 			must(t, err)
 			c.do(t, home, root)
 			r, err := Behind(t.Context(), Options{Home: home, Paths: paths}, []string{root}, scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items)
+			if c.warned {
+				if r != nil || err == nil || !strings.HasPrefix(err.Error(), "读不出会话，什么也没有列出: "+home) {
+					t.Error(r, err)
+				}
+				return
+			}
 			must(t, err)
-			if len(r.Units) == 1 != c.listed || len(r.Warnings) == 1 != c.warned {
+			if len(r.Units) == 1 != c.listed || len(r.Warnings) != 0 {
 				t.Errorf("%d units, %q", len(r.Units), r.Warnings)
 			}
 		})
@@ -255,8 +263,8 @@ func TestBehindKeepsWhatWasSaidToStay(t *testing.T) {
 	must(t, err)
 	defer locked.Close()
 	must(t, windows.LockFileEx(windows.Handle(locked.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1<<30, 0, &windows.Overlapped{}))
-	if r, _ := copies(); len(r.Units) != 0 || len(r.Warnings) != 1 {
-		t.Errorf("%+v %q", r.Units, r.Warnings)
+	if r, err := Behind(t.Context(), o, []string{root}, scan.RunWithDiscovery(home, o.Config, nil, true).Items); r != nil || err == nil {
+		t.Errorf("%+v %v", r, err)
 	}
 	_, err = r.Clean(t.Context(), "run", o, []Pick{{u.ID, "path"}}, func(u *Unit, _ string, res *safety.Result) {
 		if res != nil && res.Error != errUnsure.Error() || !exists(u.Path) {

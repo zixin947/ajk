@@ -117,7 +117,7 @@ func (j *job) find(later time.Duration, skip func(string) bool, more ...Session)
 	if err != nil {
 		j.t.Fatal(err)
 	}
-	if v.Deaf() > 0 {
+	if v.Deaf(j.root) != nil {
 		j.t.Fatal("a session was not read")
 	}
 	v.now = v.now.Add(later)
@@ -479,7 +479,7 @@ func TestAnUnreadableSessionIsCounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := Look(context.Background(), []string{j.root}, append(list, Session{Path: bad, Agent: "codex", Folder: j.root}, Session{Path: bad + ".gone", Agent: "codex"}))
-	if err != nil || v.Deaf() != 1 {
-		t.Errorf("deaf %d, %v; want 1", v.Deaf(), err)
+	if err != nil || v.Deaf(j.root) == nil || !strings.Contains(v.Deaf(j.root).Error(), bad) || strings.Contains(v.Deaf(j.root).Error(), ".gone") {
+		t.Errorf("deaf %v, %v", v.Deaf(j.root), err)
 	}
 }

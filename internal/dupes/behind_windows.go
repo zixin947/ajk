@@ -18,15 +18,34 @@ import (
 
 // Behind takes a quick look at every project a scan went to. items is all the
 // scan found, sessions included. Each project is looked at once, however many
-// roots lead to it.
+// roots lead to it. It is an error if nothing could be said about any of them.
 func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (*Report, error) {
 	places := []string{}
 	for _, r := range roots {
-		real, err := scan.ValidateRoot(o.Home, r)
-		if err == nil && !agent.Holds(o.Home, real) && !agent.Private(o.Home, real) {
-			places = append(places, long(real))
+		if real, err := Whereabouts(o.Home, r); err == nil {
+			places = append(places, real)
 		}
 	}
+	for {
+		all, large, err := behind(ctx, o, outermost(places), items)
+		if err != nil {
+			return nil, err
+		}
+		// One conversation in a folder of projects makes one of them all. Where
+		// that is too much, each is looked at by itself.
+		inner := slices.DeleteFunc(slices.Clone(places), func(p string) bool { return slices.Contains(large, p) })
+		if len(large) == 0 || !slices.ContainsFunc(inner, func(p string) bool {
+			return slices.ContainsFunc(large, func(l string) bool { return under(strings.ToLower(l), strings.ToLower(p)) })
+		}) {
+			return all, nil
+		}
+		places = inner
+	}
+}
+
+// outermost leaves out folders that lie in another one of them.
+func outermost(places []string) []string {
+	places = slices.Clone(places)
 	slices.SortFunc(places, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b)) })
 	outer := []string{}
 	for _, p := range places {
@@ -34,47 +53,60 @@ func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 			outer = append(outer, p)
 		}
 	}
+	return outer
+}
+
+// behind looks at projects of which none lies in another. large are those with
+// too many files.
+func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (all *Report, large []string, err error) {
+	defer leftover.Caught(&err)
 	look := func(ctx context.Context, items []scan.Item) (*leftover.View, error) {
 		sessions, err := talks(o.Home, items)
 		if err != nil {
 			return nil, err
 		}
-		view, err := leftover.Look(ctx, outer, sessions)
-		if err == nil && view.Deaf() > 0 {
-			err = fmt.Errorf("有 %d 个会话读不出来", view.Deaf())
-		}
-		return view, err
+		return leftover.Look(ctx, roots, sessions)
 	}
 	seen, err := look(ctx, items)
-	if e := ctx.Err(); e != nil {
-		return nil, e
-	}
 	if err != nil {
-		// What was not read may say that something is to stay.
-		all := Join()
-		all.Warnings = append(all.Warnings, err.Error()+"，这次什么也没有列出")
-		return all, nil
+		return nil, nil, err // what was not read may say that something is to stay
 	}
 	var notes []string
 	var reports []*Report
-	for _, root := range outer {
-		r, err := Quick(ctx, root, o, items, seen)
-		if e := ctx.Err(); e != nil {
-			return nil, e
-		}
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("%s: %v", root, err))
+	var deaf error
+	for _, root := range roots {
+		// Copies are not listed either: one of them may have been promised.
+		if err := seen.Deaf(root); err != nil {
+			if deaf = err; !slices.Contains(notes, err.Error()) {
+				notes = append(notes, err.Error())
+			}
 			continue
 		}
-		reports = append(reports, r)
+		r, err := Quick(ctx, root, o, items, seen)
+		if e := ctx.Err(); e != nil {
+			return nil, nil, e
+		}
+		switch {
+		case errors.Is(err, errCrowd):
+			large = append(large, root)
+			notes = append(notes, fmt.Sprintf("%v: %s", err, root))
+		case err != nil:
+			notes = append(notes, fmt.Sprintf("没能检查这个项目: %s；%v", root, err))
+		default:
+			reports = append(reports, r)
+		}
 	}
-	all := Join(reports...)
+	if deaf != nil && len(reports) == 0 {
+		return nil, nil, deaf
+	}
+	all = Join(reports...)
 	all.Warnings = append(all.Warnings, notes...)
-	all.again = func(ctx context.Context) (Seen, error) {
+	all.again = func(ctx context.Context) (_ Seen, err error) {
+		defer leftover.Caught(&err)
 		// New sessions count too, so they are looked for anew.
 		return look(ctx, scan.RunWithDiscovery(o.Home, o.Config, nil, true).Items)
 	}
-	return all, nil
+	return all, large, nil
 }
 
 // ownHome are the settings that say where an agent keeps its things.
@@ -83,18 +115,34 @@ var ownHome = map[string]string{"claudecode": "CLAUDE_CONFIG_DIR", "codex": "COD
 // talks lists all sessions there are: those a scan found, and the rest, such as
 // those of helpers. Claude keeps these in a folder named like the session. What
 // cannot be listed is an error, and so is a link, since a scan does not follow
-// it.
+// it. Only its folder for notes holds no sessions, wherever that is.
 func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 	folders := map[string]string{}
+	// Claude has a folder of sessions for each project. Some share one, as only
+	// the Latin letters of a path are in its name, and then it tells nothing.
+	near := map[string]string{}
 	home = scanned(home, items)
 	for _, i := range items {
-		if i.Kind == scan.AgentSession && (i.Agent == "codex" || i.Agent == "claudecode") {
+		if i.Kind == scan.AgentSession && leftover.Hears(i.Agent) {
 			folders[strings.ToLower(i.Path)] = i.Project.Root
 			out = append(out, leftover.Session{Path: i.Path, Agent: i.Agent, Folder: i.Project.Root})
+			if i.Agent == "claudecode" && i.Project.Root != "" {
+				in := strings.ToLower(filepath.Dir(i.Path))
+				if root, ok := near[in]; !ok {
+					near[in] = i.Project.Root
+				} else if !strings.EqualFold(root, i.Project.Root) {
+					near[in] = ""
+				}
+			}
+		}
+	}
+	for i, s := range out {
+		if s.Folder == "" {
+			out[i].Near = near[strings.ToLower(filepath.Dir(s.Path))]
 		}
 	}
 	for _, p := range agent.All() {
-		if p.ID != "codex" && p.ID != "claudecode" {
+		if !leftover.Hears(p.ID) {
 			continue
 		}
 		type place struct{ base, dir string }
@@ -111,7 +159,7 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 		for i, r := range places {
 			dir, ok, err := plainDir(r.base, r.dir)
 			if err != nil {
-				return nil, errDeaf
+				return nil, err
 			}
 			if !ok || slices.ContainsFunc(places[:i], func(p place) bool { return strings.EqualFold(filepath.Join(p.base, p.dir), dir) }) {
 				continue
@@ -121,24 +169,30 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 				case errors.Is(err, fs.ErrNotExist): // it went meanwhile
 					return nil
 				case err != nil:
-					return err
+					return deafTo(path)
+				case strings.EqualFold(d.Name(), "memory"):
+					if d.IsDir() {
+						return fs.SkipDir
+					}
+					return nil
 				case !d.IsDir() && !d.Type().IsRegular():
-					return errDeaf
+					return deafTo(path)
 				}
 				low := strings.ToLower(path)
 				if _, known := folders[low]; known || d.IsDir() || !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") {
 					return nil
 				}
 				// A helper works where the one that sent it does.
-				folder := ""
+				folder, by := "", ""
 				for up := filepath.Dir(low); folder == "" && len(up) > len(dir); up = filepath.Dir(up) {
 					folder = folders[up+".jsonl"]
+					by = cmp.Or(by, near[up])
 				}
-				out = append(out, leftover.Session{Path: path, Agent: p.ID, Folder: folder})
+				out = append(out, leftover.Session{Path: path, Agent: p.ID, Folder: folder, Near: by})
 				return nil
 			})
 			if err != nil {
-				return nil, errDeaf
+				return nil, err
 			}
 		}
 	}
@@ -165,7 +219,9 @@ func scanned(home string, items []scan.Item) string {
 	return home
 }
 
-var errDeaf = errors.New("有些会话文件夹读不出来")
+func deafTo(path string) error {
+	return fmt.Errorf("读不出会话，什么也没有列出: %s", path)
+}
 
 // plainDir joins a folder below home, unless a link is on the way.
 func plainDir(home, rel string) (string, bool, error) {
@@ -177,7 +233,7 @@ func plainDir(home, rel string) (string, bool, error) {
 			return "", false, nil
 		}
 		if err != nil || !i.IsDir() {
-			return "", false, errDeaf
+			return "", false, deafTo(dir)
 		}
 	}
 	return dir, true, nil

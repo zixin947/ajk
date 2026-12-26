@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/dupes"
 	"github.com/zixin947/ajk/internal/safety"
@@ -75,7 +74,7 @@ func runDupes(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 1 }
-	o, err := dupeOptions()
+	o, err := dupes.Settings()
 	if err != nil {
 		return fail(err)
 	}
@@ -90,17 +89,6 @@ func runDupes(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		return showReport(report, *machine, printDupes, out, errs)
 	}
 	return binPicks(ctx, report, picks, o, *yes, *machine, in, out, errs)
-}
-
-func dupeOptions() (o dupes.Options, err error) {
-	if o.Paths, err = appdir.Resolve(); err != nil {
-		return o, err
-	}
-	if o.Config, err = o.Paths.ReadConfig(); err != nil {
-		return o, err
-	}
-	o.Home, err = os.UserHomeDir()
-	return o, err
 }
 
 func showReport(report *dupes.Report, machine bool, print func(*dupes.Report, io.Writer), out, errs io.Writer) int {

@@ -17,6 +17,7 @@ export function explain(error) {
   if (error.code === "offline") return t("err.offline");
   if (error.code === "broken") return t("err.broken");
   if (error.code === "busy") return t("err.busy");
+  if (error.code === "deep") return t("deep.err.busy");
   return error.message || t("err.http");
 }
 

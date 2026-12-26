@@ -70,53 +70,31 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 	if err := r.Check(picks); err != nil {
 		return sum, err
 	}
-	// Several projects may have a part in it. Each is looked at again first.
-	type place struct {
-		known map[string]bool
-		base  string
-		idle  []leftover.Leaf
-	}
-	places := map[*finder]place{}
-	for _, p := range picks {
-		f := r.unit(p).f
-		if _, ok := places[f]; ok {
-			continue
-		}
-		f.ctx = ctx
-		known, _, err := others(o.Home, o.Config, f.root)
-		if o.given {
-			known, err = paths(o.known), nil
-		}
-		if err != nil {
-			return sum, err
-		}
-		base, err := finalPath(f.root)
-		if err != nil {
-			return sum, err
-		}
-		places[f] = place{known: known, base: base}
-	}
 	// What nobody needed when it was listed may be in use by now, and somebody
 	// may have said that a copy is to stay.
 	var seen Seen
-	left := slices.ContainsFunc(picks, func(p Pick) bool { return r.unit(p).Why == Left })
-	unsure, deaf := left && r.again == nil, false
+	var deaf error
 	if r.again != nil {
 		s, err := r.again(ctx)
 		if e := ctx.Err(); e != nil {
 			return sum, e
 		}
-		if deaf = err != nil; !deaf {
+		if deaf = err; err == nil {
 			seen = s
 		}
-		if unsure = deaf; left && !unsure {
-			for f, at := range places {
-				if at.idle, err = f.idle(seen); err != nil {
-					unsure = true
-				}
-				places[f] = at
-			}
+	}
+	// Several projects may have a part in it. Each is looked at again first, and
+	// what is wrong with one does not hold up the others.
+	places := map[*finder]*place{}
+	for _, p := range picks {
+		if u := r.unit(p); places[u.f] == nil {
+			u.f.ctx = ctx
+			left := slices.ContainsFunc(picks, func(p Pick) bool { o := r.unit(p); return o.f == u.f && o.Why == Left })
+			places[u.f] = u.f.again(o, seen, left)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return sum, err
 	}
 	// Leftovers go while that is fresh. Copies are read in full, which takes long.
 	picks = slices.Clone(picks)
@@ -151,7 +129,8 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 		}
 		u := r.unit(p)
 		step(u, p.Side, nil)
-		c := &cleaning{ctx: ctx, f: u.f, o: o, known: places[u.f].known, base: places[u.f].base, idle: places[u.f].idle, unsure: unsure}
+		at := places[u.f]
+		c := &cleaning{ctx: ctx, f: u.f, o: o, place: at}
 		res := safety.Result{Mode: scan.Trash}
 		path, stays, kind := u.Path, u.Keep, Kind
 		if u.Why == Left {
@@ -162,12 +141,14 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 		}
 		var n int64
 		switch {
-		case deaf: // what was not read may say that it is to stay
+		case at.err != nil:
+			err = at.err
+		case deaf != nil || at.deaf: // what was not read may say that it is to stay
 			err = errUnsure
 		case u.Why != Left && seen != nil && wanted(seen, path, stays):
 			err = errSaid
 		default:
-			n, err = c.remove(u, p.Side == "keep")
+			n, err = c.try(u, p.Side == "keep")
 		}
 		switch {
 		case err == nil:
@@ -201,16 +182,52 @@ func rank(u *Unit) int {
 	return 1
 }
 
-type cleaning struct {
-	ctx   context.Context
-	f     *finder
-	o     Options
+// place is what a project looks like now.
+type place struct {
+	err   error // nothing in it goes
+	deaf  bool  // somebody may have said that something is to stay
 	known map[string]bool
 	base  string // where the root really is
-	open  []*os.File
 
 	idle   []leftover.Leaf // what is still taken for a leftover
-	unsure bool            // nobody could tell
+	unsure bool            // of the rest, nobody could tell
+}
+
+// again looks at a project once more before anything in it goes. left says that
+// leftovers are to go too, which takes longer.
+func (f *finder) again(o Options, seen Seen, left bool) (at *place) {
+	at = &place{unsure: true}
+	defer leftover.Caught(&at.err)
+	if at.base, at.err = finalPath(f.root); at.err != nil {
+		at.err = fmt.Errorf("读不出这个文件夹: %w", at.err)
+		return at
+	}
+	if o.given {
+		at.known = paths(o.known)
+	} else if at.known, _, at.err = others(o.Home, o.Config, f.root); at.err != nil {
+		return at
+	}
+	if seen == nil {
+		return at
+	}
+	if at.deaf = seen.Deaf(f.root) != nil; left && !at.deaf {
+		idle, err := f.idle(seen)
+		at.idle, at.unsure = idle, err != nil
+	}
+	return at
+}
+
+type cleaning struct {
+	*place
+	ctx  context.Context
+	f    *finder
+	o    Options
+	open []*os.File
+}
+
+func (c *cleaning) try(u *Unit, other bool) (n int64, err error) {
+	defer leftover.Caught(&err)
+	return c.remove(u, other)
 }
 
 func (c *cleaning) release() {
@@ -268,11 +285,13 @@ func (c *cleaning) contents(a *archive, goes bool) (map[string]string, error) {
 }
 
 // listing is what is in a place now. All of it has to have been there before.
-func (c *cleaning) listing(low string) (map[string]state, error) {
+// If another copy stays, nothing may be in there that this one does not have.
+// Otherwise the recycle bin keeps all of it.
+func (c *cleaning) listing(low string, copied bool) (map[string]state, error) {
 	out := map[string]state{}
 	add := func(x *file) error {
 		i, err := look(x.path)
-		if err != nil || i.links != 1 || i.size != x.size || hidden(x.path) {
+		if err != nil || i.links != 1 || i.size != x.size || copied && hidden(x.path) {
 			return errChanged
 		}
 		out[x.low] = i
@@ -290,7 +309,7 @@ func (c *cleaning) listing(low string) (map[string]state, error) {
 			return errChanged
 		}
 		if d.IsDir() {
-			if hidden(p) {
+			if copied && hidden(p) {
 				return errChanged
 			}
 			return nil
@@ -345,7 +364,7 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 	if err := c.allowed(goes); err != nil {
 		return 0, err
 	}
-	before, err := c.listing(goes)
+	before, err := c.listing(goes, u.Why != Left)
 	if err != nil {
 		return 0, err
 	}
@@ -356,13 +375,13 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 		if err := c.untouched(goes, before); err != nil {
 			return 0, err
 		}
-		if c.unsure {
-			return 0, errUnsure
-		}
 		// Nor may anybody have used it since, if that is what it goes by.
 		if !slices.ContainsFunc(c.idle, func(l leftover.Leaf) bool {
 			return under(strings.ToLower(l.Path), goes) && (l.Tick || !u.Tick) && (u.Since == nil || !l.Since.After(*u.Since))
 		}) {
+			if c.unsure {
+				return 0, errUnsure
+			}
 			return 0, errUsed
 		}
 	case u.pack == nil:
@@ -441,7 +460,7 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 	}
 	path := c.f.real[goes]
 	// Reading takes time. Whoever wrote something meanwhile keeps it.
-	after, err := c.listing(goes)
+	after, err := c.listing(goes, u.Why != Left)
 	if err != nil {
 		return 0, err
 	}
@@ -487,9 +506,6 @@ func (c *cleaning) untouched(low string, now map[string]state) error {
 	for l := range now {
 		x := c.f.byLow[l]
 		if i, err := os.Lstat(x.path); err != nil || i.ModTime().UnixNano() != x.mod {
-			return errChanged
-		}
-		if hidden(x.path) {
 			return errChanged
 		}
 	}

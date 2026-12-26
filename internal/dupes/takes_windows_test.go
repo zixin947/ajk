@@ -90,9 +90,9 @@ func TestTakesUsedSinceTheList(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFootage(t)
-			testenv.Aged(t, filepath.Join(f.root, `temp\cut.py`), 1, time.Now().Add(-9*24*time.Hour+9*time.Second))
+			testenv.Aged(t, filepath.Join(f.root, `temp\cut.py`), 1, time.Now().Add(-6*24*time.Hour+9*time.Second))
 			must(t, os.WriteFile(filepath.Join(f.root, `temp\cut.py`), []byte("import os\nos.system('ffprobe temp/takes/2.mp4')\n"), 0600))
-			f.worked(7, 6, 5)
+			f.worked(5, 4, 3)
 			r := f.list()
 			if len(r.Units) != 1 || !r.Units[0].Tick || r.Units[0].Days != 3 {
 				t.Fatalf("%+v", r.Units)
@@ -115,7 +115,7 @@ func TestTakesUsedSinceTheList(t *testing.T) {
 // An agent may be told to keep its conversations elsewhere.
 func TestBehindHearsThemElsewhere(t *testing.T) {
 	f := newFootage(t)
-	f.worked(7, 6, 5)
+	f.worked(5, 4, 3)
 	own := filepath.Join(t.TempDir(), "claude")
 	t.Setenv("CLAUDE_CONFIG_DIR", own)
 	if r := f.list(); len(r.Units) != 1 || !r.Units[0].Tick || len(r.Warnings) > 0 {

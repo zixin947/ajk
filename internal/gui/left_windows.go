@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/json"
 	"io"
@@ -18,7 +17,29 @@ import (
 // clean of a deep check. The scan is over by then and does not wait for it.
 type left struct {
 	deep
-	scan string // the one the view belongs to
+	scan string // the one the view belongs to. "" while a look waits for its turn
+}
+
+// yield stops a look on its way. follow starts another one afterwards.
+func (l *left) yield() (resume func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.view.Status == "cleaning" {
+		return nil, false
+	}
+	if l.view.Status == "reading" {
+		l.stopLook()
+		l.scan = ""
+	}
+	return l.rest()
+}
+
+// stopLook ends a look. What still comes from it is not wanted. Call it locked.
+func (l *left) stopLook() {
+	if l.cancel != nil {
+		l.cancel()
+	}
+	l.serial++
 }
 
 func (l *left) serve(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +85,7 @@ func (l *left) serve(w http.ResponseWriter, r *http.Request) {
 // unprotected leaves out what the user said since must never go. What went
 // already stays, as the page counts it.
 func unprotected(units []deepUnit) []deepUnit {
-	o, err := deepOptions()
+	o, err := dupes.Settings()
 	if err != nil || len(o.Config.Protect.Paths)+len(o.Config.Protect.Projects) == 0 {
 		return units // nothing is cleaned without the settings
 	}
@@ -74,7 +95,8 @@ func unprotected(units []deepUnit) []deepUnit {
 }
 
 // follow starts a look when there is a scan it has not been to yet, or when the
-// user asks for another one after an error.
+// user asks for another one after an error. While something is being cleaned it
+// waits, and the page asks again.
 func (l *left) follow(again bool) {
 	a := l.a
 	a.mu.Lock()
@@ -91,25 +113,29 @@ func (l *left) follow(again bool) {
 	if len(roots) == 0 {
 		roots = a.others()
 	}
+	tidying := a.tidying()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.view.Status == "cleaning" || l.scan == id && !(again && l.view.Status == "error") {
 		return
 	}
-	if l.cancel != nil {
-		l.cancel()
+	l.stopLook()
+	if l.scan != "" || l.view.Status != "reading" {
+		l.scan, l.view = "", deepView{Status: "reading", ID: rand.Text(), Phase: "walk"}
 	}
-	l.serial++
+	if tidying || l.held > 0 {
+		return
+	}
+	ctx, wait, done := l.begin()
 	serial := l.serial
-	ctx, cancel := context.WithCancel(context.Background())
-	l.scan, l.cancel, l.report, l.went, l.kept = id, cancel, nil, nil, nil // what is to stay is on disk by now
-	l.view = deepView{Status: "reading", ID: rand.Text(), Phase: "walk"}
+	l.scan, l.report, l.went, l.kept = id, nil, nil, nil // what is to stay is on disk by now
 	go func() {
-		defer cancel()
-		o, err := deepOptions()
+		defer done()
+		wait()
+		o, err := dupes.Settings()
 		var r *dupes.Report
 		if err == nil {
-			r, err = dupes.Behind(ctx, o, roots, items)
+			r, err = behind(ctx, o, roots, items)
 		}
 		l.mu.Lock()
 		defer l.mu.Unlock()

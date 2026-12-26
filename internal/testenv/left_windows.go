@@ -27,7 +27,7 @@ func Left(t testing.TB, home string) (root string) {
 	return root
 }
 
-// Takes makes a project in which an agent recorded two takes nine days ago, and
+// Takes makes a project in which an agent recorded two takes six days ago, and
 // made a film of them.
 func Takes(t testing.TB, home string) (root string) {
 	t.Helper()
@@ -36,7 +36,7 @@ func Takes(t testing.TB, home string) (root string) {
 		t.Fatal(err)
 	}
 	root = filepath.Join(root, "film")
-	at := time.Now().Add(-9 * 24 * time.Hour)
+	at := time.Now().Add(-6 * 24 * time.Hour)
 	for i, name := range []string{`temp\takes\1.mp4`, `temp\takes\2.mp4`, `成片\a.mp4`} {
 		Aged(t, filepath.Join(root, name), int64(30+i)*1e6, at.Add(time.Duration(5+i)*time.Second))
 	}

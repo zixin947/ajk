@@ -26,6 +26,7 @@ type judge struct {
 	shown  []string
 }
 
+func (judge) Deaf(string) error     { return nil }
 func (judge) Named(string) []string { return []string{"a", "b", "c", "d", "e", "f"} }
 func (j judge) Stays(path string) bool {
 	return slices.ContainsFunc(j.stays, func(s string) bool { return strings.EqualFold(j.b.path(s), path) })
@@ -35,7 +36,7 @@ func (j judge) Shown(path string) bool {
 }
 func (j judge) Find(_ context.Context, root string, skip func(string) bool) (list []leftover.Leaf, _ error) {
 	for _, name := range j.leaves {
-		l := leftover.Leaf{Path: j.b.path(name), Signs: []string{"made"}, Files: j.more}
+		l := leftover.Leaf{Path: j.b.path(name), Signs: []string{"temp"}, Files: j.more}
 		if root != j.b.root || !exists(l.Path) || skip(l.Path) {
 			continue
 		}
@@ -61,6 +62,7 @@ func again(list ...judge) func(context.Context) (Seen, error) {
 
 type judges []judge
 
+func (judges) Deaf(string) error     { return nil }
 func (judges) Named(string) []string { return nil }
 func (l judges) Stays(path string) bool {
 	return slices.ContainsFunc(l, func(j judge) bool { return j.Stays(path) })
@@ -538,7 +540,10 @@ func TestACopyThatWasToStay(t *testing.T) {
 		b.refused("要留下", Pick{u.ID, side})
 	}
 	// Or nobody can tell whether it was.
-	b.r.again = func(context.Context) (Seen, error) { return nil, errDeaf }
+	b.r.again = func(context.Context) (Seen, error) { return nil, deafTo("a session") }
+	b.refused("没能重新判断", Pick{u.ID, "path"})
+	must(t, os.Remove(b.o.Paths.HistoryFile())) // each run has a name of its own
+	b.r.again = func(context.Context) (Seen, error) { return unheard{judge{b: b}}, nil }
 	b.refused("没能重新判断", Pick{u.ID, "path"})
 	b.r.again = again(judge{b: b})
 	if res := b.clean(Pick{u.ID, "path"})[0]; res.Error != "" {
@@ -562,12 +567,18 @@ func TestPromiseCannotBeKept(t *testing.T) {
 	}
 }
 
-// deafJudge looks, and cannot tell.
+// deafJudge looks, and cannot tell all.
 type deafJudge struct{ judge }
 
-func (deafJudge) Find(context.Context, string, func(string) bool) ([]leftover.Leaf, error) {
-	return nil, errDeaf
+func (j deafJudge) Find(ctx context.Context, root string, skip func(string) bool) ([]leftover.Leaf, error) {
+	list, _ := j.judge.Find(ctx, root, skip)
+	return list, os.ErrPermission
 }
+
+// unheard did not hear all that was said.
+type unheard struct{ judge }
+
+func (unheard) Deaf(string) error { return deafTo("a session") }
 
 // A leftover stays when nobody can judge it again.
 func TestLeftoverThatNobodyJudges(t *testing.T) {
@@ -584,9 +595,16 @@ func TestLeftoverThatNobodyJudges(t *testing.T) {
 	refused("没能重新判断")
 	b.r.again = func(context.Context) (Seen, error) { return deafJudge{judge{b: b}}, nil }
 	refused("没能重新判断")
+	b.r.again = func(context.Context) (Seen, error) {
+		return unheard{judge{b: b, leaves: []string{"temp/more.bin"}}}, nil
+	}
+	refused("没能重新判断")
 	b.r.again = again(judge{b: b})
 	refused("可能还有用")
-	b.r.again = again(judge{b: b, leaves: []string{"temp/more.bin"}})
+	// What it can tell of goes, whatever the rest is.
+	b.r.again = func(context.Context) (Seen, error) {
+		return deafJudge{judge{b: b, leaves: []string{"temp/more.bin"}}}, nil
+	}
 	if res := b.clean(pick)[0]; res.Error != "" {
 		t.Errorf("%+v", res)
 	}

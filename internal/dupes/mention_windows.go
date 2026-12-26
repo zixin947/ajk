@@ -24,9 +24,6 @@ const shown = 5
 
 var written = set(".md .txt .html .htm .rst .py .ps1 .cmd .bat .sh .cs .js .ts .toml .yaml .yml .jsx .csproj")
 
-// projects of editors name the footage they use.
-var projects = set(".aep .aepx .prproj .blend .drp")
-
 func generated(p string) bool {
 	return strings.Contains(p, ".filelistabsolute.") || strings.HasSuffix(p, "cmakecache.txt") || strings.Contains(p, `\obj\`)
 }
@@ -139,7 +136,7 @@ func (f *finder) mentions(units []*Unit) {
 		d := document{path: x.path, low: x.low}
 		if e := filepath.Ext(x.low); written[e] && x.size <= 2<<20 {
 			small = append(small, d)
-		} else if projects[e] && x.size <= 64<<20 {
+		} else if leftover.Edited(x.low) && e != ".fbx" && x.size <= 64<<20 { // of those there may be many
 			large = append(large, d)
 		}
 	}

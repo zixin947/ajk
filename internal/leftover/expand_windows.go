@@ -1,12 +1,11 @@
 package leftover
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 )
 
-var assigned = regexp.MustCompile("(?:^|[\\s;&({\"'`])\\$?([a-z_]\\w*) *= *r?(?:\"([^\"\\n]{2,300})\"|'([^'\\n]{2,300})'|([^\\s;&|\"'()]{3,300}))")
+var assigned = compile("(?:^|[\\s;&({\"'`])\\$?([a-z_]\\w*) *= *r?(?:\"([^\"\\n]{2,300})\"|'([^'\\n]{2,300})'|([^\\s;&|\"'()]{3,300}))")
 
 // expand puts the values of a command's own variables where it uses them:
 // D='J:/work'; cd "$D/data". Only those that hold a path matter.
@@ -64,27 +63,33 @@ func expand(low string) string {
 
 var (
 	// "The folder this file is in", or one kept in a variable, before a slash.
-	base = regexp.MustCompile(`(?:%~dp0|%[a-z_]\w*%|(?:%s|\$\([^()\n]{1,80}\)|\$?\{[^{}\n]{0,60}\}|![a-z_]\w*!|\$[a-z_][\w:]*)/)/*`)
+	base = compile(`(?:%~dp0|%[a-z_]\w*%|(?:%s|\$\([^()\n]{1,80}\)|\$?\{[^{}\n]{0,60}\}|![a-z_]\w*!|\$[a-z_][\w:]*)/)/*`)
 	// What is left of one: a quote or a bracket ends right before the slash.
-	rest_ = regexp.MustCompile("([()}\\]\"'`]|^)/([^/\\s\"'`<>])")
+	rest_ = compile("([()}\\]\"'`]|^)/([^/\\s\"'`<>])")
 	// Down and up again.
-	back_ = regexp.MustCompile(`(^|[^\w.])[^/\s"'.<>()\[\]|:;,=][^/"'\n<>()\[\]|:;,=]*/\.\./`)
+	back_ = compile(`(^|[^\w.])[^/\s"'.<>()\[\]|:;,=][^/"'\n<>()\[\]|:;,=]*/\.\./`)
 	// One that starts here, twice.
-	here_ = regexp.MustCompile(`\./(?:\s*\./)+`)
+	here_ = compile(`\./(?:\s*\./)+`)
 	// Between the parts of a path that a program puts together, over lines too.
-	joint = regexp.MustCompile(`/*["']\)?\s*(?:,|/|\+)\s*/*(?:@|r)?["']/*`)
+	joint = compile(`/*["']\)?\s*(?:,|/|\+)\s*/*(?:@|r)?["']/*`)
 	// A path that is put together, and one that goes on to what nobody can tell.
-	lone   = regexp.MustCompile(`(?:(?:join|joinpath|combine|resolve)\([^"'\n]{0,120}|join-path +[^"'\n]{1,80} |[\w)\]"'] */ *)["']/*([^"'\n]{2,300})["'](\s*[,/+]\s*[\w({$])?`)
-	filed  = regexp.MustCompile(`["'](?:[^"'\n]*[/*}])?([^"'\n/*}]*\.[a-z0-9]{1,8})["'][)\s]*$`)
-	blank_ = regexp.MustCompile(`%\d*[sd]|\{[^{}]*\}|\*+`)
-	known_ = regexp.MustCompile(`[^*]*\.[a-z0-9]{1,8}$`)
-	onto_  = regexp.MustCompile(`["']/*([^"'\n]{2,300})["']\s*/\s*[a-z_({$]`)
+	lone = compile(`
+		(?:(?:join|joinpath|combine|resolve)\([^"'\n]{0,120}|join-path +[^"'\n]{1,80} |
+		[\w)\]"'] */ *)["']/*([^"'\n]{2,300})["'](\s*[,/+]\s*[\w({$])?
+	`)
+	filed  = compile(`["'](?:[^"'\n]*[/*}])?([^"'\n/*}]*\.[a-z0-9]{1,8})["'][)\s]*$`)
+	blank_ = compile(`%\d*[sd]|\{[^{}]*\}|\*+`)
+	known_ = compile(`[^*]*\.[a-z0-9]{1,8}$`)
+	onto_  = compile(`["']/*([^"'\n]{2,300})["']\s*/\s*[a-z_({$]`)
 	// PowerShell does it without a comma.
-	pipe    = regexp.MustCompile(`["']\)?\s*(?:\|\s*join-path\s+)?(?:-childpath\s+)?["']`)
-	literal = regexp.MustCompile(`["']([^"'\n]{2,200})["']`)
-	naked   = regexp.MustCompile(`^([^\s"'();&|<>*?=]{2,200})(?:$|[\s;&|)"])`)
+	pipe    = compile(`["']\)?\s*(?:\|\s*join-path\s+)?(?:-childpath\s+)?["']`)
+	literal = compile(`["']([^"'\n]{2,200})["']`)
+	naked   = compile(`^([^\s"'();&|<>*?=]{2,200})(?:$|[\s;&|)"])`)
 	// Where a script goes before it does the rest.
-	goes = regexp.MustCompile(`(?m)(?:^|[;&|(])\s*(?:cd(?: +/d)?|pushd|chdir|set-location|sl) +["']?([^"'\n;&|)]+)|os\.chdir\(\s*r?["']([^"'\n]+)["']|"(?:cwd|workdir|workingdirectory)"\s*:\s*"([^"\n]+)"`)
+	goes = compile(`
+		(?m)(?:^|[;&|(])\s*(?:cd(?: +/d)?|pushd|chdir|set-location|sl) +["']?([^"'\n;&|)]+)
+		|os\.chdir\(\s*r?["']([^"'\n]+)["']|"(?:cwd|workdir|workingdirectory)"\s*:\s*"([^"\n]+)"
+	`)
 )
 
 // byLine changes only those lines where it may matter. The patterns are slow,

@@ -13,30 +13,34 @@ import * as model from "../model.js";
 // was said about them. It can be wrong, so all of it goes to the recycle bin, and
 // only the takes of a finished film are ticked for the user, after a while.
 const base = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+const folder = (path) => path.replace(/[\\/]*[^\\/]+[\\/]*$/, ""); // where it lies, "" for the project itself
 const full = (path, lead, look = "") => h("span", { class: `path full ${look}`.trim(), title: path }, lead && h("em", {}, lead), (path.match(/[^\\/]+[\\/]*|[\\/]+/g) || []).flatMap((part) => [part, h("wbr")]));
 const says = (error) => reason(error.replace(/^没有移入回收站: /, "")).join(" ");
 export const free = () => units().filter((u) => !u.gone);
 export const amount = (list) => list.reduce((sum, u) => sum + u.bytes, 0);
 
-// What it was, and up to two things that say nobody needs it.
-const WHAT = ["film", "download", "build", "tool", "newer", "trial", "old", "temp"], IDLE = ["untold", "unneeded", "unused"];
-export function signs(u) {
-  const on = (list, n) => list.filter((code) => u.signs?.includes(code)).slice(0, n);
-  return [...on(WHAT, 2), ...on(IDLE, 2)].map((code) => t("left.sign." + code)).join(" · ");
+// In a few words: what it is, and what says that nobody needs it.
+const WHAT = ["film", "undone", "download", "build", "tool", "newer", "trial", "old", "temp"], IDLE = ["unused", "untold", "unneeded"], ASIDE = ["undone", "dropped"];
+export function why(u, chosen) {
+  if (u.why !== "left") {
+    const keep = model.inside(u.root, u.keep), named = base(keep) === base(u.path) && folder(keep);
+    return u.why === "unpacked" ? t("left.unpacked", { where: keep }) : named ? t("left.sameIn", { where: named }) : t("left.same", { where: keep });
+  }
+  const first = (list) => list.find((code) => u.signs?.includes(code)), is = first(WHAT), idle = first(IDLE);
+  return [is && t("left.sign." + is), u.since ? rest(u, chosen) : idle && t("left.sign." + idle)].filter(Boolean).join(" · ");
 }
+// How long nobody has used the takes of a film, which is why they are ticked, or not yet.
+const aside = (u) => ASIDE.some((code) => u.signs.includes(code));
+const rest = (u, chosen) => (aside(u) ? t("left.dropped") : t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days }));
+const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !aside(u) && t("left.counted")].filter(Boolean).join("\n");
 // What was recorded for a film can only be recorded again.
 const once = (u) => Boolean(u.signs?.includes("redo"));
-const redo = (u) => once(u) && h("span", { class: "why full" }, t("left.redo"));
-// How long nobody has used them, and that this is why they are ticked, or not yet.
-const calm = (u) => u.since && h("span", { class: "path full" }, t(u.tick ? "left.calm" : u.days ? "left.recent" : "left.idle", { when: day(u.since), n: u.days }));
+const redo = (u) => once(u) && h("em", { class: "care" }, t("left.redo"));
 // Which files still name it, so that anyone can tell whether these matter.
 function named(u) {
   const names = (u.mentions || []).slice(0, 3), where = listing(names);
   return u.mentioned > 0 && names.length > 0 && h("span", { class: "why full" }, t("left.named", { where: u.mentioned > names.length ? t("left.etc", { where, n: u.mentioned }) : where }));
 }
-const COPY = ["earlier", "unpacked", "renamed", "aside"];
-// Of a copy: that this is the one too many, and which other stays.
-const twin = (u) => [COPY.includes(u.why) && h("span", { class: "path full" }, t(u.why === "earlier" ? "left.twin" : "deep.why." + u.why)), full(model.inside(u.root, u.keep), t("left.stays"), "stays")];
 export const picked = () => free().filter((u) => left.picks.has(u.id));
 export const ready = () => left.state?.status === "done" && store.state.run?.status !== "running";
 const FEW = 8; // of each project, until someone asks for the rest
@@ -57,10 +61,9 @@ function row(u, picked, dotted) {
   const seen = h("button", { type: "button", class: "tool", title: t("act.explorer"), "aria-label": t("act.explorer"), onclick: () => show("left", u.path) }, icon("open", 15));
   const other = onOther(where, (e) => [...goTo(u.path, e.currentTarget, () => show("left", u.path), u.keep && (() => show("left", u.keep))), ready() && { icon: "shield", text: t("act.protect"), run: guard }]);
   const line = h("div", { class: "item twin" + (can ? "" : " over still"), data: { row: u.id }, oncontextmenu: can && other, onclick: (e) => { if (can && !e.target.closest("button, input") && !box.disabled && ticks(e)) box.click(); } }, h("span", { class: "slot" }, box), dotted && dot(),
-    h("div", { class: "what" }, h("span", { class: "name full" }, name, h("em", {}, t("deep.kind." + (["dir", "archive"].includes(u.kind) ? u.kind : "file")))),
-      where !== name && full(where),
-      u.why === "left" ? h("span", { class: "path full" }, signs(u)) : twin(u),
-      can && redo(u), can && calm(u), can && named(u),
+    h("div", { class: "what" }, h("span", { class: "name full" }, name, can && redo(u)),
+      h("span", { class: "path", title: about(u) }, [why(u), folder(where)].filter(Boolean).join(" · ")),
+      can && named(u),
       u.gone && h("span", { class: "cover" + (u.warning ? " why" : "") }, u.warning ? reason(u.warning).join(" ") : t("deep.inBin")),
       u.error && !u.gone && h("span", { class: "why full" }, t("deep.refused", { why: says(u.error) }))),
     can && h("div", { class: "tools" }, seen, keep),
@@ -69,7 +72,7 @@ function row(u, picked, dotted) {
 }
 const dot = () => h("i", { class: "dot", vars: { "--k": "var(--ink-3)" }, title: t("left.title") });
 
-const note = (list) => h("p", { class: "left-note" }, sentences(t("left.note"), list.some((u) => u.since) && t("left.noteDays")));
+const note = () => h("p", { class: "left-note" }, t("left.note"));
 
 // The largest of them, and a word that brings the rest. What was ticked for the
 // user is never among the rest.
@@ -104,7 +107,7 @@ export function leftPart({ list, key, open, eager, changed }) {
   const opened = !open.has(shut) && (eager || open.has(unfold));
   const inner = h("div", { class: "lines" }), el = h("div", { class: "left-part" + (opened ? " open" : ""), data: { row: "left " + key } });
   let built = false;
-  const fill = () => { if (built) return; built = true; add(inner, [note(list), few(list, "left " + key, open, line, update)]); };
+  const fill = () => { if (built) return; built = true; add(inner, [note(), few(list, "left " + key, open, line, update)]); };
   const turn = (now) => {
     if (now) { fill(); update(); }
     open.delete(now ? shut : unfold);
@@ -168,7 +171,7 @@ export function leftCard(ui) {
       const groups = [...by].sort((a, b) => amount(b[1]) - amount(a[1]));
       const block = ([root, mine]) => [h("div", { class: "item still left-root" }, h("span", { class: "name", title: root }, tilde(root)), h("span", { class: "num" }, size(amount(mine.filter((u) => !u.gone))))), few(mine, "left " + root, ui.open, line, refresh)];
       add(inner, [
-        note(list),
+        note(),
         groups.map(block),
       ]);
     };
@@ -207,9 +210,9 @@ export function confirmLeft(from) {
   const { title, body, foot, close } = sheet(hold(), from);
   title.textContent = t("deep.ask", { n: list.length, size: size(bytes) });
   add(body, [
-    guesses.length > 0 && h("section", { class: "way care" }, h("p", {}, t("left.mayErr", { n: guesses.length })), takes.length > 0 && h("p", {}, t("left.redoes", { n: takes.length, size: size(amount(takes)) }))),
+    guesses.length > 0 && h("section", { class: "way care" }, h("p", {}, sentences(t("left.mayErr", { n: guesses.length }), takes.length > 0 && t("left.redoes", { n: takes.length, size: size(amount(takes)) })))),
     h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("deep.toBin")), h("span", { class: "num" }, size(bytes))), h("p", {}, t("deep.binWhy")), h("p", {}, t(copies ? "deep.recheck" : "left.recheck")),
-      h("ul", { class: "paths tall pairs" }, list.map((u) => h("li", {}, h("div", { class: "pair" }, h("div", { class: "what" }, full(u.path, t("deep.goes")), u.why === "left" ? h("span", { class: "path full" }, signs(u)) : full(u.keep, t("left.stays")), redo(u), calm(u), named(u)), h("span", { class: "num" }, size(u.bytes))))))),
+      h("ul", { class: "paths tall pairs" }, list.map((u) => h("li", {}, h("div", { class: "pair" }, h("div", { class: "what" }, full(u.path), h("span", { class: "path full" }, [why(u, true), once(u) && t("left.redo")].filter(Boolean).join(" · ")), named(u)), h("span", { class: "num" }, size(u.bytes))))))),
   ]);
   const cancelled = button(t("act.cancel"), close);
   const yes = button(t("deep.toBin"), async () => {

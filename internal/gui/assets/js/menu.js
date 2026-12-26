@@ -68,8 +68,11 @@ const marked = (row) => { const s = getSelection(); return Boolean(s.toString().
 // A click that ends marking some of its text does not tick a row, and neither
 // does the second half of a double click.
 export const ticks = (e) => (here() ? e.detail < 2 && !marked(e.currentTarget) : !getSelection().toString());
-// By itself a press where nothing can be marked leaves the mark as it is.
-addEventListener("pointerdown", (e) => { if (here() && e.button === 0 && getComputedStyle(e.target).userSelect === "none") getSelection().removeAllRanges(); });
+// What was marked before a click is no part of it, and goes. By themselves browsers
+// keep it where nothing can be marked.
+let was = "";
+addEventListener("pointerdown", () => { was = getSelection().toString(); }, true);
+addEventListener("click", () => { if (here() && was && getSelection().toString() === was) getSelection().removeAllRanges(); }, true);
 
 // For a row. On text that is marked, the browser's own menu copies that.
 export const onOther = (label, entries) => (e) => {

@@ -209,7 +209,7 @@ export function deepResult(root = "J:\\素材整理") {
 // What a look at the projects of the last scan answers: things nobody needs any
 // more, and copies.
 export function leftResult(roots = ["J:\\素材整理", "D:\\film"]) {
-  const unit = (id, root, path, kind, bytes, signs, extra = {}) => ({ id, root, path: `${root}\\${path}`, keep: "", kind, why: "left", signs: ["made", ...signs], bytes, files: 1, choice: false, alt: false, gone: "", error: "", warning: "", ...extra });
+  const unit = (id, root, path, kind, bytes, signs, extra = {}) => ({ id, root, path: `${root}\\${path}`, keep: "", kind, why: "left", signs, bytes, files: 1, choice: false, alt: false, gone: "", error: "", warning: "", ...extra });
   return {
     status: "done", id: "L1", root: "", name: "", phase: "", done: 0, total: 0, error: "", bytes: 70.6e9, files: 157435, places: [], warnings: [], run: null,
     units: [

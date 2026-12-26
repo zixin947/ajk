@@ -45,6 +45,33 @@ func TestLongPathStays(t *testing.T) {
 	}
 }
 
+// Never is for what the user cannot change. A bin that is full or turned off is
+// something else, and so is a file that is gone.
+func TestNever(t *testing.T) {
+	home, err := filepath.EvalSymlinks(testenv.Home(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(home, "a.txt")
+	if err := os.WriteFile(file, []byte("abc"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		path string
+		want bool
+	}{
+		{file, false},
+		{filepath.Join(home, "gone.txt"), false},
+		{filepath.Join(home, strings.Repeat("b", longest)), true},
+		{`\\server\share\a.txt`, true},
+		{`\\?\` + file, true},
+	} {
+		if got := Never(c.path); got != c.want {
+			t.Errorf("%s: %v", c.path, got)
+		}
+	}
+}
+
 func TestRecordOfBin(t *testing.T) {
 	now := time.Now()
 	record := func(version uint64, at time.Time, path string) []byte {

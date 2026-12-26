@@ -3,7 +3,6 @@ package leftover
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -19,7 +18,7 @@ type scene struct {
 	last        int64          // when an agent last worked on it
 	ties        []tie          // which texts name which places by a path that leads there
 	roams       []tie          // which scripts go through which folders
-	blind       error          // a script or a note that could not be read
+	blind       []*node        // scripts and notes that could not be read
 	words       []remark       // what was said of films
 	spares      bool           // the user wants the takes of films kept
 	homes       map[int]string // where a session was opened, spelled as in low
@@ -255,7 +254,7 @@ func init() {
 
 // given says that n, or a folder it is in, has such a name.
 func (n *node) given() bool {
-	for d := n; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.up() {
 		name := strings.ToLower(d.name)
 		for _, p := range strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) }) {
 			if begun[p] {
@@ -366,7 +365,7 @@ func (s *scene) facts(n *node) (x facts) {
 	for w, on := range wordsOf(n.name) {
 		x[fSelfWord+fact(w)] = one(on)
 	}
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		for w, on := range wordsOf(d.name) {
 			if on {
 				x[fAboveWord+fact(w)] = 1
@@ -426,7 +425,7 @@ func (s *scene) facts(n *node) (x facts) {
 			hear(m, k == n)
 		}
 	})
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		for _, m := range d.said {
 			if m.voice == final {
 				x[fFinalNear] = 1
@@ -447,7 +446,7 @@ func (s *scene) facts(n *node) (x facts) {
 	x[fNeeds] = some(float64(n.needs), 20)
 	x[fCited] = some(float64(n.cited), 5)
 	// A program speaks for its parts. A folder of many things does not.
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		if !d.whole() {
 			continue
 		}
@@ -500,7 +499,7 @@ func (n *node) talked(user bool) bool {
 	}
 	found := false
 	n.each(func(k *node) { found = found || is(k, false) })
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		found = found || is(d, true)
 	}
 	return found
@@ -509,7 +508,7 @@ func (n *node) talked(user bool) bool {
 // near says that n was made before an agent named the folder it is in as it
 // handed over. It may be what that was about.
 func (n *node) near() bool {
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		if slices.ContainsFunc(d.shown, func(t span) bool { return n.first <= t.to && n.last >= t.from-slack }) {
 			return true
 		}
@@ -518,7 +517,10 @@ func (n *node) near() bool {
 }
 
 // pin is a name that asks for the thing to stay.
-var pin = regexp.MustCompile(`[勿别]删|不[要能可准许]删|[勿别]动|不要动|保留|留着|重要|do[ _-]?not[ _-]?(?:delete|remove|touch)|^[ _-]*(?:to[ _-]?)?keep(?:[ _-](?:this|me|it|safe|forever))?[ _!-]*(?:\.[a-z0-9]+)?$`)
+var pin = compile(`
+	[勿别]删|不[要能可准许]删|[勿别]动|不要动|保留|留着|重要|do[ _-]?not[ _-]?(?:delete|remove|touch)
+	|^[ _-]*(?:to[ _-]?)?keep(?:[ _-](?:this|me|it|safe|forever))?[ _!-]*(?:\.[a-z0-9]+)?$
+`)
 
 func pinning(name string) bool { return pin.MatchString(strings.ToLower(name)) }
 

@@ -3,12 +3,15 @@ package leftover
 import (
 	"context"
 	"io/fs"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 // node is a file or a folder with all that is in it.
@@ -39,6 +42,7 @@ type node struct {
 	aimed  bool             // something outside of the temporary folder it is in, or is, takes all of it
 	open   bool             // something goes on from here to anything inside, or takes all of it
 	late   bool             // a text that was not read, since there are so many
+	far    bool             // its content is not on this disk
 	own    int              // files an agent wrote by hand
 	pinned int              // names that ask for it to stay
 	signed bool             // a file right in here asks for all of it
@@ -67,6 +71,17 @@ func (n *node) path() string {
 	slices.Reverse(parts)
 	return filepath.Join(parts...)
 }
+
+// up goes from n to the top of the project, without that. n may be nil.
+func (n *node) up() iter.Seq[*node] {
+	return func(yield func(*node) bool) {
+		for d := n; d != nil && d.parent != nil && yield(d); d = d.parent {
+		}
+	}
+}
+
+// above is up without n itself.
+func (n *node) above() iter.Seq[*node] { return n.parent.up() }
 
 func (n *node) depth() int {
 	d := 0
@@ -139,6 +154,12 @@ func stamps(i fs.FileInfo) (born, write int64) {
 	return write, write
 }
 
+// distant says that a file is only listed here and kept somewhere else.
+func distant(i fs.FileInfo) bool {
+	d, ok := i.Sys().(*syscall.Win32FileAttributeData)
+	return ok && d.FileAttributes&(windows.FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_OPEN|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0
+}
+
 const day = int64(24 * time.Hour / time.Second)
 
 // crowd is how many entries of one root are kept in mind.
@@ -174,7 +195,7 @@ func grow(ctx context.Context, dir string, n *node, count *int, links *[]string)
 		if k.dir {
 			grow(ctx, filepath.Join(dir, k.name), k, count, links)
 		} else {
-			k.bytes, k.files, k.first, k.last, k.write = info.Size(), 1, born, born, write
+			k.bytes, k.files, k.first, k.last, k.write, k.far = info.Size(), 1, born, born, write, distant(info)
 			k.kinds[kindOf(k.name)] = k.bytes
 			if write < born-day {
 				k.ages = k.bytes

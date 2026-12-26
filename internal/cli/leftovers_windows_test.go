@@ -55,7 +55,7 @@ func TestLeftovers(t *testing.T) {
 	if u.Why != "left" || u.Keep != "" || !strings.EqualFold(u.Path, filepath.Dir(zip)) || !strings.EqualFold(u.Root, root) || u.ID == "" {
 		t.Fatal(u)
 	}
-	if text := call(0, "", false); !strings.Contains(text, u.Path) || !strings.Contains(text, "AI 下载的安装包") || !strings.Contains(text, "可能看错") {
+	if text := call(0, "", false); !strings.Contains(text, u.Path) || !strings.Contains(text, "下载的安装包") || !strings.Contains(text, "可能看错") {
 		t.Fatal(text)
 	}
 	call(1, "", false, "--id", "0000", "--yes")
@@ -79,7 +79,7 @@ func TestLeftovers(t *testing.T) {
 		t.Fatal(report, err)
 	}
 	for _, args := range [][]string{nil, {"--id", report.Units[0].ID}} {
-		if text := call(0, "", true, args...); !strings.Contains(text, "make.py 写着它的路径") {
+		if text := call(0, "", true, args...); !strings.Contains(text, "make.py 提到它") {
 			t.Fatal(args, text)
 		}
 	}
@@ -89,6 +89,32 @@ func TestLeftovers(t *testing.T) {
 	var out bytes.Buffer
 	if run("dev", []string{"help"}, &out, &out) != 0 || !strings.Contains(out.String(), "leftovers") || run("dev", []string{"leftovers", "--yes"}, &out, &out) != 2 {
 		t.Fatal(out.String())
+	}
+}
+
+// A folder that is not there is a mistake of the user, and not a folder without
+// leftovers. What the scan could not read is told as well.
+func TestLeftoversSayWhatWentWrong(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	for _, dir := range []string{filepath.Join(root, "gone"), filepath.Join(home, ".claude")} {
+		var out, errs bytes.Buffer
+		if got := runLeftovers([]string{"--root", root, "--root", dir}, strings.NewReader(""), false, &out, &errs); got != 1 || out.Len() != 0 || !strings.Contains(errs.String(), dir) {
+			t.Errorf("%s: %d\n%s%s", dir, got, &out, &errs)
+		}
+	}
+	lost := filepath.Join(home, ".claude", "projects", "lost", "00000000-0000-4000-8000-000000000001.jsonl")
+	if err := os.MkdirAll(filepath.Dir(lost), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lost, []byte("{not a session\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{nil, {"--root", root}} {
+		var out, errs bytes.Buffer
+		if got := runLeftovers(args, strings.NewReader(""), false, &out, &errs); got != 0 || !strings.Contains(out.String(), "警告 ") || !strings.Contains(out.String(), "下载的安装包") {
+			t.Errorf("%q: %d\n%s%s", args, got, &out, &errs)
+		}
 	}
 }
 
@@ -105,11 +131,11 @@ func TestLeftoverTakes(t *testing.T) {
 		return out.String()
 	}
 	text := call("")
-	if !strings.Contains(text, filepath.Join(root, "temp")) || !strings.Contains(text, "成片已经做好") || !strings.Contains(text, "删了只能重新录制") || !strings.Contains(text, "之后还没用过这个项目的对话") {
+	if !strings.Contains(text, filepath.Join(root, "temp")) || !strings.Contains(text, "成片已做好，删了要重录，0 天没用") {
 		t.Fatal(text)
 	}
 	id, _, _ := strings.Cut(text, " ")
-	if text := call("\n", "--id", id); !strings.Contains(text, "已取消") || !strings.Contains(text, "删了只能重新录制") {
+	if text := call("\n", "--id", id); !strings.Contains(text, "已取消") || !strings.Contains(text, "删了要重录") {
 		t.Fatal(text)
 	}
 }

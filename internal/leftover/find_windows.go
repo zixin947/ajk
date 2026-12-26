@@ -49,8 +49,17 @@ func Look(ctx context.Context, roots []string, sessions []Session) (*View, error
 	return &View{v, time.Now()}, nil
 }
 
-// Deaf counts the sessions that could not be read to the end.
-func (v *View) Deaf() int { return v.v.deaf }
+// Deaf names a session that could not be read to the end and may say something
+// about a project: that a thing there must stay.
+func (v *View) Deaf(root string) error {
+	low := spelled(root)
+	for _, m := range v.v.deaf {
+		if m.home == "/" || strings.HasPrefix(m.home, low) || strings.HasPrefix(low, m.home) || slices.ContainsFunc(m.of, func(t *tree) bool { return t.low == low }) {
+			return fmt.Errorf("读不出这个会话，相关的项目没有列出: %s", m.path)
+		}
+	}
+	return nil
+}
 
 func (v *View) scene(root string) *scene {
 	for _, s := range v.v.scenes {
@@ -90,24 +99,60 @@ func (v *View) Named(path string) []string {
 }
 
 // Find lists what looks left behind below root. skip is true for what other
-// rules clean or nothing may touch.
+// rules clean or nothing may touch. With an error, it lists what that has
+// nothing to do with.
 func (v *View) Find(ctx context.Context, root string, skip func(path string) bool) ([]Leaf, error) {
 	s := v.scene(root)
 	if s == nil {
 		return nil, nil
 	}
+	if err := v.Deaf(root); err != nil {
+		return nil, err
+	}
 	leaves := s.find(v.now.Unix(), skip)
 	if len(leaves) == 0 {
 		return nil, nil
 	}
-	named, err := s.heavy(ctx, leaves)
-	if err = cmp.Or(s.blind, err); err != nil {
-		return nil, fmt.Errorf("项目里有文件读不出来，没有判断哪些是 AI 剩余: %w", err)
+	named, blind := s.heavy(ctx, leaves)
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	if named {
 		leaves = s.find(v.now.Unix(), skip)
 	}
-	return leaves, nil
+	// What could not be read may name anything in its project.
+	blind = append(slices.Clone(s.blind), blind...)
+	sure := []Leaf{}
+	for _, l := range leaves {
+		if !slices.ContainsFunc(blind, func(n *node) bool { return s.together(l.Path, filepath.Join(s.root, n.path())) }) {
+			sure = append(sure, l)
+		}
+	}
+	if len(sure) == len(leaves) {
+		return leaves, nil
+	}
+	first, more := filepath.Join(s.root, blind[0].path()), ""
+	if len(blind) > 1 {
+		more = fmt.Sprintf(" (+%d)", len(blind)-1)
+	}
+	return sure, fmt.Errorf("读不出这个文件，它的项目没有判断剩余: %s%s", first, more)
+}
+
+// together says that two places may belong to one project. A folder of projects
+// is looked at as one when somebody opened a conversation there, and then those
+// next to each other in it are still projects of their own.
+func (s *scene) together(a, b string) bool {
+	project := func(low string) string {
+		in := s.low
+		for _, home := range s.homes {
+			if len(home) > len(in) && strings.HasPrefix(low, home) {
+				in = home
+			}
+		}
+		return in
+	}
+	a, b = spelled(a), spelled(b)
+	return strings.HasPrefix(a, project(b)) || strings.HasPrefix(b, project(a))
 }
 
 // Stays says that somebody said so, of a place or of something in it, or that
@@ -312,7 +357,7 @@ func signs(x facts) []string {
 		{x[fNeeds] == 0 && x[fDocs] == 0, "unneeded"},
 		{x[fLater] == 0, "unused"},
 	}
-	out := []string{"made"}
+	var out []string
 	for _, l := range list {
 		if l.on {
 			out = append(out, l.code)

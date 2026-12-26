@@ -4,28 +4,37 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 )
 
 // view is all that is known before anything is judged.
 type view struct {
 	scenes []*scene
-	// deaf counts the sessions that could not be read to the end.
-	deaf int
+	deaf   []unheard
+}
+
+// unheard is a session that could not be read to the end.
+type unheard struct {
+	path string
+	home string  // the folder it was opened in, spelled as in low. "/" if nobody knows
+	of   []*tree // what the part that was read names something of
 }
 
 var (
-	coded  = regexp.MustCompile(`(?:%[0-9A-Fa-f]{2})+`)
-	escape = regexp.MustCompile(`\\u[0-9A-Fa-f]{4}`)
+	coded  = compile(`(?:%[0-9A-Fa-f]{2})+`)
+	escape = compile(`\\u[0-9A-Fa-f]{4}`)
 )
 
 // plain undoes the coding of links, where a blank is %20, and that of data,
@@ -64,7 +73,7 @@ func report(n *node) bool {
 
 // within says that a folder n is in has such a name.
 func (n *node) within(w word) bool {
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		if wordsOf(d.name)[w] {
 			return true
 		}
@@ -135,7 +144,7 @@ func (n *node) ending(tail string) (out []*node) {
 // pack is the largest folder a file is in that arrived in one piece and holds
 // too much to be somebody's own.
 func (n *node) pack() (out *node) {
-	for d := n.parent; d != nil && d.parent != nil; d = d.parent {
+	for d := range n.above() {
 		if d.files >= 300 && d.whole() {
 			out = d
 		}
@@ -166,15 +175,12 @@ func shelf(n *node) int {
 func look(ctx context.Context, roots []string, sessions []Session) (*view, error) {
 	w := &woods{trees: make([]*tree, len(roots))}
 	links := make([][]string, len(roots))
-	var walks sync.WaitGroup
-	for i, root := range roots {
-		walks.Go(func() {
-			t := &tree{root: root, low: strings.ToLower(filepath.ToSlash(root)) + "/", top: &node{name: filepath.Base(root), dir: true}}
-			grow(ctx, root, t.top, new(int), &links[i])
-			w.trees[i] = t
-		})
-	}
-	walks.Wait()
+	each(len(roots), func(i int) {
+		root := roots[i]
+		t := &tree{root: root, low: spelled(root), top: &node{name: filepath.Base(root), dir: true}}
+		grow(ctx, root, t.top, new(int), &links[i])
+		w.trees[i] = t
+	})
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -198,14 +204,17 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		v.scenes = append(v.scenes, &scene{tree: t, homes: map[int]string{}})
 	}
 	for i, t := range talks {
-		if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
-			v.deaf++
-		}
 		// An agent works in the folder it was started in, and where it made
 		// what it named. One that only looked around in another project says
 		// little about it: not what was handed over there, nor what is in use.
 		about := map[*tree]bool{}
-		home := strings.TrimRight(strings.ToLower(filepath.ToSlash(strings.TrimPrefix(cmp.Or(sessions[i].Folder, t.home), `\\?\`))), "/") + "/"
+		home := spelled(strings.TrimPrefix(cmp.Or(sessions[i].Folder, t.home), `\\?\`))
+		if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
+			if home == "/" {
+				home = spelled(sessions[i].Near)
+			}
+			v.deaf = append(v.deaf, unheard{path: sessions[i].Path, home: home, of: t.trees(w)})
+		}
 		for _, s := range v.scenes {
 			about[s.tree] = strings.HasPrefix(home, s.low)
 		}
@@ -287,21 +296,78 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 	return v, ctx.Err()
 }
 
+// spelled writes a folder as low has it.
+func spelled(folder string) string {
+	return strings.TrimRight(strings.ToLower(filepath.ToSlash(folder)), "/") + "/"
+}
+
+// each calls f for every number below n, several at a time. If one of them
+// panics, so does each: only there somebody can deal with it.
 func each(n int, f func(int)) {
 	var wait sync.WaitGroup
-	next := make(chan int)
+	var next atomic.Int64
+	var broke atomic.Pointer[any]
 	for range min(n, max(2, runtime.NumCPU()-1), 12) {
 		wait.Go(func() {
-			for i := range next {
+			defer func() {
+				if p := recover(); p != nil {
+					broke.CompareAndSwap(nil, &p)
+				}
+			}()
+			for broke.Load() == nil {
+				i := int(next.Add(1)) - 1
+				if i >= n {
+					return
+				}
 				f(i)
 			}
 		})
 	}
-	for i := range n {
-		next <- i
-	}
-	close(next)
 	wait.Wait()
+	if p := broke.Load(); p != nil {
+		panic(*p)
+	}
+}
+
+// Caught turns a panic into an error, for use with defer. A mistake in here that
+// one file brings out must not end the whole program.
+func Caught(err *error) {
+	if p := recover(); p != nil {
+		fmt.Fprintf(os.Stderr, "%v\n%s", p, debug.Stack())
+		*err = fmt.Errorf("内部错误: %v", p)
+	}
+}
+
+var errAway = errors.New("不在本机")
+
+// open reads a file, unless that would fetch it from somewhere else.
+func (s *scene) open(n *node) (*os.File, error) {
+	if n.far {
+		return nil, errAway
+	}
+	return os.Open(filepath.Join(s.root, n.path()))
+}
+
+// unread are the files that could not be read, and so may name anything. One
+// that is gone names nothing, nor does what a program keeps for itself while it
+// runs.
+func unread(list []*node, errs []error) (out []*node) {
+	for i, err := range errs {
+		if err != nil && !errors.Is(err, os.ErrNotExist) && !list[i].browsed() && !list[i].isIn(".vs") {
+			out = append(out, list[i])
+		}
+	}
+	return out
+}
+
+// isIn says that a folder n is in has that name.
+func (n *node) isIn(name string) bool {
+	for d := n.parent; d != nil; d = d.parent {
+		if strings.EqualFold(d.name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // read looks for names in the texts and scripts of the project itself. What
@@ -351,15 +417,19 @@ func (s *scene) read(ctx context.Context, w *woods) {
 	firm := make([][]*node, len(notes)) // what a note says must stay
 	blind := make([]error, len(notes))
 	each(len(notes), func(i int) {
+		defer Caught(&blind[i])
 		if ctx.Err() != nil {
 			return
 		}
 		n := notes[i]
-		b, err := os.ReadFile(filepath.Join(s.root, n.path()))
+		f, err := s.open(n)
 		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				blind[i] = err // it may name anything
-			}
+			blind[i] = err
+			return
+		}
+		b, err := io.ReadAll(f)
+		if f.Close(); err != nil {
+			blind[i] = err
 			return
 		}
 		var text string
@@ -491,7 +561,7 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			}
 		}
 	})
-	s.blind = errors.Join(blind...)
+	s.blind = unread(notes, blind)
 	for _, list := range firm {
 		for _, n := range list {
 			n.said = append(n.said, mention{voice: stay, at: n.last, exact: true, plain: true, user: true})
@@ -533,10 +603,13 @@ func (s *scene) read(ctx context.Context, w *woods) {
 }
 
 // embeds is how Go takes a file or a folder into a program.
-var embeds = regexp.MustCompile(`(//go:embed +(?:all:)?)\b`)
+var embeds = compile(`(//go:embed +(?:all:)?)\b`)
 
 // walks is how a script goes through all of a folder, or a server hands it out.
-var walks = regexp.MustCompile(`\br?glob\b|\biterdir\b|\bos\.walk\b|\blistdir\b|\bscandir\b|\breaddir|\bwalkdir\b|\bstatic(?:files)?\(|get-childitem|\bgci\b|-recurse\b|\bfor /r\b`)
+var walks = compile(`
+	\br?glob\b|\biterdir\b|\bos\.walk\b|\blistdir\b|\bscandir\b|\breaddir|\bwalkdir\b|\bstatic(?:files)?\(
+	|get-childitem|\bgci\b|-recurse\b|\bfor /r\b
+`)
 
 // carried says that the line around a place in a text copies or packs things, or
 // goes through all of them.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trash"
 )
 
 // A quick look goes with every scan, so it must not read what is in the files.
@@ -27,15 +28,21 @@ const (
 	sampled    = 1 << 20
 	sample     = 64 << 10
 	sampleTime = 20 * time.Second
-	// A folder with more files is left to the deep check.
-	crowd = 400_000
 	// Small files of a pair are read when their times differ, up to so much.
 	proof = 64 << 20
 )
 
+// A folder with more files is left to the deep check.
+var crowd = 400_000
+
+var errCrowd = errors.New("文件太多，请用深入检查单独看")
+
 // Seen is what the model says about a folder. leftover.View has it.
 type Seen interface {
+	// Find may list something and still have an error, about the rest.
 	Find(ctx context.Context, root string, skip func(path string) bool) ([]leftover.Leaf, error)
+	// Deaf is an error if something was said about root that nobody heard.
+	Deaf(root string) error
 	Named(path string) []string
 	// Stays says that somebody said so.
 	Stays(path string) bool
@@ -45,7 +52,8 @@ type Seen interface {
 
 // Quick lists what agents left behind in root and what looks like a copy.
 // known is what the scan just found, and seen what the sessions say.
-func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen Seen) (*Report, error) {
+func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen Seen) (_ *Report, err error) {
+	defer leftover.Caught(&err)
 	o.quick, o.known = true, known
 	f, err := survey(ctx, root, o)
 	if err != nil {
@@ -79,6 +87,7 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 			f.warnings = append(f.warnings, err.Error())
 		}
 		units = f.join(units, leaves)
+		units = slices.DeleteFunc(units, f.stuck)
 		for _, u := range units {
 			names := seen.Named(u.Path)
 			u.Mentioned, u.Mentions = len(names), names[:min(len(names), shown)]
@@ -100,6 +109,27 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 		}
 	}
 	return r, nil
+}
+
+// stuck says that Clean would refuse a unit every time: the recycle bin cannot
+// take it, or it would free nothing, since a file in it has a second name. A
+// copy may not hold more than the other one either.
+func (f *finder) stuck(u *Unit) bool {
+	if trash.Never(u.Path) {
+		return true
+	}
+	var found atomic.Bool
+	files := f.at(u.low)
+	pool(f.ctx, len(files), readers, func(i int) {
+		if found.Load() {
+			return
+		}
+		s, err := look(files[i].path)
+		if err == nil && s.links != 1 || u.Why != Left && hidden(files[i].path) {
+			found.Store(true)
+		}
+	})
+	return found.Load()
 }
 
 // Join puts the reports on several folders into one.

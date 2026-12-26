@@ -6,10 +6,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -45,18 +45,40 @@ const (
 	workCount
 )
 
-var works = [workCount]*regexp.Regexp{
-	fetch:   regexp.MustCompile(`curl|wget|invoke-webrequest|\biwr\b|invoke-restmethod|\birm\b|bitstransfer|git(\.exe)? +(-c +\S+ +)*clone|aria2|urlretrieve|requests\.get|urlopen|downloadfile|webclient|pip3?(\.exe)? +(install|download)|npm +(i|install|ci)\b|nuget|huggingface|\byt-dlp\b|gh +release`),
-	unpack:  regexp.MustCompile(`expand-archive|\btar(\.exe)? +-?x|7z[a-z]*(\.exe)?['"]? +x|\bunzip\b|extracttodirectory|unrar|extractall|unpack_archive|nuget restore`),
-	build:   regexp.MustCompile(`\bcmake\b|msbuild|\bcl(\.exe)? +/|\bninja\b|dotnet(\.exe)? +(build|publish|run|restore)|\bgo build|\bcargo\b|\bmake\b|\bgcc\b|\bg\+\+|\bcsc(\.exe)?\b|npm run build|unrealbuildtool|vcvars|\bclang`),
-	render:  regexp.MustCompile(`ffmpeg|blender|playwright|screenshot|--headless|user-data-dir|msedge|chrome`),
-	copying: regexp.MustCompile(`copy-item|robocopy|xcopy|\bcp +-|shutil\.copy|copytree`),
-	packing: regexp.MustCompile(`compress-archive|7z[a-z]*(\.exe)?['"]? +a\b|\btar(\.exe)? +(-?[a-z]*c|--create)|\bzip(\.exe)? +-|make_archive|-m +zipfile +-c|zipfile[^\n]{0,80}['"]w['"]|writestr|createfromdirectory|makensis|\biscc\b|pyinstaller|electron-builder|npm +pack`),
+const (
+	renders = `ffmpeg|blender|playwright|screenshot|--headless|user-data-dir|msedge|chrome`
+	copies  = `copy-item|robocopy|xcopy|\bcp +-|shutil\.copy|copytree`
+)
+
+var works = [workCount]*pattern{
+	fetch: compile(`
+		curl|wget|invoke-webrequest|\biwr\b|invoke-restmethod|\birm\b|bitstransfer
+		|git(\.exe)? +(-c +\S+ +)*clone|aria2|urlretrieve|requests\.get|urlopen|downloadfile|webclient
+		|pip3?(\.exe)? +(install|download)|npm +(i|install|ci)\b|nuget|huggingface|\byt-dlp\b|gh +release
+	`),
+	unpack: compile(`
+		expand-archive|\btar(\.exe)? +-?x|7z[a-z]*(\.exe)?['"]? +x|\bunzip\b|extracttodirectory|unrar|extractall
+		|unpack_archive|nuget restore
+	`),
+	build: compile(`
+		\bcmake\b|msbuild|\bcl(\.exe)? +/|\bninja\b|dotnet(\.exe)? +(build|publish|run|restore)|\bgo build
+		|\bcargo\b|\bmake\b|\bgcc\b|\bg\+\+|\bcsc(\.exe)?\b|npm run build|unrealbuildtool|vcvars|\bclang
+	`),
+	render:  compile(renders),
+	copying: compile(copies),
+	packing: compile(`
+		compress-archive|7z[a-z]*(\.exe)?['"]? +a\b|\btar(\.exe)? +(-?[a-z]*c|--create)|\bzip(\.exe)? +-
+		|make_archive|-m +zipfile +-c|zipfile[^\n]{0,80}['"]w['"]|writestr|createfromdirectory|makensis|\biscc\b
+		|pyinstaller|electron-builder|npm +pack
+	`),
 }
 
-// takes is a command that gets things from a phone or another computer, or moves
+// fetchesOwn is a command that gets things from a phone or another computer, or moves
 // them from another place.
-var takes = regexp.MustCompile(`\badb\b[^\n]{0,200}\bpull\b|\b(?:scp|sftp|rsync|rclone|gphoto2?)\b|robocopy[^\n]{0,300}/mov|\b(?:mv|move|move-item)\b[^\n;&|]{0,200}(?:^|[\s"'=])(?:/(?:mnt/)?[a-z]/|[a-z]:[\\/])`)
+var fetchesOwn = compile(`
+	\badb\b[^\n]{0,200}\bpull\b|\b(?:scp|sftp|rsync|rclone|gphoto2?)\b|robocopy[^\n]{0,300}/mov
+	|\b(?:mv|move)\b[^\n;&|]{0,200}[\s"'=](?:/(?:mnt/)?[a-z]/|[a-z]:[\\/])
+`)
 
 func worksOf(text string) (out [workCount]bool) {
 	for w := range works {
@@ -111,11 +133,37 @@ type named struct {
 }
 
 // Session is one conversation of an agent on disk.
-type Session struct{ Path, Agent, Folder string }
+type Session struct {
+	Path, Agent string
+	Folder      string // where it was opened, if that is known
+	Near        string // where those kept next to it were opened, in case it cannot be read
+}
 
 const lineLimit = 64 << 20
 
+// readers take a line of a session apart, and say whether they could. For another
+// agent one is needed that calls stamp, begin, says, run, back and end.
+var readers = map[string]func(h *hearer, line []byte) bool{"codex": (*hearer).codex, "claudecode": (*hearer).claude}
+
+// Hears says that the sessions of an agent can be read.
+func Hears(agent string) bool { return readers[agent] != nil }
+
+// trees lists the projects a session named something of.
+func (t *talk) trees(w *woods) (out []*tree) {
+	for _, m := range t.names {
+		if in := w.tree(m.n); in != nil && !slices.Contains(out, in) {
+			out = append(out, in)
+		}
+	}
+	return out
+}
+
 func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
+	defer Caught(&t.err)
+	understand := readers[s.Agent]
+	if understand == nil {
+		return talk{err: errors.New("nobody can read " + s.Agent)}
+	}
 	f, err := os.Open(s.Path)
 	if err != nil {
 		return talk{err: err}
@@ -153,11 +201,7 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 		if whole := bytes.TrimSpace(line); len(whole) == 0 {
 			known = true
 		} else if !long && whole[0] == '{' && whole[len(whole)-1] == '}' {
-			if s.Agent == "codex" {
-				known = h.codex(line)
-			} else {
-				known = h.claude(line)
-			}
+			known = understand(&h, line)
 		}
 		if !known {
 			h.broken(line)
@@ -192,11 +236,26 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 func (h *hearer) broken(line []byte) {
 	defer func(alone bool) { h.alone = alone }(h.alone)
 	h.alone = true // nor that anyone was there
-	h.hear(user, strings.ToLower(raw.Replace(string(coded_.ReplaceAll(line, nil)))), "", false, [workCount]bool{})
+	// Where the power went off, much of it is often nothing but zeros.
+	low := strings.ToLower(raw.Replace(string(coded_.ReplaceAll(bytes.ReplaceAll(line, []byte{0}, nil), nil))))
+	for low != "" && h.ctx.Err() == nil {
+		cut := len(low)
+		if cut > pieceSize {
+			if cut = strings.LastIndexAny(low[:pieceSize], " \n") + 1; cut == 0 {
+				cut = pieceSize
+			}
+		}
+		h.words(user, low[:cut])
+		low = low[cut:]
+	}
 }
 
+// pieceSize is how much of a damaged line is heard at once. Nobody says more
+// without a stop, and all of it at once would take long.
+const pieceSize = 16 << 10
+
 // coded_ is a picture or a program as text. Nobody says that.
-var coded_ = regexp.MustCompile(`[A-Za-z0-9+/=_\-]{1000,}`)
+var coded_ = compile(`[A-Za-z0-9+/=_\-]{1000,}`)
 
 var raw = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "", `\t`, " ", `\"`, `"`)
 
@@ -275,7 +334,7 @@ func (h *hearer) rest() {
 // again, that was how it handed over: not every session marks that.
 func (h *hearer) says(low string) {
 	so := h.last
-	h.hear(told, low, "", false, [workCount]bool{})
+	h.words(told, low)
 	h.last, h.lastAt = so+"\n"+low, h.now
 }
 
@@ -283,7 +342,7 @@ func (h *hearer) handOver() {
 	if low := h.last; low != "" {
 		now := h.now
 		h.now = h.lastAt
-		h.hear(final, low, "", false, [workCount]bool{})
+		h.words(final, low)
 		h.now = now
 	}
 	h.last = ""
@@ -295,7 +354,7 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 	low := spoken.ReplaceAllString(strings.ToLower(text), " ")
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: takes.MatchString(low), idle: glance(unwrap(low)), by: h.id})
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)), by: h.id})
 	low = expand(low)
 	if wipes.MatchString(low) {
 		if h.wiped == nil {
@@ -319,12 +378,12 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 }
 
 // spoken is the message of a commit, which names things and uses none.
-var spoken = regexp.MustCompile(`\bcommit\b[^\n;|&"']*?\s(?:-[a-z]*m|--message)[ =]*(?:\\"(?:[^\\]|\\[^"])*\\"|"(?:[^"\\]|\\.)*"|'[^']*')`)
+var spoken = compile(`\bcommit\b[^\n;|&"']*?\s(?:-[a-z]*m|--message)[ =]*(?:\\"(?:[^\\]|\\[^"])*\\"|"(?:[^"\\]|\\.)*"|'[^']*')`)
 
 // writes hears what an agent writes into a file.
 func (h *hearer) writes(low string) {
 	first := len(h.t.names)
-	h.hear(script, low, "", false, [workCount]bool{})
+	h.words(script, low)
 	h.uses(low, "", false, h.t.names[first:])
 }
 
@@ -335,97 +394,126 @@ func (h *hearer) back(id string) {
 	}
 }
 
+// words hears what is no command.
+func (h *hearer) words(v voice, low string) { h.hear(v, low, "", false, [workCount]bool{}) }
+
+// hear notes the places a text names, and if somebody says it, what of them is to
+// stay, was handed over, or is said of films.
 func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 	if cwd == "" {
 		cwd = h.cwd
 	}
-	person := v == user && h.person
 	first := len(h.t.names)
 	here := h.woods.find(low, cwd, code, func(n *node, exact bool) {
-		h.t.names = append(h.t.names, named{n, mention{v, h.now, h.id, w, exact, person, false, false}})
+		h.t.names = append(h.t.names, named{n, mention{voice: v, at: h.now, session: h.id, works: w, exact: exact, plain: v == user && h.person}})
 		if v == command && exact && n.parent != nil && n.born >= h.now-slack && n.born <= h.now+600 {
 			if t := h.woods.tree(n); t != h.home && !slices.Contains(h.guest, t) {
 				h.guest = append(h.guest, t)
 			}
 		}
 	})
-	if v == command || v == script {
-		for _, at := range registers.FindAllStringIndex(low, 20) {
-			// What it is told of stands next to it.
-			h.woods.find(low[max(0, at[0]-200):min(len(low), at[1]+300)], cwd, code, func(n *node, exact bool) {
-				if exact {
-					h.note(n, mention{stay, h.now, h.id, [workCount]bool{}, true, true, false, false})
-				}
-			})
+	switch v {
+	case command, script:
+		h.registered(low, cwd, code)
+	case told, final, user:
+		h.last = ""
+		named, lost := len(h.t.names) > first, false
+		said := claims(low, v)
+		for _, home := range h.homes() {
+			here := here
+			if home != nil && home != h.home {
+				here = append(slices.Clone(here), home.top)
+			}
+			if v != told && h.person {
+				named = h.shares(v, low, here, home) || named
+			}
+			lost = h.claimed(v, said, here, home) || lost
+		}
+		h.films(v, low)
+		if v == user && !h.answer(low, !named) && lost {
+			h.stayHere()
 		}
 	}
-	if v != told && v != final && v != user {
-		return
+	if v == final {
+		h.leaves(low, here, h.t.names[first:])
 	}
-	h.last = ""
-	unnamed := len(h.t.names) == first
-	lost := false // something is to stay, and nobody can tell what
-	for _, home := range h.homes() {
-		here := here
-		if home != nil && home != h.home {
-			here = append(slices.Clone(here), home.top)
-		}
-		if v != told && h.person {
-			// What one of them told the other of, both know. Whatever was said about
-			// it, nobody forgot it there.
-			h.woods.meant(low, here, home, func(n *node) {
-				if v == user || plainly(n, low) {
-					unnamed = false
-					if v == final && n.dir {
-						h.t.shown = append(h.t.shown, showing{n, span{from: cmp.Or(h.turn, h.now), to: h.now}})
-					}
-					h.note(n, mention{shared, h.now, h.id, [workCount]bool{}, false, person, person, false})
-				}
-			})
-			if v == final {
-				h.gave(low, here, home)
+}
+
+// registered notes what something outside of the project is told of. It stands
+// next to the word for that.
+func (h *hearer) registered(low, cwd string, code bool) {
+	for _, at := range registers.FindAllStringIndex(low, 20) {
+		h.woods.find(low[max(0, at[0]-200):min(len(low), at[1]+300)], cwd, code, func(n *node, exact bool) {
+			if exact {
+				h.note(n, mention{voice: stay, exact: true, plain: true})
 			}
-			for _, line := range strings.Split(low, "\n") {
-				for _, s := range sentences(line) {
-					if v == final && delivers.MatchString(s) || v == user && brings.MatchString(s) {
-						// "The film is in temp" does not say which of the files there it is.
-						h.woods.meant(s, here, home, func(n *node) {
-							if v == user || plainly(n, s) {
-								h.note(n, mention{shared, h.now, h.id, [workCount]bool{}, true, person, person, false})
-							}
-						})
-					}
-				}
-			}
-		}
-		for _, c := range claims(low, v) {
-			if h.ctx.Err() != nil {
-				return
-			}
-			places, words := h.woods.about(c, here, home, v)
-			if len(places) == 0 && c.firm && h.home != nil && !home.elsewhere(c.parts[0]) {
-				lost = true
-			}
-			for _, n := range places {
-				h.note(n, mention{stay, h.now, h.id, [workCount]bool{}, !c.whole, person || h.woods.spelled(n, words), person, c.kept})
-			}
-		}
+		})
 	}
-	h.films(v, low)
-	if v == user && !h.answer(low, unnamed) && lost {
-		// What has no name is in the project they talk in. If nobody looks through
-		// that one, it is where the agent worked.
-		h.stay([]*node{h.home.top})
-		if h.woods.tree(h.home.top) == nil {
-			for _, t := range h.guest {
-				h.stay([]*node{t.top})
+}
+
+// shares notes what one of them told the other of: both know it, and whatever was
+// said about it, nobody forgot it there. It says whether there was anything.
+func (h *hearer) shares(v voice, low string, here []*node, home *tree) (any bool) {
+	means := func(text string, found func(n *node)) {
+		h.woods.meant(text, here, home, func(n *node) {
+			if v == user || plainly(n, text) {
+				found(n)
+			}
+		})
+	}
+	means(low, func(n *node) {
+		any = true
+		if v == final && n.dir {
+			h.t.shown = append(h.t.shown, showing{n, span{from: cmp.Or(h.turn, h.now), to: h.now}})
+		}
+		h.note(n, mention{voice: shared, plain: v == user, user: v == user})
+	})
+	if v == final {
+		h.gave(low, here, home)
+	}
+	for _, line := range strings.Split(low, "\n") {
+		for _, s := range sentences(line) {
+			if v == final && delivers.MatchString(s) || v == user && userPut.MatchString(s) {
+				// "The film is in temp" does not say which of the files there it is.
+				means(s, func(n *node) { h.note(n, mention{voice: shared, exact: true, plain: v == user, user: v == user}) })
 			}
 		}
 	}
-	if v != final {
-		return
+	return any
+}
+
+// claimed notes what is to stay by these words. It says whether something is that
+// nobody can tell.
+func (h *hearer) claimed(v voice, said []claim, here []*node, home *tree) (lost bool) {
+	person := v == user && h.person
+	for _, c := range said {
+		if h.ctx.Err() != nil {
+			return false
+		}
+		places, words := h.woods.about(c, here, home, v)
+		lost = lost || len(places) == 0 && c.firm && h.home != nil && !home.elsewhere(c.parts[0])
+		for _, n := range places {
+			h.note(n, mention{voice: stay, exact: !c.whole, plain: person || h.woods.spelled(n, words), user: person, kept: c.kept})
+		}
 	}
-	h.after = handover{names: slices.Clone(h.t.names[first:])}
+	return lost
+}
+
+// stayHere keeps all of the project they talk in, as what has no name is there. If
+// nobody looks through that one, it is where the agent worked.
+func (h *hearer) stayHere() {
+	h.stay([]*node{h.home.top})
+	if h.woods.tree(h.home.top) == nil {
+		for _, t := range h.guest {
+			h.stay([]*node{t.top})
+		}
+	}
+}
+
+// leaves remembers what an agent handed over with these words, and what it said may
+// go or asked about, as the user may answer to that.
+func (h *hearer) leaves(low string, here []*node, names []named) {
+	h.after = handover{names: slices.Clone(names)}
 	for _, line := range strings.Split(low, "\n") {
 		for _, s := range sentences(line) {
 			if asking.MatchString(s) && (question.MatchString(s) || mayGo.MatchString(s)) {
@@ -494,19 +582,33 @@ func (h *hearer) meant(low string, here []*node, found func(n *node)) {
 
 // registers says that something outside of the project is told where things are:
 // a shortcut, a task, the registry, the environment or another agent.
-var registers = regexp.MustCompile(`jianying|剪映|capcut|com\.lveditor|createshortcut|\.lnk\b|schtasks|scheduledtask|\breg(?:\.exe)? +add\b|currentversion\\+run|\bsetx\b|setenvironmentvariable|\bmcp +add\b|new-service|\bsc(?:\.exe)? +create\b|\bnssm\b|mklink|symboliclink|-itemtype +junction|\bln +-s`)
+var registers = compile(`
+	jianying|剪映|capcut|com\.lveditor|createshortcut|\.lnk\b|schtasks|scheduledtask|\breg(?:\.exe)? +add\b
+	|currentversion\\+run|\bsetx\b|setenvironmentvariable|\bmcp +add\b|new-service|\bsc(?:\.exe)? +create\b
+	|\bnssm\b|mklink|symboliclink|-itemtype +junction|\bln +-s
+`)
 
-// brings says that the user put something there.
-var brings = regexp.MustCompile(`放(?:到|在|进|了|好)|拖(?:到|进)|丢(?:到|进)|拷(?:到|进|了)|存(?:到|在|进)|传(?:到|了)|我的|\b(?:put|copied|dropped|uploaded|placed|my)\b`)
+// userPut says that the user put something there.
+var userPut = compile(`
+	放(?:到|在|进|了|好)|拖(?:到|进)|丢(?:到|进)|拷(?:到|进|了)|存(?:到|在|进)|传(?:到|了)|我的
+	|\b(?:put|copied|dropped|uploaded|placed|my)\b
+`)
 
 // delivers says that a sentence of an agent tells where the work is.
-var delivers = regexp.MustCompile(`成片|成品|最终|定稿|交付|(?:结果|输出|保存|导出|生成|放|存)(?:在|到|于)|(?:^|[，,：:是都就 ])在 ?["“\x60]|做好|\b(?:final|finished|deliver\w*|results?|outputs?|exported|saved|ready|done|(?:is|are|it['’]s) (?:in|at|under))\b`)
+var delivers = compile(`
+	成片|成品|最终|定稿|交付|(?:结果|输出|保存|导出|生成|放|存)(?:在|到|于)|(?:^|[，,：:是都就 ])在 ?["“\x60]
+	|做好|\b(?:final|finished|deliver\w*|results?|outputs?|exported|saved|ready|done
+		|(?:is|are|it['’]s) (?:in|at|under))\b
+`)
 
 // material says that a line of an agent is about what a film is made of. The
 // name of a folder does not: "the videos are in temp/takes" hands them over.
-var material = regexp.MustCompile(`原始(?:素材|录|视频|文件|片|画面|数据)|素材|原片|分段|分镜|片段|单[帧段]|逐帧|序列帧|中间|试[录拍]|\b(?:raw|takes?|footage|segments?|source|frames?|intermediates?|unedited|originals?)\b`)
+var material = compile(`
+	原始(?:素材|录|视频|文件|片|画面|数据)|素材|原片|分段|分镜|片段|单[帧段]|逐帧|序列帧|中间|试[录拍]
+	|\b(?:raw|takes?|footage|segments?|source|frames?|intermediates?|unedited|originals?)\b
+`)
 
-var paths = regexp.MustCompile("`[^`\n]*`" + `|\]\([^)\n]*\)|[^\s，。、：:；;（(]*[\\/][^\s，。、；;）)]*`)
+var paths = compile("`[^`\n]*`" + `|\]\([^)\n]*\)|[^\s，。、：:；;（(]*[\\/][^\s，。、；;）)]*`)
 
 // saying is one thing said of one place.
 type saying struct {
@@ -515,8 +617,9 @@ type saying struct {
 	exact, user, kept bool
 }
 
-// note adds a mention. When the same was said before, only the time changes.
+// note adds a mention, made now. When the same was said before, only the time changes.
 func (h *hearer) note(n *node, m mention) {
+	m.at, m.session = h.now, h.id
 	key := saying{n, m.voice, m.exact, m.user, m.kept}
 	if i, ok := h.seen[key]; ok {
 		h.t.names[i].at = max(h.t.names[i].at, m.at)
@@ -537,9 +640,9 @@ type handover struct {
 }
 
 var (
-	question = regexp.MustCompile(`[?？吗]|要不要|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
+	question = compile(`[?？吗]|要不要|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
 	// "Do not delete it", without a name.
-	thatStays = regexp.MustCompile(`留着|保留|先留|还要[用看留]|还有用|还没[看用]完|\bkeep (?:it|them|this|that|those|these)\b|\bstill need`)
+	thatStays = compile(`还要[看留]|还没[看用]完|\bkeep (?:it|them|this|that|those|these)\b|\bstill need|` + staying)
 )
 
 // answer takes what the user says for an answer to the agent. It need not name
@@ -564,12 +667,12 @@ func (h *hearer) answer(low string, unnamed bool) (said bool) {
 // stay notes that the user wants some places to stay.
 func (h *hearer) stay(list []*node) {
 	for _, n := range list {
-		h.note(n, mention{stay, h.now, h.id, [workCount]bool{}, true, h.person, h.person, false})
+		h.note(n, mention{voice: stay, exact: true, plain: h.person, user: h.person})
 	}
 }
 
 // wipes says that a command deletes something.
-var wipes = regexp.MustCompile(`\b(?:rm|del|erase|rmdir|rd|unlink|rmtree)\b|remove-item|clear-content|clear-recyclebin|\.delete\(`)
+var wipes = compile(`\b(?:rm|del|erase|rmdir|rd|unlink|rmtree)\b|remove-item|clear-content|clear-recyclebin|\.delete\(`)
 
 // refused is a command the user did not allow. What it would have deleted, they
 // want to keep.
@@ -616,13 +719,12 @@ func (h *hearer) codex(line []byte) bool {
 		h.alone = h.alone || bytes.Equal(p.Source, []byte(`"exec"`))
 		return true
 	}
-	var none [workCount]bool
 	switch e.Type + "/" + p.Type {
 	case "event_msg/task_started":
 		h.begin()
 	case "event_msg/task_complete":
 		if p.Last != "" {
-			h.hear(final, strings.ToLower(p.Last), "", false, none)
+			h.words(final, strings.ToLower(p.Last))
 		}
 		h.handOver()
 		h.end(h.now)
@@ -641,7 +743,7 @@ func (h *hearer) codex(line []byte) bool {
 			h.says(text)
 		} else if p.Role == "user" && strings.TrimSpace(text) != "" {
 			h.handOver()
-			h.hear(user, text, "", false, none)
+			h.words(user, text)
 		} else if p.Role == "user" && bytes.Contains(line, []byte(`"input_image"`)) {
 			h.present()
 		}
@@ -689,16 +791,20 @@ func (h *hearer) codex(line []byte) bool {
 // tagged is what a program puts into a message: the state of the computer, or
 // where a picture was. The user may write in the same way, so these are only the
 // ones that are known.
-var tagged = regexp.MustCompile(`(?s)^\s*<((?:task-|scheduled-|teammate-|agent-|cross-session-|channel-|user-prompt-|subagent[-_]|local-command-|command-|bash-|ide_|system-|environment_|turn_|app-|collaboration_|skills?_|plugins?_)[a-z_-]+|image|skill|external_browser_tabs|permissions)[^>]*>(?:.*?</([a-z_-]+)>)?`)
+var tagged = compile(`
+	(?s)^\s*<((?:task-|scheduled-|teammate-|agent-|cross-session-|channel-|user-prompt-|subagent[-_]
+		|local-command-|command-|bash-|ide_|system-|environment_|turn_|app-|collaboration_|skills?_
+		|plugins?_)[a-z_-]+|image|skill|external_browser_tabs|permissions)[^>]*>(?:.*?</([a-z_-]+)>)?
+`)
 
 // given is what the user wrote behind a command.
-var given = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+var given = compile(`(?s)<command-args>(.*?)</command-args>`)
 
 // orders are what codex sends along out of AGENTS.md.
-var orders = regexp.MustCompile(`(?s)^\s*# AGENTS\.md instructions.*?</INSTRUCTIONS>`)
+var orders = compile(`(?s)^\s*# AGENTS\.md instructions.*?</INSTRUCTIONS>`)
 
 // ran is a command the user gave by hand.
-var ran = regexp.MustCompile(`(?s)<bash-input>(.*?)</bash-input>`)
+var ran = compile(`(?s)<bash-input>(.*?)</bash-input>`)
 
 // typed is a message without what a program put before it.
 func typed(s string) string {
@@ -729,7 +835,7 @@ func (h *hearer) patch(input string) {
 	for _, line := range strings.Split(input, "\n") {
 		for _, mark := range []string{"*** Add File: ", "*** Update File: ", "*** Move to: "} {
 			if name, ok := strings.CutPrefix(strings.TrimSpace(line), mark); ok {
-				h.hear(wrote, strings.ToLower(name), "", false, [workCount]bool{})
+				h.words(wrote, strings.ToLower(name))
 			}
 		}
 	}
@@ -773,14 +879,13 @@ func (h *hearer) claude(line []byte) bool {
 	if !read(line, &e) {
 		return false
 	}
-	var none [workCount]bool
 	if e.Type == "queue-operation" && e.Operation == "enqueue" && !strings.HasPrefix(strings.TrimSpace(e.Content), "<") {
 		// What the user says while the agent is at work.
 		// So does what repeats itself, with nobody there.
 		h.stamp(e.Timestamp)
 		was := h.alone
 		h.alone = true
-		h.hear(user, strings.ToLower(e.Content), "", false, none)
+		h.words(user, strings.ToLower(e.Content))
 		h.alone = was
 	}
 	if e.Type != "user" && e.Type != "assistant" {
@@ -823,7 +928,7 @@ func (h *hearer) claude(line []byte) bool {
 				h.begin()
 				h.typed(p.Text)
 			case e.Type == "assistant" && e.Message.Stop == "end_turn":
-				h.hear(final, text, "", false, none)
+				h.words(final, text)
 				h.end(h.now)
 			case e.Type == "assistant":
 				h.says(text)
@@ -850,7 +955,7 @@ func (h *hearer) claude(line []byte) bool {
 				} else {
 					h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
 				}
-				h.hear(v, strings.ToLower(name), "", false, none)
+				h.words(v, strings.ToLower(name))
 				for _, key := range []string{"content", "new_string"} {
 					if body, _ := p.Input[key].(string); body != "" {
 						h.writes(strings.ToLower(body))
@@ -860,7 +965,7 @@ func (h *hearer) claude(line []byte) bool {
 			}
 			// This is how an agent hands over to the one that sent it.
 			if text, _ := p.Input["message"].(string); text != "" && p.Name == "SubagentHandback" {
-				h.hear(final, strings.ToLower(text), "", false, none)
+				h.words(final, strings.ToLower(text))
 				continue
 			}
 			if c, _ := p.Input["command"].(string); c != "" {
@@ -875,7 +980,7 @@ func (h *hearer) claude(line []byte) bool {
 				h.refused(p.Use)
 			}
 			if said != "" {
-				h.hear(user, strings.ToLower(said), "", false, none)
+				h.words(user, strings.ToLower(said))
 			}
 			h.chosen(strings.ToLower(said))
 		}
@@ -891,14 +996,17 @@ func (h *hearer) typed(text string) {
 	}
 	command := ran.MatchString(text) || strings.Contains(text, "<command-name>") && !inbuilt.MatchString(text)
 	if text = typed(text); strings.TrimSpace(text) != "" {
-		h.hear(user, strings.ToLower(text), "", false, [workCount]bool{})
+		h.words(user, strings.ToLower(text))
 	} else if command {
 		h.present()
 	}
 }
 
 // inbuilt are commands no agent hears of, and one that goes on by itself.
-var inbuilt = regexp.MustCompile(`<command-name>/?(?:clear|compact|model|config|exit|quit|resume|login|logout|cost|usage|status|mcp|help|context|effort|fast|loop)</command-name>`)
+var inbuilt = compile(`
+	<command-name>/?(?:clear|compact|model|config|exit|quit|resume|login|logout|cost|usage|status|mcp|help
+	|context|effort|fast|loop)</command-name>
+`)
 
 // present notes that the user was there, and said nothing in words.
 func (h *hearer) present() {
@@ -914,7 +1022,7 @@ func human(origin json.RawMessage) bool {
 }
 
 // picked is a question an agent asked, with what the user chose.
-var picked = regexp.MustCompile(`"([^"\n]+)" ?= ?"([^"\n]*)"`)
+var picked = compile(`"([^"\n]+)" ?= ?"([^"\n]*)"`)
 
 // chosen looks for a no to a question about deleting.
 func (h *hearer) chosen(said string) {

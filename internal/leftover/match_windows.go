@@ -2,7 +2,6 @@ package leftover
 
 import (
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -427,7 +426,7 @@ func (w *woods) meant(low string, here []*node, home *tree, found func(n *node))
 	return hit
 }
 
-var token = regexp.MustCompile(`[a-z0-9_][a-z0-9_.\-]+`)
+var token = compile(`[a-z0-9_][a-z0-9_.\-]+`)
 
 // down follows a path to its end, or nowhere.
 func (n *node) down(path string) *node {

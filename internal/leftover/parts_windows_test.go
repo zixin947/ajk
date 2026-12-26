@@ -44,7 +44,7 @@ const handedOver = "做好了，成片在 `成片/演示.mp4`。"
 
 // What a film was made of has served when the film is done.
 func TestTakesOfAFinishedFilm(t *testing.T) {
-	old := 9
+	old := 6
 	for name, c := range map[string]struct {
 		days int
 		end  string
@@ -102,7 +102,7 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 			listed := false
 			for _, l := range j.find(0, nil) {
 				listed = listed || l.Path == j.path(`temp\takes`)
-				if l.Path == j.path(`temp\takes`) && fmt.Sprint(l.Signs) != "[made film redo]" {
+				if l.Path == j.path(`temp\takes`) && fmt.Sprint(l.Signs) != "[film redo]" {
 					t.Errorf("signs %q", l.Signs)
 				}
 			}
@@ -116,7 +116,7 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 // The film is made in the next turn, and then once more under the same name.
 func TestAFilmMadeLater(t *testing.T) {
 	for _, touched := range []bool{true, false} {
-		j := ago(t, 12, "先把素材录好")
+		j := ago(t, 6, "先把素材录好")
 		run := ""
 		for i := range 6 {
 			j.made(thing{fmt.Sprintf(`temp\takes\%02d.mp4`, i+1), 20, 3 + i})
@@ -151,10 +151,10 @@ func TestVideosAmongOthers(t *testing.T) {
 		do   func(j *job)
 		want []string
 	}{
-		"takes":     {9, nil, []string{`temp\sdk.zip`, `temp\takes`}},
+		"takes":     {6, nil, []string{`temp\sdk.zip`, `temp\takes`}},
 		"this week": {3, nil, []string{`temp\sdk.zip`, `temp\takes`}},
-		"wanted":    {9, func(j *job) { j.end(handedOver); j.ask("录屏还要用") }, []string{`temp\sdk.zip`}},
-		"no film":   {9, func(j *job) { j.gone(`成片\演示.mp4`) }, []string{`temp\sdk.zip`}},
+		"wanted":    {6, func(j *job) { j.end(handedOver); j.ask("录屏还要用") }, []string{`temp\sdk.zip`}},
+		"no film":   {6, func(j *job) { j.gone(`成片\演示.mp4`) }, []string{`temp\sdk.zip`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j := ago(t, c.days, "录一段演示视频")
@@ -195,7 +195,7 @@ func TestFramesNeedNoWarning(t *testing.T) {
 // Which files name a place is told by name, each once, and not those of the work
 // that is done.
 func TestWhatStillNamesIt(t *testing.T) {
-	j := ago(t, 20, "录一段演示视频")
+	j := ago(t, 6, "录一段演示视频")
 	j.root, j.from = j.path("film"), j.path("film")
 	usual(j, handedOver)
 	all := "open('temp/takes/01.mp4'); open('temp/takes/02.mp4'); open('temp/takes')"

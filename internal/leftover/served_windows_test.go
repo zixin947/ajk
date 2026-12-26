@@ -33,7 +33,7 @@ type verdict struct {
 func judgedAs(t *testing.T, list []verdict) {
 	for _, c := range list {
 		t.Run(c.name, func(t *testing.T) {
-			j := ago(t, 20, "录一段演示视频")
+			j := ago(t, 6, "录一段演示视频")
 			c.do(j)
 			got := false
 			found := j.find(0, nil, j.more...)
@@ -116,20 +116,20 @@ func TestTakesServed(t *testing.T) {
 		}},
 		{"looked at to make room", true, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "项目占用太大，看看怎么清理", "du -sh temp/takes", "占 120 MB。")
+			j.other(3*later, "项目占用太大，看看怎么清理", "du -sh temp/takes", "占 120 MB。")
 		}},
 		{"used for something else", false, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "训练一个分类器", "python train.py --data temp/takes", "训练了一轮。")
+			j.other(3*later, "训练一个分类器", "python train.py --data temp/takes", "训练了一轮。")
 		}},
 		{"while another makes room", false, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "训练一个分类器", "python train.py --data temp/takes", "训练了一轮。")
-			j.other(5*later, "清理一下空间", "du -sh build", "占 3 MB。")
+			j.other(3*later, "训练一个分类器", "python train.py --data temp/takes", "训练了一轮。")
+			j.other(3*later, "清理一下空间", "du -sh build", "占 3 MB。")
 		}},
 		{"used for a second film", true, func(j *job) {
 			usual(j, handedOver)
-			k := j.other(5*later, "再出一条短的", "ffmpeg -i temp/takes/01.mp4 成片/短.mp4", "在 `成片/短.mp4`。")
+			k := j.other(3*later, "再出一条短的", "ffmpeg -i temp/takes/01.mp4 成片/短.mp4", "在 `成片/短.mp4`。")
 			k.made(thing{`成片\短.mp4`, 10, 9})
 		}},
 		{"a script did it all", true, func(j *job) {
@@ -189,7 +189,7 @@ func TestTakesServedByItself(t *testing.T) {
 		}},
 		{"the user speaks of the folder", false, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "`temp/takes` 是你放的吗", "", "是的。")
+			j.other(3*later, "`temp/takes` 是你放的吗", "", "是的。")
 		}},
 		{"the user names the folder above", false, func(j *job) {
 			j.lines = nil
@@ -241,7 +241,7 @@ func TestTakesServedByItself(t *testing.T) {
 		}},
 		{"another user speaks of temp in another session", true, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "看看 temp 有没有报表", "", "好的。")
+			j.other(3*later, "看看 temp 有没有报表", "", "好的。")
 		}},
 		{"the film was brought from elsewhere", false, func(j *job) {
 			j.run(j.takesIn(`temp\takes`, 6, 3) + "mv /d/片子/演示.mp4 成片/演示.mp4")
@@ -278,13 +278,13 @@ func TestTakesServedByItself(t *testing.T) {
 		}},
 		{"looked at, and then another film came", true, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "看看目录结构", "ffprobe temp/takes/01.mp4", "都是 1080p。")
-			k := j.other(6*later, "录一段宣传片", "ffmpeg -f gdigrab -i desktop 成片/宣传片.mp4", "在 `成片/宣传片.mp4`。")
+			j.other(3*later, "看看目录结构", "ffprobe temp/takes/01.mp4", "都是 1080p。")
+			k := j.other(4*later, "录一段宣传片", "ffmpeg -f gdigrab -i desktop 成片/宣传片.mp4", "在 `成片/宣传片.mp4`。")
 			k.made(thing{`成片\宣传片.mp4`, 60, 14})
 		}},
 		{"what is no use is deleted", true, func(j *job) {
 			usual(j, handedOver)
-			j.other(5*later, "把没用的缓存删掉", "du -sh temp/takes", "删了 3 MB。")
+			j.other(3*later, "把没用的缓存删掉", "du -sh temp/takes", "删了 3 MB。")
 		}},
 		{"room is made, and then they are used", false, func(j *job) {
 			usual(j, handedOver)
@@ -338,7 +338,7 @@ func TestTakesServedByItself(t *testing.T) {
 
 // Other rules may know the folder already.
 func TestTakesOtherRulesKnow(t *testing.T) {
-	j := ago(t, 20, "录一段演示视频")
+	j := ago(t, 6, "录一段演示视频")
 	usual(j, handedOver)
 	if found := j.find(0, func(p string) bool { return strings.HasPrefix(p, j.path("temp")) }); len(found) > 0 {
 		t.Error(found)
@@ -386,7 +386,7 @@ func TestTheFilmIsDone(t *testing.T) {
 		"整体方向是对的，下面几点麻烦处理一下。" + strings.Repeat("第一，开头太长，两秒以内就过去；第二，配乐太响。", 15): false,
 		"素材不用保留": false, // nobody is heard saying that something may go
 	} {
-		j := ago(t, 20, "录一段演示视频")
+		j := ago(t, 6, "录一段演示视频")
 		usual(j, handedOver)
 		if said != "" {
 			j.next(time.Hour, said, "", "好的。")
@@ -400,7 +400,7 @@ func TestTheFilmIsDone(t *testing.T) {
 // Other work after it says nothing of the film, unless the agent goes back to it.
 func TestOtherWorkAfterAFilm(t *testing.T) {
 	for run, done := range map[string]bool{"npm run build": true, "ffprobe 成片/演示.mp4": false, "ffprobe temp/takes/01.mp4": false} {
-		j := ago(t, 20, "录一段演示视频")
+		j := ago(t, 6, "录一段演示视频")
 		usual(j, handedOver)
 		j.next(time.Hour, "接下来把首页的按钮改成蓝色", run, "改好了。")
 		if got := len(j.find(0, nil)) > 0; got != done {
@@ -408,7 +408,7 @@ func TestOtherWorkAfterAFilm(t *testing.T) {
 		}
 	}
 	// A new job of many words is about how to record the next one.
-	j := ago(t, 20, "录一段演示视频")
+	j := ago(t, 6, "录一段演示视频")
 	usual(j, handedOver)
 	j.next(later, "录像清单第二版。\n"+strings.Repeat("每段录像 60 帧，画面底部显示按键，原始录像都要保留。\n", 60), "", "好的。")
 	if len(j.find(0, nil)) == 0 {
@@ -429,15 +429,15 @@ func TestAWordInAnotherSession(t *testing.T) {
 		"我来讲课，你录屏":                                  true,
 		"原始录像都留着":                                   false, // of whatever there is
 	} {
-		j := ago(t, 20, "录一段演示视频")
+		j := ago(t, 6, "录一段演示视频")
 		usual(j, handedOver)
-		j.other(5*later, said, "", "好的。")
+		j.other(3*later, said, "", "好的。")
 		if got := len(j.find(0, nil, j.more...)) > 0; got != done {
 			t.Errorf("%q: listed %v", said, got)
 		}
 	}
 	// "A first version" is said of a film of another session.
-	j := ago(t, 20, "录一段演示视频")
+	j := ago(t, 6, "录一段演示视频")
 	usual(j, handedOver)
 	j.other(0, "写一份方案", "", "初稿写好了。")
 	if len(j.find(0, nil, j.more...)) == 0 {

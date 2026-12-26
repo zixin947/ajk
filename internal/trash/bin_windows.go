@@ -18,6 +18,21 @@ import (
 // ErrDestroyed says that the system deleted something for good instead.
 var ErrDestroyed = errors.New("系统没有放进回收站，已经直接删除")
 
+// never is a reason the user cannot do anything about.
+type never string
+
+func (n never) Error() string { return string(n) }
+
+// Never says that the recycle bin cannot take what is at a path.
+func Never(path string) bool {
+	err := reaches(path)
+	if err == nil {
+		err = fits(path)
+	}
+	var n never
+	return errors.As(err, &n)
+}
+
 // longest is how many characters the path of a file may have. With one more
 // anywhere below a folder, the shell deletes all of it and reports success.
 const longest = 259
@@ -31,7 +46,7 @@ func fits(path string) error {
 			return err
 		}
 		if len(utf16.Encode([]rune(p))) > longest {
-			return errors.New("里面有太长的路径，回收站收不下")
+			return never("里面有太长的路径，回收站收不下")
 		}
 		if d.Type().IsRegular() {
 			i, err := d.Info()
@@ -56,7 +71,7 @@ func fits(path string) error {
 	}
 	var buf [64]uint16
 	if err := windows.GetVolumeNameForVolumeMountPoint(drive, &buf[0], uint32(len(buf))); err != nil {
-		return errors.New("这个位置没有回收站")
+		return never("这个位置没有回收站")
 	}
 	_, id, _ := strings.Cut(strings.TrimSuffix(windows.UTF16ToString(buf[:]), `\`), "Volume")
 	settings := `Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\` + id

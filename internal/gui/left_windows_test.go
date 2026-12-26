@@ -205,8 +205,8 @@ func TestWindowsListsTellEachOther(t *testing.T) {
 	one, two := lists(nil)
 	one.show(report())
 	two.show(report())
-	one.after([]string{`J:\p\temp`}, nil)
-	two.after([]string{`J:\p\y`}, []string{`J:\p\first`})
+	one.other.forget([]string{`J:\p\temp`}, nil)
+	two.other.forget([]string{`J:\p\y`}, []string{`J:\p\first`})
 	if a, b := ids(one), ids(&two.deep); !slices.Equal(a, []string{"gone", "inside", "holds", "relies", "beside"}) || !slices.Equal(b, []string{"stays", "shares"}) {
 		t.Error(a, b)
 	}

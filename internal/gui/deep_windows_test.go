@@ -117,7 +117,7 @@ func TestWindowsDeepCheck(t *testing.T) {
 	ask("POST", "/api/deep/clean", pick(id, "unknown", "path"), 409)
 	ask("POST", "/api/deep/clean", pick(id, unit, "both"), 409)
 
-	paths, _ := deepOptions()
+	paths, _ := dupes.Settings()
 	release, err := clean.Lock(paths.Paths)
 	if err != nil {
 		t.Fatal(err)

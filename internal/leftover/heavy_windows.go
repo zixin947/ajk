@@ -6,9 +6,7 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -29,8 +27,8 @@ const (
 	overlap    = 4 << 10
 )
 
-// edited says that a program keeps a work in a file, and the parts elsewhere.
-func edited(name string) bool {
+// Edited says that a program keeps a work in a file, and the parts elsewhere.
+func Edited(name string) bool {
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".aep", ".aepx", ".aet", ".prproj", ".kdenlive", ".mlt", ".fcpxml", ".otio", ".edl", ".veg", ".vegas", ".drp", ".wfp", ".osp",
 		".blend", ".blend1", ".c4d", ".max", ".ma", ".mb", ".hip", ".hiplc", ".mtl", ".fbx", ".gltf", ".usda", ".spp", ".sbs",
@@ -58,8 +56,9 @@ func figure(name string) bool { return strings.EqualFold(filepath.Ext(name), ".f
 type sought map[string][]*node
 
 // heavy looks into these files for what would be listed, and for all of some
-// size in it. It says whether anything was named.
-func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, err error) {
+// size in it. It says whether anything was named, and which files it could not
+// read.
+func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, blind []*node) {
 	names := sought{}
 	pictures := false
 	in := &woods{trees: []*tree{s.tree}}
@@ -80,7 +79,7 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, err error
 			return
 		}
 		text := (n.bytes > noteSize || n.late) && n.bytes <= heavyRoom && n.ages == 0 && (asks(n) || n.late)
-		if text || edited(n.name) && (pictures || !figure(n.name)) || linked(n.name) {
+		if text || Edited(n.name) && (pictures || !figure(n.name)) || linked(n.name) {
 			list = append(list, n)
 		}
 	})
@@ -90,7 +89,7 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, err error
 		if linked(n.name) {
 			return false
 		}
-		if edited(n.name) && !figure(n.name) {
+		if Edited(n.name) && !figure(n.name) {
 			works -= n.bytes
 			return false
 		}
@@ -98,7 +97,7 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, err error
 		return room < 0
 	})
 	if works < 0 {
-		return false, errors.New("工程文件太多")
+		return false, list[:1]
 	}
 	found := make([]map[*node]bool, len(list))
 	errs := make([]error, len(list))
@@ -116,12 +115,13 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, err error
 			}
 		}
 	}
-	return named, errors.Join(errs...)
+	return named, unread(list, errs)
 }
 
 // trail reads what a file leads to.
-func (s *scene) trail(ctx context.Context, names sought, n *node, found map[*node]bool) error {
-	f, err := os.Open(filepath.Join(s.root, n.path()))
+func (s *scene) trail(ctx context.Context, names sought, n *node, found map[*node]bool) (err error) {
+	defer Caught(&err)
+	f, err := s.open(n)
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (s *scene) trail(ctx context.Context, names sought, n *node, found map[*nod
 		b := buf[:have]
 		if !begun {
 			binary = bytes.IndexByte(b[:min(have, 4096)], 0) >= 0
-			if binary && !edited(n.name) && !bytes.HasPrefix(b, []byte{0xff, 0xfe}) {
+			if binary && !Edited(n.name) && !bytes.HasPrefix(b, []byte{0xff, 0xfe}) {
 				return nil // no text at all
 			}
 		}

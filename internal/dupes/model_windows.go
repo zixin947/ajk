@@ -2,6 +2,7 @@ package dupes
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -93,6 +94,18 @@ type Options struct {
 	known []scan.Item
 	given bool // known is complete, for tests
 	pause func()
+}
+
+// Settings are the options as this computer has them.
+func Settings() (o Options, err error) {
+	if o.Paths, err = appdir.Resolve(); err != nil {
+		return o, err
+	}
+	if o.Config, err = o.Paths.ReadConfig(); err != nil {
+		return o, err
+	}
+	o.Home, err = os.UserHomeDir()
+	return o, err
 }
 
 type file struct {

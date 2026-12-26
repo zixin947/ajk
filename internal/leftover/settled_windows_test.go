@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -29,7 +30,7 @@ func (m month) said(day int, ask, run, end string) {
 	m.next(0, ask, run, end)
 }
 
-func (m month) edited(day int, ask, file, end string) {
+func (m month) Edited(day int, ask, file, end string) {
 	m.began = m.at(day)
 	m.ask(ask)
 	if m.agent == "codex" {
@@ -48,6 +49,13 @@ func (m month) elsewhere(folder string, days ...int) {
 		k.run("npm run build")
 		k.end("改好了。")
 		m.more = append(m.more, k.sessions()...)
+	}
+}
+
+// away is work on another project.
+func (m month) away(days ...int) {
+	for _, d := range days {
+		m.asked(d, m.t.TempDir(), "加个登录页", "npm run build", "加好了。")
 	}
 }
 
@@ -83,7 +91,19 @@ func TestThreeDaysOfWork(t *testing.T) {
 		{"for three days", 11, ticked, 3, func(m month) { m.spoke(7); m.said(8, "看看第二段多长", again_, "三秒。"); m.spoke(9, 10, 11) }},
 		{"two days after a journey", 8, listed, 2, func(m month) { m.spoke(7, 8) }},
 		{"three days after a journey", 9, ticked, 3, func(m month) { m.spoke(7, 8, 9) }},
-		{"nobody came back", 28, listed, 0, func(m month) {}},
+		{"nobody came back yet", 7, listed, 0, func(m month) {}},
+		{"nobody came back for a week", 8, ticked, 0, func(m month) {}},
+		{"left for another project", 8, ticked, 0, func(m month) { m.away(3, 4, 5) }},
+		{"not for a week yet", 7, listed, 0, func(m month) { m.away(2, 3, 4, 5, 6, 7) }},
+		{"a day of work, and a week of nothing", 9, ticked, 1, func(m month) { m.spoke(2) }},
+		{"a day of work, and not quite a week", 8, listed, 1, func(m month) { m.spoke(2) }},
+		{"back from a long journey", 15, listed, 1, func(m month) { m.spoke(15) }},
+		{"used once more", 9, hidden, 0, func(m month) { m.said(3, "看看第二段多长", again_, "三秒。") }},
+		{"and then left alone", 10, ticked, 0, func(m month) { m.said(3, "看看第二段多长", again_, "三秒。") }},
+		{"a wish nobody came back to", 10, ticked, 0, func(m month) { m.said(3, "第二段视频再快一点", "", "要快多少？") }},
+		{"put off, and left for a week", 10, listed, 0, func(m month) { m.said(3, "这个视频下周再剪一版竖的", "", "好的。") }},
+		{"put off a while ago", 9, hidden, 0, func(m month) { m.said(3, "这个视频下周再剪一版竖的", "", "好的。") }},
+		{"to be kept for ever", 28, hidden, 0, func(m month) { m.said(3, "录屏帮我留着", "", "好的。") }},
 		{"many words on one day", 7, listed, 1, func(m month) { m.spoke(7, 7, 7, 7) }},
 		{"new conversations about the same project", 9, ticked, 3, func(m month) { m.elsewhere("", 7, 8, 9) }},
 		{"one of them in the folder of another film", 9, listed, 2, func(m month) { m.elsewhere("", 7, 8); m.elsewhere("第二部", 9) }},
@@ -139,7 +159,7 @@ func TestThreeDaysOfWork(t *testing.T) {
 		{"and changed", 6, listed, 2, func(m month) {
 			m.write(`temp\cut.py`, "import os\nos.system('ffprobe temp/takes/02.mp4')\n")
 			m.spoke(2, 3)
-			m.edited(4, "前面那块短一点", `temp\cut.py`, "改好了，还没有跑。")
+			m.Edited(4, "前面那块短一点", `temp\cut.py`, "改好了，还没有跑。")
 			m.spoke(5, 6)
 		}},
 		{"other work, and few words", 4, ticked, 3, func(m month) {
@@ -191,19 +211,50 @@ func TestWhatDoesNotCount(t *testing.T) {
 		}
 		m.more[i].Path = helper
 	}
-	ticks := func() map[string]bool {
+	ticks := func(day int) map[string]bool {
 		out := map[string]bool{}
-		for _, l := range m.job.find(0, nil, m.more...) {
+		for _, l := range m.job.find(time.Until(m.at(day)), nil, m.more...) {
 			out[filepath.Base(l.Path)] = l.Tick
 		}
 		return out
 	}
-	if got := ticks(); len(got) != 2 || got["takes"] || got["sdk.zip"] {
+	if got := ticks(7); len(got) != 2 || got["takes"] || got["sdk.zip"] {
 		t.Errorf("a helper counts: %v", got)
 	}
 	m.spoke(7, 8, 9)
-	if got := ticks(); len(got) != 2 || !got["takes"] || got["sdk.zip"] {
+	if got := ticks(10); len(got) != 2 || !got["takes"] || got["sdk.zip"] {
 		t.Errorf("after three days: %v", got)
+	}
+}
+
+// Takes no film came of are listed once nobody came back to them, and
+// never ticked: they may be the only ones.
+func TestTakesOfNoFilm(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		look int
+		want bool
+		do   func(m month)
+	}{
+		{"for some days", 7, false, func(m month) { m.end("先录到这里。") }},
+		{"for a week", 8, true, func(m month) { m.end("先录到这里。") }},
+		{"but the project does", 25, false, func(m month) { m.end("先录到这里。"); m.spoke(5, 10, 15, 20, 24) }},
+		{"they were what was asked for", 25, false, func(m month) { m.end("六段视频都在 `temp/takes`。") }},
+		{"to be cut later", 25, true, func(m month) { m.end("六段视频都在 `temp/takes`，明天再剪。") }},
+		{"to be kept", 25, false, func(m month) { m.end("先录到这里。"); m.said(2, "录的都留着", "", "好的。") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := filmed(t, "claudecode")
+			m.gone(`成片\演示.mp4`)
+			m.began, m.lines = m.first, nil
+			m.ask("录一段演示视频")
+			m.run(m.takesIn(`temp\takes`, 6, 3))
+			c.do(m)
+			found := m.find(time.Until(m.at(c.look).Add(6*time.Hour)), nil, m.more...)
+			if len(found) != 0 != c.want || c.want && (found[0].Tick || !slices.Contains(found[0].Signs, "undone")) {
+				t.Errorf("%+v", found)
+			}
+		})
 	}
 }
 

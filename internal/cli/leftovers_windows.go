@@ -15,10 +15,10 @@ import (
 )
 
 var signWords = map[string]string{
-	"film": "成片已经做好，这是做它用过的录制片段或画面", "redo": "删了只能重新录制或重新生成",
-	"download": "AI 下载的安装包或压缩包", "build": "编译时生成的", "tool": "AI 装来用的工具",
-	"newer": "后来又做了新的一份", "trial": "试做或检查时留下的", "old": "放在旧版本里", "temp": "在临时文件夹里",
-	"untold": "交付时没提到", "unneeded": "没有文件提到它", "unused": "后来没再用过",
+	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "dropped": "项目放下了",
+	"download": "下载的安装包", "build": "编译产物", "tool": "装来用的工具",
+	"newer": "有更新的一份", "trial": "试做的", "old": "旧版本", "temp": "临时文件",
+	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",
 }
 
 // runLeftovers scans as ajk scan does, and lists what agents left behind in the
@@ -49,26 +49,33 @@ func runLeftovers(args []string, in io.Reader, terminal bool, out, errs io.Write
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(errs, err); return 1 }
-	o, err := dupeOptions()
+	o, err := dupes.Settings()
 	if err != nil {
 		return fail(err)
+	}
+	for _, r := range roots {
+		if _, err := dupes.Whereabouts(o.Home, r); err != nil {
+			return fail(fmt.Errorf("%w: %s", err, r))
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	result := scan.RunWithDiscovery(o.Home, o.Config, nil, true)
-	places, items := roots, result.Items
+	places, items, warnings := roots, result.Items, result.Warnings
 	if len(places) == 0 {
 		for _, r := range result.Found {
 			places = append(places, r.Path)
 		}
 	} else {
 		// Only a scan of all projects brings the sessions with it.
-		items = append(items, scan.RunWithDiscovery(o.Home, o.Config, roots, false).Items...)
+		of := scan.RunWithDiscovery(o.Home, o.Config, roots, false)
+		items, warnings = append(items, of.Items...), append(warnings, of.Warnings...)
 	}
 	report, err := dupes.Behind(ctx, o, places, items)
 	if err != nil {
 		return fail(err)
 	}
+	report.Warnings = append(report.Warnings, warnings...)
 	if len(picks) == 0 {
 		return showReport(report, *machine, printLeftovers, out, errs)
 	}
@@ -84,7 +91,7 @@ func printNamed(out io.Writer, n int, names []string) {
 	if n > len(names) {
 		more = fmt.Sprintf(" 等 %d 处", n)
 	}
-	fmt.Fprintf(out, "  %s%s 写着它的路径，清理后那里会找不到它\n", strings.Join(names, "、"), more)
+	fmt.Fprintf(out, "  %s%s 提到它\n", strings.Join(names, "、"), more)
 }
 
 func printLeftovers(r *dupes.Report, out io.Writer) {
@@ -97,7 +104,7 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 		fmt.Fprintf(out, "%s %s \"%s\"\n", u.ID, formatSize(u.Bytes), u.Path)
 		printNamed(out, u.Mentioned, u.Mentions)
 		if u.Why != dupes.Left {
-			fmt.Fprintf(out, "  多出来的一份，%s\n  另一份留着 \"%s\"\n", whys[u.Why], u.Keep)
+			fmt.Fprintf(out, "  重复，另一份留着 \"%s\"\n", u.Keep)
 			continue
 		}
 		var why []string
@@ -106,18 +113,14 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 				why = append(why, w)
 			}
 		}
-		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
 		if u.Since != nil {
-			after := "还没用过这个项目的对话"
-			if u.Days > 0 {
-				after = fmt.Sprintf("有 %d 天用过这个项目的对话，都没再用到它", u.Days)
-			}
-			fmt.Fprintf(out, "  最后用到或提到是 %s，之后%s\n", u.Since.Local().Format("2006-01-02"), after)
+			why = append(why, fmt.Sprintf("%d 天没用，最后用到 %s", u.Days, u.Since.Local().Format("2006-01-02")))
 		}
+		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
 	}
 	if len(r.Units) == 0 {
 		fmt.Fprintln(out, "没有发现 AI 干完活留下的东西")
 		return
 	}
-	fmt.Fprintf(out, "\n共 %d 项，%s。这是对照文件和对话判断的，可能看错，请先看一眼再用 --id 移入回收站。\n", len(r.Units), formatSize(sum))
+	fmt.Fprintf(out, "\n共 %d 项，%s。AJK 可能看错，先看一眼，再用 --id 移入回收站。\n", len(r.Units), formatSize(sum))
 }

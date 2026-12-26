@@ -1,0 +1,706 @@
+package leftover
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/zixin947/ajk/internal/testenv"
+)
+
+// plot is a project in mind only. Ten days ago an agent recorded three takes and
+// made a film of them in one turn, and the user went on with it for five days.
+// Every test changes one thing, and only that may make the difference.
+type plot struct {
+	*scene
+	takes, film *node
+	began, now  int64
+}
+
+const minute = int64(60)
+
+func newPlot() *plot {
+	p := &plot{scene: &scene{tree: &tree{root: `C:\p`, low: "c:/p/", top: &node{name: "p", dir: true}}, homes: map[int]string{1: "c:/p/"}}, began: 1_800_000_000}
+	p.now = p.began + 10*day
+	for i := range 3 {
+		p.put(fmt.Sprintf("temp/takes/0%d.mp4", i+1), 100e6, p.began+minute*int64(1+i))
+	}
+	p.takes = p.top.down("temp/takes")
+	p.takes.said = []mention{{voice: command, session: 1, at: p.began + minute, exact: true}}
+	p.film = p.put("成片/a.mp4", 90e6, p.began+20*minute)
+	p.film.said = []mention{{voice: command, session: 1, at: p.began + 20*minute, exact: true}, {voice: shared, session: 1, at: p.began + 29*minute, exact: true}, {voice: final, session: 1, at: p.began + 29*minute, exact: true}}
+	p.turns = []span{{from: p.began, to: p.began + 30*minute, by: 1}}
+	for d := range int64(5) {
+		p.words = append(p.words, remark{span: span{from: p.began + (d+1)*day, to: p.began + (d+1)*day + minute, by: 1}, there: true})
+	}
+	return p
+}
+
+// put adds a file an agent made, with the folders it is in.
+func (p *plot) put(path string, bytes, born int64) *node {
+	in := p.top
+	parts := strings.Split(path, "/")
+	for i, name := range parts {
+		k := in.kids[name]
+		if k == nil {
+			k = &node{name: name, parent: in, dir: i < len(parts)-1, born: born}
+			if in.kids == nil {
+				in.kids = map[string]*node{}
+			}
+			in.kids[name] = k
+		}
+		in = k
+	}
+	for d := in; d != nil; d = d.parent {
+		if d.files == 0 || born < d.first {
+			d.first = born
+		}
+		d.bytes, d.files, d.made = d.bytes+bytes, d.files+1, d.made+bytes
+		d.last, d.write = max(d.last, born), max(d.write, born)
+		d.kinds[kindOf(in.name)] += bytes
+	}
+	return in
+}
+
+// at is some time of a day, in minutes, counted from when it began.
+func (p *plot) at(days, minutes int64) int64 { return p.began + days*day + minutes*minute }
+
+func (p *plot) say(w remark) { p.words = append(p.words, w) }
+
+// said is something the user said to a session, that took a minute.
+func (p *plot) said(by int, at int64) remark {
+	return remark{span: span{from: at, to: at + minute, by: by}, asks: true, there: true}
+}
+
+func (p *plot) uses(at int64, by int) {
+	p.takes.uses = append(p.takes.uses, use{at: at, by: by, sure: true})
+}
+
+func (p *plot) script(m mention) *node {
+	k := p.put("make.py", 100, p.began)
+	k.said = append(k.said, m)
+	p.ties = append(p.ties, tie{k, p.takes.kids["01.mp4"]})
+	return k
+}
+
+// filmed makes the film in a second turn, some minutes after the first began.
+func (p *plot) filmed(minutes int64) {
+	at := p.at(0, minutes)
+	p.turns = append(p.turns, span{from: at - 10*minute, to: at + 20*minute, by: 1})
+	p.film.born, p.film.write = at, at
+	for i := range p.film.said {
+		p.film.said[i].at = at + minute
+	}
+}
+
+func (p *plot) result() string {
+	c, ok := p.served(p.takes, p.films(), p.now)
+	switch {
+	case !ok:
+		return "hidden"
+	case c.undone:
+		return "undone"
+	case c.enough:
+		return "ticked"
+	}
+	return "listed"
+}
+
+func TestOneThingAtATime(t *testing.T) {
+	testenv.Home(t)
+	for _, c := range []struct {
+		name, want string
+		do         func(p *plot)
+	}{
+		{"as it was", "ticked", func(p *plot) {}},
+		{"two days later", "listed", func(p *plot) { p.now = p.at(2, 60) }},
+		{"five hours later", "hidden", func(p *plot) { p.now = p.at(0, 5*60) }},
+
+		// What they are.
+		{"a report shows one", "hidden", func(p *plot) { p.takes.cited = 1 }},
+		{"something else names one", "hidden", func(p *plot) { p.takes.away = 1 }},
+		{"an agent spoke of it just now", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.now - 30*minute})
+		}},
+		{"or a while ago", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.now - 90*minute})
+		}},
+		{"the user told of it", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(1, 0), user: true})
+		}},
+		{"only the agent did, at work", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.at(1, 0), user: true})
+		}},
+		{"the user told of it to make room", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(5, 0), user: true})
+			p.words[4].tidies = true
+		}},
+
+		// Which film came of them.
+		{"the film was there before them", "hidden", func(p *plot) {
+			p.turns[0].from = p.at(0, -60)
+			p.film.born, p.film.write = p.at(0, -10), p.at(0, -10)
+		}},
+		{"the film was there before these small pictures", "hidden", func(p *plot) {
+			p.turns[0].from = p.at(0, -60)
+			p.film.born, p.film.write = p.at(0, -10), p.at(0, -10)
+			for i := range 20 {
+				p.put(fmt.Sprintf("temp/looks/%02d.png", i), 9e5, p.at(0, 1))
+			}
+			said := p.takes.said
+			p.takes = p.top.down("temp/looks")
+			p.takes.said = said
+		}},
+		{"or came of them", "ticked", func(p *plot) {
+			for i := range 20 {
+				p.put(fmt.Sprintf("temp/looks/%02d.png", i), 9e5, p.at(0, 1))
+			}
+			said := p.takes.said
+			p.takes = p.top.down("temp/looks")
+			p.takes.said = said
+		}},
+		{"it came a turn later, with a use of them", "ticked", func(p *plot) {
+			p.filmed(70)
+			p.takes.said = append(p.takes.said, mention{voice: command, session: 1, at: p.at(0, 65)})
+		}},
+		{"it came a turn later, without one", "hidden", func(p *plot) {
+			p.filmed(70)
+		}},
+		{"it came a turn later, and another one used them", "hidden", func(p *plot) {
+			p.filmed(70)
+			p.takes.said = append(p.takes.said, mention{voice: command, session: 2, at: p.at(0, 65)})
+		}},
+		{"nobody told of the film at work", "hidden", func(p *plot) {
+			p.film.said = []mention{{voice: shared, session: 1, at: p.at(0, 29), exact: true}}
+		}},
+		{"it is a sample", "hidden", func(p *plot) { w := p.said(1, p.at(0, 0)); w.waits = true; p.say(w) }},
+		{"a sample of another one", "ticked", func(p *plot) { w := p.said(2, p.at(0, 0)); w.waits = true; p.say(w) }},
+		{"the film is a trifle", "hidden", func(p *plot) { p.film.bytes = 2e6 }},
+		{"it is only a folder of that name", "hidden", func(p *plot) { p.film.dir = true }},
+		{"the film is in the folder for passing files", "hidden", func(p *plot) {
+			f := p.put("temp/a.mp4", 90e6, p.at(0, 20))
+			f.said, p.film.said = p.film.said, nil
+		}},
+		{"it is called like one", "ticked", func(p *plot) { p.film.name = "temp.mp4" }},
+
+		// More was to come.
+		{"one more take", "hidden", func(p *plot) { p.oneMore() }},
+		{"one more small picture", "ticked", func(p *plot) { p.put("temp/takes/look.png", 50e3, p.at(0, 25)) }},
+		{"a folder that came later", "ticked", func(p *plot) {
+			p.put("temp/takes/more/04.mp4", 50e6, p.at(0, 3)).parent.born = p.at(0, 25)
+		}},
+		{"more is to come, and the project was dropped", "undone", func(p *plot) {
+			p.oneMore()
+			p.now = p.at(5, 0) + forgotten + 1
+		}},
+		{"put off", "hidden", func(p *plot) { w := p.said(1, p.at(1, 60)); w.waits, w.speaks = true, true; p.say(w) }},
+		{"something else is put off", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.waits, w.job = true, true; p.say(w) }},
+
+		// Somebody wants them.
+		{"they were handed over", "hidden", func(p *plot) { p.takes.gifts = []span{{from: p.at(0, 0), to: p.at(0, 30), by: 1}} }},
+		{"the folder they are in was", "hidden", func(p *plot) { p.takes.parent.gifts = []span{{from: p.at(0, 0), to: p.at(0, 30), by: 1}} }},
+		{"something else had that name before", "ticked", func(p *plot) { p.takes.gifts = []span{{from: p.at(-2, 0), to: p.at(-2, 30), by: 1}} }},
+		{"by one that had no part in it", "ticked", func(p *plot) { p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}} }},
+		{"by one that was asked for a film", "hidden", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			w := p.said(2, p.at(1, 0))
+			w.speaks, w.to = true, p.at(1, 30)
+			p.say(w)
+		}},
+		{"by one while another was asked for a film", "ticked", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			w := p.said(3, p.at(1, 0))
+			w.speaks, w.to = true, p.at(1, 30)
+			p.say(w)
+		}},
+		{"by one that was asked for a film the day before", "ticked", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			w := p.said(2, p.at(0, 60))
+			w.speaks = true
+			p.say(w)
+		}},
+		{"by one that was asked for a film, with another to come", "hidden", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			w := p.said(2, p.at(1, 0))
+			w.speaks, w.waits, w.to = true, true, p.at(1, 30)
+			p.say(w)
+		}},
+		{"by one that was asked for something", "ticked", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			w := p.said(2, p.at(1, 0))
+			w.to = p.at(1, 30)
+			p.say(w)
+		}},
+		{"by one that itself spoke of films", "ticked", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 2}}
+			p.say(remark{span: span{from: p.at(1, 0), to: p.at(1, 30), by: 2}, speaks: true})
+		}},
+		{"handed over to make room", "ticked", func(p *plot) {
+			p.takes.gifts = []span{{from: p.at(5, 0), to: p.at(5, 1), by: 1}}
+			p.words[4].tidies = true
+		}},
+		{"handed over to be cut later", "ticked", func(p *plot) {
+			p.turns = append([]span{{from: p.at(0, -60), to: p.at(0, 5), by: 1}}, span{from: p.at(0, 8), to: p.at(0, 30), by: 1})
+			p.takes.said = append(p.takes.said, mention{voice: command, session: 1, at: p.at(0, 9)})
+			p.takes.gifts = []span{{from: p.at(0, 0), to: p.at(0, 5), by: 1}}
+			p.say(remark{span: span{from: p.at(0, 4), to: p.at(0, 4), by: 1}, waits: true})
+			p.words[len(p.words)-1].to = p.at(0, 5)
+		}},
+		{"a script takes all of the folder above", "hidden", func(p *plot) { p.takes.parent.aimed = true }},
+		{"the user named it by its path", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: user, session: 1, at: p.at(1, 0), plain: true})
+		}},
+		{"or by a word that may be it", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: user, session: 1, at: p.at(1, 0)})
+		}},
+		{"or to another one", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: user, session: 3, at: p.at(1, 0), plain: true})
+		}},
+		{"or to make room", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: user, session: 1, at: p.at(5, 0), plain: true})
+			p.words[4].tidies = true
+		}},
+		{"the user told of something in the folder above", "hidden", func(p *plot) {
+			p.takes.parent.said = append(p.takes.parent.said, mention{voice: shared, session: 1, at: p.at(1, 0), user: true})
+		}},
+		{"the agent did", "ticked", func(p *plot) {
+			p.takes.parent.said = append(p.takes.parent.said, mention{voice: shared, session: 1, at: p.at(1, 0)})
+		}},
+		{"an agent named it at work, by its path", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.at(1, 0), plain: true, user: true})
+		}},
+		{"what happens only once", "hidden", func(p *plot) { w := p.said(1, p.at(0, 0)); w.live = true; p.say(w) }},
+		{"later, and not of films", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.live, w.pleased = true, true; p.say(w) }},
+		{"later, and of films", "hidden", func(p *plot) {
+			w := p.said(1, p.at(1, 60))
+			w.live, w.speaks, w.pleased = true, true, true
+			p.say(w)
+		}},
+		{"to another one", "ticked", func(p *plot) { w := p.said(2, p.at(0, 0)); w.live = true; p.say(w) }},
+		{"the user keeps all of them", "hidden", func(p *plot) { p.spares = true }},
+		{"to be kept", "hidden", func(p *plot) { w := p.said(1, p.at(1, 60)); w.keeps, w.speaks = true, true; p.say(w) }},
+
+		// Somebody used them.
+		{"used on the third day", "listed", func(p *plot) { p.takes.uses = []use{{at: p.at(3, 0), by: 1}} }},
+		{"used on the second day", "ticked", func(p *plot) { p.takes.uses = []use{{at: p.at(2, 0), by: 1}} }},
+		{"for sure, on the third day", "hidden", func(p *plot) { p.uses(p.at(3, 0), 1) }},
+		{"for sure, and a film came of that", "listed", func(p *plot) {
+			p.uses(p.at(3, 0), 1)
+			p.film.write = p.at(3, 5)
+		}},
+		{"in the turn the film was made in", "listed", func(p *plot) { p.now = p.at(2, 60); p.uses(p.at(0, 28), 1) }},
+		{"while making room", "ticked", func(p *plot) { p.uses(p.at(5, 0), 1); p.words[4].tidies = true }},
+		{"while making room, for a film", "hidden", func(p *plot) {
+			p.makingRoom(span{from: p.at(5, 0), by: 1, works: [workCount]bool{render: true}})
+		}},
+		{"days after room was made", "hidden", func(p *plot) { p.uses(p.at(5, 0), 1); p.words[0].tidies = true }},
+		{"while making room, to copy them", "hidden", func(p *plot) { p.makingRoom(span{from: p.at(5, 0), by: 1, works: [workCount]bool{copying: true}}) }},
+		{"while making room, with some command", "ticked", func(p *plot) { p.makingRoom(span{from: p.at(5, 0), by: 1}) }},
+		{"while making room, and a film came later", "ticked", func(p *plot) {
+			p.makingRoom(span{from: p.at(5, 0) + 5, by: 1, works: [workCount]bool{render: true}})
+		}},
+		{"while making room, and another one made a film", "ticked", func(p *plot) {
+			p.makingRoom(span{from: p.at(5, 0), by: 2, works: [workCount]bool{render: true}})
+		}},
+		{"the folder above was used, all of it", "hidden", func(p *plot) {
+			p.takes.parent.uses = []use{{at: p.at(3, 0), by: 1, sure: true, all: true}}
+		}},
+		{"or something in there", "ticked", func(p *plot) { p.takes.parent.uses = []use{{at: p.at(3, 0), by: 1, sure: true}} }},
+
+		// A script that goes through them ran, or was changed.
+		{"written on the fourth day", "listed", func(p *plot) { p.script(mention{voice: wrote, session: 1, at: p.at(4, 0)}) }},
+		{"written before the film", "ticked", func(p *plot) { p.script(mention{voice: wrote, session: 1, at: p.at(0, 2)}) }},
+		{"written twice, the later one first", "listed", func(p *plot) {
+			p.script(mention{voice: wrote, session: 1, at: p.at(4, 0)}).said = append(p.top.kids["make.py"].said, mention{voice: wrote, session: 1, at: p.at(1, 0)})
+		}},
+		{"spoken of", "ticked", func(p *plot) { p.script(mention{voice: told, session: 1, at: p.at(4, 0)}) }},
+		{"spoken of, while something ran", "ticked", func(p *plot) {
+			p.script(mention{voice: told, session: 1, at: p.at(4, 0)})
+			p.runs = []span{{from: p.at(4, 0), by: 1}}
+		}},
+		{"written from another project", "ticked", func(p *plot) { p.script(mention{voice: wrote, session: 7, at: p.at(4, 0)}) }},
+		{"written to make room", "ticked", func(p *plot) {
+			p.script(mention{voice: wrote, session: 1, at: p.at(4, 0)})
+			p.words[3].tidies = true
+		}},
+		{"run", "listed", func(p *plot) {
+			p.script(mention{voice: command, session: 1, at: p.at(4, 0)})
+			p.runs = []span{{from: p.at(4, 0), by: 1}}
+		}},
+		{"looked at", "ticked", func(p *plot) {
+			p.script(mention{voice: command, session: 1, at: p.at(4, 0)})
+			p.runs = []span{{from: p.at(4, 0), by: 1, idle: true}}
+		}},
+		{"while another one ran something", "ticked", func(p *plot) {
+			p.script(mention{voice: command, session: 1, at: p.at(4, 0)})
+			p.runs = []span{{from: p.at(4, 0), by: 2}, {from: p.at(3, 0), by: 1}}
+		}},
+		{"by one that is run by another", "listed", func(p *plot) {
+			k := p.script(mention{voice: told, session: 1, at: p.at(4, 0)})
+			all := p.put("all.cmd", 100, p.began)
+			all.said = []mention{{voice: wrote, session: 1, at: p.at(4, 0)}}
+			p.ties = append(p.ties, tie{all, k})
+		}},
+		{"by one that goes through the folder above", "listed", func(p *plot) {
+			k := p.put("all.py", 100, p.began)
+			k.said = []mention{{voice: wrote, session: 1, at: p.at(4, 0)}}
+			p.roams = []tie{{k, p.takes.parent}}
+		}},
+		{"by one that goes through the project", "ticked", func(p *plot) {
+			k := p.put("all.py", 100, p.began)
+			k.said = []mention{{voice: wrote, session: 1, at: p.at(4, 0)}}
+			p.roams = []tie{{k, p.top}}
+		}},
+		{"by one that goes through another folder", "ticked", func(p *plot) {
+			k := p.put("all.py", 100, p.began)
+			k.said = []mention{{voice: wrote, session: 1, at: p.at(4, 0)}}
+			p.roams = []tie{{k, p.film.parent}}
+			p.ties = []tie{{k, p.film}}
+		}},
+
+		// What was said of the film.
+		{"more of it, on the third day", "hidden", func(p *plot) { w := p.said(1, p.at(3, 60)); w.speaks = true; p.say(w) }},
+		{"more of it, on the first", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.speaks = true; p.say(w) }},
+		{"nobody can tell, just now", "hidden", func(p *plot) { p.say(p.said(1, p.now-30*minute)) }},
+		{"nobody can tell, two hours ago", "listed", func(p *plot) { p.say(p.said(1, p.now-120*minute)) }},
+		{"a hint, just now", "listed", func(p *plot) {
+			w := p.said(1, p.now-30*minute)
+			w.sounds, w.looked = true, true
+			p.say(w)
+			p.runs = []span{{from: w.from, by: 1}}
+		}},
+
+		// Days that count.
+		{"two days with the same agent", "listed", func(p *plot) { p.left(6 * day) }},
+		{"and two in another conversation there", "ticked", func(p *plot) { p.other("c:/p/") }},
+		{"opened in the folder above", "ticked", func(p *plot) { p.other("c:/p/temp/") }},
+		{"opened further down", "ticked", func(p *plot) { p.other("c:/p/temp/takes/x/") }},
+		{"opened next to it", "listed", func(p *plot) { p.other("c:/p/web/") }},
+		{"opened in another project", "listed", func(p *plot) { p.other("c:/q/") }},
+		{"opened above the project", "listed", func(p *plot) { p.other("c:/") }},
+		{"still to come", "listed", func(p *plot) { p.other("c:/p/"); p.now = p.at(2, 60) }},
+		{"nobody was there", "listed", func(p *plot) {
+			p.words[3].there, p.words[4].there, p.words[2].there = false, false, false
+			p.now = p.at(8, 0)
+		}},
+		{"a maker opened elsewhere", "ticked", func(p *plot) { p.homes[1], p.now = "", p.at(6, 0) }},
+
+		// Or nobody came back.
+		{"two days, and a week of nothing", "ticked", func(p *plot) { p.left(forgotten) }},
+		{"not quite a week", "listed", func(p *plot) { p.left(forgotten - 1) }},
+		{"another take, and a week of nothing", "undone", func(p *plot) { p.oneMore(); p.left(forgotten) }},
+		{"another take, and not quite a week", "hidden", func(p *plot) { p.oneMore(); p.left(forgotten - 1) }},
+	} {
+		p := newPlot()
+		if c.do(p); p.result() != c.want {
+			t.Errorf("%s: %s, want %s", c.name, p.result(), c.want)
+		}
+	}
+}
+
+// makingRoom has the user ask for room on the last day, when a command used the
+// takes. ran is what else is known of that time.
+func (p *plot) makingRoom(ran span) {
+	p.uses(p.at(5, 0), 1)
+	p.words[4].tidies = true
+	p.runs = []span{ran}
+}
+
+// left leaves two of the days of work, and looks some time after the last.
+func (p *plot) left(after int64) {
+	p.words = p.words[:2]
+	p.now = p.at(2, 0) + after
+}
+
+// oneMore is a take from after the film.
+func (p *plot) oneMore() { p.put("temp/takes/04.mp4", 50e6, p.at(0, 25)) }
+
+// other leaves two of the days of work, and gives two more to a conversation that
+// was opened in a folder.
+func (p *plot) other(home string) {
+	p.left(6 * day)
+	p.homes[2] = home
+	for d := range int64(2) {
+		w := p.said(2, p.at(4+d, 0))
+		w.asks = false
+		p.say(w)
+	}
+}
+
+func TestWhatAMessageHasToDoWithAFilm(t *testing.T) {
+	testenv.Home(t)
+	const ran, edited, looksAtFilm, usesTakes, looksAtScript, madeAnew, elsewhereToo = 1, 2, 4, 8, 16, 32, 64
+	for _, c := range []struct {
+		name string
+		by   int
+		w    remark
+		then int // what the agent did
+		want bearing
+	}{
+		{"cut it anew", 1, remark{speaks: true}, 0, wished},
+		{"the same, and it did", 1, remark{speaks: true}, madeAnew, hinted},
+		{"the same, and it only answered", 1, remark{speaks: true, learns: true}, 0, wished},
+		{"praise", 1, remark{speaks: true, pleased: true}, 0, apart},
+		{"to make room", 1, remark{speaks: true, tidies: true}, 0, apart},
+		{"a new job", 1, remark{speaks: true, job: true}, 0, hinted},
+		{"a new job without films", 1, remark{job: true}, 0, apart},
+		{"no words of films, and nothing was done", 1, remark{}, 0, doubted},
+		{"it only looked around", 1, remark{looked: true}, 0, apart},
+		{"it only looked around, for a change", 1, remark{looked: true, alters: true}, 0, doubted},
+		{"it only looked around, and asked", 1, remark{looked: true, back: true}, 0, doubted},
+		{"a question that has its answer", 1, remark{learns: true}, 0, apart},
+		{"other work", 1, remark{alters: true}, ran, apart},
+		{"other work, by hand", 1, remark{alters: true}, edited, apart},
+		{"other work, of another one", 1, remark{alters: true}, ran | elsewhereToo, doubted},
+		{"other work, and the music", 1, remark{sounds: true}, ran, hinted},
+		{"other work, with the film", 1, remark{}, ran | looksAtFilm, wished},
+		{"with the film, of another one", 1, remark{}, ran | looksAtFilm | elsewhereToo, doubted},
+		{"other work, with the takes", 1, remark{}, ran | usesTakes, wished},
+		{"with the takes, of another one", 1, remark{}, ran | usesTakes | elsewhereToo, doubted},
+		{"a question that names it, and has its answer", 1, remark{text: "春游记怎么样", learns: true}, 0, apart},
+		{"other work, on the script", 1, remark{}, ran | looksAtScript, doubted},
+		{"on the script, of another one", 1, remark{looked: true}, looksAtScript | elsewhereToo, apart},
+		{"in so many words", 1, remark{filmed: true}, ran, doubted},
+		{"elsewhere, about something from before", 2, remark{filmed: true, speaks: true, text: "把上次的视频改一下"}, 0, wished},
+		{"elsewhere, about some film", 2, remark{filmed: true, speaks: true, text: "做个视频"}, 0, hinted},
+		{"elsewhere, about some film, and made it", 2, remark{filmed: true, speaks: true, text: "做个视频"}, ran, apart},
+		{"elsewhere, by its name", 2, remark{speaks: true, text: "剪一下春游记"}, 0, wished},
+		{"elsewhere, by its name alone", 2, remark{text: "春游记怎么样"}, 0, hinted},
+		{"elsewhere, something else", 2, remark{text: "天气怎么样"}, 0, apart},
+	} {
+		p := newPlot()
+		p.film.name = "春游记.mp4"
+		k := p.script(mention{voice: wrote, session: 1, at: p.at(0, 2)})
+		cut := p.cut(p.takes, p.films())
+		w := c.w
+		w.span, w.asks = span{from: p.at(2, 0), to: p.at(2, 10), by: c.by}, true
+		by, at := c.by, p.at(2, 5)
+		if c.then&elsewhereToo != 0 {
+			by = 3
+		}
+		if c.then&ran != 0 {
+			p.runs = append(p.runs, span{from: at, by: by}, span{from: at, by: c.by, idle: true}, span{from: p.at(3, 0), by: c.by})
+		}
+		if c.then&edited != 0 {
+			p.edits = append(p.edits, span{from: at, by: by})
+		}
+		if c.then&looksAtFilm != 0 {
+			p.film.said = append(p.film.said, mention{voice: told, session: by, at: at}, mention{voice: user, session: c.by, at: at}, mention{voice: told, session: c.by, at: p.at(3, 0)})
+		}
+		if c.then&usesTakes != 0 {
+			cut.used = append(cut.used, span{from: at, by: by}, span{from: at, by: 3}, span{from: p.at(3, 0), by: c.by})
+		}
+		if c.then&looksAtScript != 0 {
+			k.said = append(k.said, mention{voice: told, session: by, at: at}, mention{voice: user, session: c.by, at: at}, mention{voice: told, session: c.by, at: p.at(3, 0)})
+		}
+		if c.then&madeAnew != 0 {
+			p.film.write = at
+		}
+		if got := p.bears(cut, w); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+		// Before the film was there, it was about how to make it.
+		if w.from = p.at(0, 30); p.bears(cut, w) != apart {
+			t.Errorf("%s, before the film: %d", c.name, p.bears(cut, w))
+		}
+		if w.from, w.asks = p.at(2, 0), false; p.bears(cut, w) != apart {
+			t.Errorf("%s, by nobody: %d", c.name, p.bears(cut, w))
+		}
+	}
+}
+
+func TestSmallRules(t *testing.T) {
+	testenv.Home(t)
+	is := func(what string, got, want bool) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: %v", what, got)
+		}
+	}
+	dir := func(name string, bytes int64) *node { return &node{name: name, dir: true, bytes: bytes} }
+	file := func(name string, bytes int64) *node { return &node{name: name, bytes: bytes} }
+	for name, c := range map[string]struct {
+		kids []*node
+		want bool
+	}{
+		"a folder and something loose":   {[]*node{dir("a", 2e6), file("b", 1e5)}, true},
+		"a small folder":                 {[]*node{dir("a", 5e5), file("b", 1e5)}, false},
+		"a trifle":                       {[]*node{dir("a", 2e6), file("b", 1e4)}, false},
+		"only folders":                   {[]*node{dir("a", 2e6), dir("b", 1e5)}, false},
+		"only files":                     {[]*node{file("a", 2e6), file("b", 2e6)}, false},
+		"only what was made last, alone": {nil, false},
+	} {
+		n := &node{kids: map[string]*node{}}
+		for _, k := range c.kids {
+			n.kids[k.name] = k
+		}
+		is(name, n.mixed(), c.want)
+	}
+	is("what was made last", (&node{lately: true}).mixed(), true)
+
+	top := dir("p", 0)
+	for name, c := range map[string]struct {
+		n    *node
+		want bool
+	}{
+		"in English, however long":   {dir("temp-recordings-of-monday", 0), true},
+		"in Chinese":                 {dir("临时文件", 0), true},
+		"a name with the word in it": {dir("临时抱佛脚的故事", 0), false},
+		"a file":                     {file("temp.mp4", 0), false},
+		"another folder":             {dir("web", 0), false},
+	} {
+		c.n.parent = top
+		is(name, c.n.shed() == c.n, c.want)
+	}
+
+	turn := span{from: 1000, to: 2000, by: 1}
+	for name, c := range map[string]struct {
+		m    mention
+		want bool
+	}{
+		"handed over then":  {mention{voice: final, session: 1, at: 1500}, true},
+		"by another one":    {mention{voice: final, session: 2, at: 1500}, false},
+		"later":             {mention{voice: final, session: 1, at: 2500}, false},
+		"only spoken of":    {mention{voice: told, session: 1, at: 1500}, false},
+		"at the very end":   {mention{voice: final, session: 1, at: 2000 + slack}, true},
+		"just before it":    {mention{voice: final, session: 1, at: 1000 - slack}, true},
+		"long before it is": {mention{voice: final, session: 1, at: 900}, false},
+	} {
+		is(name, (&node{said: []mention{c.m}}).handedIn(turn), c.want)
+	}
+
+	for name, want := range map[string]bool{"ab.mp4": false, "abcde.mp4": true, "春游.mp4": true, "春.mp4": false, "ab春.mp4": true} {
+		c := cut{of: []*node{{name: name}}}
+		is(name, c.titled(remark{text: "看看 " + strings.TrimSuffix(name, ".mp4")}), want)
+		is(name+" is not named", c.titled(remark{text: "看看"}), false)
+	}
+
+	// Files of the same kind that somebody else may have put there.
+	series := func(change func(k *node)) bool {
+		n := dir("takes", 0)
+		n.parent, n.alien, n.kids = top, 1, map[string]*node{}
+		for i := range 3 {
+			k := file(fmt.Sprintf("32-0%d.mp4", i+1), 5e6)
+			k.parent, k.born, k.made = n, int64(10000+i*600), k.bytes
+			n.kids[k.name] = k
+		}
+		k := n.kids["32-02.mp4"]
+		k.made, k.alien = 0, 1
+		change(k)
+		return n.visitors()
+	}
+	is("one of a series", series(func(k *node) {}), false)
+	is("of another series", series(func(k *node) { k.name = "x.mp4" }), true)
+	is("one that is old", series(func(k *node) { k.ages = 1 }), true)
+	is("changed later", series(func(k *node) { k.made = 1 }), true)
+	is("long after the others", series(func(k *node) { k.born += 2 * pause }), true)
+	is("long before the others", series(func(k *node) { k.born -= 2 * pause }), true)
+	is("long after, and small", series(func(k *node) { k.born += 2 * pause; k.bytes = 1e5 }), false)
+	for range 20 { // in whatever order they come
+		is("one that fits, and one that does not", series(func(k *node) {
+			o := file("x.mp4", 5e6)
+			o.parent, o.alien = k.parent, 1
+			k.parent.kids[o.name] = o
+		}), true)
+	}
+	is("all of them are from elsewhere", series(func(k *node) {
+		for _, o := range k.parent.kids {
+			o.made, o.alien = 0, 1
+		}
+	}), true)
+	is("the others were not made here", series(func(k *node) {
+		for _, o := range k.parent.kids {
+			o.made = 0
+		}
+	}), true)
+	is("the others are folders", series(func(k *node) {
+		for _, o := range k.parent.kids {
+			o.dir = o != k
+		}
+	}), true)
+	if shape("Take-07.mp4") != "take-00.mp0" || shape("a.mov") == shape("b.mov") || shape("a.mov") == "a.mov" {
+		t.Error("shapes")
+	}
+
+	root := t.TempDir()
+	s := &scene{tree: &tree{root: root}}
+	for _, c := range []struct {
+		name, text string
+		want       bool
+	}{
+		{"list.txt", "ffconcat version 1.0\n\nfile 'a.mp4'\nduration 5\n", true},
+		{"LIST2.TXT", "file 'a.mp4'\n", true},
+		{"list.md", "file 'a.mp4'\n", false},
+		{"notes.txt", "file 'a.mp4'\nthe second one is better\n", false},
+		{"empty.txt", "\n", false},
+		{"long.txt", strings.Repeat("file 'a.mp4'\n", 6000), false},
+	} {
+		if err := os.WriteFile(filepath.Join(root, c.name), []byte(c.text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		is(c.name, s.lists(&node{name: c.name, bytes: int64(len(c.text)), parent: top}), c.want)
+	}
+	is("a list that is gone", s.lists(&node{name: "gone.txt", bytes: 10, parent: top}), false)
+}
+
+// Whose the takes are, when no command names them.
+func TestWhose(t *testing.T) {
+	testenv.Home(t)
+	for name, c := range map[string]struct {
+		do   func(p *plot)
+		want []int
+	}{
+		"a command names them":          {func(p *plot) {}, []int{1}},
+		"one that names a file in them": {func(p *plot) { p.takes.kids["02.mp4"].said, p.takes.said = p.takes.said, nil }, []int{1}},
+		"nobody, and one was at work":   {func(p *plot) { p.takes.said = nil }, []int{1}},
+		"only much later":               {func(p *plot) { p.takes.said[0].at, p.takes.said[0].session = p.at(3, 0), 4 }, []int{1, 4}},
+		"others at other times": {func(p *plot) {
+			p.takes.said = nil
+			p.turns = append(p.turns, span{from: p.at(-1, 0), to: p.at(-1, 10), by: 2}, span{from: p.at(1, 0), to: p.at(1, 10), by: 3})
+		}, []int{1}},
+		"spoken of": {func(p *plot) { p.takes.said[0].voice, p.takes.said[0].session = told, 5 }, []int{1}},
+	} {
+		p := newPlot()
+		c.do(p)
+		mine, _ := p.whose(p.takes)
+		var got []int
+		for by := range mine {
+			got = append(got, by)
+		}
+		if slices.Sort(got); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
+
+// What is on the list already is not listed again, nor what another rule cleans.
+func TestPartsAndTheRest(t *testing.T) {
+	testenv.Home(t)
+	path := `C:\p\temp\takes`
+	for name, c := range map[string]struct {
+		out  []Leaf
+		skip func(string) bool
+		want []string
+	}{
+		"alone":                     {nil, nil, []string{path}},
+		"another rule cleans it":    {nil, func(p string) bool { return p == path }, nil},
+		"another rule, elsewhere":   {nil, func(p string) bool { return p != path }, []string{path}},
+		"it is listed":              {[]Leaf{{Path: path}}, nil, []string{path}},
+		"the folder above is":       {[]Leaf{{Path: `C:\p\temp`}}, nil, []string{`C:\p\temp`}},
+		"something in it is":        {[]Leaf{{Path: path + `\01.mp4`}}, nil, []string{path}},
+		"one with a longer name is": {[]Leaf{{Path: path + `2`}}, nil, []string{path, path + `2`}},
+	} {
+		p := newPlot()
+		p.put("temp/notes.bin", 1e5, p.began) // so that it is not all of temp
+		var got []string
+		for _, l := range p.parts(p.now, c.out, map[*node]bool{}, c.skip) {
+			got = append(got, l.Path)
+		}
+		if slices.Sort(got); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}

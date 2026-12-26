@@ -12,31 +12,50 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
-	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
 )
 
 func init() {
 	platformAPI = func(a *api) http.HandlerFunc {
 		d, l := lists(a)
 		return func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/left") {
+			switch {
+			case r.URL.Path == "/api/clean":
+				for _, p := range []partner{d, l} {
+					resume, ok := p.yield()
+					if !ok {
+						problem(w, 409, "deep", "正在检查，请等它完成")
+						return
+					}
+					defer resume()
+				}
+				a.serve(w, r)
+			case strings.HasPrefix(r.URL.Path, "/api/left"):
 				l.serve(w, r)
-			} else {
+			default:
 				d.serve(w, r)
 			}
 		}
 	}
 }
 
+// partner is the other one of two lists.
+type partner interface {
+	forget(went, stays []string)
+	yield() (resume func(), ok bool)
+}
+
 // lists makes the two lists of things that may go. Each tells the other.
 func lists(a *api) (*deep, *left) {
 	d := &deep{a: a, view: deepView{Status: "idle"}}
 	l := &left{deep: deep{a: a, view: deepView{Status: "idle"}}}
-	d.after, l.after = l.forget, d.forget
+	d.other, l.other = l, d
 	return d, l
 }
 
@@ -48,11 +67,72 @@ type deep struct {
 	view   deepView
 	report *dupes.Report
 	cancel context.CancelFunc
+	over   chan struct{} // closed when the last one to read is done
 	serial int
+	held   int // clean-ups that are about to begin
 
-	// after tells the other list what went and what was to stay instead.
-	after      func(went, stays []string)
+	other      partner
 	went, kept []string // told by the other one
+}
+
+// yield makes room for a clean-up, which cannot move a folder while something in
+// it is being read. It says no while the user waits for a check. Nothing new is
+// read before resume is called, which is once the clean-up has begun.
+func (d *deep) yield() (resume func(), ok bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.view.Status == "reading" || d.view.Status == "cleaning" {
+		return nil, false
+	}
+	return d.rest()
+}
+
+// rest waits until nothing is read any more. Call it locked. It lets go of the
+// lock meanwhile.
+func (d *deep) rest() (resume func(), ok bool) {
+	d.held++
+	resume = func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.held--
+	}
+	if d.over == nil {
+		return resume, true
+	}
+	over := d.over
+	d.mu.Unlock()
+	defer d.mu.Lock()
+	select {
+	case <-over:
+		return resume, true
+	case <-time.After(20 * time.Second):
+		resume()
+		return nil, false
+	}
+}
+
+// begin gives the next one to read its turn, after the last one. Call it locked,
+// and done when there is nothing more to read.
+func (d *deep) begin() (ctx context.Context, wait, done func()) {
+	last, over := d.over, make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	d.serial++
+	d.cancel, d.over = cancel, over
+	return ctx, func() {
+			if last != nil {
+				<-last
+			}
+		}, func() {
+			cancel()
+			close(over)
+		}
+}
+
+// tidying says that something is being cleaned.
+func (a *api) tidying() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.run["status"] == "running" || a.cleaning.Load()
 }
 
 // forget takes from the list what the other one has dealt with, and what it said
@@ -174,17 +254,6 @@ func (d *deep) serve(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, v)
 }
 
-func deepOptions() (o dupes.Options, err error) {
-	if o.Paths, err = appdir.Resolve(); err != nil {
-		return o, err
-	}
-	if o.Config, err = o.Paths.ReadConfig(); err != nil {
-		return o, err
-	}
-	o.Home, err = os.UserHomeDir()
-	return o, err
-}
-
 // others are the folders of the last scan.
 func (a *api) others() []string {
 	a.mu.Lock()
@@ -209,20 +278,20 @@ func (d *deep) start(path string) (int, string, string) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return 400, "root", "请填写完整的文件夹路径"
 	}
-	o, err := deepOptions()
+	o, err := dupes.Settings()
 	if err != nil {
 		return 500, "config", "配置不可读"
 	}
 	o.Others = d.a.others()
+	tidying := d.a.tidying()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.view.Status == "reading" || d.view.Status == "cleaning" {
+	if tidying || d.held > 0 || d.view.Status == "reading" || d.view.Status == "cleaning" {
 		return 409, "busy", "正在检查或清理"
 	}
-	d.serial++
+	ctx, wait, done := d.begin()
 	serial := d.serial
-	ctx, cancel := context.WithCancel(context.Background())
-	d.cancel, d.report, d.went, d.kept = cancel, nil, nil, nil
+	d.report, d.went, d.kept = nil, nil, nil
 	d.view = deepView{Status: "reading", ID: rand.Text(), Root: path, Name: filepath.Base(path), Phase: "walk"}
 	// current runs do for this check, unless the user has gone on to another.
 	current := func(do func()) {
@@ -241,8 +310,9 @@ func (d *deep) start(path string) (int, string, string) {
 		})
 	}
 	go func() {
-		defer cancel()
-		r, err := dupes.Find(ctx, path, o)
+		defer done()
+		wait()
+		r, err := compare(ctx, path, o)
 		current(func() {
 			switch {
 			case errors.Is(err, context.Canceled):
@@ -258,6 +328,18 @@ func (d *deep) start(path string) (int, string, string) {
 	}()
 	return 0, "", ""
 }
+
+// compare and behind do the reading. A mistake in there is an error like others.
+var (
+	compare = func(ctx context.Context, path string, o dupes.Options) (_ *dupes.Report, err error) {
+		defer leftover.Caught(&err)
+		return dupes.Find(ctx, path, o)
+	}
+	behind = func(ctx context.Context, o dupes.Options, roots []string, items []scan.Item) (_ *dupes.Report, err error) {
+		defer leftover.Caught(&err)
+		return dupes.Behind(ctx, o, roots, items)
+	}
+)
 
 // reveal shows one of the places on the list, and no other. For one that is gone
 // Explorer would open some folder that has nothing to do with it.
@@ -289,10 +371,15 @@ func (d *deep) stop() {
 }
 
 func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
-	o, err := deepOptions()
+	o, err := dupes.Settings()
 	if err != nil {
 		return 500, "config", "配置不可读"
 	}
+	resume, ok := d.other.yield()
+	if !ok {
+		return 409, "busy", "正在检查，请等它完成"
+	}
+	defer resume()
 	a := d.a
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -327,7 +414,7 @@ func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
 		defer release()
 		defer a.cleaning.Store(false)
 		var went, stays []string
-		_, err := report.Clean(context.Background(), rand.Text(), o, picks, func(u *dupes.Unit, side string, res *safety.Result) {
+		err := empty(report, o, picks, func(u *dupes.Unit, side string, res *safety.Result) {
 			d.mu.Lock()
 			defer d.mu.Unlock()
 			run := d.view.Run
@@ -358,7 +445,7 @@ func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
 		a.rev++
 		a.mu.Unlock()
 		if len(went) > 0 {
-			d.after(went, stays)
+			d.other.forget(went, stays)
 		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -368,4 +455,11 @@ func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
 		}
 	}()
 	return 0, "", ""
+}
+
+// empty moves what was picked to the recycle bin.
+func empty(r *dupes.Report, o dupes.Options, picks []dupes.Pick, step func(*dupes.Unit, string, *safety.Result)) (err error) {
+	defer leftover.Caught(&err)
+	_, err = r.Clean(context.Background(), rand.Text(), o, picks, step)
+	return err
 }

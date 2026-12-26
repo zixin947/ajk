@@ -38,8 +38,8 @@ type Options struct {
 	AllowedOrigins, AllowedHosts []string
 }
 
-// platformAPI answers /api/deep and /api/left where a platform has them. nil
-// elsewhere.
+// platformAPI answers /api/deep and /api/left where a platform has them, and
+// passes /api/clean on once nothing of theirs is in its way. nil elsewhere.
 var platformAPI func(*api) http.HandlerFunc
 
 // showFile shows something in the file manager of a platform that needs more than a
@@ -107,7 +107,7 @@ func newHandler(o Options) (http.Handler, *api) {
 			problem(w, 405, "method", "方法不允许")
 			return
 		}
-		if own != nil && (strings.HasPrefix(r.URL.Path+"/", "/api/deep/") || strings.HasPrefix(r.URL.Path+"/", "/api/left/")) {
+		if own != nil && (strings.HasPrefix(r.URL.Path+"/", "/api/deep/") || strings.HasPrefix(r.URL.Path+"/", "/api/left/") || r.URL.Path == "/api/clean") {
 			own(w, r)
 			return
 		}

@@ -1,7 +1,7 @@
 // What only Windows has: what agents left behind, and the deep check of a folder.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dock, sheet, still, visit, watchCopies } from "./browser.mjs";
+import { dock, engine, sheet, still, visit, watchCopies } from "./browser.mjs";
 import { branches, deepResult, leftResult, richer } from "./mock.mjs";
 
 // The deep check is for Windows, where paths look like this.
@@ -274,13 +274,13 @@ test("away from Windows nobody asks what was left behind", async () => {
 test("every scan is followed by a look for leftovers, which holds nothing up", async () => {
   const { page, server, done } = await visit(windows({}, { left: { found: leftResult, readMs: 900 }, scanMs: 200 }));
   try {
-    await card(page).getByText("正在对照文件和对话").waitFor();
+    await card(page).getByText("正在找 AI 干活剩下的").waitFor();
     assert.equal(await page.getByRole("button", { name: "重新扫描" }).isEnabled(), true);
     assert.equal(await page.locator(".dock").isVisible(), true, "the ordinary list can be cleaned meanwhile");
     assert.equal(await page.locator(".twin, .left-head").count(), 0);
     await project(page, "素材整理").getByText("AI 剩余 3 项").waitFor();
     assert.equal(await card(page).isVisible(), false, "all there is to say is in the projects");
-    await page.getByRole("button", { name: "另有 3.3 GB 可能是 AI 剩下的" }).click();
+    await page.getByRole("button", { name: "AI 还剩下 3.3 GB" }).click();
     await project(page, "素材整理").locator(".twin").first().waitFor();
     assert.equal(await page.locator(".twin").count(), 3, "the project with the most is opened");
     assert.equal(await page.locator(".left-head input:checked, .twin input:checked").count(), 0);
@@ -288,7 +288,7 @@ test("every scan is followed by a look for leftovers, which holds nothing up", a
     await page.waitForTimeout(1200);
     assert.equal(lookedFor(server), before, "an answer is not asked for again");
     await page.getByRole("button", { name: "重新扫描" }).click();
-    await card(page).getByText("正在对照文件和对话").waitFor();
+    await card(page).getByText("正在找 AI 干活剩下的").waitFor();
     assert.equal(await page.locator(".twin").count(), 0);
     await project(page, "素材整理").locator(".twin").first().waitFor();
   } finally { await done(); }
@@ -310,9 +310,9 @@ test("leftovers are shown with their project and why, and go to the recycle bin 
     await openCard(page);
     assert.deepEqual(await card(page).locator(".left-root .name").allTextContents(), ["J:\\素材整理", "D:\\film"]);
     const row = (id) => card(page).locator(`[data-row=${id}]`);
-    assert.match(await row("l3").textContent(), /frames文件夹.*编译时生成的 · 后来没再用过/);
-    assert.match(await row("l1").textContent(), /downloads文件夹static-analysis\\downloads.*AI 下载的安装包或压缩包 · 交付时没提到 · 后来没再用过.*1\.5 GB12 个文件/);
-    assert.match(await row("l4").textContent(), /压缩包里的每个文件都已经原样解压在那里另一份留着tools\\cmake-4\.5\.0/);
+    assert.match(await row("l3").textContent(), /^frames编译产物 · 没再用过1\.4 GB/);
+    assert.match(await row("l1").textContent(), /^downloads下载的安装包 · 没再用过 · static-analysis1\.5 GB12 个文件$/);
+    assert.match(await row("l4").textContent(), /已解压到 tools\\cmake-4\.5\.0/);
     const recycle = dock(page).getByRole("button", { name: /^放进回收站/ });
     assert.equal(await recycle.isVisible(), false);
     const before = Number((await dock(page).textContent()).match(/已选 (\d+) 项/)[1]);
@@ -325,7 +325,7 @@ test("leftovers are shown with their project and why, and go to the recycle bin 
     await sheet(page).getByText("把 3 项放进回收站，共 1.8 GB？").waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "取消");
     const words = await sheet(page).textContent();
-    assert.match(words, /其中 2 项是 AJK 判断没人再用的，没有另一份留下/);
+    assert.match(words, /2 项没有另一份，先看一眼清单/);
     assert.match(words, /清空回收站后才会/);
     await sheet(page).locator(".danger").click();
     await card(page).getByText("已放进回收站 2 项，1.5 GB").waitFor();
@@ -333,7 +333,7 @@ test("leftovers are shown with their project and why, and go to the recycle bin 
     assert.match(await row("l2").textContent(), /没有动：检查后有改动/);
     assert.equal(await row("l3").locator("input").count(), 0);
     assert.equal(await card(page).locator("input:checked").count(), 0);
-    await page.getByRole("button", { name: "另有 1.8 GB 可能是 AI 剩下的" }).waitFor();
+    await page.getByRole("button", { name: "AI 还剩下 1.8 GB" }).waitFor();
   } finally { await done(); }
 });
 
@@ -394,7 +394,7 @@ test("leftovers stand with the rest of their project, unticked, and count for it
     await page.locator(".listbar .seg").nth(1).locator("button").nth(1).click();
     await store.locator(".left-part").waitFor();
     assert.equal(await fold.getAttribute("aria-expanded"), "false");
-    await page.locator(".facts .more", { hasText: "可能是 AI 剩下的" }).click();
+    await page.locator(".facts .more", { hasText: "AI 还剩下" }).click();
     await project(page, "ledger-engine").locator(".left-part.open [data-row=l1]").waitFor(); // the project with the most
   } finally { await done(); }
 });
@@ -402,7 +402,7 @@ test("leftovers stand with the rest of their project, unticked, and count for it
 test("takes of a finished film go with all the rest, and are said to be gone for good", async () => {
   const { page, server, done } = await visit(joined({ left: { found: () => {
     const r = leftResult(["c:\\users\\sam\\CODE\\storefront", there("/Users/sam/code/ledger-engine")]);
-    r.units.push({ ...r.units[1], id: "l6", path: `${r.units[1].root}\\temp\\takes`, signs: ["made", "film", "redo"], mentioned: 0, mentions: [], bytes: 3.5e9 });
+    r.units.push({ ...r.units[1], id: "l6", path: `${r.units[1].root}\\temp\\takes`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes: 3.5e9 });
     r.units.push({ ...r.units[3], id: "l7", path: `${r.units[1].root}\\a.mp4`, keep: `${r.units[1].root}\\参考\\a.mp4`, kind: "file", why: "earlier", mentioned: 7, mentions: ["1.csv", "2.csv", "3.csv", "4.csv", "5.csv"] });
     return r;
   } } }));
@@ -411,8 +411,8 @@ test("takes of a finished film go with all the rest, and are said to be gone for
     await store.getByText("AI 剩余 5 项").waitFor();
     await store.locator(".group-head").click();
     await store.getByRole("button", { name: /^AI 干活剩下的/ }).click();
-    assert.match(await store.locator("[data-row=l6]").textContent(), /成片已经做好，这是做它用过的录制片段或画面删了只能重新录制或重新生成3\.5 GB/);
-    assert.match(await store.locator("[data-row=l7]").textContent(), /多出来的一份，另一份更早就在这里另一份留着参考\\a\.mp41\.csv、2\.csv、3\.csv 等 7 个文件 里写着它的路径/);
+    assert.match(await store.locator("[data-row=l6]").textContent(), /^takes删了要重录成片已做好 · temp3\.5 GB/);
+    assert.match(await store.locator("[data-row=l7]").textContent(), /^a\.mp4参考 里还有一份1\.csv、2\.csv、3\.csv 等 7 个文件 提到它/);
     await store.locator(".left-head input").click();
     assert.deepEqual([await on("l2"), await on("l6"), await on("l7")], [true, true, true]);
     assert.equal(await store.locator(".left-head input").evaluate((e) => e.checked && !e.indeterminate), true);
@@ -421,8 +421,8 @@ test("takes of a finished film go with all the rest, and are said to be gone for
     await store.locator("[data-row=l6]").click();
     assert.equal(await store.locator(".left-head input").evaluate((e) => e.indeterminate), true);
     await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).click();
-    await sheet(page).getByText("其中 1 项（3.5 GB）是做成片用过的录制片段，删了只能重录。").waitFor();
-    assert.equal(await sheet(page).locator(".pairs").getByText("删了只能重新录制或重新生成").count(), 1);
+    await sheet(page).getByText("录屏 1 项（3.5 GB），删了要重录。").waitFor();
+    assert.equal(await sheet(page).locator(".pairs").getByText("成片已做好 · 删了要重录").count(), 1);
     await sheet(page).locator(".danger").click();
     await store.locator("[data-row=l6]").getByText("已放进回收站").waitFor();
     assert.deepEqual(server.calls.filter((c) => c.name === "left/clean").map((c) => c.body.picks.map((p) => p.id)), [["l6"]]);
@@ -475,13 +475,13 @@ test("when leftovers arrive nobody loses their place, and the search finds them"
 test("leftovers fit into a project in a narrow window, and warnings are not hidden", async () => {
   const long = "一个没有空格也没有标点的很长的文件夹名字".repeat(4);
   for (const lang of ["zh", "en"]) {
-    const { page, done } = await visit(windows({}, { lang, left: { found: () => { const r = leftResult(); r.units[1].path = `${r.units[1].root}\\${long}\\${long}`; r.warnings = ["有 2 个会话读不出来，这次什么也没有列出"]; return r; } } }), { viewport: { width: 420, height: 700 } });
+    const { page, done } = await visit(windows({}, { lang, left: { found: () => { const r = leftResult(); r.units[1].path = `${r.units[1].root}\\${long}\\${long}`; r.warnings = ["读不出这个会话，相关的项目没有列出: J:\\talks\\s.jsonl"]; return r; } } }), { viewport: { width: 420, height: 700 } });
     try {
       await project(page, "素材整理").locator(".group-head").click();
       await project(page, "素材整理").locator(".twin").first().waitFor(); // it holds nothing else, so they show at once
       const spill = await page.evaluate(() => Math.max(...[...document.querySelectorAll("main *")].map((e) => e.getBoundingClientRect().right)) - innerWidth);
       assert.ok(spill <= 1, lang);
-      assert.match(await card(page).textContent(), lang === "en" ? /4 items, listed with their projects/ : /4 项，列在各个项目里 · 有 2 个会话读不出来/);
+      assert.match(await card(page).textContent(), lang === "en" ? /4 items, listed with their projects/ : /4 项，列在各个项目里 · 读不出这个会话，相关的项目没有列出：J:/);
     } finally { await done(); }
   }
 });
@@ -491,11 +491,11 @@ test("a leftover that some file names says so, in the list and before it goes", 
   try {
     await openCard(page);
     const row = (id) => card(page).locator(`[data-row=${id}]`);
-    assert.match(await row("l2").textContent(), /make\.py、tools\\cut\.py 里写着它的路径，清理后那里会找不到它/);
-    assert.doesNotMatch(await row("l3").textContent(), /写着它的路径/);
+    assert.match(await row("l2").textContent(), /make\.py、tools\\cut\.py 提到它/);
+    assert.doesNotMatch(await row("l3").textContent(), /提到它/);
     for (const id of ["l2", "l3"]) await row(id).locator("input").click();
     await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
-    assert.equal(await sheet(page).getByText("make.py、tools\\cut.py 里写着它的路径").count(), 1);
+    assert.equal(await sheet(page).getByText("make.py、tools\\cut.py 提到它").count(), 1);
   } finally { await done(); }
 });
 
@@ -567,20 +567,20 @@ test("what the bin did not keep, nothing found and a failure are each said", asy
   } finally { await lost.done(); }
   const none = await visit(windows({}, { items: [], left: {} }));
   try {
-    await card(none.page).getByText("没有发现干完活留下的东西").waitFor();
-    assert.equal(await none.page.getByText("可能是 AI 剩下的").isVisible(), false);
+    await card(none.page).getByText("没有发现").waitFor();
+    assert.equal(await none.page.getByText("AI 还剩下").isVisible(), false);
   } finally { await none.done(); }
   const only = await visit(windows({}, { items: [], left: { found: leftResult } }));
   try {
     // That is the news then, and not that there is nothing to clean.
-    await only.page.locator(".headline", { hasText: "有 3.3 GB 可能是 AI 剩下的" }).waitFor();
+    await only.page.locator(".headline", { hasText: "AI 剩下 3.3 GB" }).waitFor();
     assert.equal(await only.page.locator(".summary").getByText("没有可以清理的东西").count(), 0);
-    assert.match(await only.page.locator(".summary .sub").textContent(), /默认没有勾选/);
+    assert.match(await only.page.locator(".summary .sub").textContent(), /都没勾，看过再选/);
     await only.page.getByRole("button", { name: "去看看" }).click();
     await card(only.page).locator(".twin").first().waitFor();
     assert.equal(await only.page.locator(".dock").isVisible(), false);
     await only.page.locator("[data-row=l3] input").click();
-    assert.match(await only.page.locator(".summary .sub").textContent(), /已勾选 1\.4 GB，会放进回收站/);
+    assert.match(await only.page.locator(".summary .sub").textContent(), /已勾 1\.4 GB，会放进回收站/);
     assert.equal(await dock(only.page).getByRole("button", { name: "清理…" }).isVisible(), false);
     await dock(only.page).getByRole("button", { name: "全不选" }).click();
     assert.equal(await only.page.locator(".dock").isVisible(), false);
@@ -617,7 +617,7 @@ test("a clean-up of leftovers that breaks off can be followed by a new look", as
 
 test("leftovers follow the search box, and fit a narrow window in either language", async () => {
   const long = "一个没有空格也没有标点的很长的文件夹名字".repeat(4);
-  const found = () => { const r = leftResult(); r.units[1].path = `${r.units[1].root}\\${long}\\${long}`; r.warnings = ["有 2 个会话读不出来，这次什么也没有列出"]; return r; };
+  const found = () => { const r = leftResult(); r.units[1].path = `${r.units[1].root}\\${long}\\${long}`; r.warnings = ["读不出这个会话，相关的项目没有列出: J:\\talks\\s.jsonl"]; return r; };
   for (const lang of ["zh", "en"]) {
     const { page, done } = await visit(windows({}, { lang, left: { found } }), { viewport: { width: 420, height: 700 } });
     try {
@@ -756,11 +756,14 @@ test("the menu goes by the keyboard, and gives the place back", async () => {
     await openCard(page);
     const box = card(page).locator("[data-row=l4] input"), on = () => page.evaluate(() => document.activeElement.textContent), back = () => box.evaluate((e) => e === document.activeElement);
     // This is what the key for menus sends.
+    await box.scrollIntoViewIfNeeded();
     const key = () => box.evaluate((e) => { e.focus(); return e.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    // The page may still be moving, so both are measured at once.
+    await page.evaluate(() => { addEventListener("contextmenu", () => { window.opened = ["[data-row=l4]", ".menu"].map((s) => { const b = document.querySelector(s).getBoundingClientRect(); return { y: b.y, height: b.height }; }); }, { once: true }); });
     assert.equal(await key(), false, "the browser's own menu stays away");
     assert.equal(await on(), "打开所在文件夹");
-    const [m, r] = [await menu(page).boundingBox(), await card(page).locator("[data-row=l4]").boundingBox()];
-    assert.ok(m.y > r.y - m.height - 8 && m.y < r.y + r.height, "it opens by the row");
+    const [r, m] = await page.evaluate(() => opened);
+    assert.ok(m.y > r.y - m.height - 8 && m.y < r.y + r.height, `it opens by the row: ${JSON.stringify([r, m])}`);
     await page.keyboard.press("ArrowUp");
     assert.equal(await on(), "永不清理");
     await page.keyboard.press("ArrowDown");
@@ -831,7 +834,7 @@ test("away from Windows the other button brings the menu it always did", async (
 // Takes of a film: one nobody used for long enough, one too soon, and one of a
 // project nobody came back to.
 const filmed = () => {
-  const r = leftResult(), of = (id, name, bytes, days, tick) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["made", "film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, tick });
+  const r = leftResult(), of = (id, name, bytes, days, tick) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, tick });
   r.units.push(of("t1", "takes", 3.5e9, 4, true), of("t2", "second", 700e6, 1, false), of("t3", "third", 90e6, 0, false));
   return r;
 };
@@ -844,11 +847,11 @@ test("takes nobody has used on three days of work are ticked, and each row says 
     await store.locator(".group-head").click();
     assert.match(await store.locator(".left-head").textContent(), /6 项 · 已选 1 项/);
     assert.deepEqual(await on(), ["t1"]);
-    assert.match(await store.locator("[data-row=t1]").textContent(), /最后用到或提到是 12月11日，之后你有 4 天用过这个项目的对话，都没再用到它，所以默认勾选/);
-    assert.match(await store.locator("[data-row=t2]").textContent(), /最后用到或提到是 12月11日，之后你有 1 天用过这个项目的对话。满 3 天都没再用到，才默认勾选/);
-    assert.match(await store.locator("[data-row=t3]").textContent(), /之后你还没用过这个项目的对话。用满 3 天都没再用到它，才默认勾选/);
-    assert.doesNotMatch(await store.locator("[data-row=l2]").textContent(), /默认勾选/);
-    await store.getByText("只数你用过这个项目对话的日子").waitFor();
+    assert.match(await store.locator("[data-row=t1]").textContent(), /^takes删了要重录成片已做好 · 4 天没用 · temp/);
+    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 1 天没用，满 3 天会勾上/);
+    assert.match(await store.locator("[data-row=t3]").textContent(), /成片已做好 · 刚用过/);
+    assert.doesNotMatch(await store.locator("[data-row=l2]").textContent(), /天没用|刚用过/);
+    assert.match(await store.locator("[data-row=t1] .path").getAttribute("title"), /temp\\takes\n最后用到：12月11日\n天数只算你用过 AI 的日子$/);
     const reset = dock(page).getByRole("button", { name: "恢复默认" });
     assert.equal(await reset.isDisabled(), true);
 
@@ -857,7 +860,7 @@ test("takes nobody has used on three days of work are ticked, and each row says 
     assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
     await store.locator("[data-row=l2] input").click();
     await page.getByRole("button", { name: "重新扫描" }).click();
-    await card(page).getByText("正在对照文件和对话").waitFor();
+    await card(page).getByText("正在找 AI 干活剩下的").waitFor();
     await store.locator("[data-row=t1]").waitFor();
     assert.deepEqual(await on(), ["l2"]);
     await reset.click();
@@ -872,11 +875,24 @@ test("takes nobody has used on three days of work are ticked, and each row says 
     await store.locator("[data-row=t3] input").click();
     await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
     const asked = await sheet(page).locator(".pairs").textContent();
-    assert.match(asked, /之后你有 4 天用过这个项目的对话，都没再用到它/);
-    assert.match(asked, /之后你有 1 天用过这个项目的对话/);
-    assert.doesNotMatch(asked, /还没用过/);
+    assert.match(asked, /成片已做好 · 4 天没用 · 删了要重录/);
+    assert.match(asked, /成片已做好 · 1 天没用 · 删了要重录/);
+    assert.doesNotMatch(asked, /刚用过|会勾上/);
     await sheet(page).getByRole("button", { name: "取消" }).click();
     assert.deepEqual(server.calls.filter((c) => c.name === "left/clean"), []);
+  } finally { await done(); }
+});
+
+test("a project that was set aside says so, whether or not a film came of it", async () => {
+  const aside = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); Object.assign(of("t2"), { tick: true, signs: ["film", "redo", "dropped"] }); Object.assign(of("t3"), { signs: ["undone", "redo"] }); return r; };
+  const { page, done } = await visit(windows({}, { left: { found: aside } }));
+  try {
+    const store = project(page, "素材整理");
+    await store.locator(".group-head").click();
+    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 项目放下了/);
+    assert.match(await store.locator("[data-row=t3]").textContent(), /录了没剪完 · 项目放下了/);
+    assert.match(await store.locator("[data-row=t2] .path").getAttribute("title"), /最后用到：12月11日$/, "no days are shown that would need explaining");
+    assert.deepEqual([await store.locator("[data-row=t2] input").isChecked(), await store.locator("[data-row=t3] input").isChecked()], [true, false]);
   } finally { await done(); }
 });
 
@@ -935,7 +951,8 @@ test("the key for menus opens it by the row, and the keyboard never gets lost", 
     await store.locator(".group-head").click();
     await still(page);
     await store.locator("[data-row=m1] input").focus();
-    await page.keyboard.press("ContextMenu");
+    if (engine === "webkit") await store.locator("[data-row=m1] input").dispatchEvent("contextmenu"); // it has no such key
+    else await page.keyboard.press("ContextMenu");
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "打开所在文件夹", "it stands on the first entry");
     await page.keyboard.press("Escape");
     assert.deepEqual(await at(), ["INPUT", "m1"]);
@@ -955,13 +972,13 @@ test("the key for menus opens it by the row, and the keyboard never gets lost", 
 test("what is ticked stays in sight under a filter, and in the numbers", async () => {
   const { page, done } = await visit(windows({}, { left: { found: filmed } }));
   try {
-    const hint = page.locator(".facts .more", { hasText: "AI 剩下的" });
-    await hint.getByText("已勾选 3.5 GB").waitFor();
+    const hint = page.locator(".facts .more", { hasText: "AI 还剩下" });
+    await hint.getByText("已勾 3.5 GB").waitFor();
     const key = page.locator(".legend .key", { hasText: "依赖" });
     await key.click();
     await card(page).getByText("已选 1 项").waitFor();
     await dock(page).getByRole("button", { name: "全不选" }).click();
-    assert.doesNotMatch(await hint.textContent(), /已勾选/);
+    assert.doesNotMatch(await hint.textContent(), /已勾/);
     await key.click();
     await project(page, "素材整理").waitFor();
     await key.click();
