@@ -1726,6 +1726,32 @@ test("in a very narrow window the bar at the top keeps its button inside, in wid
   }
 });
 
+// On a machine that draws slowly, scripts go on while whatever waits for the next
+// frame has to wait: here for twenty of them.
+const drawnLate = () => {
+  const soon = window.requestAnimationFrame.bind(window), Real = window.ResizeObserver;
+  const late = (then, frames = 20) => soon((at) => (frames > 1 ? late(then, frames - 1) : then(at)));
+  window.requestAnimationFrame = (then) => late(then);
+  window.ResizeObserver = class extends Real { constructor(then) { super((...all) => late(() => then(...all))); } };
+};
+
+test("nothing is measured before the bar at the top has followed the window, however late that is drawn", async () => {
+  const { page, done } = await visit({ lang: "en" }, { path: "#settings" });
+  try {
+    await page.addInitScript(drawnLate);
+    await page.reload();
+    await page.locator("main").waitFor();
+    await still(page);
+    for (const width of [640, 320, 1080, 320]) {
+      await page.setViewportSize({ width, height: 740 });
+      await still(page);
+      // Left where it was in the wider window, the thumb would make the page too wide.
+      const [off, over] = await page.evaluate(() => { const [thumb, on] = [".nav .thumb", '.nav [aria-checked="true"]'].map((s) => document.querySelector(s).getBoundingClientRect()); return [Math.max(Math.abs(thumb.left - on.left), Math.abs(thumb.right - on.right)), document.documentElement.scrollWidth - innerWidth]; });
+      assert.ok(off <= 1 && over === 0, `${width}: the thumb is ${off} off, the page ${over} too wide`);
+    }
+  } finally { await done(); }
+});
+
 // Holds what moves a sheet at its start and in its middle, and notes where it
 // is. The page keeps the record, so nothing races a fifth of a second. stay
 // keeps a closing one on the page until it is let go.
