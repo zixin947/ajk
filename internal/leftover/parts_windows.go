@@ -70,8 +70,8 @@ func (s *scene) parts(now int64, out []Leaf, used map[*node]bool, skip func(stri
 				switch {
 				case c.undone:
 					signs[0] = "undone"
-				case c.enough && c.days < settled:
-					signs = append(signs, "dropped")
+				case now-c.since >= untouched: // which says more than the days of work
+					signs = append(signs, "untouched")
 				}
 				out = append(out, Leaf{Path: path, Bytes: n.bytes, Files: n.files, Dir: true, Score: likely, Signs: signs, Born: time.Unix(n.first, 0),
 					Since: time.Unix(c.since, 0), Days: c.days, Tick: c.enough})
@@ -98,43 +98,59 @@ func (s *scene) served(n *node, films []*node, now int64) (calm, bool) {
 	if s.wanted(n, c) {
 		return calm{}, false
 	}
+	u := s.usage(n, c, films, now)
 	if c.bytes*20 < n.bytes || s.waiting(n, c) {
-		// Nothing came of them yet, or not all that was to come. When nobody
-		// came back to it, the user may look at it, and decide.
-		since := max(n.write, n.last, c.last, s.worked(n, c, now))
-		return calm{since: since, undone: true}, dropped(since, now)
+		// Nothing came of them yet, or not all that was to come. Once they were left
+		// alone for a week the user may look at them, and decide.
+		return calm{since: u.last, undone: true}, now-u.last >= untouched
 	}
-	// What somebody did with them counts as well, unless a film came of that too.
-	// They are out of the list then, until nobody has used them for as long as it takes.
-	strong, soft, again := max(n.write, n.last, c.last), s.through(n), false
+	if u.sure > now-rest || u.busy { // the agent may still be at it
+		return calm{}, false
+	}
+	// Used, or wished for, they are out of the list until they were left alone again.
+	if _, enough := s.rested(n, c, u.sure, now); u.again && !enough {
+		return calm{}, false
+	}
+	out := calm{since: u.last}
+	out.days, out.enough = s.rested(n, c, out.since, now)
+	return out, true
+}
+
+// usage is when somebody last had to do with the takes of a film.
+type usage struct {
+	sure  int64 // when they were used, or the user asked for more of the film
+	last  int64 // the same, or when that may have been
+	again bool  // they were, after the film was done, and none came of it
+	busy  bool  // the user said something just now that may be about them
+}
+
+func (s *scene) usage(n *node, c cut, films []*node, now int64) usage {
+	out := usage{sure: max(n.write, n.last, c.last), last: s.through(n)}
 	for _, f := range c.of {
-		soft = max(soft, f.done())
+		out.last = max(out.last, f.done())
 	}
 	for _, u := range n.taken() {
 		switch {
 		case s.tidy(u.by, u.at) && !s.made(u.by, u.at): // who makes room looks at everything
 		case !u.sure:
-			soft = max(soft, u.at)
+			out.last = max(out.last, u.at)
 		default:
-			strong = max(strong, u.at)
-			again = again || u.at > c.over+slack && !slices.ContainsFunc(films, func(f *node) bool { return f.done() >= u.at-slack })
+			out.sure = max(out.sure, u.at)
+			out.again = out.again || u.at > c.over+slack && !slices.ContainsFunc(films, func(f *node) bool { return f.done() >= u.at-slack })
 		}
 	}
-	var said [wished + 1]int64 // when something of each kind was said last
 	for _, w := range s.words {
-		b := s.bears(c, w)
-		said[b] = max(said[b], w.to)
+		switch s.bears(c, w) {
+		case wished:
+			out.sure, out.again = max(out.sure, w.to), true
+		case doubted:
+			out.last, out.again, out.busy = max(out.last, w.to), true, out.busy || now-w.to < pause
+		case hinted:
+			out.last = max(out.last, w.to)
+		}
 	}
-	strong = max(strong, said[wished])
-	if now-strong < rest || now-said[doubted] < pause { // the agent may still be at it
-		return calm{}, false
-	}
-	if _, enough := s.rested(n, c, strong, now); (again || said[wished]+said[doubted] > 0) && !enough {
-		return calm{}, false
-	}
-	out := calm{since: max(strong, soft, said[hinted], said[doubted])}
-	out.days, out.enough = s.rested(n, c, out.since, now)
-	return out, true
+	out.last = max(out.last, out.sure)
+	return out
 }
 
 // takes says that a folder holds what an agent recorded, that it is not at work

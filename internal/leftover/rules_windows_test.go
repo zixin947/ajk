@@ -11,7 +11,7 @@ import (
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
-// plot is a project in mind only. Ten days ago an agent recorded three takes and
+// plot is a project in mind only. Six days ago an agent recorded three takes and
 // made a film of them in one turn, and the user went on with it for five days.
 // Every test changes one thing, and only that may make the difference.
 type plot struct {
@@ -24,7 +24,7 @@ const minute = int64(60)
 
 func newPlot() *plot {
 	p := &plot{scene: &scene{tree: &tree{root: `C:\p`, low: "c:/p/", top: &node{name: "p", dir: true}}, homes: map[int]string{1: "c:/p/"}}, began: 1_800_000_000}
-	p.now = p.began + 10*day
+	p.now = p.at(6, 60)
 	for i := range 3 {
 		p.put(fmt.Sprintf("temp/takes/0%d.mp4", i+1), 100e6, p.began+minute*int64(1+i))
 	}
@@ -191,10 +191,6 @@ func TestOneThingAtATime(t *testing.T) {
 		{"one more small picture", "ticked", func(p *plot) { p.put("temp/takes/look.png", 50e3, p.at(0, 25)) }},
 		{"a folder that came later", "ticked", func(p *plot) {
 			p.put("temp/takes/more/04.mp4", 50e6, p.at(0, 3)).parent.born = p.at(0, 25)
-		}},
-		{"more is to come, and the project was dropped", "undone", func(p *plot) {
-			p.oneMore()
-			p.now = p.at(5, 0) + forgotten + 1
 		}},
 		{"put off", "hidden", func(p *plot) { w := p.said(1, p.at(1, 60)); w.waits, w.speaks = true, true; p.say(w) }},
 		{"something else is put off", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.waits, w.job = true, true; p.say(w) }},
@@ -365,6 +361,7 @@ func TestOneThingAtATime(t *testing.T) {
 		{"more of it, on the third day", "hidden", func(p *plot) { w := p.said(1, p.at(3, 60)); w.speaks = true; p.say(w) }},
 		{"more of it, on the first", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.speaks = true; p.say(w) }},
 		{"nobody can tell, just now", "hidden", func(p *plot) { p.say(p.said(1, p.now-30*minute)) }},
+		{"nobody can tell, just now, and of another day either", "hidden", func(p *plot) { p.say(p.said(1, p.now-30*minute)); p.say(p.said(1, p.at(2, 0))) }},
 		{"nobody can tell, two hours ago", "listed", func(p *plot) { p.say(p.said(1, p.now-120*minute)) }},
 		{"a hint, just now", "listed", func(p *plot) {
 			w := p.said(1, p.now-30*minute)
@@ -374,7 +371,7 @@ func TestOneThingAtATime(t *testing.T) {
 		}},
 
 		// Days that count.
-		{"two days with the same agent", "listed", func(p *plot) { p.left(6 * day) }},
+		{"two days with the same agent", "listed", func(p *plot) { p.words = p.words[:2] }},
 		{"and two in another conversation there", "ticked", func(p *plot) { p.other("c:/p/") }},
 		{"opened in the folder above", "ticked", func(p *plot) { p.other("c:/p/temp/") }},
 		{"opened further down", "ticked", func(p *plot) { p.other("c:/p/temp/takes/x/") }},
@@ -384,15 +381,49 @@ func TestOneThingAtATime(t *testing.T) {
 		{"still to come", "listed", func(p *plot) { p.other("c:/p/"); p.now = p.at(2, 60) }},
 		{"nobody was there", "listed", func(p *plot) {
 			p.words[3].there, p.words[4].there, p.words[2].there = false, false, false
-			p.now = p.at(8, 0)
 		}},
-		{"a maker opened elsewhere", "ticked", func(p *plot) { p.homes[1], p.now = "", p.at(6, 0) }},
+		{"a maker opened elsewhere", "ticked", func(p *plot) { p.homes[1] = "" }},
 
-		// Or nobody came back.
-		{"two days, and a week of nothing", "ticked", func(p *plot) { p.left(forgotten) }},
-		{"not quite a week", "listed", func(p *plot) { p.left(forgotten - 1) }},
-		{"another take, and a week of nothing", "undone", func(p *plot) { p.oneMore(); p.left(forgotten) }},
-		{"another take, and not quite a week", "hidden", func(p *plot) { p.oneMore(); p.left(forgotten - 1) }},
+		// Or a week by the calendar, however little the user did, or however much.
+		{"a week", "ticked", func(p *plot) { p.weekAfter(p.at(0, 20)) }},
+		{"not quite a week", "listed", func(p *plot) { p.weekAfter(p.at(0, 19)) }},
+		{"a week, and the user still talks to that agent", "ticked", func(p *plot) {
+			p.weekAfter(p.at(0, 20))
+			p.words[1].from, p.words[1].to = p.at(6, 0), p.at(6, 1)
+		}},
+		{"a week, and about the film", "hidden", func(p *plot) {
+			p.weekAfter(p.at(0, 20))
+			w := p.said(1, p.at(4, 0))
+			w.speaks = true
+			p.say(w)
+		}},
+		{"a week after that", "ticked", func(p *plot) {
+			w := p.said(1, p.at(4, 0))
+			w.speaks = true
+			p.say(w)
+			p.weekAfter(p.at(4, 1))
+		}},
+		{"a week after they may have been used", "ticked", func(p *plot) {
+			p.takes.uses = []use{{at: p.at(3, 0), by: 1}}
+			p.weekAfter(p.at(3, 0))
+		}},
+		{"another take, and a week", "undone", func(p *plot) { p.oneMore(); p.weekAfter(p.at(0, 25)) }},
+		{"another take, and not quite a week", "hidden", func(p *plot) { p.oneMore(); p.weekAfter(p.at(0, 24)) }},
+		{"another take, a week, and other work", "undone", func(p *plot) {
+			p.oneMore()
+			p.weekAfter(p.at(0, 25))
+			p.words[1].from, p.words[1].to = p.at(6, 0), p.at(6, 1)
+		}},
+		{"another take, and it was used meanwhile", "hidden", func(p *plot) {
+			p.oneMore()
+			p.uses(p.at(3, 0), 1)
+			p.weekAfter(p.at(0, 25))
+		}},
+		{"another take, and it may have been", "hidden", func(p *plot) {
+			p.oneMore()
+			p.takes.uses = []use{{at: p.at(3, 0), by: 1}}
+			p.weekAfter(p.at(0, 25))
+		}},
 	} {
 		p := newPlot()
 		if c.do(p); p.result() != c.want {
@@ -409,10 +440,10 @@ func (p *plot) makingRoom(ran span) {
 	p.runs = []span{ran}
 }
 
-// left leaves two of the days of work, and looks some time after the last.
-func (p *plot) left(after int64) {
-	p.words = p.words[:2]
-	p.now = p.at(2, 0) + after
+// weekAfter leaves two of the days of work, and looks a week after something.
+func (p *plot) weekAfter(at int64) {
+	p.words = append(p.words[:2:2], p.words[5:]...)
+	p.now = at + untouched
 }
 
 // oneMore is a take from after the film.
@@ -421,7 +452,7 @@ func (p *plot) oneMore() { p.put("temp/takes/04.mp4", 50e6, p.at(0, 25)) }
 // other leaves two of the days of work, and gives two more to a conversation that
 // was opened in a folder.
 func (p *plot) other(home string) {
-	p.left(6 * day)
+	p.words = p.words[:2]
 	p.homes[2] = home
 	for d := range int64(2) {
 		w := p.said(2, p.at(4+d, 0))

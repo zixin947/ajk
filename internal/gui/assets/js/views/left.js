@@ -5,7 +5,7 @@ import { store, hold, send } from "../store.js";
 import { say, show } from "../deep.js";
 import { onOther, ticks } from "../menu.js";
 import { copy } from "../place.js";
-import { left, units, clean, choose, tell } from "../left.js";
+import { left, units, clean, choose, tell, seeking } from "../left.js";
 import { sheet } from "../sheet.js";
 import * as model from "../model.js";
 
@@ -20,7 +20,7 @@ export const free = () => units().filter((u) => !u.gone);
 export const amount = (list) => list.reduce((sum, u) => sum + u.bytes, 0);
 
 // In a few words: what it is, and what says that nobody needs it.
-const WHAT = ["film", "undone", "download", "build", "tool", "newer", "trial", "old", "temp"], IDLE = ["unused", "untold", "unneeded"], ASIDE = ["undone", "dropped"];
+const WHAT = ["film", "undone", "download", "build", "tool", "newer", "trial", "old", "temp"], IDLE = ["unused", "untold", "unneeded"], WEEK = ["undone", "untouched"];
 export function why(u, chosen) {
   if (u.why !== "left") {
     const keep = model.inside(u.root, u.keep), named = base(keep) === base(u.path) && folder(keep);
@@ -30,9 +30,10 @@ export function why(u, chosen) {
   return [is && t("left.sign." + is), u.since ? rest(u, chosen) : idle && t("left.sign." + idle)].filter(Boolean).join(" · ");
 }
 // How long nobody has used the takes of a film, which is why they are ticked, or not yet.
-const aside = (u) => ASIDE.some((code) => u.signs.includes(code));
-const rest = (u, chosen) => (aside(u) ? t("left.dropped") : t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days }));
-const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !aside(u) && t("left.counted")].filter(Boolean).join("\n");
+// After a week without them it is the days of the calendar that say it.
+const byWeek = (u) => WEEK.some((code) => u.signs.includes(code));
+const rest = (u, chosen) => (byWeek(u) ? t("left.untouched", { n: Math.floor((Date.now() - new Date(u.since)) / 864e5) }) : t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days }));
+const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !byWeek(u) && t("left.counted")].filter(Boolean).join("\n");
 // What was recorded for a film can only be recorded again.
 const once = (u) => Boolean(u.signs?.includes("redo"));
 const redo = (u) => once(u) && h("em", { class: "care" }, t("left.redo"));
@@ -123,8 +124,9 @@ export function leftPart({ list, key, open, eager, changed }) {
   add(el, [h("div", { class: "left-head" }, can.length ? all : h("span", { class: "box none", "aria-hidden": "true" }), head), h("div", { class: "fold" }, inner)]);
   return {
     el, count: can.length, bytes: amount(can), update,
-    free: () => (ready() ? can.length : 0),
-    on: () => (ready() ? can.filter((u) => left.picks.has(u.id)).length : 0),
+    open: ready, // for another choice
+    free: () => (ready() || seeking() ? can.length : 0),
+    on: () => (ready() || seeking() ? can.filter((u) => left.picks.has(u.id)).length : 0),
     mark: (on) => { if (ready()) choose(can, on); },
   };
 }

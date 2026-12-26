@@ -220,7 +220,10 @@ func (f *finder) elsewhere(read func(document, []byte)) bool {
 	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
 	defer cancel()
 	// The home holds far too much that is no project.
-	seen := map[string]bool{strings.ToLower(filepath.Clean(f.o.Home)): true}
+	seen := map[string]bool{}
+	for _, name := range homes(f.o.Home) {
+		seen[strings.ToLower(filepath.Clean(name))] = true
+	}
 	var roots []string
 	for _, root := range f.o.Others {
 		low := strings.ToLower(filepath.Clean(root))

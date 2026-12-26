@@ -12,7 +12,7 @@ import { askLine } from "../star.js";
 import { here, look } from "../deep.js";
 import { onOther, ticks } from "../menu.js";
 import { deepCard, check } from "./deep.js";
-import { left as rest, asUsual, choose, reset as restore, units, seek, retry } from "../left.js";
+import { left as rest, asUsual, choose, reset as restore, units, seek, retry, seeking } from "../left.js";
 import { leftCard, leftPart, matching, confirmLeft, free, goTo, picked, ready as settled, amount as weight } from "./left.js";
 import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 
@@ -163,14 +163,16 @@ export function cleanView() {
   } });
   // How much there is, and how much of it goes to the recycle bin. Where nothing
   // else can be cleaned, that is the news.
+  const binned = () => (here() && (settled() || seeking()) ? picked() : []); // it is ticked, but cannot go while a look is on
   function tellLeft() {
-    const bytes = rest.state?.status === "done" ? weight(free()) : 0, on = settled() ? weight(picked()) : 0;
-    const said = { size: size(bytes), picked: size(on) };
-    hint.hidden = !bytes;
-    hint.textContent = !bytes ? "" : idle ? t("left.see") : t(on ? "left.morePicked" : "left.more", said);
+    const wait = seeking(), failed = rest.error || rest.state?.status === "error";
+    const bytes = wait || rest.state?.status === "done" ? weight(free()) : 0, on = weight(binned());
+    const said = { size: size(bytes), picked: size(on) }, news = wait ? t("left.looking") : failed ? t("left.failed") : "";
+    hint.hidden = !bytes && !(news && !(idle && wait));
+    hint.textContent = [bytes && (idle ? t("left.see") : t(on ? "left.morePicked" : "left.more", said)), !(idle && wait) && news].filter(Boolean).join(" · ");
     if (!idle) return;
-    idle.head.textContent = bytes ? t("left.only", said) : t("sum.nothing");
-    idle.sub.textContent = bytes ? t(on ? "left.onlyPicked" : "left.onlyWhy", said) : t("sum.nothingWhy");
+    idle.head.textContent = bytes ? t("left.only", said) : wait ? news : t("sum.nothing");
+    idle.sub.textContent = bytes ? t(on ? "left.onlyPicked" : "left.onlyWhy", said) : wait ? t("left.lookingWhy") : t("sum.nothingWhy");
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
@@ -285,19 +287,19 @@ export function cleanView() {
     const facts = h("p", { class: "facts" }, space(), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), here() && hint, trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
-      const now = model.totals(items, chosen, idx);
-      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
-      const quiet = pristine && now.count === 0;
-      label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
+      const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
+      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
+      const quiet = pristine && now.count + bin.length === 0;
+      label.textContent = quiet ? t("sum.recentOnly") : t(!pristine ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
       const { classList } = number.parentElement;
-      if (!now.chosen && now.unknown.length) untold(number, unit);
+      if (!bytes && now.unknown.length) untold(number, unit);
       else {
         const was = classList.contains("words");
         classList.remove("words");
-        countFigure(number, unit, now.chosen, was ? { from: 0, ms: 220 } : handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
+        countFigure(number, unit, bytes, was ? { from: 0, ms: 220 } : handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
       }
       handoff = undefined;
-      why.textContent = quiet ? t("sum.recentOnlyWhy") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      why.textContent = quiet ? t("sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       if (result.stale || store.state.scan.status === "running") {
         const p = store.state.scan;
         why.textContent = t("scan.refresh") + (p.total && p.phase !== "records" ? " · " + p.done + " / " + p.total : "");
@@ -378,7 +380,7 @@ export function cleanView() {
     const on = free.filter((i) => chosen.has(i.id) || model.included(i, chosen, idx)).length + (lot?.on() || 0), of = free.length + (lot?.free() || 0);
     box.checked = on > 0 && on === of;
     box.indeterminate = on > 0 && on < of;
-    box.disabled = store.state.run?.status === "running" || !of;
+    box.disabled = store.state.run?.status === "running" || !(lot && !lot.open() ? free.length : of);
     return on;
   }
   const sum = (of) => ({ bytes: of.reduce((n, i) => n + model.takes(i, idx.own.get(i.id)), 0), status: model.measured(of.map((i) => ({ bytes: i.size.bytes, status: i.size.status }))) });
@@ -662,7 +664,9 @@ export function cleanView() {
     const ready = Boolean(store.state.result) && (items.some(model.selectable) || branches.some(model.branchFree)) && store.state.run?.status !== "running";
     if (here()) tellLeft();
     // What goes to the recycle bin has its own button: the rest is deleted.
-    const bin = settled() ? picked() : [];
+    const bin = binned();
+    toBin.disabled = !settled();
+    toBin.title = toBin.disabled ? t("left.looking") : "";
     toBin.firstChild.textContent = t("left.toBin", { size: size(weight(bin)) });
     if (!bin.length) toBin.remove(); else if (!toBin.isConnected) go.before(toBin);
     dock.hidden = !ready && !bin.length;

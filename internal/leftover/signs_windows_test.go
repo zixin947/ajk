@@ -31,9 +31,10 @@ func TestEverySignHasWords(t *testing.T) {
 		want string
 	}{
 		{func(p *plot) {}, "film redo"},
-		{func(p *plot) { p.left(day) }, "film redo"},
-		{func(p *plot) { p.left(forgotten) }, "film redo dropped"},
-		{func(p *plot) { p.oneMore(); p.left(forgotten) }, "undone redo"},
+		{func(p *plot) { p.words = p.words[:2] }, "film redo"},
+		{func(p *plot) { p.weekAfter(p.at(0, 20)) }, "film redo untouched"},
+		{func(p *plot) { p.now = p.at(7, 20) }, "film redo untouched"}, // and five days of work
+		{func(p *plot) { p.oneMore(); p.weekAfter(p.at(0, 25)) }, "undone redo"},
 	} {
 		p := newPlot()
 		c.do(p)
@@ -46,7 +47,7 @@ func TestEverySignHasWords(t *testing.T) {
 	}
 	slices.Sort(codes)
 	codes = slices.Compact(codes)
-	if want := strings.Fields("build download dropped film newer old redo temp tool trial undone unneeded untold unused"); !slices.Equal(codes, want) {
+	if want := strings.Fields("build download film newer old redo temp tool trial undone unneeded untold untouched unused"); !slices.Equal(codes, want) {
 		t.Errorf("signs %q, want %q", codes, want)
 	}
 	for _, code := range codes {

@@ -202,14 +202,7 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 // scanned is home by the name the scan has for it. It may be given by another, a
 // short one or that of a link, and then each session would be heard twice.
 func scanned(home string, items []scan.Item) string {
-	names := []string{home}
-	if real, err := filepath.EvalSymlinks(home); err == nil {
-		names = append(names, real)
-	}
-	if real, err := finalPath(home); err == nil {
-		names = append(names, strings.TrimPrefix(real, `\\?\`))
-	}
-	for _, name := range names {
+	for _, name := range homes(home) {
 		if slices.ContainsFunc(items, func(i scan.Item) bool {
 			return i.Kind == scan.AgentSession && under(strings.ToLower(name), strings.ToLower(i.Path))
 		}) {
@@ -217,6 +210,24 @@ func scanned(home string, items []scan.Item) string {
 		}
 	}
 	return home
+}
+
+// homes are the names the home folder has: the one it was given by and those a
+// path found on the disk may begin with.
+func homes(home string) []string {
+	names := []string{home}
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		names = append(names, real)
+	}
+	if real, err := finalPath(home); err == nil {
+		names = append(names, strings.TrimPrefix(real, `\\?\`))
+	}
+	return names
+}
+
+// agents says that a folder belongs to an agent, or holds one that does.
+func agents(home, path string) bool {
+	return slices.ContainsFunc(homes(home), func(name string) bool { return agent.Private(name, path) || agent.Holds(name, path) })
 }
 
 func deafTo(path string) error {

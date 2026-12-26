@@ -27,11 +27,15 @@ export async function visit(options = {}, { path = "", ...view } = {}) {
 export const dock = (page) => page.locator(".dock-in");
 export const sheet = (page) => page.locator("dialog.sheet");
 // Numbers count up to where they stop, and rows slide. Wait until all is still.
-export const still = (page) => page.waitForFunction(() => {
-  const now = document.querySelector("main").textContent, same = now === window.was;
-  window.was = now;
-  return same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
-}, null, { polling: 60, timeout: 5000 });
+// What a new size of the window sets moving only starts once that was drawn.
+export const still = async (page) => {
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  await page.waitForFunction(() => {
+    const now = document.querySelector("main").textContent, same = now === window.was;
+    window.was = now;
+    return same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
+  }, null, { polling: 60, timeout: 5000 });
+};
 // A card of the clean-up page, by the name it carries.
 export const card = (page, key) => page.locator(`.card[data-row="${key}"]`);
 // Opens a line the way someone without a mouse does.

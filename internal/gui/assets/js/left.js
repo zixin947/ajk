@@ -11,6 +11,7 @@ import { t } from "./i18n.js";
 // what the user ticked or not, by id, which the next scan does not undo.
 export const left = { state: null, error: null, picks: new Set(), kept: new Set(), own: new Map() };
 export const looking = () => ["reading", "cleaning"].includes(left.state?.status);
+export const seeking = () => !left.error && (!left.state || left.state.status === "reading"); // what is shown is from the last look
 export const binning = () => left.state?.status === "cleaning"; // no scan can start meanwhile
 export const units = () => (left.state?.units || []).filter((u) => !left.kept.has(u.id));
 
@@ -38,7 +39,8 @@ function take(next) {
   // Nothing stays ticked once it was tried: what was refused has to be chosen anew.
   const tried = was?.status === "cleaning" && next.status !== "cleaning", stuck = next.units?.filter((u) => u.error && !u.gone).length;
   if (other || tried) left.picks.clear();
-  if (next.status === "done" && (other || was?.status === "reading")) for (const u of units()) if (!u.gone && (left.own.get(u.id) ?? u.tick)) left.picks.add(u.id);
+  // What the last look found is shown until the next is over, ticked as it will be.
+  if (["done", "reading"].includes(next.status) && (other || was?.status === "reading")) for (const u of units()) if (!u.gone && (left.own.get(u.id) ?? u.tick)) left.picks.add(u.id);
   tell();
   if (tried && !other && stuck) toast(t("deep.notMoved", { n: stuck }), "bad"); // the project it is in may be folded
   again(700);

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -188,5 +189,73 @@ func TestAMistakeIsToldOnThePage(t *testing.T) {
 	d.until("the same error", func() bool { return d.left()["status"] == "error" })
 	if err := empty(nil, dupes.Options{}, nil, nil); err == nil || !strings.Contains(err.Error(), "内部错误") {
 		t.Error(err)
+	}
+}
+
+// A look takes about a minute. The list from the last one stays in sight that
+// long, to look at only, and nothing of it is mixed with the new one.
+func TestTheLastListStaysUntilTheNext(t *testing.T) {
+	d := newDesk(t)
+	unit := func(id string, days int) *dupes.Unit {
+		return &dupes.Unit{ID: id, Path: `C:\p\temp\` + id, Root: `C:\p`, Why: dupes.Left, Days: days}
+	}
+	next, free := dupes.Join(), make(chan error)
+	old := behind
+	t.Cleanup(func() { behind = old })
+	behind = func(context.Context, dupes.Options, []string, []scan.Item) (*dupes.Report, error) {
+		if err := <-free; err != nil {
+			return nil, err
+		}
+		return next, nil
+	}
+	rescan := func() map[string]any {
+		t.Helper()
+		d.ask("POST", "/api/scan", "{}")
+		d.until("a scan", func() bool {
+			_, v := d.ask("GET", "/api/progress", "")
+			s, _ := v["scan"].(map[string]any)
+			return s["status"] == "done"
+		})
+		return d.left()
+	}
+	names := func(v map[string]any) string {
+		t.Helper()
+		var out []string
+		for _, u := range v["units"].([]any) {
+			u := u.(map[string]any)
+			out = append(out, fmt.Sprint(u["id"], u["days"]))
+		}
+		return fmt.Sprint(v["status"], out)
+	}
+	over := func(err error) string {
+		t.Helper()
+		free <- err
+		d.until("the end of a look", func() bool { return d.left()["status"] != "reading" })
+		return names(d.left())
+	}
+	next.Units = []*dupes.Unit{unit("a", 1), unit("b", 2)}
+	if v := names(d.left()); v != "reading[]" {
+		t.Error("before any:", v)
+	}
+	if v := over(nil); v != "done[a1 b2]" {
+		t.Error("the first:", v)
+	}
+	next = dupes.Join()
+	next.Units = []*dupes.Unit{unit("a", 5), unit("c", 0)}
+	v := rescan()
+	if got := names(v); got != "reading[a1 b2]" {
+		t.Error("meanwhile:", got)
+	}
+	if code, _ := d.ask("POST", "/api/left/clean", `{"id":`+quoted(v["id"].(string))+`,"picks":[{"id":"a","side":"path"}]}`); code != 409 {
+		t.Error("cleaned by a list that is old:", code)
+	}
+	if v := over(nil); v != "done[a5 c0]" {
+		t.Error("the second:", v)
+	}
+	if v := names(rescan()); v != "reading[a5 c0]" {
+		t.Error("before a failure:", v)
+	}
+	if v := over(errors.New("no")); v != "error[]" {
+		t.Error("a failure:", v)
 	}
 }

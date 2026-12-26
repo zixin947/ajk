@@ -21,8 +21,8 @@ type Leaf struct {
 	// Signs say in codes what spoke for it, the strongest first.
 	Signs []string
 	Born  time.Time
-	// Of the takes of a film: when they were used last, on how many days the user
-	// worked on the project since, and whether that is enough to tick them.
+	// Of the takes of a film: when they were used or spoken of last, on how many days
+	// the user worked on the project since, and whether to tick them.
 	Since time.Time
 	Days  int
 	Tick  bool

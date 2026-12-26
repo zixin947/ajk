@@ -17,7 +17,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -192,7 +191,7 @@ func Whereabouts(home, root string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("不能检查这个文件夹: %w", err)
 	}
-	if agent.Holds(home, real) || agent.Private(home, real) {
+	if agents(home, real) {
 		return "", errors.New("Agent 数据目录")
 	}
 	return long(real), nil

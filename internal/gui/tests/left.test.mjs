@@ -22,7 +22,8 @@ test("away from Windows there is no word of a deep check, and nobody asks for on
 });
 
 test("a deep check starts from a project, can be left, and is asked about only while it works", async () => {
-  const { page, server, done } = await visit(windows({ readMs: 1600 }));
+  const deep = { held: true };
+  const { page, server, done } = await visit(windows(deep));
   try {
     await page.locator(".group-head", { hasText: "storefront" }).click();
     await page.getByRole("button", { name: "深入检查这个文件夹" }).click();
@@ -32,6 +33,7 @@ test("a deep check starts from a project, can be left, and is asked about only w
     await page.getByRole("button", { name: "返回清理" }).click();
     const card = page.locator("[data-row=deep]");
     await card.getByText("正在检查 storefront").waitFor();
+    deep.held = false;
     await card.getByText("有 6 项存了两份").waitFor();
     const asked = () => server.calls.filter((c) => c.name === "deep").length, before = asked();
     await page.waitForTimeout(1300);
@@ -272,12 +274,15 @@ test("away from Windows nobody asks what was left behind", async () => {
 });
 
 test("every scan is followed by a look for leftovers, which holds nothing up", async () => {
-  const { page, server, done } = await visit(windows({}, { left: { found: leftResult, readMs: 900 }, scanMs: 200 }));
+  const left = { found: leftResult, held: true };
+  const { page, server, done } = await visit(windows({}, { left, scanMs: 200 }));
   try {
     await card(page).getByText("正在找 AI 干活剩下的").waitFor();
+    await page.locator(".facts .more", { hasText: /^正在找 AI 剩余…$/ }).waitFor(); // where nobody has to scroll to see it
     assert.equal(await page.getByRole("button", { name: "重新扫描" }).isEnabled(), true);
     assert.equal(await page.locator(".dock").isVisible(), true, "the ordinary list can be cleaned meanwhile");
     assert.equal(await page.locator(".twin, .left-head").count(), 0);
+    left.held = false;
     await project(page, "素材整理").getByText("AI 剩余 3 项").waitFor();
     assert.equal(await card(page).isVisible(), false, "all there is to say is in the projects");
     await page.getByRole("button", { name: "AI 还剩下 3.3 GB" }).click();
@@ -287,15 +292,22 @@ test("every scan is followed by a look for leftovers, which holds nothing up", a
     const before = lookedFor(server);
     await page.waitForTimeout(1200);
     assert.equal(lookedFor(server), before, "an answer is not asked for again");
+    // Until the next look is over the last list stays, to look at only.
+    left.held = true;
     await page.getByRole("button", { name: "重新扫描" }).click();
     await card(page).getByText("正在找 AI 干活剩下的").waitFor();
-    assert.equal(await page.locator(".twin").count(), 0);
-    await project(page, "素材整理").locator(".twin").first().waitFor();
+    await page.locator(".facts .more", { hasText: /^AI 还剩下 3\.3 GB · 正在找 AI 剩余…$/ }).waitFor();
+    const rows = project(page, "素材整理").locator(".twin");
+    assert.deepEqual([await rows.count(), await rows.locator("input:disabled").count()], [3, 3]);
+    left.held = false;
+    await project(page, "素材整理").locator(".twin input:enabled").first().waitFor();
+    assert.equal(await rows.count(), 3);
+    await page.locator(".facts .more", { hasText: /^AI 还剩下 3\.3 GB$/ }).waitFor();
   } finally { await done(); }
 });
 
 test("a list from an earlier day is not looked into", async () => {
-  const { page, server, done } = await visit(windows({}, { left: { found: leftResult }, stale: true, scanMs: 1200 }));
+  const { page, server, done } = await visit(windows({}, { left: { found: leftResult }, stale: true, scanMs: 3000 }));
   try {
     await page.locator(".group-head", { hasText: "storefront" }).waitFor();
     await page.waitForTimeout(500);
@@ -741,6 +753,7 @@ test("a click beside the menu only closes it, and another row brings its own", a
     await menu(page).waitFor({ state: "detached" });
     // At the edge of the window it still fits in.
     await page.setViewportSize({ width: 420, height: 460 });
+    await still(page); // the page hears of its new size later, and closes the menu then
     for (const [x, y] of [[418, 458], [3, 3], [200, 455]]) {
       await row("l2").evaluate((e, [clientX, clientY]) => e.dispatchEvent(new PointerEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, pointerType: "mouse", clientX, clientY })), [x, y]);
       const b = await menu(page).boundingBox();
@@ -831,8 +844,8 @@ test("away from Windows the other button brings the menu it always did", async (
   } finally { await done(); }
 });
 
-// Takes of a film: one nobody used for long enough, one too soon, and one of a
-// project nobody came back to.
+// Takes of a film: one nobody used for long enough, one too soon, and one that was
+// used just now.
 const filmed = () => {
   const r = leftResult(), of = (id, name, bytes, days, tick) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, tick });
   r.units.push(of("t1", "takes", 3.5e9, 4, true), of("t2", "second", 700e6, 1, false), of("t3", "third", 90e6, 0, false));
@@ -840,7 +853,8 @@ const filmed = () => {
 };
 
 test("takes nobody has used on three days of work are ticked, and each row says why or why not", async () => {
-  const { page, server, done } = await visit(windows({}, { left: { found: filmed } }));
+  const left = { found: filmed };
+  const { page, server, done } = await visit(windows({}, { left }));
   try {
     const store = project(page, "素材整理"), on = async () => (await store.locator(".twin").evaluateAll((l) => l.filter((e) => e.querySelector("input")?.checked).map((e) => e.dataset.row))).sort();
     await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).waitFor();
@@ -859,9 +873,14 @@ test("takes nobody has used on three days of work are ticked, and each row says 
     await store.locator("[data-row=t1] input").click();
     assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
     await store.locator("[data-row=l2] input").click();
+    left.held = true;
     await page.getByRole("button", { name: "重新扫描" }).click();
     await card(page).getByText("正在找 AI 干活剩下的").waitFor();
-    await store.locator("[data-row=t1]").waitFor();
+    assert.deepEqual(await on(), ["l2"], "nor while it goes on");
+    assert.equal(await dock(page).getByRole("button", { name: /^放进回收站 298 MB/ }).isDisabled(), true, "a list that is old cleans nothing");
+    assert.deepEqual(await store.locator(".group-row input").evaluate((e) => [e.indeterminate, e.disabled]), [true, true], "nor does its project, which holds nothing else");
+    left.held = false;
+    await store.locator("[data-row=t1] input:enabled").waitFor();
     assert.deepEqual(await on(), ["l2"]);
     await reset.click();
     assert.deepEqual([await on(), await reset.isDisabled()], [["t1"], true]);
@@ -883,15 +902,16 @@ test("takes nobody has used on three days of work are ticked, and each row says 
   } finally { await done(); }
 });
 
-test("a project that was set aside says so, whether or not a film came of it", async () => {
-  const aside = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); Object.assign(of("t2"), { tick: true, signs: ["film", "redo", "dropped"] }); Object.assign(of("t3"), { signs: ["undone", "redo"] }); return r; };
-  const { page, done } = await visit(windows({}, { left: { found: aside } }));
+test("takes nobody touched for a week say how long that is, whether or not a film came of them", async () => {
+  const since = (days) => new Date(Date.now() - (days * 24 + 1) * 36e5).toISOString();
+  const alone = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); Object.assign(of("t2"), { tick: true, signs: ["film", "redo", "untouched"], since: since(13) }); Object.assign(of("t3"), { signs: ["undone", "redo"], since: since(7) }); return r; };
+  const { page, done } = await visit(windows({}, { left: { found: alone } }));
   try {
     const store = project(page, "素材整理");
     await store.locator(".group-head").click();
-    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 项目放下了/);
-    assert.match(await store.locator("[data-row=t3]").textContent(), /录了没剪完 · 项目放下了/);
-    assert.match(await store.locator("[data-row=t2] .path").getAttribute("title"), /最后用到：12月11日$/, "no days are shown that would need explaining");
+    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 13 天没碰/);
+    assert.match(await store.locator("[data-row=t3]").textContent(), /录了没剪完 · 7 天没碰/);
+    assert.match(await store.locator("[data-row=t2] .path").getAttribute("title"), /最后用到：[^\n]+$/, "no days are shown that would need explaining");
     assert.deepEqual([await store.locator("[data-row=t2] input").isChecked(), await store.locator("[data-row=t3] input").isChecked()], [true, false]);
   } finally { await done(); }
 });
@@ -909,6 +929,30 @@ test("nothing is ticked for the user again once a clean-up was tried", async () 
     await page.locator(".toast.bad", { hasText: "1 项没有动" }).waitFor();
     assert.match(await card(page).textContent(), /1 项没有动/);
     assert.deepEqual(server.calls.filter((c) => c.name === "left/clean").map((c) => c.body.picks.map((p) => p.id)), [["t1"]]);
+  } finally { await done(); }
+});
+
+test("the number at the top is what is ticked, for the recycle bin as well", async () => {
+  const left = { found: filmed, held: true };
+  const { page, done } = await visit(windows({}, { left }));
+  try {
+    const lead = page.locator(".summary .lead"), said = async (pattern) => { await lead.filter({ hasText: pattern }).waitFor(); await still(page); return (await lead.textContent()).replace(/\s+/g, ""); };
+    const alone = await said(/可以放心清理/), rebuilt = alone.match(/(\d+)项能重新生成/)[1];
+    left.held = false;
+    const both = await said(/已经勾好/), sum = async () => (await dock(page).locator("strong").textContent()).replace(/\s+/g, "");
+    assert.ok(both.includes(await sum()), `${both} is what the line below says: ${await sum()}`);
+    assert.ok(both.includes(`${rebuilt}项能重新生成·1项放进回收站`), both);
+    // It does not shrink and grow again because of another scan.
+    left.held = true;
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
+    assert.ok((await said(/已经勾好/)).includes("1项放进回收站"));
+    left.held = false;
+    await page.locator(".facts .more", { hasText: /已勾 3\.5 GB$/ }).waitFor();
+    // With one ticked by hand it is what the user picked.
+    await project(page, "素材整理").locator(".group-head").click();
+    await project(page, "素材整理").locator("[data-row=t2] input").click();
+    assert.ok((await said(/已选中/)).includes("2项放进回收站"));
   } finally { await done(); }
 });
 

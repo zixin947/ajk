@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -189,7 +190,11 @@ func TestBehindMissesNoSession(t *testing.T) {
 			c.do(t, home, root)
 			r, err := Behind(t.Context(), Options{Home: home, Paths: paths}, []string{root}, scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items)
 			if c.warned {
-				if r != nil || err == nil || !strings.HasPrefix(err.Error(), "读不出会话，什么也没有列出: "+home) {
+				// It is told by the name on the disk, whatever the home was given by.
+				told := func(h string) bool {
+					return strings.HasPrefix(err.Error(), "读不出会话，什么也没有列出: "+h)
+				}
+				if r != nil || err == nil || !slices.ContainsFunc(homes(home), told) {
 					t.Error(r, err)
 				}
 				return

@@ -34,6 +34,17 @@ func (l *left) yield() (resume func(), ok bool) {
 	return l.rest()
 }
 
+// still is what the last look found and is there yet. A look takes a while, and
+// until it is over the page shows these, to look at only. Call it locked.
+func (l *left) still() (out []deepUnit) {
+	for _, u := range l.view.Units {
+		if u.Gone == "" {
+			out = append(out, deepUnit{Unit: u.Unit})
+		}
+	}
+	return out
+}
+
 // stopLook ends a look. What still comes from it is not wanted. Call it locked.
 func (l *left) stopLook() {
 	if l.cancel != nil {
@@ -121,7 +132,7 @@ func (l *left) follow(again bool) {
 	}
 	l.stopLook()
 	if l.scan != "" || l.view.Status != "reading" {
-		l.scan, l.view = "", deepView{Status: "reading", ID: rand.Text(), Phase: "walk"}
+		l.scan, l.view = "", deepView{Status: "reading", ID: rand.Text(), Phase: "walk", Units: l.still()}
 	}
 	if tidying || l.held > 0 {
 		return
@@ -142,6 +153,7 @@ func (l *left) follow(again bool) {
 		if l.serial != serial {
 			return
 		}
+		l.view.Units = nil
 		if err != nil {
 			l.view.Status, l.view.Error = "error", err.Error()
 			return

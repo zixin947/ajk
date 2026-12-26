@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// Whether they are ticked for the user goes by days on which the user spoke with
-// an agent and nobody used them. A few days away from the computer count for
-// nothing. A project nobody came back to has no such days, and goes by the calendar.
+// Whether they are ticked for the user goes by how long nobody used them or spoke
+// of them. That the user goes on working on the project, or talking to the same
+// agent about something else, is no use of them.
 const (
-	settled   = 3       // days of work on the project
-	forgotten = 7 * day // or without any
+	settled   = 3       // days on which the user worked on the project without them
+	untouched = 7 * day // or a week by the calendar, whatever the user did
 )
 
 // calm is how long nobody has used the takes of a film.
@@ -20,18 +20,15 @@ type calm struct {
 	since  int64 // when they were used last, or the user last asked for more of the film
 	days   int   // on which the user worked on the project after that
 	enough bool  // to tick them
-	undone bool  // no film came of them, and the project was dropped
+	undone bool  // no film came of them, or not the last one
 }
 
-// rested counts the days of work on the project after since, and says whether
-// that is enough. It is as well when nobody came back to the project.
+// rested counts the days of work on the project after since, when they were used
+// last, and says whether they were left alone for long enough.
 func (s *scene) rested(n *node, c cut, since, now int64) (days int, enough bool) {
 	days = s.days(n, c, since, now)
-	return days, days >= settled || dropped(max(since, s.worked(n, c, now)), now)
+	return days, days >= settled || now-since >= untouched
 }
-
-// dropped says that nobody came back to a project after since.
-func dropped(since, now int64) bool { return now-since >= forgotten }
 
 func date(at int64) string { return time.Unix(at, 0).Format(time.DateOnly) }
 
@@ -39,30 +36,14 @@ func date(at int64) string { return time.Unix(at, 0).Format(time.DateOnly) }
 // made the film, or to any that works where n is: a new conversation is often
 // opened for the same project. The day it was used on does not count.
 func (s *scene) days(n *node, c cut, since, now int64) int {
-	seen := map[string]bool{}
-	s.working(n, c, now, func(at int64) {
-		if d := date(at); d > date(since) {
+	path, seen := s.low+strings.ToLower(filepath.ToSlash(n.path()))+"/", map[string]bool{}
+	for _, w := range s.words {
+		home, d := s.homes[w.by], date(w.from)
+		if w.there && w.from <= now && d > date(since) && (c.makers[w.by] || strings.HasPrefix(home, s.low) && (strings.HasPrefix(path, home) || strings.HasPrefix(home, path))) {
 			seen[d] = true
 		}
-	})
-	return len(seen)
-}
-
-// worked is when the user was last there.
-func (s *scene) worked(n *node, c cut, now int64) (last int64) {
-	s.working(n, c, now, func(at int64) { last = max(last, at) })
-	return last
-}
-
-// working lists when the user said something to one of these agents.
-func (s *scene) working(n *node, c cut, now int64, found func(at int64)) {
-	path := s.low + strings.ToLower(filepath.ToSlash(n.path())) + "/"
-	for _, w := range s.words {
-		home := s.homes[w.by]
-		if w.there && w.from <= now && (c.makers[w.by] || strings.HasPrefix(home, s.low) && (strings.HasPrefix(path, home) || strings.HasPrefix(home, path))) {
-			found(w.from)
-		}
 	}
+	return len(seen)
 }
 
 // through is when an agent of the project last ran a script that names n, or

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 
 	"github.com/zixin947/ajk/internal/dupes"
@@ -15,7 +16,7 @@ import (
 )
 
 var signWords = map[string]string{
-	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "dropped": "项目放下了",
+	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "untouched": "7 天以上没碰",
 	"download": "下载的安装包", "build": "编译产物", "tool": "装来用的工具",
 	"newer": "有更新的一份", "trial": "试做的", "old": "旧版本", "temp": "临时文件",
 	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",
@@ -114,7 +115,10 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 			}
 		}
 		if u.Since != nil {
-			why = append(why, fmt.Sprintf("%d 天没用，最后用到 %s", u.Days, u.Since.Local().Format("2006-01-02")))
+			if !slices.Contains(u.Signs, "undone") && !slices.Contains(u.Signs, "untouched") {
+				why = append(why, fmt.Sprintf("%d 天没用", u.Days))
+			}
+			why = append(why, "最后用到 "+u.Since.Local().Format("2006-01-02"))
 		}
 		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
 	}

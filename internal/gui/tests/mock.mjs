@@ -496,6 +496,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   let whole = deep.state || noDeep, work = 0;
   const { found = deepResult, readMs = 300, moveMs = 60, refused = {}, lost = [] } = deep;
   // left: the same for what follows each scan. Without found there is nothing.
+  // While a test has set held in either, that goes on, however slow the computer is.
   let rest = left.state || noDeep, looked = left.state ? state.result?.scanId : "", watch = 0;
   const follow = (again) => {
     const { result, scan } = state;
@@ -503,9 +504,10 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     if (platform !== "windows" || !result || result.stale || scan?.status === "running" || rest.status === "cleaning" || looked === result.scanId) return rest;
     looked = result.scanId;
     const next = { ...(left.found?.() || { ...noDeep, status: "done" }), id: "L" + looked };
-    rest = { ...noDeep, id: next.id, status: "reading" };
+    rest = { ...noDeep, id: next.id, status: "reading", units: (rest.units || []).filter((u) => !u.gone).map((u) => ({ ...u, error: "" })) };
     clearTimeout(watch);
-    watch = setTimeout(() => { rest = next; }, left.readMs ?? 100);
+    const over = () => { if (left.held) watch = setTimeout(over, 20).unref(); else rest = next; };
+    watch = setTimeout(over, left.readMs ?? 100);
     return rest;
   };
   Object.assign(routes, {
@@ -529,12 +531,13 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       whole = { ...noDeep, id: next.id, root: path, name: next.name, status: "reading", phase: "walk" };
       let n = 0;
       work = setInterval(() => {
+        if (deep.held && n === phases.length - 1) return;
         whole.phase = phases[++n];
         Object.assign(whole, whole.phase === "read" ? { total: next.bytes, done: (next.bytes * (n - 1)) / 4 } : { total: 0, done: 0 });
         if (n < phases.length) return;
         clearInterval(work);
         whole = next;
-      }, readMs / phases.length);
+      }, readMs / phases.length).unref();
       return whole;
     },
     // absent: what somebody has removed since.

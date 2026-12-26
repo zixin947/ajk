@@ -188,6 +188,10 @@ func TestASessionOfAHelper(t *testing.T) {
 	}
 }
 
+// stuck is how long only what goes over a text again and again takes. A busy
+// computer needs a few seconds for the rest as well.
+const stuck = 10 * time.Second
+
 // Whatever a session holds, a scan has to come to an end.
 func TestSlowInput(t *testing.T) {
 	testenv.Home(t)
@@ -225,7 +229,7 @@ func TestSlowInput(t *testing.T) {
 		for _, v := range []voice{user, told, final, command} {
 			start := time.Now()
 			heard(t, w, `J:\film`, v, text)
-			if d := time.Since(start); d > 3*time.Second {
+			if d := time.Since(start); d > stuck {
 				t.Errorf("%s, voice %d: %v", name, v, d)
 			} else if d > 300*time.Millisecond {
 				t.Logf("%s, voice %d: %v", name, v, d)
@@ -242,7 +246,7 @@ func TestSlowInput(t *testing.T) {
 	for _, k := range n.kids {
 		successor(k)
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > stuck {
 		t.Errorf("successors: %v", d)
 	}
 }

@@ -253,6 +253,27 @@ func TestWhatCannotGoIsNotListed(t *testing.T) {
 	}
 }
 
+// The home may be given by its short name, as RUNNER~1, or by that of a link. What
+// an agent keeps there is still its own.
+func TestTheHomeHasMoreThanOneName(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	link := filepath.Join(t.TempDir(), "h")
+	junction(t, link, home)
+	for _, name := range []string{home, long(home), short(t, home), link} {
+		for _, at := range []string{home, long(home), link} {
+			for _, dir := range []string{".claude", `.claude\projects\film`} {
+				if got, err := Whereabouts(name, filepath.Join(at, dir)); err == nil || err.Error() != "Agent 数据目录" {
+					t.Errorf("home %s, %s in %s: %q %v", name, dir, at, got, err)
+				}
+			}
+		}
+		if got, err := Whereabouts(name, root); err != nil || got != long(root) {
+			t.Error(name, got, err)
+		}
+	}
+}
+
 // Git does not open the repository of another account unless the user said that
 // it may.
 func TestARepositoryOfAnotherAccount(t *testing.T) {
@@ -268,8 +289,14 @@ func TestARepositoryOfAnotherAccount(t *testing.T) {
 		}
 	}
 	has(true)
-	gitEnv = []string{"GIT_TEST_ASSUME_DIFFERENT_OWNER=1"}
+	// What git was told for all of this computer must not decide here.
+	system := filepath.Join(b.o.Home, "system")
+	gitEnv = []string{"GIT_TEST_ASSUME_DIFFERENT_OWNER=1", "GIT_CONFIG_SYSTEM=" + system}
 	t.Cleanup(func() { gitEnv = nil })
+	has(false)
+	must(t, os.WriteFile(system, []byte("[safe]\n\tdirectory = *\n"), 0600))
+	has(true)
+	must(t, os.Remove(system))
 	has(false)
 	must(t, os.WriteFile(filepath.Join(b.o.Home, ".gitconfig"), []byte("[safe]\n\tdirectory = J:/other\n"), 0600))
 	has(false)

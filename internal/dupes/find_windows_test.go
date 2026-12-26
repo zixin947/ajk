@@ -542,6 +542,15 @@ func TestMentions(t *testing.T) {
 		b.o.Others = []string{b.o.Home}
 		only(t, b)
 	})
+	t.Run("nor is it by another name", func(t *testing.T) {
+		b := newBox(t)
+		twice(b, "keep/a.mp4", "new/a.mp4")
+		must(t, os.WriteFile(filepath.Join(b.o.Home, "all.txt"), []byte(b.path("new/a.mp4")), 0600))
+		link := filepath.Join(t.TempDir(), "h")
+		junction(t, link, b.o.Home)
+		b.o.Others, b.o.Home = []string{long(b.o.Home)}, link
+		only(t, b)
+	})
 }
 
 // Without a list of what AJK cleans anyway nothing can be offered.

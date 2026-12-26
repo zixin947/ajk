@@ -14,7 +14,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/history"
 	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/safety"
@@ -330,7 +329,7 @@ func (c *cleaning) allowed(low string) error {
 	if kept(c.o, c.f.root, path) {
 		return errors.New("白名单")
 	}
-	if agent.Private(c.o.Home, path) || agent.Holds(c.o.Home, path) {
+	if agents(c.o.Home, path) {
 		return errors.New("Agent 数据目录")
 	}
 	if err := (safety.Policy{Home: c.o.Home, Roots: []string{c.f.root}}).Validate(path); err != nil {

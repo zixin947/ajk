@@ -89,24 +89,23 @@ func TestThreeDaysOfWork(t *testing.T) {
 		{"used again on the day after", 8, hidden, 0, func(m month) { m.spoke(7); m.said(8, "看看第二段多长", again_, "三秒。") }},
 		{"and not since", 10, hidden, 0, func(m month) { m.spoke(7); m.said(8, "看看第二段多长", again_, "三秒。"); m.spoke(9, 10) }},
 		{"for three days", 11, ticked, 3, func(m month) { m.spoke(7); m.said(8, "看看第二段多长", again_, "三秒。"); m.spoke(9, 10, 11) }},
-		{"two days after a journey", 8, listed, 2, func(m month) { m.spoke(7, 8) }},
+		{"a week, and two days of work in it", 8, ticked, 2, func(m month) { m.spoke(7, 8) }},
 		{"three days after a journey", 9, ticked, 3, func(m month) { m.spoke(7, 8, 9) }},
-		{"nobody came back yet", 7, listed, 0, func(m month) {}},
-		{"nobody came back for a week", 8, ticked, 0, func(m month) {}},
+		{"six days, and nobody came back", 7, listed, 0, func(m month) {}},
+		{"a week, and nobody came back", 8, ticked, 0, func(m month) {}},
 		{"left for another project", 8, ticked, 0, func(m month) { m.away(3, 4, 5) }},
 		{"not for a week yet", 7, listed, 0, func(m month) { m.away(2, 3, 4, 5, 6, 7) }},
-		{"a day of work, and a week of nothing", 9, ticked, 1, func(m month) { m.spoke(2) }},
-		{"a day of work, and not quite a week", 8, listed, 1, func(m month) { m.spoke(2) }},
-		{"back from a long journey", 15, listed, 1, func(m month) { m.spoke(15) }},
+		{"a week, and the user was there on the last day", 8, ticked, 1, func(m month) { m.spoke(8) }},
+		{"back from a long journey", 15, ticked, 1, func(m month) { m.spoke(15) }},
 		{"used once more", 9, hidden, 0, func(m month) { m.said(3, "看看第二段多长", again_, "三秒。") }},
 		{"and then left alone", 10, ticked, 0, func(m month) { m.said(3, "看看第二段多长", again_, "三秒。") }},
-		{"a wish nobody came back to", 10, ticked, 0, func(m month) { m.said(3, "第二段视频再快一点", "", "要快多少？") }},
-		{"put off, and left for a week", 10, listed, 0, func(m month) { m.said(3, "这个视频下周再剪一版竖的", "", "好的。") }},
+		{"a week after a wish", 10, ticked, 0, func(m month) { m.said(3, "第二段视频再快一点", "", "要快多少？") }},
+		{"a week after it was put off", 10, listed, 0, func(m month) { m.said(3, "这个视频下周再剪一版竖的", "", "好的。") }},
 		{"put off a while ago", 9, hidden, 0, func(m month) { m.said(3, "这个视频下周再剪一版竖的", "", "好的。") }},
 		{"to be kept for ever", 28, hidden, 0, func(m month) { m.said(3, "录屏帮我留着", "", "好的。") }},
 		{"many words on one day", 7, listed, 1, func(m month) { m.spoke(7, 7, 7, 7) }},
-		{"new conversations about the same project", 9, ticked, 3, func(m month) { m.elsewhere("", 7, 8, 9) }},
-		{"one of them in the folder of another film", 9, listed, 2, func(m month) { m.elsewhere("", 7, 8); m.elsewhere("第二部", 9) }},
+		{"new conversations about the same project", 6, ticked, 3, func(m month) { m.elsewhere("", 4, 5, 6) }},
+		{"one of them in the folder of another film", 6, listed, 2, func(m month) { m.elsewhere("", 4, 5); m.elsewhere("第二部", 6) }},
 		{"a new film of them", 9, listed, 0, func(m month) {
 			m.spoke(3, 4, 5)
 			m.said(8, "再出一条短的", "ffmpeg -i temp/takes/01.mp4 成片/短.mp4", "在 `成片/短.mp4`。")
@@ -129,9 +128,13 @@ func TestThreeDaysOfWork(t *testing.T) {
 			m.said(3, "第二段视频再快一点", "", "要快多少？")
 			m.spoke(4, 5, 6)
 		}},
-		{"for next week", 12, hidden, 0, func(m month) {
+		{"for next week", 9, hidden, 0, func(m month) {
 			m.said(3, "这个视频下周再剪一版竖的", "", "好的。")
 			m.spoke(4, 5, 6, 7, 8, 9)
+		}},
+		{"a week after that, and work all along", 10, listed, 0, func(m month) {
+			m.said(3, "这个视频下周再剪一版竖的", "", "好的。")
+			m.spoke(4, 5, 6, 7, 8, 9, 10)
 		}},
 		{"only talk on that day", 4, ticked, 3, func(m month) { m.spoke(2, 3); m.said(4, "标题怎么写？", "", "可以叫“三分钟上手”。") }},
 		{"every day only talk", 5, ticked, 4, func(m month) {
@@ -227,7 +230,7 @@ func TestWhatDoesNotCount(t *testing.T) {
 	}
 }
 
-// Takes no film came of are listed once nobody came back to them, and
+// Takes no film came of are listed a week after they were used last, and
 // never ticked: they may be the only ones.
 func TestTakesOfNoFilm(t *testing.T) {
 	for _, c := range []struct {
@@ -238,7 +241,7 @@ func TestTakesOfNoFilm(t *testing.T) {
 	}{
 		{"for some days", 7, false, func(m month) { m.end("先录到这里。") }},
 		{"for a week", 8, true, func(m month) { m.end("先录到这里。") }},
-		{"but the project does", 25, false, func(m month) { m.end("先录到这里。"); m.spoke(5, 10, 15, 20, 24) }},
+		{"and other work goes on", 25, true, func(m month) { m.end("先录到这里。"); m.spoke(5, 10, 15, 20, 24) }},
 		{"they were what was asked for", 25, false, func(m month) { m.end("六段视频都在 `temp/takes`。") }},
 		{"to be cut later", 25, true, func(m month) { m.end("六段视频都在 `temp/takes`，明天再剪。") }},
 		{"to be kept", 25, false, func(m month) { m.end("先录到这里。"); m.said(2, "录的都留着", "", "好的。") }},

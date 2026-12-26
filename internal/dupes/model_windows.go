@@ -47,8 +47,8 @@ type Unit struct {
 	Signs        []string `json:"signs,omitempty"` // why it was taken for a leftover
 	Root         string   `json:"root,omitempty"`  // the project, in a look at several
 
-	// Of the takes of a film: when they were used last, the days the user worked on
-	// the project since, and whether these are enough to have it ticked.
+	// Of the takes of a film: when they were used or spoken of last, the days the user
+	// worked on the project since, and whether it was long enough to have it ticked.
 	Since *time.Time `json:"since,omitempty"`
 	Days  int        `json:"days"`
 	Tick  bool       `json:"tick"`
