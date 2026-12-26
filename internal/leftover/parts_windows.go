@@ -60,6 +60,7 @@ func (s *scene) parts(now int64, out []Leaf, used map[*node]bool, skip func(stri
 		c, served := calm{}, false
 		if shed := n.shed(); shed != nil && !(shed == n && n.mixed()) && !used[n] {
 			c, served = s.served(n, films, now)
+			served = served && !s.differ(n, c, films, now)
 		}
 		if served && (skip == nil || !skip(path)) {
 			// Pictures the model found already, by itself or with what they are in.
@@ -72,6 +73,9 @@ func (s *scene) parts(now int64, out []Leaf, used map[*node]bool, skip func(stri
 					signs[0] = "undone"
 				case now-c.since >= untouched: // which says more than the days of work
 					signs = append(signs, "untouched")
+				}
+				if c.why != "" {
+					signs = append(signs, c.why)
 				}
 				out = append(out, Leaf{Path: path, Bytes: n.bytes, Files: n.files, Dir: true, Score: likely, Signs: signs, Born: time.Unix(n.first, 0),
 					Since: time.Unix(c.since, 0), Days: c.days, Tick: c.enough})
@@ -87,6 +91,20 @@ func (s *scene) parts(now int64, out []Leaf, used map[*node]bool, skip func(stri
 	down(s.top)
 	slices.SortFunc(out, func(a, b Leaf) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Path, b.Path)) })
 	return out
+}
+
+// differ says that n holds the takes of several films, and that not all of them
+// are to be ticked. Then each folder in it is judged by itself.
+func (s *scene) differ(n *node, c calm, films []*node, now int64) bool {
+	for _, k := range n.kids {
+		if !k.dir || !s.takes(k, now) {
+			continue
+		}
+		if of, served := s.served(k, films, now); c.enough != (served && of.enough) {
+			return true
+		}
+	}
+	return false
 }
 
 // served says that n holds takes nobody needs any more, and for how long.
@@ -113,6 +131,15 @@ func (s *scene) served(n *node, films []*node, now int64) (calm, bool) {
 	}
 	out := calm{since: u.last}
 	out.days, out.enough = s.rested(n, c, out.since, now)
+	switch {
+	case s.spoken(c):
+		out.why = "spoken"
+	case s.long(n, c):
+		out.why = "long"
+	case now-u.asked < untouched: // it may still be done, and a week is what tells
+		out.why = "asked"
+	}
+	out.enough = out.enough && out.why == ""
 	return out, true
 }
 
@@ -120,12 +147,13 @@ func (s *scene) served(n *node, films []*node, now int64) (calm, bool) {
 type usage struct {
 	sure  int64 // when they were used, or the user asked for more of the film
 	last  int64 // the same, or when that may have been
+	asked int64 // when the user wanted the film to be another way, and nobody did it
 	again bool  // they were, after the film was done, and none came of it
 	busy  bool  // the user said something just now that may be about them
 }
 
 func (s *scene) usage(n *node, c cut, films []*node, now int64) usage {
-	out := usage{sure: max(n.write, n.last, c.last), last: s.through(n)}
+	out := usage{sure: max(n.write, n.last, c.last), last: s.through(c)}
 	for _, f := range c.of {
 		out.last = max(out.last, f.done())
 	}
@@ -140,7 +168,12 @@ func (s *scene) usage(n *node, c cut, films []*node, now int64) usage {
 		}
 	}
 	for _, w := range s.words {
-		switch s.bears(c, w) {
+		is := s.bears(c, w)
+		// To know something, or to see it, is no wish that is still open.
+		if is >= doubted && (w.alters || w.back || !w.learns && !s.busy(w)) {
+			out.asked = max(out.asked, w.to)
+		}
+		switch is {
 		case wished:
 			out.sure, out.again = max(out.sure, w.to), true
 		case doubted:
@@ -151,6 +184,25 @@ func (s *scene) usage(n *node, c cut, films []*node, now int64) usage {
 	}
 	out.last = max(out.last, out.sure)
 	return out
+}
+
+// long says that a take took ten minutes or more to record, on average. A script
+// does not go through some pages for that long: something went on by itself, and
+// nobody can tell whether it would do so again.
+func (s *scene) long(n *node, c cut) bool {
+	return slices.ContainsFunc(s.runs, func(r span) bool {
+		took := r.to - r.from
+		if !c.mine[r.by] {
+			return false
+		}
+		takes := int64(0)
+		n.each(func(k *node) {
+			if !k.dir && k.bytes >= 1e6 && k.born >= r.from-slack && k.born <= r.to+slack {
+				takes++
+			}
+		})
+		return takes > 0 && took/takes >= 10*60
+	})
 }
 
 // takes says that a folder holds what an agent recorded, that it is not at work
@@ -164,7 +216,7 @@ func (s *scene) takes(n *node, now int64) bool {
 		return false
 	case n.away > 0, n.cited > 0:
 		return false
-	case now-n.lastSaid() < pause:
+	case now-s.lastSaid(n) < pause:
 		return false
 	case n.visitors(): // somebody else put something there
 		return false
@@ -183,7 +235,7 @@ func (s *scene) heard(g span, is func(w remark) bool) bool {
 func (s *scene) named(n *node) bool {
 	is := func(d *node, all bool) bool {
 		return slices.ContainsFunc(d.said, func(m mention) bool {
-			return m.voice == shared && m.user && (m.exact || !all) && !s.tidy(m.session, m.at)
+			return m.voice == shared && m.user && (m.exact || !all) && !d.after(m) && !s.tidy(m.session, m.at)
 		})
 	}
 	found := false
@@ -192,6 +244,24 @@ func (s *scene) named(n *node) bool {
 		found = found || is(d, true)
 	}
 	return found
+}
+
+// after says that n was not there when somebody said that word, nor had an agent
+// given it that name. Agents call a folder after what the user wants to see.
+func (n *node) after(m mention) bool {
+	return !m.exact && m.at < n.first && !slices.ContainsFunc(n.said, func(k mention) bool { return k.voice == command && k.at <= m.at })
+}
+
+// lastSaid is when somebody last spoke of n, other than to say how large it is.
+func (s *scene) lastSaid(n *node) (at int64) {
+	n.each(func(k *node) {
+		for _, m := range k.said {
+			if m.voice != script && m.at > at && !s.tidy(m.session, m.at) {
+				at = m.at
+			}
+		}
+	})
+	return at
 }
 
 // known says that an agent spoke of n, or of the folder it is in.
@@ -207,28 +277,34 @@ func (n *node) known(by int) bool {
 // wanted says that somebody wants the takes in n themselves, however long ago that
 // was.
 func (s *scene) wanted(n *node, c cut) bool {
-	if s.spares {
+	if slices.ContainsFunc(s.words, func(w remark) bool { return w.spares && !s.others(c, w) }) {
 		return true
 	}
 	// They were handed over themselves, then or later. "All six are in temp/takes,
 	// ready to be cut tomorrow" is for the agent itself, and one that explains the
 	// project, or what takes up room, hands over nothing.
 	if slices.ContainsFunc(n.handed(), func(g span) bool {
-		return g.to >= n.first-slack && (c.makers[g.by] || s.heard(g, func(w remark) bool { return w.asks && w.speaks })) && !s.heard(g, func(w remark) bool { return w.tidies || w.waits && g.to < c.from })
+		return g.to >= n.first-slack && (c.makers[g.by] || s.heard(g, func(w remark) bool { return w.asks && w.speaks })) && !s.heard(g, func(w remark) bool { return w.tidies || (w.waits || w.later) && g.to < c.from })
 	}) {
 		return true
 	}
 	for d := range n.up() {
 		// Something goes through all of the folder above, or the user named that.
 		if d.aimed || slices.ContainsFunc(d.said, func(m mention) bool {
-			return (m.voice == user && m.plain || m.voice == shared && m.user) && c.mine[m.session] && !s.tidy(m.session, m.at)
+			return (m.voice == user && m.plain || m.voice == shared && m.user) && c.mine[m.session] && !d.after(m) && !s.tidy(m.session, m.at)
 		}) {
 			return true
 		}
 	}
 	return slices.ContainsFunc(s.words, func(w remark) bool {
-		return w.keeps && s.bears(c, w) >= doubted || w.live && c.mine[w.by] && (w.from <= c.over+slack || w.speaks)
+		return w.keeps && s.bears(c, w) >= doubted || (w.live || w.event && s.lasted(w)) && c.mine[w.by] && (w.from <= c.over+slack || w.speaks)
 	})
+}
+
+// lasted says that a command ran for ten minutes then. To go through some pages
+// takes less, whatever they are called.
+func (s *scene) lasted(w remark) bool {
+	return slices.ContainsFunc(s.runs, func(r span) bool { return r.by == w.by && w.has(r.from) && r.to-r.from >= 10*60 })
 }
 
 // waiting says that another film was to come: the user put it off, or more was
@@ -236,7 +312,11 @@ func (s *scene) wanted(n *node, c cut) bool {
 func (s *scene) waiting(n *node, c cut) bool {
 	late := false
 	n.each(func(k *node) { late = late || !k.dir && k.bytes >= 1e6 && k.born > c.last+slack })
-	return late || slices.ContainsFunc(s.words, func(w remark) bool { return w.waits && s.bears(c, w) >= doubted })
+	return late || slices.ContainsFunc(s.words, func(w remark) bool {
+		// "Tomorrow" is often said of other work to the one that made the film.
+		later := w.later && (!c.makers[w.by] || w.speaks || w.sounds || w.echo || cuts.MatchString(w.text))
+		return (w.waits || later) && s.bears(c, w) >= doubted
+	})
 }
 
 // byHand says that somebody wrote something in there, other than a list of what

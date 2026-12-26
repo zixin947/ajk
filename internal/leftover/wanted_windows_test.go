@@ -252,26 +252,28 @@ func TestTakesSomebodyWants(t *testing.T) {
 		"|recorded for the next film, after this one, in the same turn|another film of the same turn|another film of another agent at the same time"+
 		"|I will cut them|for another version|I will cut them, in English|to be cut again in English|might need|the third is the best", "|")
 	for _, c := range list {
-		j := ago(t, 20, "录一段演示视频")
-		c.do(j)
-		got := "hidden"
-		for _, l := range j.find(0, nil, j.more...) {
-			if p := j.path(c.keep); strings.HasPrefix(p, l.Path+`\`) {
-				got = "shown"
-				if l.Tick {
-					got = "ticked"
+		t.Run(c.name, func(t *testing.T) { // each frees what it takes on the disk
+			j := ago(t, 20, "录一段演示视频")
+			c.do(j)
+			got := "hidden"
+			for _, l := range j.find(0, nil, j.more...) {
+				if p := j.path(c.keep); strings.HasPrefix(p, l.Path+`\`) {
+					got = "shown"
+					if l.Tick {
+						got = "ticked"
+					}
 				}
 			}
-		}
-		want := "hidden"
-		if slices.Contains(shown, c.name) {
-			want = "shown"
-		} else if c.name == "to be cut again" || c.name == "a turn that works on them later" { // and nobody went on with it
-			want = "ticked"
-		}
-		if got != want {
-			t.Errorf("%s: after three weeks %s, want %s", c.name, got, want)
-		}
+			want := "hidden"
+			if slices.Contains(shown, c.name) {
+				want = "shown"
+			} else if c.name == "to be cut again" || c.name == "a turn that works on them later" { // and nobody went on with it
+				want = "ticked"
+			}
+			if got != want {
+				t.Errorf("after three weeks %s, want %s", got, want)
+			}
+		})
 	}
 }
 

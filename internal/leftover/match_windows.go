@@ -360,6 +360,9 @@ func (w *woods) inside(s string, own *tree, here []*node, tell func(n *node, exa
 	}
 }
 
+// quotes are those of Chinese, and a name in them ends there as well.
+var quotes = strings.NewReplacer("“", `"`, "”", `"`, "「", `"`, "」", `"`, "『", `"`, "』", `"`, "《", `"`, "》", `"`)
+
 // meant reports what a few words are about: all that they may mean, since they
 // say that it must stay. Even a short name is heard, and one that runs into the
 // next word, as in Chinese. A name alone is looked for in home, or everywhere
@@ -367,6 +370,7 @@ func (w *woods) inside(s string, own *tree, here []*node, tell func(n *node, exa
 // folder.
 func (w *woods) meant(low string, here []*node, home *tree, found func(n *node)) (hit bool) {
 	// What lies on drive C is not here, whatever its name is.
+	low = quotes.Replace(low)
 	low = slashes(drive.ReplaceAllStringFunc(low, func(s string) string {
 		if home == nil || strings.HasPrefix(home.low, s[:1]+":") {
 			return s

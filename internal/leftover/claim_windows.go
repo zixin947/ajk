@@ -137,7 +137,7 @@ var (
 	atOnce = compile(`(?:不要|别|不能|不可以?|不应|不该)(?:直接|一键|一次性|一股脑)(?:全部|整个)?清空|整个都?(?:删|清)`)
 	item   = compile(`^(\s*)(?:[-•+·]\s*|\*\s+|\d+[.)、]\s*)`)
 	// Both ways to write Chinese, and words that only look like one of those.
-	simple = strings.NewReplacer("别移动", "别动", "不要移动", "不要动", "刪", "删", "別", "别", "還", "还", "動", "动", "丟", "丢", "掃", "扫", "著", "着",
+	simple = strings.NewReplacer("别移动", "别动", "不要移动", "不要动", "刪", "删", "別", "别", "甭", "别", "還", "还", "動", "动", "丟", "丢", "掃", "扫", "著", "着",
 		"没有用完", "没用完", "没用完", "没用完", "没用到", "没用完", "还没用", "没用完", "没有用", "", "没用", "", "用户", "人",
 		"特别", "", "分别", "", "区别", "", "类别", "", "级别", "", "识别", "", "动画", "", "动态", "", "动作", "", "自动", "", "移动", "", "滚动", "", "启动", "", "重要的是", "", "清楚", "", "清晰", "", "清单", "", "清华", "")
 	// A drive as people call it, with what is named there.
@@ -471,6 +471,33 @@ func spelt(low, name string) bool {
 	}
 	return false
 }
+
+// inThere says that a text means a folder by a name that may be a word for other
+// things: it is in quotes, at the end of a path, or something is in it.
+func inThere(low, name string) bool {
+	for from := 0; ; {
+		at := strings.Index(low[from:], name)
+		if at < 0 {
+			return false
+		}
+		at += from
+		from = at + len(name)
+		if deeper, ok := strings.CutPrefix(low[from:], "/"); ok && deeper != "" {
+			if r, _ := utf8.DecodeRuneInString(deeper); !ends(r) {
+				continue
+			}
+		}
+		ended := !goesOn(low[from:]) || strings.HasPrefix(low[from:], ". ")
+		if ended && (within.MatchString(low[max(0, at-20):at]) || folder.MatchString(low[from:])) {
+			return true
+		}
+	}
+}
+
+var (
+	within = compile(`(?:[/\\"“‘「『*\x60]|\b(?:in|under|into|to|folder|directory|called|named?|(?:call|name) (?:it|them))[ :]+|(?:在|到|叫|文件夹|目录) ?)$`)
+	folder = compile(`^(?:[/"”’」』*\x60]| ?(?:里|文件夹|目录|下面|folder\b|directory\b))`)
+)
 
 // below reports what a line introduces, by number: the items that follow, or
 // after a colon or a heading, the lines that do. The next items of a list belong

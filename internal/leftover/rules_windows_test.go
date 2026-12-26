@@ -105,6 +105,8 @@ func (p *plot) result() string {
 		return "undone"
 	case c.enough:
 		return "ticked"
+	case c.why == "spoken", c.why == "long":
+		return c.why
 	}
 	return "listed"
 }
@@ -131,12 +133,40 @@ func TestOneThingAtATime(t *testing.T) {
 		{"the user told of it", "hidden", func(p *plot) {
 			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(1, 0), user: true})
 		}},
+		{"the user told another one of it", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: shared, session: 2, at: p.at(1, 0), user: true})
+		}},
 		{"only the agent did, at work", "ticked", func(p *plot) {
 			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.at(1, 0), user: true})
 		}},
 		{"the user told of it to make room", "ticked", func(p *plot) {
 			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(5, 0), user: true})
 			p.words[4].tidies = true
+		}},
+
+		{"the user used that word before there was such a folder", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(0, -5), user: true})
+		}},
+		{"but an agent had made it once before", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: command, session: 1, at: p.at(0, -9)}, mention{voice: shared, session: 1, at: p.at(0, -5), user: true})
+		}},
+		{"or had spoken of it", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.at(0, -9)}, mention{voice: shared, session: 1, at: p.at(0, -5), user: true})
+		}},
+		{"the user said where to put it", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: shared, session: 1, at: p.at(0, -5), user: true, exact: true})
+		}},
+		{"an agent looked how large it is just now", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.now - 30*minute})
+			w := p.said(1, p.now-31*minute)
+			w.tidies, w.looked = true, true
+			p.say(w)
+		}},
+		{"or an hour ago, and said so before", "hidden", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.now - 30*minute}, mention{voice: told, session: 1, at: p.at(3, 0)})
+		}},
+		{"only in a script", "ticked", func(p *plot) {
+			p.takes.said = append(p.takes.said, mention{voice: script, session: 1, at: p.now - 30*minute})
 		}},
 
 		// Which film came of them.
@@ -245,6 +275,15 @@ func TestOneThingAtATime(t *testing.T) {
 			p.say(remark{span: span{from: p.at(0, 4), to: p.at(0, 4), by: 1}, waits: true})
 			p.words[len(p.words)-1].to = p.at(0, 5)
 		}},
+		{"handed over to be cut once something is there", "ticked", func(p *plot) {
+			p.turns = append([]span{{from: p.at(0, -60), to: p.at(0, 5), by: 1}}, span{from: p.at(0, 8), to: p.at(0, 30), by: 1})
+			p.takes.said = append(p.takes.said, mention{voice: command, session: 1, at: p.at(0, 9)})
+			p.takes.gifts = []span{{from: p.at(0, 0), to: p.at(0, 5), by: 1}}
+			p.say(remark{span: span{from: p.at(0, 4), to: p.at(0, 5), by: 1}, later: true})
+		}},
+		{"the user named the folder above before it was there", "ticked", func(p *plot) {
+			p.takes.parent.said = append(p.takes.parent.said, mention{voice: shared, session: 1, at: p.at(0, -5), user: true})
+		}},
 		{"a script takes all of the folder above", "hidden", func(p *plot) { p.takes.parent.aimed = true }},
 		{"the user named it by its path", "hidden", func(p *plot) {
 			p.takes.said = append(p.takes.said, mention{voice: user, session: 1, at: p.at(1, 0), plain: true})
@@ -269,6 +308,9 @@ func TestOneThingAtATime(t *testing.T) {
 			p.takes.said = append(p.takes.said, mention{voice: told, session: 1, at: p.at(1, 0), plain: true, user: true})
 		}},
 		{"what happens only once", "hidden", func(p *plot) { w := p.said(1, p.at(0, 0)); w.live = true; p.say(w) }},
+		{"what is called like that, and took long", "hidden", func(p *plot) { p.event(10*minute, 1) }},
+		{"and did not", "ticked", func(p *plot) { p.event(10*minute-1, 1) }},
+		{"and another one was at work", "ticked", func(p *plot) { p.event(10*minute, 2) }},
 		{"later, and not of films", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.live, w.pleased = true, true; p.say(w) }},
 		{"later, and of films", "hidden", func(p *plot) {
 			w := p.said(1, p.at(1, 60))
@@ -276,7 +318,7 @@ func TestOneThingAtATime(t *testing.T) {
 			p.say(w)
 		}},
 		{"to another one", "ticked", func(p *plot) { w := p.said(2, p.at(0, 0)); w.live = true; p.say(w) }},
-		{"the user keeps all of them", "hidden", func(p *plot) { p.spares = true }},
+		{"the user keeps all of them", "hidden", func(p *plot) { w := p.said(2, p.at(3, 0)); w.spares = true; p.say(w) }},
 		{"to be kept", "hidden", func(p *plot) { w := p.said(1, p.at(1, 60)); w.keeps, w.speaks = true, true; p.say(w) }},
 
 		// Somebody used them.
@@ -359,7 +401,35 @@ func TestOneThingAtATime(t *testing.T) {
 
 		// What was said of the film.
 		{"more of it, on the third day", "hidden", func(p *plot) { w := p.said(1, p.at(3, 60)); w.speaks = true; p.say(w) }},
-		{"more of it, on the first", "ticked", func(p *plot) { w := p.said(1, p.at(1, 60)); w.speaks = true; p.say(w) }},
+		{"more of it, on the first", "listed", func(p *plot) { w := p.said(1, p.at(1, 60)); w.speaks = true; p.say(w) }},
+		{"a question about it, on the first", "ticked", func(p *plot) {
+			w := p.said(1, p.at(1, 60))
+			w.speaks, w.learns = true, true
+			p.say(w)
+		}},
+		{"a question that wants a change", "listed", func(p *plot) {
+			w := p.said(1, p.at(1, 60))
+			w.speaks, w.learns, w.alters = true, true, true
+			p.say(w)
+		}},
+		{"a question the agent had one about", "listed", func(p *plot) {
+			w := p.said(1, p.at(1, 60))
+			w.speaks, w.learns, w.back = true, true, true
+			p.say(w)
+		}},
+		{"they were only looked at, on the first", "ticked", func(p *plot) {
+			w := p.said(1, p.at(1, 60))
+			w.speaks = true
+			p.say(w)
+			p.uses(w.from, 1)
+			p.runs = []span{{from: w.from, by: 1}}
+		}},
+		{"what is asked for tomorrow", "undone", func(p *plot) { p.tomorrow(remark{speaks: true}, 1) }},
+		{"other work is, tomorrow", "listed", func(p *plot) { p.tomorrow(remark{}, 1) }},
+		{"the music is, tomorrow", "undone", func(p *plot) { p.tomorrow(remark{sounds: true}, 1) }},
+		{"the film is, says the answer", "undone", func(p *plot) { p.tomorrow(remark{echo: true}, 1) }},
+		{"another version is, tomorrow", "undone", func(p *plot) { p.tomorrow(remark{text: "明天再出一版"}, 1) }},
+		{"that is, says another one", "undone", func(p *plot) { p.tomorrow(remark{text: "上次那个明天弄"}, 2) }},
 		{"nobody can tell, just now", "hidden", func(p *plot) { p.say(p.said(1, p.now-30*minute)) }},
 		{"nobody can tell, just now, and of another day either", "hidden", func(p *plot) { p.say(p.said(1, p.now-30*minute)); p.say(p.said(1, p.at(2, 0))) }},
 		{"nobody can tell, two hours ago", "listed", func(p *plot) { p.say(p.said(1, p.now-120*minute)) }},
@@ -368,6 +438,54 @@ func TestOneThingAtATime(t *testing.T) {
 			w.sounds, w.looked = true, true
 			p.say(w)
 			p.runs = []span{{from: w.from, by: 1}}
+		}},
+
+		// The takes themselves were spoken of. The film is a week old by now.
+		{"nobody touches them, says the agent", "spoken", func(p *plot) { p.of(1, remark{kept: true, learns: true, text: "几段"}, false) }},
+		{"it says so after other work", "spoken", func(p *plot) { p.of(1, remark{kept: true}, true) }},
+		{"another one says so", "ticked", func(p *plot) { p.of(2, remark{kept: true, learns: true, text: "几段"}, true) }},
+		{"another one, when it was asked", "spoken", func(p *plot) { p.of(2, remark{kept: true, text: "素材几段"}, true) }},
+		{"another one, when it was told to keep something", "spoken", func(p *plot) { p.of(2, remark{kept: true, keeps: true}, true) }},
+		{"another one, about those from before", "spoken", func(p *plot) { p.of(2, remark{kept: true, text: "上次几段"}, true) }},
+		{"one in another project", "ticked", func(p *plot) { p.of(7, remark{kept: true, text: "素材几段"}, true) }},
+		{"the user speaks of them", "spoken", func(p *plot) { p.of(1, remark{raw: true, replied: true, learns: true}, false) }},
+		{"and nobody answers", "ticked", func(p *plot) { p.of(1, remark{raw: true, learns: true}, false) }},
+		{"and it does other work", "ticked", func(p *plot) { p.of(1, remark{raw: true, replied: true}, true) }},
+		{"and to another one", "ticked", func(p *plot) { p.of(2, remark{raw: true, replied: true, learns: true}, false) }},
+		{"of those from before", "spoken", func(p *plot) { p.of(2, remark{raw: true, past: true}, true) }},
+		{"of those of another film", "ticked", func(p *plot) {
+			p.put("temp/报名/1.mp4", 50e6, p.at(0, 1))
+			p.film.name = "签到演示.mp4"
+			p.of(2, remark{raw: true, past: true, text: "报名的录屏"}, true)
+		}},
+		{"only praise", "ticked", func(p *plot) { p.of(1, remark{raw: true, past: true, pleased: true}, true) }},
+		{"a new job", "ticked", func(p *plot) { p.of(1, remark{raw: true, past: true, job: true}, true) }},
+		{"to make room", "ticked", func(p *plot) { p.of(1, remark{kept: true, tidies: true, text: "清理空间"}, true) }},
+		{"to make room, but not there", "spoken", func(p *plot) { p.of(1, remark{kept: true, tidies: true, text: "清理空间，录屏别动"}, true) }},
+		{"to make room, and nothing was said of them", "ticked", func(p *plot) { p.of(1, remark{raw: true, past: true, tidies: true, text: "清理录屏"}, true) }},
+		{"another film came of it", "ticked", func(p *plot) {
+			p.of(1, remark{raw: true, past: true, text: "上次的"}, true)
+			f := p.put("成片/b.mp4", 90e6, p.at(2, 0))
+			f.said = []mention{{voice: shared, session: 1, at: p.at(2, 0), exact: true}}
+		}},
+		{"an agent said it to itself", "ticked", func(p *plot) {
+			p.of(1, remark{raw: true, past: true}, true)
+			p.words[len(p.words)-1].asks = false
+		}},
+		{"before the film was made", "ticked", func(p *plot) {
+			p.of(1, remark{raw: true, past: true}, true)
+			p.words[len(p.words)-1].span = span{from: p.at(0, 2), to: p.at(0, 3), by: 1}
+		}},
+
+		// They took long to record.
+		{"half an hour for three", "long", func(p *plot) { p.runs = []span{{from: p.at(0, 0), to: p.at(0, 30), by: 1}} }},
+		{"less than that", "ticked", func(p *plot) { p.runs = []span{{from: p.at(0, 0), to: p.at(0, 30) - 1, by: 1}} }},
+		{"by one that had no part in it", "ticked", func(p *plot) { p.runs = []span{{from: p.at(0, 0), to: p.at(0, 30), by: 2}} }},
+		{"a long command that made none", "ticked", func(p *plot) { p.runs = []span{{from: p.at(1, 0), to: p.at(1, 30), by: 1}} }},
+		{"one before them that made none", "ticked", func(p *plot) { p.runs = []span{{from: p.at(-1, 0), to: p.at(-1, 30), by: 1}} }},
+		{"with some small pictures", "long", func(p *plot) {
+			p.runs = []span{{from: p.at(0, 0), to: p.at(0, 30), by: 1}}
+			p.put("temp/takes/look.png", 50e3, p.at(0, 3))
 		}},
 
 		// Days that count.
@@ -432,6 +550,38 @@ func TestOneThingAtATime(t *testing.T) {
 	}
 }
 
+// event has the takes recorded of a page that is called like one. The agent looks
+// around for some time, and records none of them while it does.
+func (p *plot) event(took int64, by int) {
+	w := p.said(1, p.at(0, -20))
+	w.event = true
+	p.say(w)
+	p.runs = []span{{from: w.from, to: w.from + took, by: by}, {from: p.at(1, 0), to: p.at(1, 30), by: 1}}
+}
+
+// of has something said of the takes on the second day. The film is a week old by
+// now, so that nothing but that keeps them.
+func (p *plot) of(by int, w remark, busy bool) {
+	p.homes[2], p.homes[7] = "c:/p/", "c:/q/"
+	w.span, w.asks = span{from: p.at(2, 0), to: p.at(2, 1), by: by}, true
+	p.say(w)
+	if busy {
+		p.runs = append(p.runs, span{from: w.from, by: by})
+	}
+	p.now = p.at(20, 0)
+}
+
+// tomorrow puts something off on the first day, and nobody comes back to it.
+func (p *plot) tomorrow(w remark, by int) {
+	p.homes[2] = "c:/p/"
+	w.span, w.asks, w.later = span{from: p.at(1, 60), to: p.at(1, 61), by: by}, true, true
+	p.say(w)
+	p.now = p.at(1, 60) + untouched + 60*minute
+	if by == 1 && w == (remark{span: w.span, asks: true, later: true}) {
+		p.now -= day // it was some wish, for all anybody can tell
+	}
+}
+
 // makingRoom has the user ask for room on the last day, when a command used the
 // takes. ran is what else is known of that time.
 func (p *plot) makingRoom(ran span) {
@@ -463,7 +613,8 @@ func (p *plot) other(home string) {
 
 func TestWhatAMessageHasToDoWithAFilm(t *testing.T) {
 	testenv.Home(t)
-	const ran, edited, looksAtFilm, usesTakes, looksAtScript, madeAnew, elsewhereToo = 1, 2, 4, 8, 16, 32, 64
+	const ran, edited, looksAtFilm, usesTakes, looksAtScript, madeAnew, elsewhereToo, otherFilm, otherAnew = 1, 2, 4, 8, 16, 32, 64, 128, 256
+	const there = 4 // another conversation, opened in the project
 	for _, c := range []struct {
 		name string
 		by   int
@@ -501,9 +652,57 @@ func TestWhatAMessageHasToDoWithAFilm(t *testing.T) {
 		{"elsewhere, by its name", 2, remark{speaks: true, text: "剪一下春游记"}, 0, wished},
 		{"elsewhere, by its name alone", 2, remark{text: "春游记怎么样"}, 0, hinted},
 		{"elsewhere, something else", 2, remark{text: "天气怎么样"}, 0, apart},
+
+		// What the agent said tells what it was about.
+		{"a question, and the answer is about the film", 1, remark{learns: true, echo: true}, 0, doubted},
+		{"other work, and a question about the film", 1, remark{learns: true, echo: true, back: true}, ran, doubted},
+		{"other work, and a question about the music", 1, remark{sounds: true, back: true}, ran, doubted},
+		{"other work, and a question about the cut", 1, remark{speaks: true, back: true}, ran, wished},
+		{"other work, and a question about that", 1, remark{back: true}, ran, apart},
+		{"other work, going by the answer", 1, remark{sounds: true, replied: true}, ran, apart},
+		{"and by the answer that has cuts", 1, remark{speaks: true, replied: true}, ran, apart},
+		{"other work, but the answer is about the film", 1, remark{sounds: true, replied: true, echo: true}, ran, hinted},
+		{"about that name, says the answer", 1, remark{echo: true, text: "那个名字遮住了吧"}, ran, hinted},
+		{"about a name, says the answer", 1, remark{echo: true, text: "名字遮住了吧"}, ran, apart},
+		{"it had somebody else do other work", 1, remark{alters: true, did: true}, 0, apart},
+		{"to another one, and the answer is about the film", there, remark{echo: true}, 0, doubted},
+		{"the same in another project", 2, remark{echo: true}, 0, apart},
+		{"the same, and it did other work", there, remark{echo: true}, ran, apart},
+		{"and had a question about the film", there, remark{echo: true, back: true}, ran, doubted},
+		{"to another one, about that", there, remark{text: "上次那个太快了"}, 0, doubted},
+		{"and it did other work", there, remark{text: "上次那个太快了"}, ran, apart},
+		{"to another one, about some film, and it asked", there, remark{filmed: true, back: true}, 0, doubted},
+		{"about some music, and it asked", there, remark{sounds: true, back: true}, 0, doubted},
+		{"about anything, and it asked", there, remark{back: true}, 0, apart},
+		{"to another one, about some film, and it looked at this one", there, remark{filmed: true}, ran | looksAtFilm, hinted},
+
+		{"the music, and it only looked", 1, remark{sounds: true, looked: true, replied: true}, 0, hinted},
+		{"about that, and it looked for something else", there, remark{text: "上次导出的表在哪", looked: true, replied: true}, 0, apart},
+		{"about the first one", there, remark{text: "第一条讲得太赶", looked: true, replied: true}, 0, doubted},
+		{"and said nothing", there, remark{text: "上次导出的表在哪", looked: true}, 0, doubted},
+		{"and did not look", there, remark{text: "上次导出的表在哪", replied: true}, 0, doubted},
+		{"and spoke of the film", there, remark{text: "上次导出的表在哪", looked: true, replied: true, echo: true}, 0, doubted},
+		{"its ending, by its name, and it is not done yet", there, remark{sounds: true, back: true, text: "春游记结尾太急"}, ran, doubted},
+		{"and it is done", there, remark{sounds: true, text: "春游记结尾太急"}, ran, apart},
+		{"by its name, and it is not done yet", there, remark{back: true, text: "春游记太急"}, ran, apart},
+		{"some ending, and it is not done yet", there, remark{sounds: true, back: true, text: "结尾太急"}, ran, apart},
+
+		// Another film came of it.
+		{"another version, as a film of its own", 1, remark{speaks: true, filmed: true, text: "再出一条短的"}, ran | otherFilm, wished},
+		{"a film for the teachers", 1, remark{speaks: true, filmed: true, text: "给老师录一条"}, ran | otherFilm, apart},
+		{"and one of the same takes", 1, remark{speaks: true, filmed: true, text: "给老师录一条"}, ran | otherFilm | usesTakes, wished},
+		{"one that was there is made anew instead", 1, remark{speaks: true, filmed: true, text: "结尾太突然"}, ran | otherAnew, wished},
 	} {
 		p := newPlot()
 		p.film.name = "春游记.mp4"
+		p.homes[there] = "c:/p/"
+		if c.then&(otherFilm|otherAnew) != 0 {
+			f := p.put("成片/b.mp4", 90e6, p.at(2, 5))
+			f.said = []mention{{voice: shared, session: 1, at: p.at(2, 9), exact: true}}
+			if c.then&otherAnew != 0 {
+				f.born = p.at(0, -60)
+			}
+		}
 		k := p.script(mention{voice: wrote, session: 1, at: p.at(0, 2)})
 		cut := p.cut(p.takes, p.films())
 		w := c.w
@@ -522,7 +721,7 @@ func TestWhatAMessageHasToDoWithAFilm(t *testing.T) {
 			p.film.said = append(p.film.said, mention{voice: told, session: by, at: at}, mention{voice: user, session: c.by, at: at}, mention{voice: told, session: c.by, at: p.at(3, 0)})
 		}
 		if c.then&usesTakes != 0 {
-			cut.used = append(cut.used, span{from: at, by: by}, span{from: at, by: 3}, span{from: p.at(3, 0), by: c.by})
+			cut.worked = append(cut.worked, span{from: at, by: by}, span{from: at, by: 3}, span{from: p.at(3, 0), by: c.by})
 		}
 		if c.then&looksAtScript != 0 {
 			k.said = append(k.said, mention{voice: told, session: by, at: at}, mention{voice: user, session: c.by, at: at}, mention{voice: told, session: c.by, at: p.at(3, 0)})
@@ -608,6 +807,15 @@ func TestSmallRules(t *testing.T) {
 		is(name, c.titled(remark{text: "看看 " + strings.TrimSuffix(name, ".mp4")}), want)
 		is(name+" is not named", c.titled(remark{text: "看看"}), false)
 	}
+	for text, want := range map[string]bool{"报名那个演示多长": true, "报名在哪": false, "演示多长": false} {
+		is(text, (cut{of: []*node{{name: "报名演示.mp4"}}}).titled(remark{text: text}), want)
+	}
+	is("not all of a name", (cut{of: []*node{{name: "报名2.mp4"}}}).titled(remark{text: "报名在哪"}), false)
+	near := &scene{tree: &tree{low: "c:/p/"}, homes: map[int]string{1: "c:/p/", 2: "c:/p/web/", 3: "c:/", 4: "c:/q/", 5: ""}}
+	for by, want := range map[int]bool{1: true, 2: true, 3: true, 4: false, 5: false, 6: false} {
+		is(near.homes[by]+" is near", near.near(by), want)
+	}
+	is("a name that says nothing", (cut{of: []*node{{name: "演示教程.mp4"}}}).titled(remark{text: "教程和演示"}), false)
 
 	// Files of the same kind that somebody else may have put there.
 	series := func(change func(k *node)) bool {

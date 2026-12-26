@@ -123,9 +123,20 @@ func TestThreeDaysOfWork(t *testing.T) {
 			m.said(3, "第二段视频再快一点", "", "要快多少？")
 			m.spoke(4, 5)
 		}},
-		{"and dropped", 6, ticked, 3, func(m month) {
+		{"and dropped", 6, listed, 3, func(m month) {
 			m.spoke(2)
 			m.said(3, "第二段视频再快一点", "", "要快多少？")
+			m.spoke(4, 5, 6)
+		}},
+		{"and dropped for a week", 10, ticked, 3, func(m month) {
+			m.spoke(2)
+			m.said(3, "第二段视频再快一点", "", "要快多少？")
+			m.spoke(4, 5, 6)
+		}},
+		{"and done after all", 7, ticked, 3, func(m month) {
+			m.said(2, "第二段视频再快一点", "", "要快多少？")
+			m.said(3, "两倍", "ffmpeg -i temp/takes/02.mp4 成片/演示.mp4", "重新剪好了，还是 `成片/演示.mp4`。")
+			m.made(thing{`成片\演示.mp4`, 30, 9})
 			m.spoke(4, 5, 6)
 		}},
 		{"for next week", 9, hidden, 0, func(m month) {
@@ -147,7 +158,7 @@ func TestThreeDaysOfWork(t *testing.T) {
 			m.said(4, "登录报 500", "tail -n 200 logs/app.log", "密码过期了。")
 		}},
 		{"what may be a wish", 6, listed, 2, func(m month) { m.spoke(2, 3); m.said(4, "尺寸要大一号的", "", "好的。"); m.spoke(5, 6) }},
-		{"and three days later", 7, ticked, 3, func(m month) { m.spoke(2, 3); m.said(4, "尺寸要大一号的", "", "好的。"); m.spoke(5, 6, 7) }},
+		{"and three days later", 7, listed, 3, func(m month) { m.spoke(2, 3); m.said(4, "尺寸要大一号的", "", "好的。"); m.spoke(5, 6, 7) }},
 		{"what the agent did not get", 6, listed, 2, func(m month) {
 			m.spoke(2, 3)
 			m.said(4, "怎么前面这么赶", "ls", "具体是哪里？")

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -115,7 +116,6 @@ type talk struct {
 	last        int64
 	names       []named
 	shown       []showing // folders an agent named when it was done
-	spares      bool      // the user wants the takes of films kept
 	words       []remark  // what was said of films
 	gifts       []showing // the same and films, unless they are what the work was made of
 	home        string    // the first folder it worked in
@@ -350,11 +350,13 @@ func (h *hearer) handOver() {
 
 func (h *hearer) run(id, text, cwd string, code bool) {
 	h.last = ""
+	low := strings.ToLower(text)
+	keeps := keepsWork.MatchString(low)
+	low = spoken.ReplaceAllString(low, " ")
 	h.latest(func(w *remark) { w.looked = true })
-	low := spoken.ReplaceAllString(strings.ToLower(text), " ")
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)), by: h.id})
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)) && !keeps, by: h.id})
 	low = expand(low)
 	if wipes.MatchString(low) {
 		if h.wiped == nil {
@@ -372,9 +374,29 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 		low, heard = rest, nil
 		h.woods.find(low, cmp.Or(cwd, h.cwd), code, func(n *node, exact bool) {
 			heard = append(heard, named{n, mention{voice: command, exact: exact}})
-		})
+		}, h.into(low, cwd)...)
 	}
 	h.uses(low, cwd, code, heard)
+}
+
+// into is the folder a command goes to before it does the rest. A name that is
+// found there is not meant to be that of a file elsewhere. With more than one of
+// them nobody can tell which it is.
+func (h *hearer) into(low, cwd string) []*node {
+	to, from := entered(low), h.woods.at(cmp.Or(cwd, h.cwd))
+	if len(to) != 1 || from == nil {
+		return nil
+	}
+	if n, rest := from.follow(slashes(to[0], false)); rest == "" {
+		return []*node{n}
+	}
+	return nil
+}
+
+// edited notes that the agent changed a file.
+func (h *hearer) edited() {
+	h.latest(func(w *remark) { w.looked = true })
+	h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
 }
 
 // spoken is the message of a commit, which names things and uses none.
@@ -404,6 +426,10 @@ func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 		cwd = h.cwd
 	}
 	first := len(h.t.names)
+	var starts []*node
+	if v == command {
+		starts = h.into(low, cwd)
+	}
 	here := h.woods.find(low, cwd, code, func(n *node, exact bool) {
 		h.t.names = append(h.t.names, named{n, mention{voice: v, at: h.now, session: h.id, works: w, exact: exact, plain: v == user && h.person}})
 		if v == command && exact && n.parent != nil && n.born >= h.now-slack && n.born <= h.now+600 {
@@ -411,7 +437,7 @@ func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 				h.guest = append(h.guest, t)
 			}
 		}
-	})
+	}, starts...)
 	switch v {
 	case command, script:
 		h.registered(low, cwd, code)
@@ -466,7 +492,8 @@ func (h *hearer) shares(v voice, low string, here []*node, home *tree) (any bool
 		if v == final && n.dir {
 			h.t.shown = append(h.t.shown, showing{n, span{from: cmp.Or(h.turn, h.now), to: h.now}})
 		}
-		h.note(n, mention{voice: shared, plain: v == user, user: v == user})
+		// "Call the folder handoff" is about the folder, and "film the host page" is not.
+		h.note(n, mention{voice: shared, exact: v == user && inThere(low, strings.ToLower(n.name)), plain: v == user, user: v == user})
 	})
 	if v == final {
 		h.gave(low, here, home)
@@ -514,9 +541,18 @@ func (h *hearer) stayHere() {
 // go or asked about, as the user may answer to that.
 func (h *hearer) leaves(low string, here []*node, names []named) {
 	h.after = handover{names: slices.Clone(names)}
+	h.latest(func(w *remark) { h.after.asks = w.tidies }) // what takes room may go
+	number := ""                                          // of the item a line belongs to
 	for _, line := range strings.Split(low, "\n") {
+		if m := numbered.FindStringSubmatch(line); m != nil {
+			number = m[1]
+		}
+		if number != "" {
+			h.meant(line, here, func(n *node) { h.after.item(number, n) })
+		}
 		for _, s := range sentences(line) {
 			if asking.MatchString(s) && (question.MatchString(s) || mayGo.MatchString(s)) {
+				h.after.asks = true
 				h.meant(s, here, func(n *node) { h.after.about = append(h.after.about, n) })
 			}
 		}
@@ -536,24 +572,32 @@ func (h *hearer) gave(low string, here []*node, home *tree) {
 		// A list of what may go hands nothing over. What a film was made of is not
 		// for the user either, unless they asked for it, nor is what git passes over.
 		goes = goes || mayGo.MatchString(line)
-		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line) || strings.Contains(line, "gitignore")) {
+		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line) || ignored.MatchString(line)) {
 			continue
 		}
 		named := map[*node]bool{}
 		h.woods.meant(line, here, home, func(n *node) { named[n] = true })
+		files := false          // it says where a film is, and "host guide" is no folder called host
 		way := map[*node]bool{} // the way to a picture is not about the folders on it
 		for n := range named {
+			files = files || kindOf(n.name) == media
 			for d := n.parent; d != nil && !way[d]; d = d.parent {
 				way[d] = true
 			}
 		}
 		for n := range named {
-			if (all || !way[n]) && (n.dir || asked(n, line)) && plainly(n, line) {
+			if !all && (way[n] || files && aWord.MatchString(n.name) && !inThere(line, strings.ToLower(n.name))) {
+				continue
+			}
+			if (n.dir || asked(n, line)) && plainly(n, line) {
 				h.t.gifts = append(h.t.gifts, showing{n, span{to: h.now, by: h.id}})
 			}
 		}
 	}
 }
+
+// ignored is what git passes over.
+var ignored = compile(`gitignore|忽略|\bignor(?:e|es|ed|ing)\b`)
 
 // asked says that a file is of a kind people ask for. A picture that is shown in
 // the message was seen there.
@@ -636,10 +680,25 @@ func (h *hearer) note(n *node, m mention) {
 // handover is what an agent said last, for the user to answer.
 type handover struct {
 	names []named
-	about []*node // what it said may go, or asked about
+	about []*node            // what it said may go, or asked about
+	items map[string][]*node // what it named in a list, by the number there
+	asks  bool               // whether something may go
+}
+
+// item notes what the agent named under a number.
+func (o *handover) item(number string, n *node) {
+	if o.items == nil {
+		o.items = map[string][]*node{}
+	}
+	o.items[number] = append(o.items[number], n)
 }
 
 var (
+	numbered = compile(`^\s*(?:[-*|] *)?\**(\d{1,2})\** *[.)、）:：|]`)
+	counted  = compile(`\d+|第[一二三四五六七八九]|\b(?:first|second|third|fourth|fifth)\b`)
+	ordinals = strings.Fields("一 二 三 四 五 六 七 八 九 first second third fourth fifth")
+	agrees   = compile(`删|清|扔|可以|行|好|随便|\b(?:ok|okay|yes|sure|go|fine|delete|remove|drop)\b`)
+	denies   = compile(`不行|不可以|不要|\b(?:no|not)\b`)
 	question = compile(`[?？吗]|要不要|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
 	// "Do not delete it", without a name.
 	thatStays = compile(`还要[看留]|还没[看用]完|\bkeep (?:it|them|this|that|those|these)\b|\bstill need|` + staying)
@@ -659,6 +718,34 @@ func (h *hearer) answer(low string, unnamed bool) (said bool) {
 		for _, m := range last.names {
 			h.stay([]*node{m.n})
 			said = true
+		}
+	}
+	if !last.asks {
+		return said
+	}
+	low = strings.ReplaceAll(low, "要不要", "") // a question, or whatever they like
+	// Something of the list is to stay, and no number says which.
+	if (forbids(low) || denies.MatchString(low)) && !counted.MatchString(low) {
+		for _, m := range last.names {
+			h.stay([]*node{m.n})
+			said = true
+		}
+	}
+	// "1、3 删，2 等我看完": what nobody says yes to stays.
+	for _, s := range sentences(low) {
+		for _, c := range clauses(s) {
+			if agrees.MatchString(c) && !forbids(c) && !keeps.MatchString(c) && !denies.MatchString(c) && !except.MatchString(s) {
+				continue
+			}
+			for _, d := range counted.FindAllString(c, 20) {
+				if at := slices.Index(ordinals, strings.TrimPrefix(d, "第")); at >= 0 {
+					d = strconv.Itoa(at%9 + 1)
+				}
+				if list := last.items[d]; len(list) > 0 {
+					h.stay(list)
+					said = true
+				}
+			}
 		}
 	}
 	return said
@@ -830,7 +917,7 @@ func typed(s string) string {
 }
 
 func (h *hearer) patch(input string) {
-	h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
+	h.edited()
 	h.writes(strings.ToLower(input))
 	for _, line := range strings.Split(input, "\n") {
 		for _, mark := range []string{"*** Add File: ", "*** Update File: ", "*** Move to: "} {
@@ -953,7 +1040,7 @@ func (h *hearer) claude(line []byte) bool {
 						h.useOf(name)
 					}
 				} else {
-					h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
+					h.edited()
 				}
 				h.words(v, strings.ToLower(name))
 				for _, key := range []string{"content", "new_string"} {

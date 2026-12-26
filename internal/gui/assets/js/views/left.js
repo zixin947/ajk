@@ -32,8 +32,15 @@ export function why(u, chosen) {
 // How long nobody has used the takes of a film, which is why they are ticked, or not yet.
 // After a week without them it is the days of the calendar that say it.
 const byWeek = (u) => WEEK.some((code) => u.signs.includes(code));
-const rest = (u, chosen) => (byWeek(u) ? t("left.untouched", { n: Math.floor((Date.now() - new Date(u.since)) / 864e5) }) : t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days }));
-const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !byWeek(u) && t("left.counted")].filter(Boolean).join("\n");
+// Some are not ticked whatever the days say, and then the row says why.
+const held = (u, chosen) => ["spoken", "long", !chosen && "asked"].find((code) => u.signs.includes(code));
+function rest(u, chosen) {
+  const code = held(u, chosen);
+  if (code) return t("left." + code);
+  if (byWeek(u)) return t("left.untouched", { n: Math.floor((Date.now() - new Date(u.since)) / 864e5) });
+  return t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days });
+}
+const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !byWeek(u) && !held(u) && t("left.counted")].filter(Boolean).join("\n");
 // What was recorded for a film can only be recorded again.
 const once = (u) => Boolean(u.signs?.includes("redo"));
 const redo = (u) => once(u) && h("em", { class: "care" }, t("left.redo"));
