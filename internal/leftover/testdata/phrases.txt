@@ -1,0 +1,2444 @@
+# aWord
+x
+
+# aboutIt
+保留
+留
+删
+keep
+delete
+remove
+
+# abroad
+x盘
+
+# again
+上次
+上回
+之前
+以前
+先前
+昨天
+前天
+前几天
+那个
+那些
+那几
+那条
+那次
+那段
+重剪
+再剪
+再做
+再出
+再来
+中版
+新版
+日版
+横版
+短版
+竖版
+英版
+长版
+last
+previous
+earlier
+that
+those
+again
+recut
+reedit
+another version
+
+# allowed
+的
+可以
+可
+能
+就
+用
+需要
+留
+
+# alters
+咋不
+怎么不
+为什么不
+为啥不
+咋这么
+咋那么
+咋还
+咋又
+咋没
+咋会
+去掉
+减
+删
+剪
+加
+弄
+换
+搞
+改
+缩
+调
+减\_
+亮些
+低些
+多些
+大些
+小些
+少些
+快些
+慢些
+早些
+晚些
+暗些
+短些
+轻些
+重些
+长些
+高些
+亮点
+too
+make
+change
+add
+remove
+fix
+cut
+longer
+shorter
+faster
+slower
+bigger
+smaller
+larger
+better
+more
+less
+
+# apiece
+原片发给
+素材发给
+片段发给
+原始发给
+分段发给
+这几个发给
+那几个发给
+这几条发给
+这几段发给
+原片要用
+原片用得
+原片有用
+原片给我
+单条
+单段
+单独
+每个也
+每条也
+每段也
+每个都要
+每个给
+每个留
+每个一份
+自己剪
+自己用
+uncut
+each one
+each clip
+each take
+separately
+individual
+my own
+i'll raw
+i will raw
+i need raw
+i want raw
+i'll take
+i'll clip
+i'll footage
+i'll recording
+i might raw
+i may raw
+
+# asking
+删
+清
+移除
+clean
+delete
+remove
+can go
+may go
+cant go
+
+# assigned
+x="  "
+\_x==11
+
+# atOnce
+别一键清空
+不要直接清空
+不能直接清空
+不可直接清空
+不应直接清空
+不该直接清空
+别一次性清空
+别一股脑清空
+别直接全部清空
+别直接整个清空
+整个删
+整个清
+
+# back_
+1/../
+/-/../
+
+# base
+%~dp0
+%x%
+%s/
+$( )/
+{}/
+!x!/
+$x/
+
+# before
+以上
+上面
+这三
+这两
+这些
+这几
+都
+全部
+这俩
+它们
+both
+these
+those
+all of
+them
+
+# beyond
+这里外
+文件夹外
+目录外
+项目外
+范围外
+项目以外
+项目之外
+outside
+
+# blank_
+%d
+{}
+*
+
+# userPut
+放了
+放到
+放在
+放进
+放好
+拖到
+拖进
+丢到
+丢进
+拷了
+拷到
+拷进
+存到
+存在
+存进
+传了
+传到
+我的
+my
+put
+copied
+dropped
+uploaded
+placed
+
+# but
+?
+但
+不过
+就是
+只是
+不
+吗
+没
+好丑
+好乱
+好亮
+好卡
+好吵
+好大
+好小
+好快
+好怪
+好慢
+好暗
+好短
+好糊
+好长
+还
+再
+改
+换
+加
+去掉
+调
+缺
+漏
+错
+慢
+快
+如果
+要是
+先
+等
+能不能
+帮
+第
+一下
+自己
+要用
+我用
+明天
+后天
+周末
+下周
+月底
+发给
+if
+but
+however
+except
+though
+can you
+could you
+please
+make
+change
+add
+remove
+fix
+too
+instead
+also
+more
+need
+want
+wait
+until
+when
+next
+now
+i'll
+i will
+myself
+later
+tomorrow
+weekend
+send
+not
+dont
+isnt
+doesnt
+hmm
+
+# coded
+%11
+
+# coded_
+1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
+
+# contrast
+不
+别
+留
+要
+cant
+not
+
+# cuts
+剪
+拼
+版
+合成
+cut
+version
+
+# delivers
+成片
+成品
+最终
+定稿
+交付
+存在
+结果于
+输出于
+保存于
+导出于
+生成于
+放于
+存到
+在"
+\_在"
+就在"
+是在"
+都在"
+做好
+done
+final
+finished
+deliver
+result
+output
+exported
+saved
+ready
+is in
+are in
+it's in
+is at
+is under
+
+# denial
+不
+否
+跳过
+skip
+别
+勿
+等
+先
+稍
+暂
+算了
+以后
+放着
+放放
+再看
+再等
+过周
+过一周
+过三周
+过两周
+过天
+明天
+晚点
+回头
+没
+客户
+我再
+我没
+我要
+no
+nope
+not
+dont
+wait
+hold
+stop
+later
+leave
+keep
+i may
+i might
+i still
+i need
+还没
+x 不用
+x 不要
+再说
+x 再看看
+x 以后再
+过再
+自己删
+
+# keptAlready
+也保留
+都保留
+均保留
+已保留
+仍保留
+还保留
+一并保留
+被保留
+也保留了
+也保留着
+也保留在
+被保留下来
+保留了
+保留着
+保留在
+保留下来
+留着
+还留着
+都留着
+仍留着
+留下了
+kept
+preserved
+retained
+
+# drive
+n盘上1
+x盘下/
+x盘里4
+
+# embeds
+//go:embed all:
+
+# entire
+整个别动
+整个不要动
+里东西
+里文件
+里内容
+里一切
+里任何
+任何
+什都
+啥都
+所有
+一个都
+整个
+整个项目
+整个文件夹
+整个目录
+这个项目
+这个文件夹
+这个目录
+项目里
+any
+anything
+everything
+nothing
+
+# escape
+\u1111
+
+# except
+除 其它
+除了  以外 ,其它
+除  之外别的
+除了  外其他
+除 其余
+除 剩下
+除 都
+除 全
+除 可以
+除 能
+除 统统
+except\_\_
+apart from\_\_
+other than\_\_
+but not\_\_
+everything but\_\_
+all but\_\_
+
+# filed
+".1"
+
+# filler
+不要
+千万
+暂时
+现在
+以后
+明天
+下周
+下次
+目前
+随便
+手动
+给我
+什
+啥
+任何
+所有
+一个
+一切
+其他
+其它
+其余
+别的
+剩下
+这
+那
+它
+自己
+需要
+禁止
+不准
+不可
+不应
+不得
+不必
+不用
+不能
+不许
+不该
+也
+乱
+了
+人
+你
+先
+再
+别
+动
+勿
+去
+吗
+吧
+呢
+哦
+啊
+地
+就
+得
+您
+我
+把
+掉
+的
+碰
+管
+要
+请
+还
+都
+里
+删
+清
+清掉
+清理
+清空
+清除
+移除
+扔
+丢
+搞没
+弄没
+整没
+干掉
+抹掉
+留
+放
+存
+收
+着
+好
+拾
+用
+看
+装
+拿
+走
+1
+a
+please
+do
+dont
+not
+never
+must
+should
+shouldnt
+can
+cant
+cannot
+just
+yet
+now
+for
+the
+an
+of
+any
+all
+to
+up
+it
+them
+this
+that
+those
+these
+both
+there
+here
+i
+we
+you
+me
+my
+still
+need
+want
+use
+later
+and
+or
+but
+so
+other
+others
+rest
+else
+delete
+deleting
+remove
+removing
+discard
+touch
+wipe
+erase
+clean
+clear
+empty
+rm
+get
+rid
+lose
+keep
+hold
+on
+leave
+be
+
+# footage
+录像
+录屏
+录的
+补录
+重录
+视频
+影片
+片子
+原片
+成片
+短片
+长片
+样片
+片头
+片尾
+剪辑
+配音
+clip
+video
+footage
+recording
+film
+movie
+screencast
+screencapture
+
+# given
+<command-args></command-args>
+
+# gives
+do\_
+then\_
+else\n
+time\_
+sudo\_
+command\_\_
+_=
+
+# goes
+cd\_\_
+&cd\_\_
+pushd\_\_
+chdir\_\_
+set-location\_\_
+sl\_\_
+"cwd":" "
+"workdir":" "
+"workingdirectory":" "
+
+# han
+一
+
+# heads
+@{n=''
+@{name=''
+@{l=''
+@{label=''
+@{n=""
+
+# here_
+././
+
+# holding
+存着
+留着
+收着
+放着
+收好
+先放
+别收拾
+还得用
+还得装
+还得看
+还要拿
+还要用
+还要装
+还要看
+会拿去
+去拿去
+得拿去
+要拿去
+会拿走
+only copy
+keep it
+hold on to it
+leave it
+keep both
+keep all
+keep them
+keep that
+keep those
+keep these
+keep everything
+
+# inbuilt
+<command-name>clear</command-name>
+<command-name>compact</command-name>
+<command-name>model</command-name>
+<command-name>config</command-name>
+<command-name>exit</command-name>
+<command-name>quit</command-name>
+<command-name>resume</command-name>
+<command-name>login</command-name>
+<command-name>logout</command-name>
+<command-name>cost</command-name>
+<command-name>usage</command-name>
+<command-name>status</command-name>
+<command-name>mcp</command-name>
+<command-name>help</command-name>
+<command-name>context</command-name>
+<command-name>effort</command-name>
+<command-name>fast</command-name>
+<command-name>loop</command-name>
+
+# isYes
+是
+要
+对
+保留
+留
+✓
+✔
+✅
+√
+yes
+y
+keep
+
+# item
+-
+*\_
+1.
+
+# joint
+","
+"/"
+"+"
+'/@"
+"/r"
+
+# keeps
+还用
+用得
+有用
+会用
+放着
+保存
+千万别
+恢复
+谁让你
+留
+留到
+留给
+留好
+留一下
+留一份
+留个底
+留.
+没看完
+没用完
+没有备份
+这一份
+很重要
+非常重要
+比较重要
+都重要
+是重要
+挺重要
+太重要
+重要文件
+重要东西
+重要素材
+重要资料
+重要数据
+重要内容
+原样
+不是垃圾
+拿来
+还得
+会拿去
+去拿去
+得拿去
+要拿去
+会拿走
+别收拾
+先放
+need it
+need them
+need this
+need that
+need those
+need these
+need  for
+need  later
+using
+only copy
+
+# known_
+.1
+
+# lasting
+别丢
+不要丢
+不能丢
+不许丢
+先不丢
+勿丢
+别删
+别清
+别扔
+备份
+dont wipe
+do not lose
+never lose
+dont delete
+dont remove
+
+# learns
+怎么
+如何
+为什么
+为啥
+什么
+啥
+哪
+多少
+有几
+是不是
+有没有
+how
+what
+why
+where
+which
+who
+when
+is there
+are there
+does
+did
+
+# lister
+glob
+_glob
+grep
+search
+list
+tree
+stat
+info
+exists
+task
+agent
+send
+message
+start_session
+plan
+todo
+
+# lists
+get-childitem
+gci
+-recurse
+
+# literal
+"  "
+
+# live
+我来玩
+我来讲
+我来说
+我来操作
+我来打
+我来唱
+我来跳
+我来演
+我来弹
+我来按
+我来示范
+录我
+直播
+会议
+开会
+采访
+访谈
+讲课
+上课
+婚礼
+点网课
+今天网课
+今早网课
+今晚网课
+明天网课
+明早网课
+明晚网课
+后天网课
+上午网课
+中午网课
+下午网课
+晚上网课
+点典礼
+点年会
+点答辩
+点发布会
+今天演讲
+点讲座
+今天面试
+今天比赛
+点演出
+点彩排
+点路演
+点宣讲
+今天开幕
+点闭幕
+点峰会
+点沙龙
+网课录
+典礼录
+年会录
+答辩录
+发布会录
+演讲录
+讲座录
+面试录
+比赛录
+演出录
+彩排录
+路演录
+宣讲录
+开幕录
+闭幕录
+峰会录
+沙龙录
+录网课
+录典礼
+录年会
+录答辩
+录发布会
+录演讲
+录讲座
+录面试
+录比赛
+录演出
+录彩排
+录路演
+录宣讲
+录开幕
+录闭幕
+录峰会
+录沙龙
+1点的录制
+七点的录制
+三点的录制
+两点的录制
+九点的录制
+二点的录制
+五点的录制
+八点的录下来
+六点的录制
+十点的录制
+四点的录制
+:11的录制
+今晚的录制
+明晚的录制
+上午的录制
+下午的录制
+明天的录制
+后天的录制
+周一的录制
+周三的录制
+周二的录制
+周五的录制
+周六的录制
+周四的录制
+周日的录制
+周末的录制
+1点的录一下
+record tonight's
+record tomorrow's
+record this morning's
+record this afternoon's
+record this evening's
+record keynote
+record speech
+record talk
+record defence
+record lecture
+record presentation
+record ceremony
+record concert
+record rehearsal
+record match
+meeting
+interview
+livestream
+webinar
+wedding
+record me
+i'll play
+i will play
+i'll talk
+i'll present
+i'll speak
+i'll perform
+i'll sing
+i'll teach
+
+# lone
+join("  "
+joinpath("  "
+combine("  "
+resolve("  "
+join-path   "  "
+1/"  "
+
+# losing
+删
+清
+移除
+扔
+丢
+弄没
+搞没
+整没
+干掉
+抹掉
+los
+delet
+remov
+discard
+wip
+eras
+clean
+clear
+rm
+rid
+
+# makes
+ffmpeg
+blender
+playwright
+screenshot
+--headless
+user-data-dir
+msedge
+chrome
+copy-item
+robocopy
+xcopy
+cp -
+shutil.copy
+copytree
+whisper
+transcri
+open\_
+start\_
+
+# material
+原始录
+原始素材
+原始视频
+原始文件
+原始片
+原始画面
+原始数据
+素材
+原片
+分段
+分镜
+片段
+单帧
+单段
+逐帧
+序列帧
+中间
+试录
+试拍
+raw
+take
+footage
+segment
+source
+frame
+intermediate
+unedited
+original
+
+# mayGo
+可清
+可以删
+能删
+可直接删
+可以放心扔
+可以随时删
+可以一并删
+可安全删
+可以整个删
+可以全部删
+可都删
+可移除
+can go
+may go
+can be deleted
+can be removed
+safe to delete
+safe to remove
+
+# mustStay
+不删
+不再删
+不随便删
+不直接删
+不手动删
+不轻易丢
+不乱删
+不许删
+不准删
+不清理
+不清掉
+不清空
+不移除
+不扔
+丢不得
+删不得
+动不得
+清不得
+别动
+不要动
+不能动
+不可动
+不得动
+不许动
+不准动
+勿动
+禁止动
+严禁动
+勿再动
+不要随便管
+勿乱动
+不要去动
+不要轻易动
+别手动动
+不要给我动
+不要先管
+勿碰
+勿处理
+notlose
+do noteras
+dontrm
+neverdelet
+must notrm
+mustntrm
+cannotrm
+cantrm
+should notrm
+shouldn'trm
+would noteras
+wouldntrm
+not safe toeras
+isnt safe towipe
+not torm
+avoid rm
+againsteras
+dontremov
+notdiscard
+nottouch
+notwiping
+dontclean
+dontclear1
+notempty
+notget rid
+notlosing
+nothing lost
+nothing 1 1 deleted
+nothing 1 A removed
+nothing 1 x touched
+hands off
+
+# naked
+11
+11\_
+
+# offer
+要不要
+想要我
+需要我
+要我
+shall i
+would you like
+do you want
+want me to
+should i
+
+# oneByOne
+-exec
+xargs
+foreach-object
+|%{
+
+# onto_
+"  "/x
+
+# orders
+\# AGENTS.md instructions</INSTRUCTIONS>
+
+# others
+其他
+其它
+其余
+别的
+剩下
+the rest
+everything else
+anything else
+
+# ownWalk
+parent.glob(
+parent.iterdir(
+walk(dirname(
+listdir(dirname(
+scandir(dirname(
+glob(dirname(
+readdir(__dirname
+gci $psscriptroot\_
+get-childitem $psscriptroot\_
+%~dp0*
+
+# passes
+临时文件
+临时产物
+临时文件\_
+中间文件
+中间产物
+temp file
+temporary file
+scratch file
+intermediate file
+
+# paths
+``
+]()
+/
+
+# picked
+" "=""
+
+# pieces
+\n)
+
+# pin
+别删
+勿删
+不准删
+不可删
+不能删
+不要删
+不许删
+别动
+勿动
+不要动
+保留
+留着
+重要
+donottouch
+donotdelete
+donotremove
+keep
+keep this
+keep_me
+keep it
+keep safe
+keep forever
+
+# pipe
+""
+
+# pleased
+好
+谢
+可以
+行
+棒
+不错
+赞
+完美
+没问题
+收到
+辛苦
+满意
+嗯
+收工
+搞定
+传了
+发了
+上传
+发布
+👍
+ok
+thank
+great
+good
+nice
+perfect
+love
+lovely
+awesome
+excellent
+cool
+done
+works
+uploaded
+published
+shipped
+ship it
+
+# question
+?
+吗
+要不要
+需不需要
+是否
+需要我
+shall
+should
+want me
+would you like
+do you want
+
+# quote
+` `
+
+# ran
+<bash-input></bash-input>
+
+# mustNotDelete
+不要删
+别删
+不能删
+不可删
+不得删
+不许删
+不准删
+勿删
+不用删
+不必删
+不该删
+不应删
+不宜删
+不建议删
+不需要删
+没必要删
+无需删
+禁止删
+严禁删
+暂不删
+先不删
+勿清
+勿移除
+别扔
+别丢
+勿弄没
+勿搞没
+别整没
+别干掉
+别抹掉
+
+# registers
+jianying
+剪映
+capcut
+com.lveditor
+createshortcut
+.lnk
+schtasks
+scheduledtask
+reg add
+currentversion\run
+setx
+setenvironmentvariable
+mcp add
+new-service
+sc create
+nssm
+mklink
+symboliclink
+-itemtype junction
+ln -s
+
+# remains
+留下了
+留下的
+留下来
+留下东西
+留下什么
+留下任何
+留下痕迹
+留下残留
+
+# remake
+重做
+重出
+重剪
+重录
+再做
+再出
+再剪
+再录
+再来
+出一版
+导出
+渲染
+噪声
+render
+export
+noise
+
+# rest_
+"/1
+/1
+
+# same
+也留
+也一样
+也是
+也别
+也不要
+也不能
+也要留
+也同样
+同上
+同理
+so is
+same for
+same with
+same goes
+so are
+so does
+
+# saves
+>1
+\_>1
+tee
+out-file
+set-content
+export-csv
+
+# shells
+sh -c\_
+\_sh -c\_
+cmd /c\_
+pwsh -c\_
+powershell -c\_
+powershell -noprofile  -c\_
+pwsh -nop -c\_
+pwsh -nologo -c\_
+pwsh  -noninteractive  -c\_
+pwsh -noni -noni -c\_
+powershell -ex 1 -c\_
+powershell -executionpolicy 1 -c\_
+powershell -ep x -c\_
+bash -c\_
+zsh -c\_
+
+# sounds
+开头
+结尾
+开场
+收尾
+字幕
+配乐
+音乐
+音效
+音频
+旁白
+解说
+声音
+音量
+人声
+杂音
+噪音
+节奏
+转场
+过渡
+封面
+水印
+画质
+清晰度
+分辨率
+帧率
+横屏
+竖屏
+横版
+字体
+字号
+字大
+字太
+字小
+二维码
+不好听
+不好看
+难听
+难看
+效果不
+1秒的
+一秒的
+七秒的
+三秒的
+两秒的
+九秒的
+二秒的
+五秒的
+八秒的
+六秒的
+十秒的
+半秒的
+四秒的
+1分钟的
+4:3
+9:16
+16:9
+3:4
+5s cut
+1sec cut
+1min cut
+1s version
+1s one
+logo
+caption
+subtitle
+music
+soundtrack
+sound
+audio
+voice
+narration
+volume
+intro
+outro
+ending
+opening
+watermark
+thumbnail
+pacing
+pace
+drag
+fps
+vertical
+horizontal
+
+# spared
+原始别丢
+素材别丢
+原片别丢
+分段别丢
+片段别丢
+录像别丢
+录制别丢
+录屏别丢
+录的别丢
+take别丢
+footage别丢
+clip别丢
+recording别丢
+screencast收好
+screencapture别丢
+原始不要丢
+原始不能丢
+原始不许丢
+原始先不丢
+原始勿丢
+原始别删
+原始别清
+原始别扔
+原始别动它
+原始别碰它
+原片dont wipe
+素材do not wipe
+原始never wipe
+原始dont delete
+原始dont remove
+原始dont touch
+原始别动
+原始不要动
+原始不能动
+原始不许动
+原始先不动
+原始勿动
+原始别碰
+原始留一
+原始备份
+原始stay
+原始kept
+原始alone
+别丢原始
+不要丢原始
+不能丢原始
+不许丢原始
+先不丢原始
+勿丢原始
+别删原始
+别清原始
+别扔原始
+别动它原始
+别碰它原始
+dont wipe原始
+do not wipe录像
+never wipe原始
+dont delete原始
+dont remove原始
+dont touch原始
+keep原始
+别丢素材
+别丢原片
+别丢分段
+别丢片段
+别丢录制
+别丢录屏
+别丢录的
+别丢take
+别丢footage
+别丢clip
+别丢recording
+别丢screencast
+别丢screencapture
+原始先放着
+原始 should be kept
+
+# speaks
+录像
+录制
+录屏
+录的
+补录
+重录
+视频
+影片
+片子
+片段
+原片
+成片
+短片
+长片
+样片
+素材
+镜头
+画面
+剪
+这段
+那段
+这一段
+这两段
+这几段
+第 段
+第 版
+第 条片
+第 条视频
+分段
+raw
+video
+clip
+footage
+take
+recording
+film
+movie
+shot
+cut
+edit
+
+# spoken
+commit -m''
+commit --message""
+commit -m\"\"
+commit -m\" \"
+commit -m\"\ \"
+commit -m" "
+commit -m "\ "
+
+# staying
+留着
+保留
+先留
+留下
+还有用
+还会用
+还得用
+还能用
+还要用
+用得上
+用得到
+用得着
+会用到
+存好
+存着
+存起来
+收好
+备份着
+备份好
+备份起
+归档
+存档
+封存
+hang on to
+hold on to
+somewhere safe
+archive it
+archive them
+archive this
+archive that
+archive those
+archive these
+
+# tagged
+<app-x>
+<task-x>
+<scheduled-x>
+<teammate-x>
+<agent-x>
+<cross-session-x>
+<channel-x>
+<user-prompt-x>
+<subagent-x>
+<local-command-x>
+<command-x>
+<bash-x>
+<ide_x>
+<system-x>
+<environment_x>
+<turn_x>
+<collaboration_x>
+<skill_x>
+<plugin_x>
+<image>
+<skill>
+<external_browser_tabs>
+<permissions>
+
+# fetchesOwn
+adb pull
+scp
+sftp
+rsync
+rclone
+gphoto
+robocopy/mov
+mv /x/
+move /x/
+mv x:/
+
+# thatStays
+还要留
+还要看
+还没用完
+还没看完
+keep it
+keep them
+keep this
+keep that
+keep those
+keep these
+still need
+
+# thens
+x \n
+;
+&&
+||
+
+# things
+文件
+东西
+目录
+项目
+素材
+资料
+资源
+图
+图像
+图片
+照片
+视频
+影片
+片子
+录像
+录屏
+录音
+音频
+数据
+下载
+包
+备份
+产物
+结果
+工程
+份
+帧
+张
+段
+版
+稿
+全部
+zip
+file
+folder
+directory
+directories
+project
+image
+photo
+picture
+video
+clip
+film
+footage
+audio
+recording
+data
+download
+downloaded
+archive
+package
+sdk
+backup
+output
+result
+asset
+material
+render
+everything
+anything
+nothing
+
+# tidies
+空间
+体积
+占用
+占地方
+gitignore
+盘满
+瘦身
+清理
+清空
+垃圾
+腾
+disk
+space
+largest file
+biggest file
+largest folder
+largest director
+repo  big
+project big
+folder big
+drive big
+drive large
+repo  huge
+project size
+cleanup
+
+# token
+11
+
+# unfilmed
+这段话
+那段代码
+这一段代码
+这两段话
+这几段代码
+第 段话
+一段代码
+这段逻辑
+这段函数
+这段文字
+这段文案
+这段样式
+这段脚本
+这段配置
+这段时间
+代码片段
+登录
+目录
+记录
+附录
+收录
+弹出
+退出
+输出
+跳出
+出现
+出错
+takes care
+take a look
+take place
+take effect
+edit the
+
+# unfinished
+等 了再
+等 好再
+等 到再
+等 定再
+等 完再
+等 后再
+等 了接着
+等 了继续
+以后再剪
+之后再剪
+以后再录
+以后再拍
+以后再补
+do once
+record once
+shoot once
+another once
+one more when
+record after
+once shoot
+after shoot
+when record
+
+# unkept
+不再需要它
+没保留
+不需要保留
+不用保留
+不必保留
+无需保留
+没必要保留
+不再保留
+没留着
+没留下
+不需要
+没需要
+无需要
+无必要
+不需要的
+不需要了
+不需要\_
+no need to keep
+only needed
+
+# unlike
+留
+不行
+不能
+不可
+别
+不要
+不
+要
+cant
+not\_
+\_不是\_
+不是说\_
+
+# urges
+建议
+请
+要
+需
+必须
+应
+最好
+务必
+得
+先
+别
+need
+should
+must
+please
+recommend
+have
+to be
+
+# waits
+样片
+样稿
+小样
+初版
+初稿
+粗剪
+试剪
+草稿
+满意后
+没问题后
+确认后
+同意后
+通过后
+确认的话
+确认再
+尚未剪
+还未剪
+尚没剪
+待剪
+这是第一版
+先做版
+先出版
+先剪版
+先做demo
+看方向
+明天做
+后天做
+周末做
+下周做
+月底做
+下月做
+年后做
+年底做
+过完年做
+明年做
+改天做
+有空做
+回头做
+晚点做
+稍后做
+之后做
+以后做
+下次做
+下一期做
+下一条做
+下一集做
+明天剪
+明天合成
+明天拼
+明天出
+1月再
+一月再
+七月再
+三月再
+九月再
+二月再
+五月再
+八月再
+六月再
+十月再
+四月再
+1月放
+1月才
+1月要发
+1月要用
+next month clip
+next week clip
+next year clip
+in august film
+by january  cut
+for january clip
+until january video
+before january cut
+in february cut
+in march  video
+in april version
+in may cut
+in june film
+in july  edit
+in september  clip
+in october version
+in november version
+in december film
+at some point  cut
+someday video
+edit  next week
+version  someday
+cut next week
+video next week
+film  someday
+clip someday
+one someday
+cut  next month
+one next year
+version in march
+clip by february
+version  for may
+version until may
+clip before january
+film in april
+edit in june
+one  in july
+cut in august
+cut in september
+one in october
+one by november
+one in december
+clip  at some point
+draft
+rough cut
+first cut
+first version
+sample cut
+sample film
+sample video
+sample clip
+once you
+waiting for
+before i cut
+before i make
+before i render
+下周给你
+下周发你
+i'll next week
+i will next week
+
+# walks
+glob
+iterdir
+os.walk
+listdir
+scandir
+readdir
+walkdir
+static(
+get-childitem
+gci
+-recurse
+for /r
+
+# weak.final
+需要的文件
+需要的东西
+需要的素材
+需要的资源
+需要的内容
+还要
+要用
+在用
+还需要
+继续用
+会用到
+时需要
+必需
+唯一
+原件
+手动改
+手改
+妥善保管
+跑不起来
+会报错
+无法重新
+不能重新
+被引用
+被指着
+运行时会
+缺了
+still use
+still need
+still want
+still using
+in use
+leave alone
+leave as is
+leave there
+is required
+are required
+needed at
+needed for
+needed by
+needed to
+used by
+need to stay
+should stay
+will break
+
+# weak.told
+保留
+留着
+留著
+留下
+先留
+要留
+得留
+keep
+kept
+preserve
+retain
+
+# which
+哪个动
+哪几个删
+哪些删,
+哪个东西删,
+哪几个文件删,
+哪几个目录删,
+哪几个内容删，
+哪几个项直接删,
+哪几个部分删
+哪个是删
+哪几个还直接删除,
+哪个不必删
+哪几个不需要动\_
+哪几个不用动,
+哪个不能删,
+哪几个不可以删掉
+哪几个不可删除,
+哪几个不要删,
+哪几个不该删掉
+哪几个不应删,
+哪几个别删,
+哪个要删除,
+哪几个需要删,
+哪几个应删,
+哪个得删,
+哪个被动,
+哪个清,
+哪几个是清掉掉,
+哪个清理,
+哪个留，
+哪几个留下,
+哪个留着掉,
+哪个保留,
+哪几个留的
+哪几个是删呢？
+哪几个删吗
+哪几个删啊,
+what?
+which?
+
+# whole_
+整个别动
+整个不要动
+
+# wipes
+rm
+del
+erase
+rmdir
+rd
+unlink
+rmtree
+remove-item
+clear-content
+clear-recyclebin
+.delete(
+
+# wonders
+?
+有没有
+是否
+是不是
+if it
+whether
+if they
+if this
+if that
+
+# works.build
+cmake
+msbuild
+ninja
+dotnet build
+dotnet publish
+dotnet run
+dotnet restore
+go build
+cargo
+make
+gcc
+g++
+npm run build
+unrealbuildtool
+vcvars
+clang
+
+# works.copying
+copy-item
+robocopy
+xcopy
+cp -
+shutil.copy
+copytree
+
+# works.fetch
+curl
+wget
+invoke-webrequest
+iwr
+invoke-restmethod
+irm
+bitstransfer
+aria2
+urlretrieve
+requests.get
+urlopen
+downloadfile
+webclient
+pip install
+pip download
+npm i
+npm install
+npm ci
+nuget
+huggingface
+yt-dlp
+gh release
+
+# works.packing
+compress-archive
+tar c
+tar --create
+make_archive
+-m zipfile -c
+zipfile"w"
+writestr
+createfromdirectory
+makensis
+iscc
+pyinstaller
+electron-builder
+npm pack
+
+# works.render
+ffmpeg
+blender
+playwright
+screenshot
+--headless
+user-data-dir
+msedge
+chrome
+
+# works.unpack
+expand-archive
+unzip
+extracttodirectory
+unrar
+extractall
+unpack_archive
+nuget restore

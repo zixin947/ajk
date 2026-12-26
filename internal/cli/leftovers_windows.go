@@ -1,0 +1,130 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+
+	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/scan"
+)
+
+var signWords = map[string]string{
+	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "untouched": "7 天以上没碰",
+	"download": "下载的安装包", "build": "编译产物", "tool": "装来用的工具",
+	"newer": "有更新的一份", "trial": "试做的", "old": "旧版本", "temp": "临时文件",
+	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",
+}
+
+// runLeftovers scans as ajk scan does, and lists what agents left behind in the
+// projects it finds. Only what is named by its ID goes.
+func runLeftovers(args []string, in io.Reader, terminal bool, out, errs io.Writer) int {
+	f := flag.NewFlagSet("leftovers", flag.ContinueOnError)
+	f.SetOutput(errs)
+	var roots []string
+	f.Func("root", "要看的文件夹，可重复；不写就看 AI 工作过的所有项目", func(v string) error { roots = append(roots, v); return nil })
+	machine := f.Bool("json", false, "输出 JSON")
+	yes := f.Bool("yes", false, "跳过交互确认")
+	var picks []dupes.Pick
+	f.Func("id", "移入回收站的 ID，可重复", func(v string) error {
+		if v == "" || strings.Contains(v, ":") {
+			return errors.New("应为 ID")
+		}
+		picks = append(picks, dupes.Pick{ID: v, Side: "path"})
+		return nil
+	})
+	if err := f.Parse(args); err == flag.ErrHelp {
+		return 0
+	} else if err != nil || f.NArg() != 0 || *yes && len(picks) == 0 {
+		f.Usage()
+		return 2
+	}
+	if len(picks) > 0 && !*yes && !terminal {
+		fmt.Fprintln(errs, "非交互清理需要 --yes")
+		return 2
+	}
+	fail := func(err error) int { fmt.Fprintln(errs, err); return 1 }
+	o, err := dupes.Settings()
+	if err != nil {
+		return fail(err)
+	}
+	for _, r := range roots {
+		if _, err := dupes.Whereabouts(o.Home, r); err != nil {
+			return fail(fmt.Errorf("%w: %s", err, r))
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	result := scan.RunWithDiscovery(o.Home, o.Config, nil, true)
+	places, items, warnings := roots, result.Items, result.Warnings
+	if len(places) == 0 {
+		for _, r := range result.Found {
+			places = append(places, r.Path)
+		}
+	} else {
+		// Only a scan of all projects brings the sessions with it.
+		of := scan.RunWithDiscovery(o.Home, o.Config, roots, false)
+		items, warnings = append(items, of.Items...), append(warnings, of.Warnings...)
+	}
+	report, err := dupes.Behind(ctx, o, places, items)
+	if err != nil {
+		return fail(err)
+	}
+	report.Warnings = append(report.Warnings, warnings...)
+	if len(picks) == 0 {
+		return showReport(report, *machine, printLeftovers, out, errs)
+	}
+	return binPicks(ctx, report, picks, o, *yes, *machine, in, out, errs)
+}
+
+// printNamed says where something that goes is still named.
+func printNamed(out io.Writer, n int, names []string) {
+	if n == 0 || len(names) == 0 {
+		return
+	}
+	more := ""
+	if n > len(names) {
+		more = fmt.Sprintf(" 等 %d 处", n)
+	}
+	fmt.Fprintf(out, "  %s%s 提到它\n", strings.Join(names, "、"), more)
+}
+
+func printLeftovers(r *dupes.Report, out io.Writer) {
+	for _, w := range r.Warnings {
+		fmt.Fprintln(out, "警告", w)
+	}
+	var sum int64
+	for _, u := range r.Units {
+		sum += u.Bytes
+		fmt.Fprintf(out, "%s %s \"%s\"\n", u.ID, formatSize(u.Bytes), u.Path)
+		printNamed(out, u.Mentioned, u.Mentions)
+		if u.Why != dupes.Left {
+			fmt.Fprintf(out, "  重复，另一份留着 \"%s\"\n", u.Keep)
+			continue
+		}
+		var why []string
+		for _, s := range u.Signs {
+			if w := signWords[s]; w != "" {
+				why = append(why, w)
+			}
+		}
+		if u.Since != nil {
+			if !slices.Contains(u.Signs, "undone") && !slices.Contains(u.Signs, "untouched") {
+				why = append(why, fmt.Sprintf("%d 天没用", u.Days))
+			}
+			why = append(why, "最后用到 "+u.Since.Local().Format("2006-01-02"))
+		}
+		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
+	}
+	if len(r.Units) == 0 {
+		fmt.Fprintln(out, "没有发现 AI 干完活留下的东西")
+		return
+	}
+	fmt.Fprintf(out, "\n共 %d 项，%s。AJK 可能看错，先看一眼，再用 --id 移入回收站。\n", len(r.Units), formatSize(sum))
+}

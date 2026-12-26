@@ -4,23 +4,30 @@ import { store, subscribe, load, scan, busy } from "./store.js";
 import { cleanView } from "./views/clean.js";
 import { historyView } from "./views/history.js";
 import { settingsView } from "./views/settings.js";
+import { deepView } from "./views/deep.js";
 import { panelView } from "./panel.js";
 import { inApp } from "./api.js";
 import { news } from "./update.js";
+import { here, moving as sorting, onDeep, working } from "./deep.js";
+import { binning, onLeft } from "./left.js";
 
 // Moves the window by its top bar. Only the desktop shell serves it.
 if (inApp) import("/wails/runtime.js").catch(() => {});
 
+// Something is on its way to the recycle bin. No scan can start meanwhile.
+const moving = () => sorting() || binning();
+
 setLang(window.AJK?.lang);
 const app = document.getElementById("app");
 const panel = document.documentElement.dataset.mode === "panel";
-const makers = { clean: cleanView, history: historyView, settings: settingsView };
+const makers = { clean: cleanView, history: historyView, settings: settingsView, deep: deepView };
 let views = {}, current = "clean", language = "", nav, rescan, banner, fresh;
 
 function open(name, focus) {
+  if (name === "deep" && !here()) name = "clean";
   if (name !== current) views[current]?.left?.();
   current = name;
-  nav?.set(name);
+  nav?.set(name === "deep" ? "clean" : name); // it is a part of cleaning up
   if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
   const view = (views[name] ||= makers[name]());
   document.getElementById("view")?.remove();
@@ -34,7 +41,7 @@ function open(name, focus) {
 // open, and after a change to where or for whom AJK looks.
 function wake() {
   const s = store.state;
-  if (s && !store.checking && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
+  if (s && !store.checking && !moving() && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
 }
 
 // The word about a new version leads to the row that installs it.
@@ -64,10 +71,10 @@ function build() {
 
 function chrome() {
   if (!rescan) return;
-  rescan.disabled = busy();
+  rescan.disabled = busy() || moving();
   fresh.textContent = news();
   fresh.hidden = !news();
-  document.querySelector(".top").classList.toggle("busy", busy());
+  document.querySelector(".top").classList.toggle("busy", busy() || working() || binning());
 }
 
 subscribe((change) => {
@@ -83,16 +90,26 @@ subscribe((change) => {
   if (change.full) wake();
 });
 
+// These answer on their own. A scan that had to wait for one can start now.
+let held = false;
+const heard = (change) => () => {
+  chrome();
+  views[current]?.update(change);
+  if (held && !moving()) wake();
+  held = moving();
+};
+if (!panel) { onDeep(heard({ deep: true })); onLeft(heard({ left: true })); }
+
 document.addEventListener("keydown", (e) => {
   if (panel || !store.state || document.querySelector("dialog[open]")) return;
   const mod = e.metaKey || e.ctrlKey;
   const pages = ["clean", "history", "settings"];
   if (mod && pages[Number(e.key) - 1]) { e.preventDefault(); open(pages[Number(e.key) - 1]); }
   else if (mod && e.key === ",") { e.preventDefault(); open("settings"); }
-  else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy()) again(); }
+  else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy() && !moving()) again(); }
   else if ((mod && e.key === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) { e.preventDefault(); if (current !== "clean") open("clean"); views.clean.find(); }
 });
-addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name === "update" && !panel && store.state) toUpdate(); else if (makers[name] && name !== current) open(name); });
+addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name === "update" && !panel && store.state) toUpdate(); else if (makers[name] && name !== current) open(name, name === "deep"); });
 
 const wanted = location.hash.slice(1);
 if (makers[wanted]) current = wanted;

@@ -1,7 +1,8 @@
 import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
 import { t, agentName, listing, sentences, skipped } from "../i18n.js";
 import { clock, size, tilde } from "../format.js";
-import { inApp, shell } from "../api.js";
+import { inApp } from "../api.js";
+import { folderForm } from "../folder.js";
 import { logo } from "../logos.js";
 import { store, send } from "../store.js";
 import { updateRow } from "../update.js";
@@ -19,19 +20,7 @@ export function settingsView() {
   const section = (title, sub, ...rows) => h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, title), sub && h("p", {}, sub)), h("div", { class: "card" }, rows));
   const row = (name, sub, ...controls) => h("div", { class: "setting" }, h("div", { class: "what" }, h("span", { class: "name" }, name), sub && h("span", { class: "path", title: sub }, sub)), controls);
 
-  function adder(id, path) {
-    const input = h("input", { type: "text", class: "field", id, placeholder: t("set.rootPath"), "aria-label": t("set.rootPath"), autocomplete: "off", spellcheck: "false" });
-    const form = h("form", { class: "setting adder", onsubmit: async (e) => {
-      e.preventDefault();
-      const value = input.value.trim();
-      if (!value) return;
-      try { await send(path, { action: "add", path: value }); toast(t("saved")); if (input.value.trim() === value) input.value = ""; } catch { input.focus(); }
-    } }, inApp ? h("button", { type: "button", class: "btn plain", onclick: async () => {
-      const { path: picked } = await shell("folder").catch(() => ({}));
-      if (picked) { input.value = picked; form.requestSubmit(); }
-    } }, icon("folder", 15), h("span", {}, t("set.pick"))) : icon("folder", 16), input, h("button", { type: "submit", class: "btn plain" }, t("act.add")));
-    return form;
-  }
+  const adder = (id, path) => folderForm(id, t("act.add"), async (value) => { await send(path, { action: "add", path: value }); toast(t("saved")); });
   // Where a path is typed stays on the page while everything around it is drawn
   // again: taking the box off would lose the text, the caret and the focus.
   const scope = section(t("set.roots"), t("set.rootsSub"), adder("add-root", "roots"));

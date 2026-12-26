@@ -482,6 +482,20 @@ for (const [name, [options, step, words]] of Object.entries(steps)) {
   });
 }
 
+// The mark in the top bar slides to where the narrow bar has it. On its way it may
+// stick out, and what is measured then is of no window that stands still.
+test("a window of another size is only measured once all has come to rest", async (t) => {
+  const { page } = await open(t, { lang: "en" });
+  await go(page, "settings");
+  await row(page).waitFor();
+  await widen(page, 0.1);
+  await still(page);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await still(page);
+  const [bar, mark] = await page.evaluate(() => [".nav", ".nav .thumb"].map((s) => document.querySelector(s).getBoundingClientRect().right));
+  assert.ok(mark <= bar, `${mark} ${bar}`);
+});
+
 test("the row in the settings fits everywhere, before, meanwhile, after and when it did not work", async () => {
   const tap = (page) => row(page).locator(".btn").click();
   for (const [options, step] of [[{ star: {} }], [{ star: {}, starMs: 60000 }, tap], [{ star: { starred: true } }], [{ star: {}, gh: false }, async (page) => { await tap(page); await row(page).getByRole("button", { name: /^(打开|Open) GitHub$/ }).waitFor(); }]]) {

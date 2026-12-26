@@ -6,6 +6,8 @@ require github.com/klauspost/compress v1.20.3
 
 require golang.org/x/sys v0.46.0
 
+require github.com/nwaples/rardecode/v2 v2.4.6
+
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
 	github.com/adrg/xdg v0.5.3 // indirect
