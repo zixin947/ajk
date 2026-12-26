@@ -916,6 +916,24 @@ test("takes nobody touched for a week say how long that is, whether or not a fil
   } finally { await done(); }
 });
 
+test("takes that are held back whatever the days say, say why", async () => {
+  const held = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); of("t1").signs.push("spoken", "untouched"); of("t2").signs.push("asked"); of("t3").signs.push("long"); of("t1").tick = false; return r; };
+  const { page, done } = await visit(windows({}, { left: { found: held } }));
+  try {
+    const store = project(page, "素材整理"), text = (id) => store.locator(`[data-row=${id}]`).textContent();
+    await store.locator(".group-head").click();
+    assert.match(await text("t1"), /成片已做好 · 你提过这些录屏/);
+    assert.match(await text("t2"), /成片已做好 · 可能还要改，满 7 天会勾上/);
+    assert.match(await text("t3"), /成片已做好 · 录得很久，先看一眼/);
+    assert.doesNotMatch(await store.locator("[data-row=t2] .path").getAttribute("title"), /天数只算/, "no days are shown that would need explaining");
+    await store.locator("[data-row=t2] input").click();
+    await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
+    const asked = await sheet(page).locator(".pairs").textContent();
+    assert.match(asked, /成片已做好 · 1 天没用/);
+    assert.doesNotMatch(asked, /会勾上/);
+  } finally { await done(); }
+});
+
 test("nothing is ticked for the user again once a clean-up was tried", async () => {
   const { page, server, done } = await visit(windows({}, { left: { found: filmed, refused: { t1: "没有移入回收站: 检查后有改动" } } }));
   try {

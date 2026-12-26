@@ -268,7 +268,6 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				s.runs = append(s.runs, t.runs...)
 				s.edits = append(s.edits, t.edits...)
 				s.last = max(s.last, t.last)
-				s.spares = s.spares || t.spares
 				s.words = append(s.words, t.words...)
 			}
 		}

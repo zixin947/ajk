@@ -17,10 +17,11 @@ const (
 
 // calm is how long nobody has used the takes of a film.
 type calm struct {
-	since  int64 // when they were used last, or the user last asked for more of the film
-	days   int   // on which the user worked on the project after that
-	enough bool  // to tick them
-	undone bool  // no film came of them, or not the last one
+	since  int64  // when they were used last, or the user last asked for more of the film
+	days   int    // on which the user worked on the project after that
+	enough bool   // to tick them
+	undone bool   // no film came of them, or not the last one
+	why    string // the sign that says why they are not ticked, whatever the days say
 }
 
 // rested counts the days of work on the project after since, when they were used
@@ -49,8 +50,8 @@ func (s *scene) days(n *node, c cut, since, now int64) int {
 // through is when an agent of the project last ran a script that names n, or
 // what is in it, or that goes through a folder it is in, or wrote in one. It may
 // have been started by another one. It need not have used n.
-func (s *scene) through(n *node) (at int64) {
-	for k := range s.scripts(n) {
+func (s *scene) through(c cut) (at int64) {
+	for k := range c.scripts {
 		for _, m := range k.said {
 			if m.at > at && s.homes[m.session] != "" && !s.tidy(m.session, m.at) && (m.voice == wrote || m.voice == command &&
 				slices.ContainsFunc(s.runs, func(r span) bool { return r.by == m.session && r.from == m.at && !r.idle })) {
@@ -64,6 +65,11 @@ func (s *scene) through(n *node) (at int64) {
 // tidy says that the user wanted room on the disk at the time.
 func (s *scene) tidy(by int, at int64) bool {
 	return slices.ContainsFunc(s.words, func(w remark) bool { return w.tidies && w.by == by && w.has(at) })
+}
+
+// glanced says that a command only looked at what is there.
+func (s *scene) glanced(by int, at int64) bool {
+	return slices.ContainsFunc(s.runs, func(r span) bool { return r.by == by && r.from == at && r.idle })
 }
 
 // made says that a command made a film then, or copied something.

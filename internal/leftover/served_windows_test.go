@@ -112,6 +112,10 @@ func TestTakesServed(t *testing.T) {
 		{"a take of another name", false, func(j *job) { usual(j, handedOver); j.made(thing{`temp\takes\IMG_1.mp4`, 0.5, 3000}) }},
 		{"looked at an hour ago", false, func(j *job) {
 			usual(j, handedOver)
+			j.other(20*later-time.Hour, "把首页改成蓝色", "ls temp/takes && npm run build", "改好了。")
+		}},
+		{"looked at an hour ago, to make room", true, func(j *job) {
+			usual(j, handedOver)
 			j.other(20*later-time.Hour, "清理一下空间", "du -sh temp/takes", "占 120 MB。")
 		}},
 		{"looked at to make room", true, func(j *job) {
@@ -386,14 +390,16 @@ func TestTheFilmIsDone(t *testing.T) {
 		"整体方向是对的，下面几点麻烦处理一下。" + strings.Repeat("第一，开头太长，两秒以内就过去；第二，配乐太响。", 15): false,
 		"素材不用保留": false, // nobody is heard saying that something may go
 	} {
-		j := ago(t, 6, "录一段演示视频")
-		usual(j, handedOver)
-		if said != "" {
-			j.next(time.Hour, said, "", "好的。")
-		}
-		if got := len(j.find(0, nil)) > 0; got != done {
-			t.Errorf("%q: listed %v", said, got)
-		}
+		t.Run(said, func(t *testing.T) { // each frees what it takes on the disk
+			j := ago(t, 6, "录一段演示视频")
+			usual(j, handedOver)
+			if said != "" {
+				j.next(time.Hour, said, "", "好的。")
+			}
+			if got := len(j.find(0, nil)) > 0; got != done {
+				t.Errorf("listed %v", got)
+			}
+		})
 	}
 }
 
@@ -429,12 +435,14 @@ func TestAWordInAnotherSession(t *testing.T) {
 		"我来讲课，你录屏":                                  true,
 		"原始录像都留着":                                   false, // of whatever there is
 	} {
-		j := ago(t, 6, "录一段演示视频")
-		usual(j, handedOver)
-		j.other(3*later, said, "", "好的。")
-		if got := len(j.find(0, nil, j.more...)) > 0; got != done {
-			t.Errorf("%q: listed %v", said, got)
-		}
+		t.Run(said, func(t *testing.T) { // each frees what it takes on the disk
+			j := ago(t, 6, "录一段演示视频")
+			usual(j, handedOver)
+			j.other(3*later, said, "", "好的。")
+			if got := len(j.find(0, nil, j.more...)) > 0; got != done {
+				t.Errorf("listed %v", got)
+			}
+		})
 	}
 	// "A first version" is said of a film of another session.
 	j := ago(t, 6, "录一段演示视频")

@@ -84,7 +84,7 @@ func (h *hearer) top() *node {
 var lists = compile(`get-childitem|\bgci\b|-recurse\b`)
 
 // makes is a command that plays, copies or makes something.
-var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open) `)
+var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open|cp|copy|mv|move) |move-item`)
 
 var oneByOne = compile(`-exec\b|\bxargs\b|foreach-object|\| *% *\{`)
 
@@ -160,6 +160,9 @@ func busily(low string) string {
 	return strings.Join(out, "\n")
 }
 
+// keepsWork is git where it does more than to look, though it uses nothing.
+var keepsWork = compile(`\bgit (?:-c \S+ )?(?:add|commit|push|pull|merge|rebase|switch|checkout|tag|stash|reset|revert|cherry-pick)\b`)
+
 var (
 	thens = compile(`\n|;|&&|\|\|`)
 	leads = listed(`cd pushd popd sl set-location push-location pop-location for foreach if elseif else do then while until`) // what follows goes by it
@@ -181,10 +184,13 @@ var saves = compile(`(?:^|[^0-9&>=-])>{1,2}\s*["']?([^\s"'&>;|)]+)|\b(?:out-file
 // heads is what a column is called, as in @{n='MB';e={$_.Length/1MB}}.
 var heads = compile(`@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']*'|"[^"]*")`)
 
+// inPlace is sed where it writes to the file it reads.
+var inPlace = compile(`\bsed (?:[^|;\n]* )?-(?:[a-z]*i\b|-in-place)`)
+
 // glance says that a command does no more than that. A list that goes into a file
 // is for the next one.
 func glance(low string) bool {
-	if oneByOne.MatchString(low) && strings.Contains(low, "find") || strings.Contains(low, " -delete") {
+	if inPlace.MatchString(low) || oneByOne.MatchString(low) && strings.Contains(low, "find") || strings.Contains(low, " -delete") {
 		return false
 	}
 	for _, m := range saves.FindAllStringSubmatch(low, 20) {

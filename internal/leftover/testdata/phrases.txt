@@ -1,3 +1,38 @@
+# aFilm
+那支
+那条
+那部
+这支
+这条
+这部
+x   影片
+x   短片
+视频
+录一
+录像
+录制
+录屏
+录的
+one
+video
+film
+clip
+takes
+footage
+recording
+demo
+guide
+tour
+片子
+那支素材
+录一原始素材
+x 片子的原录像
+x  那支录屏
+那支片段
+片子个
+那支条
+短片段
+
 # aWord
 x
 
@@ -49,6 +84,30 @@ again
 recut
 reedit
 another version
+刚才
+刚刚
+yesterday
+the other day
+we made
+you made
+
+# agrees
+删
+清
+扔
+可以
+行
+好
+随便
+ok
+okay
+yes
+sure
+go
+fine
+delete
+remove
+drop
 
 # allowed
 的
@@ -117,6 +176,23 @@ larger
 better
 more
 less
+太乱
+太亮
+太低
+太吵
+太大
+太小
+太快
+太慢
+太暗
+太短
+太赶
+太长
+太高
+听不清
+看不清
+没听清
+没看清
 
 # apiece
 原片发给
@@ -191,6 +267,66 @@ x="  "
 整个删
 整个清
 
+# awaits
+你定
+你点头
+你同意
+你确认
+你说一声
+你发话
+你选
+你看
+要的话
+需要的话
+想的话
+告诉我
+发我
+给我
+确认
+稍后
+记下
+再做
+后做
+再处理
+再弄
+再改
+再换
+再录
+再剪
+还没做
+还没动
+还没改
+还没弄
+需要
+麻烦你
+麻烦发
+麻烦您
+等 了
+等 再
+等 后
+等 到
+i’ll
+let me know
+say the word
+just say
+if you like
+if you want
+once we
+when it
+whenever it
+after we
+once you
+once the
+once that
+i can
+shall i
+not yet
+havent
+parked
+on hold
+should need
+need to
+
 # back_
 1/../
 /-/../
@@ -235,6 +371,769 @@ outside
 %d
 {}
 *
+
+# common
+声音
+音量
+音频
+分辨率
+清晰度
+封面
+水印
+二维码
+横屏
+竖屏
+字体
+字号
+字大
+字太
+字小
+logo
+sound
+audio
+volume
+vertical
+horizontal
+opening
+thumbnail
+
+# counted
+1
+第一
+第七
+第三
+第九
+第二
+第五
+第八
+第六
+第四
+first
+second
+third
+fourth
+fifth
+
+# craft
+旁白
+配音
+音乐
+曲子
+字幕
+片头
+片尾
+特写
+开场
+开头
+结尾
+收尾
+画面
+镜头
+打码
+马赛克
+转场
+淡入
+淡出
+倍速
+定格
+素材
+底片
+成片
+视频
+录像
+录制
+录屏
+补录
+重录
+重剪
+剪好
+剪辑
+剪短
+剪掉
+剪进
+导出
+重新合成
+时长
+总长
+1帧
+一帧
+七帧
+三帧
+两帧
+九帧
+二帧
+五帧
+八帧
+六帧
+十帧
+半帧
+四帧
+1秒
+111x111
+720p
+1080p
+h264
+1x
+fps
+mp4
+mov
+webm
+video
+footage
+clip
+takes
+scene
+caption
+subtitle
+voiceover
+narration
+blur
+end card
+timelapse
+walkthrough
+demo
+recorded
+recording
+recut
+rerecord
+recapture
+i record
+can record
+to record
+we record
+capture
+outro
+ending
+1 seconds
+重拼
+1:11
+
+# denies
+不行
+不可以
+不要
+no
+not
+
+# exempt
+除素材
+除原片
+除片段
+除录像
+除录屏
+除录的
+except takes
+but not raw
+apart from raw
+except recorded
+except recordings
+except footage
+except clips
+
+# finished
+修了
+做了
+删了
+加了
+去了
+弄了
+换了
+接了
+改了
+补了
+调了
+配了
+修好了
+配完了
+修掉了
+修上了
+修成了
+已修
+已做
+已删
+已加
+已去
+已弄
+已换
+已接
+已改
+已补
+已调
+已配
+now
+fixed
+added
+done
+renamed
+updated
+removed
+changed
+bumped
+merged
+
+# folder
+/
+里
+文件夹
+目录
+下面
+folder
+directory
+
+# ignored
+gitignore
+忽略
+ignore
+ignores
+ignored
+ignoring
+
+# inPlace
+sed -i
+sed --in-place
+
+# joins
+单独再剪
+分别再剪
+单条再剪
+一段段再剪
+单独然后剪
+单独最后剪
+单独之后剪
+单独再拼
+单独再合
+单独再连
+单独再接
+separately  then join
+individually then join
+one by one  then  put
+one by one and join
+separately and merge
+separately then combine
+separately then stitch
+one by one then  splice
+separately then  edit
+separately then cut
+
+# keepsWork
+git add
+git commit
+git push
+git pull
+git merge
+git rebase
+git switch
+git checkout
+git tag
+git stash
+git reset
+git revert
+git cherry-pick
+
+# mixesUp
+另
+每
+都
+两个
+两批
+两条
+两段
+全部
+所有
+其它
+其他
+其余
+all
+both
+each
+every
+other
+another
+和
+跟
+一样
+第1
+第一
+第三
+第二
+第五
+第几
+第四
+上一
+前一
+最早
+like
+same
+and
+first
+second
+借
+拿
+按
+照
+
+# numbered
+2. temp/takes, 300 mb
+- 3 takes
+
+# numeral
+第1条
+第一条
+第三条
+第两条
+第二条
+第五条
+第六条
+第四条
+上一条
+前一条
+first one
+second one
+previous one
+first video
+first film
+first clip
+
+# once
+点切录
+点割接录
+点上线录
+点开服录
+点开抢录
+点停机录
+点下线录
+拆前录
+下线前录
+关停前录
+停服前录
+停用前录
+停机前录
+拆掉前录
+拆除前录
+搬走前录
+改版前录
+报废前录
+关掉前录
+难得录
+最后一天录
+最后一晚录
+最后一次录
+好不容易录
+录难得
+录最后一天
+录最后一晚
+录最后一次
+录以后就没了
+录不了
+录不到
+趁录
+点录着
+今晚录着
+今天录着
+上午录着
+下午录着
+待会录着
+等会录着
+马上录着
+凌晨录着
+点开着录
+点从头录
+点录到
+点全录
+点都录
+点一直录
+点全程
+月底关录
+今晚关录
+明天关录
+明晚关录
+周一关录
+周三关录
+周二关录
+周五关录
+周六关录
+周四关录
+周日关录
+周末关录
+马上关录
+就要关录
+快要关录
+月底下线录
+月底停录
+月底拆录
+月底搬录
+月底下架录
+月底没了录
+tonight record
+midnight record
+this morning record
+this afternoon record
+this evening record
+right now record
+at 1 record
+in 1 min record
+tonight capture
+record whole hour
+capture first hour
+record entire hour
+record first session
+record keep going
+record keep recording
+wont do back
+wont be back
+wont happen back
+wont do another
+wont do again
+will be live
+unplugg1 record
+the plug on record
+shut down record
+decommission record
+turn off record
+switch off record
+switched off record
+switching off record
+wiped record
+wiping record
+retired record
+retiring record
+goes away record
+last day record
+last chance record
+last time record
+record cutover
+record golive
+record failover
+record switchover
+record only once
+record before itgone
+record before theygone
+record before itgoes
+record before itshut
+record before itwipe
+record before itretire
+record before itswitch
+明早关录
+
+# puts
+到时
+再说
+过几天
+年后
+明年
+改天
+回头
+下次
+等 了
+等 再
+等 后
+等 到
+等 完
+等 回来
+x   了再
+x   后再
+x   完再
+明天再
+后天再
+周末再
+下周再
+下月再
+礼拜 再
+周一再
+周三再
+周二再
+周五再
+周六再
+周四再
+周日再
+明天接着
+明天继续
+明天给
+明天弄
+明天改
+还差
+先不做
+先放做
+先不弄
+先不剪
+先不改
+先不动
+不弄了
+once
+until
+not this
+not touching
+waiting on
+waiting for
+when it
+when they
+when we
+when you
+for now
+next week
+next month
+next year
+after the
+after that
+come back to
+on hold
+hold off
+park
+is next
+
+# raws
+素材
+原片
+底片
+毛片
+没剪过的
+片段
+录像
+录屏
+录的
+录下来的
+原始录
+原始视频
+原始文件
+原始画面
+raw
+footage
+takes
+recordings
+capture
+screencap
+screencapture
+screencast
+originals
+uncut
+source clips
+mp4
+webm
+we recorded
+you recorded
+
+# staged
+直播室
+采访室
+访谈室
+面试室
+比赛室
+网课室
+讲座室
+直播那个室
+直播这个页
+讲座的室
+直播间
+直播模块
+直播功能
+直播系统
+直播后台
+直播平台
+直播列表
+直播界面
+直播软件
+直播小程序
+网课播
+典礼播
+年会要用
+答辩播
+发布会播
+演讲放
+讲座播
+面试播
+比赛播
+演出播
+彩排要用
+路演播
+宣讲播
+开幕播
+闭幕放
+峰会播
+沙龙播
+网课上播
+网课里要用
+网课现场展示
+网课台上要用
+网课用的
+webinar app
+meeting app
+interview app
+livestream app
+webinar page
+webinar room
+webinar screen
+webinar module
+webinar feature
+webinar dashboard
+webinar scheduler
+webinar booking
+webinar tool
+for meeting
+for meeting this E
+for meeting on x
+for meeting tomorrow
+会议室
+会议播
+开会播
+会上播
+会议用
+会议放
+会议看
+会议展示
+for the meeting
+for our meeting
+for my meeting
+for a meeting
+for an meeting
+for staff meeting
+for sales meeting
+for team meeting
+for board meeting
+for client meeting
+for weekly meeting
+for meeting tonight
+
+# stock
+素材都在
+原片都在
+底片都在
+毛片都在
+片段都在
+分段都在
+录像都在
+录屏都在
+录的都在
+原始录都在
+原始视频都在
+原始文件都在
+1条都在
+1段都在
+mp4都在
+raw都在
+footage都在
+take都在
+clips都在
+recordings都在
+capture都在
+screencap都在
+originals都在
+uncut都在
+webm都在
+素材还在
+素材不删
+素材不动
+素材不清
+素材不碰
+素材不会删
+素材不会动
+素材不会清
+素材不会碰
+素材没删
+素材没动
+素材没清
+素材没改动
+素材没任何改动
+素材没缺
+素材留着
+素材先留
+素材保留
+素材原样
+素材原处
+素材放着
+素材存着
+素材齐的
+素材备份
+素材一共
+素材left
+素材leave
+素材leaving
+素材keep
+素材kept
+素材stay
+素材safe
+素材alone
+素材still
+素材untouched
+素材not touch
+素材not delete
+素材not remove
+素材wont touch
+素材wont delete
+素材wont remove
+素材zipped
+素材copied
+素材are in
+素材re in
+都在素材
+还在素材
+不删素材
+不动素材
+不清素材
+不碰素材
+不会删素材
+不会动素材
+不会清素材
+不会碰素材
+没删素材
+没动素材
+没清素材
+没改动素材
+没任何改动素材
+没缺素材
+留着素材
+先留素材
+保留素材
+原样素材
+原处素材
+放着素材
+存着素材
+齐的素材
+备份素材
+一共素材
+safe素材
+leave素材
+leaving素材
+left素材
+keep素材
+kept素材
+stay素材
+alone素材
+still素材
+untouched素材
+not touch素材
+not delete素材
+not remove素材
+wont touch素材
+wont delete素材
+wont remove素材
+zipped素材
+copied素材
+are in素材
+re in素材
+都在原片
+都在底片
+都在毛片
+都在片段
+都在分段
+都在录像
+都在录屏
+都在录的
+都在原始录
+都在原始视频
+都在原始文件
+都在1条
+都在1段
+都在mp4
+都在raw
+都在footage
+都在take
+都在clips
+都在recordings
+都在capture
+都在screencap
+都在originals
+都在uncut
+都在webm
 
 # userPut
 放了
@@ -337,7 +1236,8 @@ wait
 until
 when
 next
-now
+now make it red
+- he can read it now
 i'll
 i will
 myself
@@ -350,6 +1250,15 @@ dont
 isnt
 doesnt
 hmm
+晕
+刺眼
+难受
+费劲
+吃力
+dizzy
+blurry
+confus1
+hard
 
 # coded
 %11
@@ -740,6 +1649,20 @@ film
 movie
 screencast
 screencapture
+介绍片
+宣传片
+教学片
+教程片
+演示片
+培训片
+说明片
+预告片
+广告片
+纪录片
+动画片
+trailer
+teaser
+walkthrough
 
 # given
 <command-args></command-args>
@@ -931,6 +1854,20 @@ do not lose
 never lose
 dont delete
 dont remove
+别手快
+都别动
+备查
+看完再
+留好
+off limits
+nobody wipe
+dont touch
+stay put
+stick around
+may reuse
+might reuse
+could reuse
+not done with
 
 # learns
 怎么
@@ -1171,6 +2108,11 @@ whisper
 transcri
 open\_
 start\_
+cp\_
+copy\_
+mv\_
+move\_
+move-item
 
 # material
 原始录
@@ -1429,6 +2371,16 @@ uploaded
 published
 shipped
 ship it
+好\_
+，行
+也行
+还行
+都行
+行\_
+行了
+行吧
+行啊
+行的
 
 # question
 ?
@@ -1663,6 +2615,9 @@ drag
 fps
 vertical
 horizontal
+曲子
+特写
+end card
 
 # spared
 原始别丢
@@ -1741,6 +2696,20 @@ keep原始
 别丢screencapture
 原始先放着
 原始 should be kept
+底片别丢
+毛片别丢
+没剪过的别丢
+mp4别丢
+originals别丢
+uncut别丢
+webm别丢
+别丢底片
+别丢毛片
+别丢没剪过的
+别丢mp4
+别丢originals
+别丢uncut
+别丢webm
 
 # speaks
 录像
@@ -1973,6 +2942,17 @@ drive large
 repo  huge
 project size
 cleanup
+盘报警
+盘不够
+盘红
+按大小
+tmp多大
+temp多大
+tmp现在多大
+temp一共多大
+tmp总共多大
+temp目录多大
+tmp文件夹多大
 
 # token
 11
@@ -2010,6 +2990,25 @@ take a look
 take place
 take effect
 edit the
+视频组件
+视频播放器
+视频列表
+视频接口
+视频通话
+take a shot at
+take 1
+take too
+take so
+take up
+take about
+take over
+take forever
+take ages
+clippath
+cut 1.1
+cut a tag
+cut a release
+cut a branch
 
 # unfinished
 等 了再
@@ -2348,6 +3347,25 @@ clear-content
 clear-recyclebin
 .delete(
 
+# within
+/
+in\_
+under\_
+into\_
+to\_
+folder\_
+directory\_
+called\_
+name\_
+到
+在
+叫
+文件夹
+目录
+call it\_
+name it\_
+call them\_
+
 # wonders
 ?
 有没有
@@ -2442,3 +3460,13 @@ unrar
 extractall
 unpack_archive
 nuget restore
+
+# wording
+xxx
+一一
+
+# yours
+等你
+once you
+when you
+after you

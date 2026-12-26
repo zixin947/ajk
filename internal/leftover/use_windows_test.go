@@ -132,7 +132,7 @@ func TestWhatIsAUse(t *testing.T) {
 			m.asked(4, "", "录屏第二段鼠标挡住了按钮，得重录", "", "要连第三段一起吗？")
 		}},
 
-		"a look at it":       {"ticked", func(m month) { m.asked(4, "", ask, "ls -la temp/takes | sort; npm run build", done_) }},
+		"a look at it":       {"ticked", func(m month) { m.asked(4, "", "首页打不开了", "ls -la temp/takes | sort; npm run build", done_) }},
 		"a look at the list": {"ticked", func(m month) { m.asked(4, "", "一共几段？", "cat temp/takes/list.txt", done_) }},
 		"a search for a word": {"ticked", func(m month) {
 			m.asked(4, "", "把动画改快一点", `rg -n "takes" src`, done_)
@@ -149,7 +149,7 @@ func TestWhatIsAUse(t *testing.T) {
 		"a look from another project": {"ticked", func(m month) {
 			m.asked(4, m.t.TempDir(), "看看那个项目", "python - <<'EOF'\nimport os\nprint(os.path.getsize(r'"+m.path(`temp\takes\02.mp4`)+"'))\nEOF", done_)
 		}},
-		"the film": {"ticked", func(m month) { m.asked(4, "", "成片多大", "ffprobe 成片/演示.mp4", "30 MB。") }},
+		"the film": {"listed", func(m month) { m.asked(4, "", "成片多大", "ffprobe 成片/演示.mp4", "30 MB。") }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := filmed(t, "claudecode")
@@ -202,21 +202,21 @@ func TestWordsAboutTheFilm(t *testing.T) {
 			m.said(2, "先这样吧，老板嫌前面那块太长，等他定了再弄", "", "好的。")
 		}},
 
-		"the ending":         {"ticked", 4, func(m month) { m.said(2, "刚才那个结尾能不能慢一点", "", back) }},
-		"the music":          {"ticked", 4, func(m month) { m.said(2, "配乐换一个，这个不好听", "python tools/find_music.py", back) }},
-		"no praise":          {"ticked", 4, func(m month) { m.said(2, "可以短些吗", "", back) }},
-		"too much of it":     {"ticked", 4, func(m month) { m.said(2, "太赶了", "", back) }},
-		"clean up the voice": {"ticked", 4, func(m month) { m.said(2, "Clean up the audio a bit please", "", "How much?") }},
-		"yes to another one": {"ticked", 4, func(m month) {
+		"the ending":         {"listed", 4, func(m month) { m.said(2, "刚才那个结尾能不能慢一点", "", back) }},
+		"the music":          {"listed", 4, func(m month) { m.said(2, "配乐换一个，这个不好听", "python tools/find_music.py", back) }},
+		"no praise":          {"listed", 4, func(m month) { m.said(2, "可以短些吗", "", back) }},
+		"too much of it":     {"listed", 4, func(m month) { m.said(2, "太赶了", "", back) }},
+		"clean up the voice": {"listed", 4, func(m month) { m.said(2, "Clean up the audio a bit please", "", "How much?") }},
+		"yes to another one": {"listed", 4, func(m month) {
 			m.said(2, "首页改好了吗", build_, "改好了。要不要我再剪一个 15 秒的竖版？")
 			m.next(time.Hour, "好啊", "", "好的，稍等。")
 		}},
-		"the title of the film": {"ticked", 4, func(m month) { m.asked(2, "", "演示视频的二维码要换成新的", "", back) }},
+		"the title of the film": {"listed", 4, func(m month) { m.asked(2, "", "演示视频的二维码要换成新的", "", back) }},
 
-		"no word for it":       {"ticked", 4, func(m month) { m.said(2, "光标晃来晃去的，看着晕", "", "知道了。") }},
-		"how to change it":     {"ticked", 4, func(m month) { m.said(2, "怎么把价格那页去掉，已经涨价了", "", "可以的。") }},
-		"it only looked":       {"ticked", 4, func(m month) { m.said(2, "前面那块能不能短点", "ls 成片", "可以，裁掉两秒就行。") }},
-		"the agent has to ask": {"ticked", 4, func(m month) { m.said(2, "the beginning is boring", "ls", "What would you like instead?") }},
+		"no word for it":       {"listed", 4, func(m month) { m.said(2, "光标晃来晃去的，看着晕", "", "知道了。") }},
+		"how to change it":     {"listed", 4, func(m month) { m.said(2, "怎么把价格那页去掉，已经涨价了", "", "可以的。") }},
+		"it only looked":       {"listed", 4, func(m month) { m.said(2, "前面那块能不能短点", "ls 成片", "可以，裁掉两秒就行。") }},
+		"the agent has to ask": {"listed", 4, func(m month) { m.said(2, "the beginning is boring", "ls", "What would you like instead?") }},
 
 		"a question": {"ticked", 5, func(m month) { m.said(2, "what does the select do without a default", "", "It waits.") }},
 		"asked to explain": {"ticked", 5, func(m month) {
@@ -226,7 +226,7 @@ func TestWordsAboutTheFilm(t *testing.T) {
 			m.said(2, "标题怎么写？", "", "可以叫“三分钟上手”。要不要我改上去？")
 		}},
 		"wait for the tests":     {"ticked", 5, func(m month) { m.said(2, "等测试跑完了再提交", "npm test", done_) }},
-		"the third item":         {"listed", 2, func(m month) { m.said(4, "日志里剪贴板那条删掉", "npm test", done_) }},
+		"the third item":         {"ticked", 5, func(m month) { m.said(2, "日志里剪贴板那条删掉", "npm test", done_) }},
 		"questions for hiring":   {"ticked", 5, func(m month) { m.said(2, "Write ten interview questions, we're hiring", "npm test", "Done.") }},
 		"temp is not for git":    {"ticked", 5, func(m month) { m.said(2, "put temp into .gitignore", "git status --short", "Done.") }},
 		"git passes it over":     {"ticked", 5, func(m month) { m.said(2, "git status is full of junk", "npm test", "Added `temp/` to .gitignore.") }},
@@ -275,25 +275,30 @@ func TestWordsAboutTheFilm(t *testing.T) {
 // Who wants every take as well has it as soon as the film.
 func TestRecordedOnlyOnce(t *testing.T) {
 	for ask, want := range map[string]string{
-		"明天下午我线上答辩，帮我把屏幕录下来，剪个精华":                                 "hidden",
-		"晚上的比赛录下来剪个集锦":                                            "hidden",
-		"今晚八点的线上宣讲录下来，剪个三分钟的给没来的人看":                               "hidden",
-		"今天下午三点的分享录下来，剪短一点":                                       "hidden",
-		"Record tonight's keynote and cut a recap":                "hidden",
-		"六个功能点各录一条，再合成一条总的，单条的我也要发":                               "hidden",
-		"把十二月做的三个功能慢一点的那版录一下，剪成一条":                                "ticked",
-		"把今天做完的三个功能录下来，剪成一条":                                      "ticked",
-		"Record my thesis defense this afternoon and cut a recap": "hidden",
-		"把发布会要演示的三个功能录下来剪成一条":                                     "ticked",
+		"明天下午我线上答辩，帮我把屏幕录下来，剪个精华":                                                      "hidden",
+		"晚上的比赛录下来剪个集锦":                                                                 "hidden",
+		"今晚八点的线上宣讲录下来，剪个三分钟的给没来的人看":                                                    "hidden",
+		"今天下午三点的分享录下来，剪短一点":                                                            "hidden",
+		"Record tonight's keynote and cut a recap":                                     "hidden",
+		"六个功能点各录一条，再合成一条总的，单条的我也要发":                                                    "hidden",
+		"把十二月做的三个功能慢一点的那版录一下，剪成一条":                                                     "ticked",
+		"把今天做完的三个功能录下来，剪成一条":                                                           "ticked",
+		"Record my thesis defense this afternoon and cut a recap":                      "hidden",
+		"把发布会要演示的三个功能录下来剪成一条":                                                          "ticked",
+		"把三个功能录下来剪成一条，客户开会要放":                                                          "ticked",
+		"Film the new cart for the sales meeting this afternoon. Record it and cut it": "ticked",
+		"仓库明早就搬走，今晚帮我盯着三个监控录，剪个一分钟的":                                                   "hidden",
 	} {
-		m := filmed(t, "claudecode")
-		m.lines, m.began = nil, m.first
-		m.ask(ask)
-		usual(m.job, handedOver)
-		m.spoke(2, 3, 4)
-		if got, _ := m.judged(4); got != want {
-			t.Errorf("%s: %s", ask, got)
-		}
+		t.Run(ask, func(t *testing.T) { // each frees what it takes on the disk
+			m := filmed(t, "claudecode")
+			m.lines, m.began = nil, m.first
+			m.ask(ask)
+			usual(m.job, handedOver)
+			m.spoke(2, 3, 4)
+			if got, _ := m.judged(4); got != want {
+				t.Error(got)
+			}
+		})
 	}
 }
 
@@ -455,7 +460,12 @@ func TestGlance(t *testing.T) {
 		`grep -rn "takes" src | head`:                               true,
 		`find temp -name "*.mp4"`:                                   true,
 		`find temp -name "*.mp4" -exec whisper {} \;`:               false,
+		`sed -n '1,9p' src/mini-ui.js`:                              true,
+		`sed -i 's/3000/3100/' src/api.js`:                          false,
+		`sed -e 's/3000/3100/' --in-place src/api.js`:               false,
 		`find temp -name "*.mp4" -delete`:                           false,
+		`find temp -name "*.mp4" -exec cp -t old {} +`:              false,
+		`get-childitem temp | foreach-object { $_.length }`:         true,
 		`ls temp/takes; whisper temp/takes/02.mp4`:                  false,
 		`temp/takes/play.exe`:                                       false,
 		`cmd //c "dir /s /b temp\takes"`:                            true,

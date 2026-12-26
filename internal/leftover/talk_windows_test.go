@@ -162,6 +162,18 @@ func TestAnAgentThatWaitsIsNotAtWork(t *testing.T) {
 	}
 }
 
+// Git that keeps work is a day of work. Git that shows it is not, nor is a list.
+func TestWhatIsOnlyLooking(t *testing.T) {
+	testenv.Home(t)
+	for cmd, want := range map[string]bool{"git status": true, "ls temp": true, `git commit -m "keep"`: false, "npm test": false} {
+		h := &hearer{t: &talk{}, open: map[string]int{}, woods: &woods{}}
+		h.run("a", cmd, "", false)
+		if got := h.t.runs[0].idle; got != want {
+			t.Errorf("%s: %v", cmd, got)
+		}
+	}
+}
+
 // Helpers of older versions lie next to the session. Where one worked is read
 // from it when nobody else says so. What it was asked is no word of the user, who
 // may never have heard of it.

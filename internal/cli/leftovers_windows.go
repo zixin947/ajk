@@ -17,6 +17,7 @@ import (
 
 var signWords = map[string]string{
 	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "untouched": "7 天以上没碰",
+	"asked": "可能还要改，满 7 天会勾上", "spoken": "你提过这些录屏", "long": "录得很久，先看一眼",
 	"download": "下载的安装包", "build": "编译产物", "tool": "装来用的工具",
 	"newer": "有更新的一份", "trial": "试做的", "old": "旧版本", "temp": "临时文件",
 	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",

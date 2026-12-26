@@ -20,7 +20,7 @@ type scene struct {
 	roams       []tie          // which scripts go through which folders
 	blind       []*node        // scripts and notes that could not be read
 	words       []remark       // what was said of films
-	spares      bool           // the user wants the takes of films kept
+	batch       []*node        // see batches
 	homes       map[int]string // where a session was opened, spelled as in low
 }
 
