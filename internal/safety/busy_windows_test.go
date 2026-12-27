@@ -28,5 +28,5 @@ func TestWindowsExclusiveFile(t *testing.T) {
 	must(t, err)
 	defer syscall.CloseHandle(h)
 	item = scan.Run(p.Home, appdir.Config{}, p.Roots).Items[0]
-	reject(t, p, item, "暂存失败")
+	reject(t, p, item, "正被占用")
 }

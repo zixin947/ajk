@@ -147,7 +147,7 @@ const lineLimit = 64 << 20
 
 // readers take a line of a session apart, and say whether they could. For another
 // agent one is needed that calls stamp, begin, says, run, back and end.
-var readers = map[string]func(h *hearer, line []byte) bool{"codex": (*hearer).codex, "claudecode": (*hearer).claude}
+var readers = map[string]func(h *hearer, line []byte) bool{"codex": (*hearer).codex, "claudecode": (*hearer).claude, "dsh": (*hearer).dsh}
 
 // Hears says that the sessions of an agent can be read.
 func Hears(agent string) bool { return readers[agent] != nil }
@@ -213,8 +213,12 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 		if t.home == "" {
 			t.home = h.cwd
 		}
+		if t.err != nil {
+			return t
+		}
 		line, long = line[:0], false
-		if e == io.EOF {
+		// One that is packed as it is written may end in the middle, as a line may.
+		if e == io.EOF || e == io.ErrUnexpectedEOF && s.Agent == "dsh" {
 			break
 		}
 		if e != nil {
@@ -292,6 +296,11 @@ type hearer struct {
 	turn    int64
 	now     int64
 	was     int64 // the line before
+
+	// Of dsh, by the id of the call: what it asked the user, and what waits for a yes.
+	questions map[string]map[string]string
+	approvals map[string]string
+	presents  string // the files it hands over at the end of this turn
 }
 
 const (
@@ -416,6 +425,39 @@ func (h *hearer) writes(low string) {
 	first := len(h.t.names)
 	h.words(script, low)
 	h.uses(low, "", false, h.t.names[first:])
+}
+
+// waits hears an agent that waits for a command. It still runs behind this.
+func (h *hearer) waits(id string) {
+	h.open[id] = len(h.t.runs)
+	var w [workCount]bool
+	if n := len(h.t.runs); n > 0 {
+		w = h.t.runs[n-1].works
+	}
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w})
+}
+
+// file hears a tool that is given the path of one file, and says whether it was.
+func (h *hearer) file(tool string, input map[string]any) bool {
+	name, _ := input["file_path"].(string)
+	if name == "" {
+		return false
+	}
+	if tool = strings.ToLower(tool); tool == "read" || tool == "read_image" {
+		if k := kindOf(name); k == media || k == picture {
+			h.useOf(name)
+		}
+		h.words(command, strings.ToLower(name))
+	} else {
+		h.edited()
+		h.words(wrote, strings.ToLower(name))
+	}
+	for _, key := range []string{"content", "new_string"} {
+		if body, _ := input[key].(string); body != "" {
+			h.writes(strings.ToLower(body))
+		}
+	}
+	return true
 }
 
 func (h *hearer) back(id string) {
@@ -887,13 +929,7 @@ func (h *hearer) codex(line []byte) bool {
 			Workdir      string
 		}
 		if p.Name == "sleep" || p.Name == "write_stdin" || p.Name == "wait" {
-			// A command still runs behind these.
-			h.open[p.CallID] = len(h.t.runs)
-			var w [workCount]bool
-			if n := len(h.t.runs); n > 0 {
-				w = h.t.runs[n-1].works
-			}
-			h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w})
+			h.waits(p.CallID)
 			return true
 		}
 		if json.Unmarshal([]byte(p.Arguments), &a) == nil {
@@ -1068,24 +1104,7 @@ func (h *hearer) claude(line []byte) bool {
 			if h.turn == 0 {
 				h.turn = h.now
 			}
-			if name, _ := p.Input["file_path"].(string); name != "" {
-				v := wrote
-				if p.Name == "Read" {
-					v = command
-				}
-				if v == command {
-					if k := kindOf(name); k == media || k == picture {
-						h.useOf(name)
-					}
-				} else {
-					h.edited()
-				}
-				h.words(v, strings.ToLower(name))
-				for _, key := range []string{"content", "new_string"} {
-					if body, _ := p.Input[key].(string); body != "" {
-						h.writes(strings.ToLower(body))
-					}
-				}
+			if h.file(p.Name, p.Input) {
 				continue
 			}
 			// This is how an agent hands over to the one that sent it.

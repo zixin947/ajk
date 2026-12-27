@@ -523,6 +523,22 @@ test("a leftover that some file names says so, in the list and before it goes", 
   } finally { await done(); }
 });
 
+test("a leftover says which agents worked there and were not heard, in the list and before it goes", async () => {
+  for (const [lang, words] of [["zh", "这里也用过 Cursor、Gemini CLI，那边的对话没看"], ["en", "Cursor, Gemini CLI worked here too. AJK did not read what was said there"]]) {
+    const found = () => { const r = leftResult(); r.units.find((u) => u.id === "l3").unheard = ["cursor", "gemini"]; return r; };
+    const { page, done } = await visit(windows({}, { lang, left: { found } }));
+    try {
+      await openCard(page);
+      const row = (id) => card(page).locator(`[data-row=${id}]`);
+      assert.ok((await row("l3").textContent()).includes(words));
+      assert.doesNotMatch(await row("l2").textContent(), /Cursor/);
+      for (const id of ["l2", "l3"]) await row(id).locator("input").click();
+      await dock(page).getByRole("button", { name: lang === "en" ? /^Recycle/ : /^放进回收站/ }).click();
+      assert.equal(await sheet(page).getByText(words).count(), 1);
+    } finally { await done(); }
+  }
+});
+
 test("a yes is given to the list that was shown, not to a later one", async () => {
   const { page, server, done } = await visit(windows({}, { left: { found: leftResult } }));
   try {

@@ -119,7 +119,7 @@ func TestALineThatIsBroken(t *testing.T) {
 		"not cut":       func(s string) string { return s },
 		"a wrong field": func(s string) string { return strings.Replace(s, `"type":"user"`, `"content":[1],"type":"user"`, 1) },
 	} {
-		for _, agent := range []string{"claudecode", "codex"} {
+		for _, agent := range []string{"claudecode", "codex", "dsh"} {
 			j := newJob(t, agent)
 			j.run(`curl -L https://example.com/sdk.zip -o temp/sdk.zip`)
 			j.put(`temp\sdk.zip`, 40)

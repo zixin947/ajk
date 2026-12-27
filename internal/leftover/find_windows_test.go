@@ -36,6 +36,9 @@ func newJob(t *testing.T, agent string) *job {
 		t.Fatal(err)
 	}
 	j := &job{t: t, root: root, from: root, began: time.Now().Add(-5 * time.Second), agent: agent}
+	if agent == "dsh" {
+		j.line(0, map[string]any{"type": "session", "version": dshFormat, "cwd": root})
+	}
 	j.ask("做一个片头")
 	return j
 }
@@ -68,11 +71,17 @@ func (j *job) write(name, text string) {
 
 func (j *job) line(after time.Duration, v map[string]any) {
 	v["timestamp"] = j.began.Add(after).UTC().Format(time.RFC3339Nano)
+	v["time"] = j.began.Add(after).UnixMilli()
 	b, _ := json.Marshal(v)
 	j.lines = append(j.lines, string(b))
 }
 
 func (j *job) ask(text string) {
+	if j.agent == "dsh" {
+		j.line(0, dshLine("turn/start", nil))
+		j.line(0, dshSaid("user", text))
+		return
+	}
 	if j.agent == "codex" {
 		j.line(0, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_started"}})
 		j.line(0, map[string]any{"type": "response_item", "payload": map[string]any{"type": "message", "role": "user", "content": []any{map[string]any{"text": text}}}})
@@ -85,6 +94,11 @@ func (j *job) ask(text string) {
 func (j *job) run(text string) {
 	j.number++
 	id := fmt.Sprint("c", j.number)
+	if j.agent == "dsh" {
+		j.line(time.Second, dshCall(id, "pwsh", map[string]any{"command": text}))
+		j.line(20*time.Second, dshBack(id, ""))
+		return
+	}
 	if j.agent == "codex" {
 		args, _ := json.Marshal(map[string]any{"cmd": text, "workdir": j.from})
 		j.line(time.Second, map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call", "name": "exec_command", "arguments": string(args), "call_id": id}})
@@ -96,6 +110,11 @@ func (j *job) run(text string) {
 }
 
 func (j *job) end(text string) {
+	if j.agent == "dsh" {
+		j.line(25*time.Second, dshTold("text", text))
+		j.line(25*time.Second, dshLine("turn/end", map[string]any{"reason": map[string]any{"kind": "completed"}}))
+		return
+	}
 	if j.agent == "codex" {
 		j.line(25*time.Second, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "task_complete", "last_agent_message": text}})
 		return
@@ -145,7 +164,7 @@ func (j *job) expect(leaves []Leaf, want ...string) {
 const old = 48 * time.Hour
 
 func TestFindsWhatWasLeftBehind(t *testing.T) {
-	for _, agent := range []string{"codex", "claudecode"} {
+	for _, agent := range []string{"codex", "claudecode", "dsh"} {
 		t.Run(agent, func(t *testing.T) {
 			j := newJob(t, agent)
 			j.run(`curl -L https://example.com/sdk.zip -o temp/sdk.zip; tar -xf temp/sdk.zip -C temp/unpacked; cmake --build build-probe`)

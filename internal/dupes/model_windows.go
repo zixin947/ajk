@@ -53,6 +53,10 @@ type Unit struct {
 	Days   int        `json:"days"`
 	Rested bool       `json:"rested"`
 
+	// Agents that worked on the project too, and whose conversations nobody here can
+	// read. They may say that it is to stay.
+	Unheard []string `json:"unheard,omitempty"`
+
 	f            *finder
 	low, keepLow string
 	pairs        []pair
@@ -86,7 +90,9 @@ type Options struct {
 	Paths  appdir.Paths
 	Config appdir.Config
 	// Others are further projects whose scripts may name something in here.
-	Others   []string
+	Others []string
+	// Worked says which agents worked in a folder, as far as a scan could tell.
+	Worked   map[string][]string
 	Progress func(phase string, done, total int64)
 
 	quick bool

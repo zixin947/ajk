@@ -31,6 +31,9 @@ func Capture(path string) (Fingerprint, error) {
 // platformSynced knows the names sync folders have only on this system.
 var platformSynced func(lower string) bool
 
+// platformSecret knows further files that hold keys.
+var platformSecret func(lower string) bool
+
 func Synced(name string) bool {
 	n := strings.ToLower(name)
 	if platformSynced != nil && platformSynced(n) {
@@ -64,7 +67,7 @@ func Entry(name string, build bool) string {
 			return "密钥或环境文件"
 		}
 	}
-	if n == ".env" {
+	if n == ".env" || platformSecret != nil && platformSecret(n) {
 		return "密钥或环境文件"
 	}
 	return ""

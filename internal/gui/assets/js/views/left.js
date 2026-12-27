@@ -1,5 +1,5 @@
 import { h, add, icon, button, toast } from "../dom.js";
-import { t, reason, listing, sentences } from "../i18n.js";
+import { t, agentName, reason, listing, sentences } from "../i18n.js";
 import { size, tilde, day } from "../format.js";
 import { store, hold, send } from "../store.js";
 import { say, show } from "../deep.js";
@@ -49,6 +49,8 @@ function named(u) {
   const names = (u.mentions || []).slice(0, 3), where = listing(names);
   return u.mentioned > 0 && names.length > 0 && h("span", { class: "why full" }, t("left.named", { where: u.mentioned > names.length ? t("left.etc", { where, n: u.mentioned }) : where }));
 }
+// Another agent may have been told to keep it, where AJK cannot listen.
+const unheard = (u) => u.unheard?.length > 0 && h("span", { class: "why full" }, t("left.unheard", { agents: listing(u.unheard.map(agentName)) }));
 export const picked = () => free().filter((u) => left.picks.has(u.id));
 export const ready = () => left.state?.status === "done" && store.state.run?.status !== "running";
 const FEW = 8; // of each project, until someone asks for the rest
@@ -71,7 +73,7 @@ function row(u, picked, dotted) {
   const line = h("div", { class: "item twin" + (can ? "" : " over still"), data: { row: u.id }, oncontextmenu: can && other, onclick: (e) => { if (can && !e.target.closest("button, input") && !box.disabled && ticks(e)) box.click(); } }, h("span", { class: "slot" }, box), dotted && dot(),
     h("div", { class: "what" }, h("span", { class: "name full" }, name, can && redo(u)),
       h("span", { class: "path", title: about(u) }, [why(u), folder(where)].filter(Boolean).join(" · ")),
-      can && named(u),
+      can && named(u), can && unheard(u),
       u.gone && h("span", { class: "cover" + (u.warning ? " why" : "") }, u.warning ? reason(u.warning).join(" ") : t("deep.inBin")),
       u.error && !u.gone && h("span", { class: "why full" }, t("deep.refused", { why: says(u.error) }))),
     can && h("div", { class: "tools" }, seen, keep),
@@ -232,7 +234,7 @@ export function confirmLeft(from) {
   add(body, [
     guesses.length > 0 && h("section", { class: "way care" }, h("p", {}, sentences(t("left.mayErr", { n: guesses.length }), takes.length > 0 && t("left.redoes", { n: takes.length, size: size(amount(takes)) })))),
     h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("deep.toBin")), h("span", { class: "num" }, size(bytes))), h("p", {}, t("deep.binWhy")), h("p", {}, t(copies ? "deep.recheck" : "left.recheck")),
-      h("ul", { class: "paths tall pairs" }, list.map((u) => h("li", {}, h("div", { class: "pair" }, h("div", { class: "what" }, full(u.path), h("span", { class: "path full" }, [why(u, true), once(u) && t("left.redo")].filter(Boolean).join(" · ")), named(u)), h("span", { class: "num" }, size(u.bytes))))))),
+      h("ul", { class: "paths tall pairs" }, list.map((u) => h("li", {}, h("div", { class: "pair" }, h("div", { class: "what" }, full(u.path), h("span", { class: "path full" }, [why(u, true), once(u) && t("left.redo")].filter(Boolean).join(" · ")), named(u), unheard(u)), h("span", { class: "num" }, size(u.bytes))))))),
   ]);
   const cancelled = button(t("act.cancel"), close);
   const yes = button(t("deep.toBin"), async () => {

@@ -39,7 +39,10 @@ func (i *Item) EntryReasonAt(path, name string) string {
 	if root := i.packageRoot(); root != "" && path != root && strings.HasPrefix(path, root+string(filepath.Separator)) {
 		return ""
 	}
-	return i.EntryReason(name)
+	if reason := i.EntryReason(name); reason != "" || platformEntry == nil {
+		return reason
+	}
+	return platformEntry(i, path)
 }
 
 func (i *Item) CheckPackages(ctx context.Context) error {

@@ -61,6 +61,23 @@ func (v *View) Deaf(root string) error {
 	return nil
 }
 
+// Foreign lists the agents that worked in a project and whose sessions are in a
+// format nobody here knows.
+func (v *View) Foreign(root string) (out []string) {
+	for _, s := range v.v.foreign {
+		if s.home != "/" && Related(root, s.home) && !slices.Contains(out, s.agent) {
+			out = append(out, s.agent)
+		}
+	}
+	return out
+}
+
+// Related says that one of two folders is the other, or lies in it.
+func Related(a, b string) bool {
+	a, b = spelled(a), spelled(b)
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
 func (v *View) scene(root string) *scene {
 	for _, s := range v.v.scenes {
 		if strings.EqualFold(s.root, root) {

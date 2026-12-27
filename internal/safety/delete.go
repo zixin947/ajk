@@ -16,6 +16,10 @@ import (
 	"github.com/zixin947/ajk/internal/trash"
 )
 
+// inUse fails for a folder with a program that runs from it, on systems where
+// that does not keep the folder from being renamed.
+var inUse func(ctx context.Context, dir string) error
+
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
 type Result struct {
@@ -160,6 +164,11 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	}
 	if err := inspectTree(ctx, item); err != nil {
 		return fail(err)
+	}
+	if inUse != nil {
+		if err := inUse(ctx, item.Path); err != nil {
+			return fail(err)
+		}
 	}
 	if item.Kind == scan.AgentVersion && item.Agent == "codex" && lockCodex != nil {
 		unlock, e := lockCodex(item.Path)
@@ -310,6 +319,19 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				}
 				result.StagingPath = ""
 				result.Skipped = true
+				return fail(reason)
+			}
+		}
+		if inUse != nil {
+			// One may have started since. From here on none can.
+			if reason := inUse(ctx, staged.Path); reason != nil {
+				if err := sameStage(root, stage, staged); err != nil {
+					return stageFailure(err)
+				}
+				if err := restoreStage(root, stage, name); err != nil {
+					return stageFailure(fmt.Errorf("%w，暂存目录无法改回原名：%v", reason, err))
+				}
+				result.StagingPath = ""
 				return fail(reason)
 			}
 		}

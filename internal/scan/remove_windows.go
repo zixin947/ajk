@@ -52,6 +52,12 @@ func rebuildable(ctx context.Context, root, name string) bool {
 // them into node_modules. git before 2.54 deletes what a junction leads to, and
 // later versions leave it behind and still report success.
 func removeTree(ctx context.Context, root string, remove func() error) error {
+	// git deletes file by file, and would stop half way.
+	if file, err := check.Running(ctx, root); err != nil {
+		return err
+	} else if file != "" {
+		return fmt.Errorf("正被占用 \"%s\"", file)
+	}
 	var links []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err == nil {

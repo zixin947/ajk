@@ -1,6 +1,7 @@
 package dupes
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"golang.org/x/sys/windows"
 
 	"github.com/zixin947/ajk/internal/agent"
@@ -25,6 +27,10 @@ func init() {
 		err := json.Unmarshal(line, &r)
 		return r.Cwd, err
 	}
+	for _, id := range []string{"codex", "t3", "strange"} {
+		agent.Register(agent.Plugin{ID: id})
+	}
+	agent.Register(agent.Plugin{ID: "dsh", Private: []string{".dsh"}, Records: []agent.Record{{Dir: ".dsh/sessions", Pattern: `^[^/]+/[^/]+/session(\.v[0-9]+)?\.jsonl(\.zstd)?$`, Cwd: cwd}}})
 	agent.Register(agent.Plugin{ID: "claudecode", Private: []string{".claude"}, Records: []agent.Record{{Dir: ".claude/projects", Pattern: `^[^/]+/` + agent.UUID + `\.jsonl$`, Cwd: cwd}}, ProjectRoots: agent.Sessions(".claude/projects", "", 2, cwd)})
 }
 
@@ -93,6 +99,75 @@ func testBehind(t *testing.T, home string) {
 	}
 	must(t, windows.UnlockFileEx(windows.Handle(locked.Fd()), 0, 1<<30, 0, &windows.Overlapped{}))
 	want(look(root), "temp")
+}
+
+// An agent nobody here can hear may have been told to keep something, so the row
+// says that it was there. Of a copy another one stays.
+func TestBehindTellsOfOtherAgents(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	paths, err := appdir.Resolve()
+	must(t, err)
+	items := scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items
+	known := func(id, folder string, kind scan.Kind, also ...string) scan.Item {
+		return scan.Item{Kind: kind, Agent: id, Project: scan.Project{Root: folder, Agents: also}}
+	}
+	for name, c := range map[string]struct {
+		worked map[string][]string
+		items  []scan.Item
+		want   []string
+	}{
+		"nobody":             {},
+		"by the folder":      {worked: map[string][]string{root: {"用户添加", "claudecode", "strange"}}, want: []string{"strange"}},
+		"in a part of it":    {worked: map[string][]string{filepath.Join(root, "src"): {"strange"}}, want: []string{"strange"}},
+		"in the one above":   {worked: map[string][]string{strings.ToUpper(filepath.Dir(root)): {"strange"}}, want: []string{"strange"}},
+		"next to it":         {worked: map[string][]string{root + "2": {"strange"}}},
+		"one that is heard":  {worked: map[string][]string{root: {"dsh", "codex"}}},
+		"one that runs them": {worked: map[string][]string{root: {"t3"}}},
+		"by its session":     {items: []scan.Item{known("strange", root, scan.AgentSession)}, want: []string{"strange"}},
+		"by what was built":  {items: []scan.Item{known("claudecode", root, scan.Build, "claudecode", "strange")}, want: []string{"strange"}},
+		"who knows where":    {items: []scan.Item{known("strange", "", scan.AgentSession)}},
+	} {
+		r, err := Behind(t.Context(), Options{Home: home, Paths: paths, Worked: c.worked}, []string{root}, append(slices.Clone(items), c.items...))
+		must(t, err)
+		if len(r.Units) != 1 || !slices.Equal(r.Units[0].Unheard, c.want) {
+			t.Errorf("%s: %+v", name, r.Units)
+		}
+	}
+}
+
+// A session of DeepSeek Harness is found where it lies, packed, and what it says
+// counts.
+func TestBehindHearsDsh(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	paths, err := appdir.Resolve()
+	must(t, err)
+	var b bytes.Buffer
+	w, err := zstd.NewWriter(&b)
+	must(t, err)
+	for _, line := range []map[string]any{
+		{"type": "session", "version": 4, "cwd": root},
+		{"type": "user/message", "time": time.Now().UnixMilli(), "data": map[string]any{"source": map[string]any{"kind": "user"}, "content": []any{map[string]any{"type": "text", "text": "temp 不要删"}}}},
+	} {
+		must(t, json.NewEncoder(w).Encode(line))
+	}
+	must(t, w.Close())
+	look := func() int {
+		t.Helper()
+		r, err := Behind(t.Context(), Options{Home: home, Paths: paths}, []string{root}, scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items)
+		must(t, err)
+		return len(r.Units)
+	}
+	if n := look(); n != 1 {
+		t.Fatal(n)
+	}
+	path := filepath.Join(home, ".dsh", "sessions", "--film--", "session-1", "session.v4.jsonl.zstd")
+	must(t, os.MkdirAll(filepath.Dir(path), 0700))
+	must(t, os.WriteFile(path, b.Bytes(), 0600))
+	if n := look(); n != 0 {
+		t.Fatal("not heard", n)
+	}
 }
 
 // Between the list and the clean-up somebody may have spoken of it.

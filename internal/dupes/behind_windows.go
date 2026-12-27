@@ -93,6 +93,12 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		case err != nil:
 			notes = append(notes, fmt.Sprintf("没能检查这个项目: %s；%v", root, err))
 		default:
+			unheard := strangers(o, root, items, seen)
+			for _, u := range r.Units {
+				if u.Why == Left {
+					u.Unheard = unheard
+				}
+			}
 			reports = append(reports, r)
 		}
 	}
@@ -107,6 +113,42 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		return look(ctx, scan.RunWithDiscovery(o.Home, o.Config, nil, true).Items)
 	}
 	return all, large, nil
+}
+
+// strangers are the agents that worked in a project and that nobody here can
+// hear. T3 runs others, which keep what was said there.
+func strangers(o Options, root string, items []scan.Item, seen *leftover.View) []string {
+	out := seen.Foreign(root)
+	add := func(folder string, names ...string) {
+		if folder == "" || !leftover.Related(root, folder) {
+			return
+		}
+		for _, id := range names {
+			if known := func(p agent.Plugin) bool { return p.ID == id }; id != "t3" && !leftover.Hears(id) && !slices.Contains(out, id) && slices.ContainsFunc(agent.All(), known) {
+				out = append(out, id)
+			}
+		}
+	}
+	for folder, names := range o.Worked {
+		add(folder, names...)
+	}
+	for _, i := range items {
+		add(i.Project.Root, i.Project.Agents...)
+		if i.Kind == scan.AgentSession {
+			add(i.Project.Root, i.Agent)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Worked is what the folders a scan went to say of who worked there.
+func Worked(found []scan.Root) map[string][]string {
+	out := map[string][]string{}
+	for _, r := range found {
+		out[r.Path] = r.Sources
+	}
+	return out
 }
 
 // ownHome are the settings that say where an agent keeps its things.
@@ -179,7 +221,7 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 					return deafTo(path)
 				}
 				low := strings.ToLower(path)
-				if _, known := folders[low]; known || d.IsDir() || !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") {
+				if _, known := folders[low]; known || d.IsDir() || !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") && !strings.HasSuffix(low, ".jsonl.zstd") {
 					return nil
 				}
 				// A helper works where the one that sent it does.

@@ -154,3 +154,76 @@ func TestWindowsRulesInRepository(t *testing.T) {
 		}
 	}
 }
+
+// What a build wrote can be built again. Keys, data and models that lie there
+// cannot, whether git ignores the folder or not. Source files only count where
+// it does not, as some tools copy them.
+func TestWindowsOwnFilesInBuild(t *testing.T) {
+	const source, key, data = "含源码文件", "密钥或环境文件", "含数据或模型文件"
+	type folder struct{ open, ignored string } // what is said of it, "" if it may go
+	for name, want := range map[string]folder{
+		"app.js":                       {},
+		"types/app.d.ts":               {},
+		"messages.pt.json":             {},
+		"account.json":                 {},
+		"src/app.ts":                   {open: source},
+		"App.TSX":                      {open: source},
+		"a.mts":                        {open: source},
+		"a.cts":                        {open: source},
+		"a.vue":                        {open: source},
+		"a.svelte":                     {open: source},
+		"a.jsx":                        {open: source},
+		"AuthKey_AB12.p8":              {key, key},
+		"deep/er/login.PPK":            {key, key},
+		"vault.kdbx":                   {key, key},
+		"office.ovpn":                  {key, key},
+		"service-account.json":         {key, key},
+		"my_service_account-1.json":    {key, key},
+		"ServiceAccount.json":          {key, key},
+		"x-firebase-adminsdk-a1b.json": {key, key},
+		"events.duckdb":                {data, data},
+		"deep/lora.safetensors":        {data, data},
+		"q4.gguf":                      {data, data},
+		"last.ckpt":                    {data, data},
+		"best.pt":                      {data, data},
+		"best.pth":                     {data, data},
+		"net.ONNX":                     {data, data},
+	} {
+		t.Run(strings.ReplaceAll(name, "/", "_"), func(t *testing.T) {
+			root := tree(t, map[string]string{"package.json": "{}", "dist/" + name: "x", "build/" + name: "x"})
+			check := func(where, want string) {
+				t.Helper()
+				items := scanRoot(root).Items
+				if len(items) != 2 {
+					t.Fatal(items)
+				}
+				for _, i := range items {
+					if (want == "") != (i.Protected == "") || !strings.Contains(i.Protected, want) {
+						t.Errorf("%s, %s: got %q, want %q", where, filepath.Base(i.Path), i.Protected, want)
+					}
+				}
+			}
+			check("no repository", want.open)
+			if want.ignored == want.open && want.open != "" {
+				return // git makes no difference, and takes its time
+			}
+			runGit(t, root, "init", "-q")
+			check("not ignored", want.open)
+			write(t, filepath.Join(root, ".gitignore"), "dist/\nbuild/\n")
+			check("ignored", want.ignored)
+		})
+	}
+}
+
+// Packages bring models along, and Python finds some packages by a .pth file.
+func TestWindowsModelsOfPackages(t *testing.T) {
+	root := tree(t, map[string]string{"tox.ini": "", ".tox/py/Lib/site-packages/a.pth": "", ".tox/py/Lib/site-packages/b/test.onnx": ""})
+	items := scanRoot(root).Items
+	if len(items) != 1 || items[0].Protected != "" {
+		t.Fatal(items)
+	}
+	write(t, filepath.Join(root, ".tox/py/tmp/mine.onnx"), "")
+	if items = scanRoot(root).Items; len(items) != 1 || !strings.Contains(items[0].Protected, "模型") {
+		t.Fatal(items)
+	}
+}
