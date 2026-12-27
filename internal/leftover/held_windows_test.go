@@ -19,10 +19,10 @@ func (m month) seen(day int) map[string]string {
 	for _, l := range m.find(time.Until(m.at(day).Add(6*time.Hour)), nil, m.more...) {
 		name, _ := filepath.Rel(m.root, l.Path)
 		out[filepath.ToSlash(name)] = "listed"
-		if l.Tick {
+		if l.Rested {
 			out[filepath.ToSlash(name)] = "ticked"
 		}
-		for _, why := range []string{"undone", "spoken", "long", "asked"} {
+		for _, why := range []string{"undone", "spoken", "offered", "unclear", "long", "asked"} {
 			if slices.Contains(l.Signs, why) {
 				out[filepath.ToSlash(name)] = why
 			}
@@ -55,6 +55,12 @@ func TestTheAnswerTells(t *testing.T) {
 		}},
 		"to another agent, with wrong letters": {"asked", "ticked", func(m month) {
 			m.asked(2, "", "你做的那个流成的是品，开头那断在加快一点", "", "是整段提速，还是只剪掉前面九秒？")
+		}},
+		"whether it can be mailed": {"listed", "ticked", func(m month) {
+			m.asked(4, "", "上回弄起那个好大一坨哦，邮箱甩得出去不", "ls -lh 成片", "`成片/演示.mp4` 是 41 MB，邮箱一般只收 25 MB。")
+		}},
+		"whether the folder can": {"ticked", "ticked", func(m month) {
+			m.asked(4, "", "上回弄起那个好大一坨哦，邮箱甩得出去不", "ls -lh 成片", "`成片` 是 41 MB，邮箱一般只收 25 MB。")
 		}},
 		"the same in another project": {"ticked", "ticked", func(m month) {
 			m.asked(2, m.t.TempDir(), "你做的那个流成的是品，开头那断在加快一点", "", "是整段提速，还是只剪掉前面九秒？")
@@ -142,6 +148,65 @@ func TestSeveralFilmsInOneFolder(t *testing.T) {
 			m := filmed(t, "codex")
 			c.do(m)
 			if got := m.seen(c.look); fmt.Sprint(got) != fmt.Sprint(c.want) {
+				t.Errorf("%v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Two folders are recorded in one turn, and only one is cut then. The other one waits.
+func TestOneOfTwoIsCut(t *testing.T) {
+	const cut = "ffmpeg -i temp/rec/报工/01.mp4 -i temp/rec/报工/02.mp4 成片/报工.mp4"
+	for name, c := range map[string]struct {
+		run  []string
+		want map[string]string
+	}{
+		"by its name":                {[]string{cut}, map[string]string{"temp/rec/报工": "ticked", "temp/rec/验布": "undone"}},
+		"it looked at the other one": {[]string{"ls temp/rec/验布", cut}, map[string]string{"temp/rec/报工": "ticked", "temp/rec/验布": "undone"}},
+		"it copied the other one":    {[]string{"cp -r temp/rec/验布 docs/", cut}, map[string]string{"temp": "ticked"}},
+		"it copied it a day later":   {[]string{cut, "+cp temp/rec/验布/01.mp4 docs/"}, map[string]string{"temp/rec/报工": "ticked", "temp/rec/验布": "undone"}},
+		"another one copied it then": {[]string{cut, "&cp temp/rec/验布/01.mp4 docs/"}, map[string]string{"temp/rec/报工": "ticked", "temp/rec/验布": "undone"}},
+		"it was cut again by name":   {[]string{"ffmpeg -f concat -i list.txt 成片/报工.mp4", "+" + cut}, map[string]string{"temp": "ticked"}},
+		"a script goes through them": {[]string{"python temp/join.py temp/rec/报工 成片/报工.mp4"}, map[string]string{"temp/rec": "ticked"}},
+		"with the other one":         {[]string{"ffmpeg -i temp/rec/报工/01.mp4 -i temp/rec/验布/01.mp4 成片/报工.mp4"}, map[string]string{"temp": "ticked"}},
+		"by no name":                 {[]string{"ffmpeg -f concat -i list.txt 成片/报工.mp4"}, map[string]string{"temp": "ticked"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := month{newJob(t, "claudecode"), filmed(t, "claudecode").first}
+			m.began, m.lines = m.at(1), nil
+			m.ask("报工那条录好剪出来，验布也录上")
+			next := ""
+			if strings.HasPrefix(c.run[0], "python") {
+				m.wrote(`temp\join.py`, "import moviepy\nfor d in ['rec/报工', 'rec/验布']: moviepy.join(d)\n")
+			}
+			for _, dir := range []string{`temp\rec\报工`, `temp\rec\验布`} {
+				m.run(m.takesIn(dir, 2, 3))
+				m.began = m.began.Add(2 * time.Minute)
+			}
+			for _, run := range c.run {
+				if later, ok := strings.CutPrefix(run, "+"); ok { // the next day
+					next = later
+					continue
+				}
+				if beside, ok := strings.CutPrefix(run, "&"); ok { // in another conversation, at the same time
+					m.talk(1, "", func(k *job) {
+						k.began = m.began
+						k.ask("验布那段给我一份")
+						k.run(beside)
+						k.end("拷好了。")
+					})
+					continue
+				}
+				m.run(run)
+				m.began = m.began.Add(2 * time.Minute)
+			}
+			m.made(thing{`成片\报工.mp4`, 30, -110})
+			m.end("报工剪好了，在 `成片/报工.mp4`。")
+			if next != "" {
+				m.said(2, "接着弄", next, "好了。")
+			}
+			m.elsewhere("", 3, 4, 5)
+			if got := m.seen(12); fmt.Sprint(got) != fmt.Sprint(c.want) {
 				t.Errorf("%v, want %v", got, c.want)
 			}
 		})
@@ -314,6 +379,7 @@ func TestWhatAnAnswerTells(t *testing.T) {
 		{"a page has no soundtrack", "提示音换了。", remark{sounds: true, text: "配乐太小", looked: true}, "sounds"},
 	} {
 		w := c.w
+		w.took = &remark{}
 		w.answered(c.answer)
 		got := []string{}
 		for name, is := range map[string]bool{"echo": w.echo, "back": w.back, "later": w.later, "did": w.did, "kept": w.kept, "pleased": w.pleased, "sounds": w.sounds} {
@@ -357,6 +423,16 @@ func TestWhatAMessageTells(t *testing.T) {
 		"录屏合成":          "speaks",
 		"录屏清掉":          "speaks",
 		"录屏都在吗":         "speaks",
+		"临时文件放 temp":    "tidies",
+		"视频的临时文件放 temp": "speaks",
+		"临时文件别删":        "alters keeps",
+		"清理一下，重新渲染":     "",
+		"旧的删掉":          "alters clears",
+		"视频旧的删掉":        "alters speaks",
+		"旧的别删掉":         "alters keeps",
+		"背景音乐删掉":        "alters sounds",
+		"旧的删掉，重新渲染":     "alters",
+		"清理一下，旧的删掉":     "alters tidies",
 		"清理一下视频里的字幕":    "sounds speaks",
 	} {
 		h := &hearer{t: &talk{}, person: true}
@@ -365,7 +441,7 @@ func TestWhatAMessageTells(t *testing.T) {
 		if len(h.t.words) > 0 {
 			w := h.t.words[0]
 			for name, is := range map[string]bool{"pleased": w.pleased, "keeps": w.keeps, "alters": w.alters, "raw": w.raw, "spares": w.spares, "speaks": w.speaks,
-				"event": w.event, "live": w.live, "waits": w.waits, "later": w.later, "sounds": w.sounds, "tidies": w.tidies, "past": w.past} {
+				"event": w.event, "live": w.live, "waits": w.waits, "later": w.later, "sounds": w.sounds, "tidies": w.tidies, "clears": w.clears, "past": w.past} {
 				if is {
 					got = append(got, name)
 				}

@@ -86,6 +86,9 @@ var lists = compile(`get-childitem|\bgci\b|-recurse\b`)
 // makes is a command that plays, copies or makes something.
 var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open|cp|copy|mv|move) |move-item`)
 
+// loops take what a command lists one by one, on the same line or the next ones.
+var loops = compile("\\bfor \\w+ in (?:\\$\\(|`)|\\| *while (?:ifs= ?)?read\\b|\\bforeach ?\\(")
+
 var oneByOne = compile(`-exec\b|\bxargs\b|foreach-object|\| *% *\{`)
 
 // ownWalk is a script that goes through the folder it lies in.
@@ -110,10 +113,11 @@ func swept(low, name string) bool {
 		if end := strings.IndexAny(line[len(line)-len(rest):], ";\n"); end >= 0 {
 			line = line[:len(line)-len(rest)+end]
 		}
-		if first := strings.Fields(line); !leads[first[0]] && glance(line) {
+		loop := loops.MatchString(line) && !glance(low)
+		if first := strings.Fields(line); !loop && !leads[first[0]] && glance(line) {
 			continue
 		}
-		all := oneByOne.MatchString(line) || walks.MatchString(lists.ReplaceAllString(line, ""))
+		all := loop || oneByOne.MatchString(line) || walks.MatchString(lists.ReplaceAllString(line, ""))
 		if all && (rest == "" || loose(rest[0]) || rest == "/" || rest[0] == '/' && (loose(rest[1]) || rest[1] == '*')) {
 			return true
 		}
@@ -148,12 +152,18 @@ func listed(s string) map[string]bool {
 	return out
 }
 
+// weighs is a command that says how large things are.
+var weighs = compile(`\bdu -|\bncdu\b|measure-object[^|;\n]*-sum|sort-object[^|;\n]*\blength\b|git clean -\w*n|-whatif\b`)
+
+// omits is what a command is told to pass over.
+var omits = compile(`\s(?:--exclude(?:-dir)?[= ]|-xr?!)\S+|\s/x[df](?: +[^\s/;|&][^\s;|&]*)+`)
+
 // busily is a command without the parts of it that only look around.
 func busily(low string) string {
 	var out []string
 	for _, part := range thens.Split(low, -1) {
 		word, _, _ := strings.Cut(strings.TrimSpace(part), " ")
-		if !looks[word] || leads[word] || !glance(part) {
+		if !looks[word] || leads[word] || !glance(part) || loops.MatchString(part) {
 			out = append(out, part)
 		}
 	}

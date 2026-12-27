@@ -259,7 +259,7 @@ func TestTakesSomebodyWants(t *testing.T) {
 			for _, l := range j.find(0, nil, j.more...) {
 				if p := j.path(c.keep); strings.HasPrefix(p, l.Path+`\`) {
 					got = "shown"
-					if l.Tick {
+					if l.Rested {
 						got = "ticked"
 					}
 				}

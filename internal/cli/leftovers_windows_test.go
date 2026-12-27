@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/dupes"
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
@@ -140,8 +141,20 @@ func TestLeftoverTakes(t *testing.T) {
 	}
 }
 
+// Every reason there is to look at some takes first is told in words.
+func TestLeftoverReasons(t *testing.T) {
+	testenv.Home(t)
+	for _, sign := range []string{"film", "redo", "undone", "untouched", "spoken", "offered", "unclear", "long", "asked"} {
+		var out bytes.Buffer
+		printLeftovers(&dupes.Report{Units: []*dupes.Unit{{Why: dupes.Left, Signs: []string{sign}}}}, &out)
+		if lines := strings.Split(out.String(), "\n"); len(lines) < 2 || strings.TrimSpace(lines[1]) == "" {
+			t.Errorf("%s: %s", sign, &out)
+		}
+	}
+}
+
 // Once the user worked on the project on three more days without them, whoever
-// reads the list learns that they may be ticked, since when, and why.
+// reads the list learns that it was long enough, and since when.
 func TestLeftoverTakesAfterThreeDays(t *testing.T) {
 	home := testenv.Home(t)
 	testenv.Takes(t, home)
@@ -184,7 +197,7 @@ func TestLeftoverTakesAfterThreeDays(t *testing.T) {
 		}
 		u := report.Units[0]
 		since, err := time.Parse(time.RFC3339, fmt.Sprint(u["since"]))
-		if err != nil || since.Sub(first.Timestamp).Abs() > time.Minute || u["days"] != float64(day+1) || u["tick"] != want {
+		if err != nil || since.Sub(first.Timestamp).Abs() > time.Minute || u["days"] != float64(day+1) || u["rested"] != want {
 			t.Errorf("day %d: %v", day+1, u)
 		}
 	}

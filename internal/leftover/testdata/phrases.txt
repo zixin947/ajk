@@ -1,4 +1,13 @@
 # aFilm
+那几段
+那两段
+那三段
+那四段
+那五段
+那六段
+那3段
+那3条
+这3段
 那支
 那条
 那部
@@ -507,6 +516,9 @@ ending
 1 seconds
 重拼
 1:11
+前半截
+后半段
+一共 50 多秒
 
 # denies
 不行
@@ -814,6 +826,9 @@ record before itwipe
 record before itretire
 record before itswitch
 明早关录
+the plug pulled tonight, record it
+gets its plug out, record it
+goes away for good, so film it
 
 # puts
 到时
@@ -994,6 +1009,20 @@ for weekly meeting
 for meeting tonight
 
 # stock
+没动那几段
+没动这几段
+没动那两段
+没动那三段
+没动那四段
+没动那五段
+没动那六段
+那几段原样放着
+这几段原样放着
+那两段原样放着
+那三段原样放着
+那四段原样放着
+那五段原样放着
+那六段原样放着
 素材都在
 原片都在
 底片都在
@@ -1870,6 +1899,9 @@ could reuse
 not done with
 
 # learns
+多长
+多久
+多大
 怎么
 如何
 为什么
@@ -2144,6 +2176,18 @@ intermediate
 unedited
 original
 
+# loops
+for f in $(find temp)
+for f in `find temp`
+ls temp | while read f
+ls temp |while ifs= read f
+ls temp | while ifs=read f
+foreach ($f in gci temp)
+foreach($f in gci temp)
+- xfor f in $(find temp)
+- for f in a b
+- xforeach ($f in a)
+- ls | while ready
 # mayGo
 可清
 可以删
@@ -2394,7 +2438,10 @@ should
 want me
 would you like
 do you want
-
+行不行
+好不好
+对不对
+可不可以
 # quote
 ` `
 
@@ -2618,6 +2665,8 @@ horizontal
 曲子
 特写
 end card
+前半截
+后半段
 
 # spared
 原始别丢
@@ -3054,6 +3103,12 @@ when record
 不需要\_
 no need to keep
 only needed
+keep it lean
+keep this light
+keep it short
+keep it simple
+keep it small
+- keep it
 
 # unlike
 留
@@ -3470,3 +3525,263 @@ xxx
 once you
 when you
 after you
+
+# closes
+不客气
+不用谢
+随时叫我
+很高兴帮上忙
+辛苦了
+you're welcome
+glad it works
+happy to help
+any time
+anytime
+no problem
+- unhappy
+- gladly
+
+# weighed
+5mb
+5 gb
+5tb
+5 mib
+5 兆
+- mb
+- 5 mbps
+- 5 xb
+- 5 kb
+# thoseFew
+那几段
+这几段
+那两段
+那三段
+那四段
+那五段
+那六段
+那3 段
+- 几段
+- 那段
+- 那几
+
+# weighs
+du -sh temp
+ncdu temp
+measure-object length -sum
+sort-object length
+git clean -ndx
+git clean -dn
+remove-item temp -whatif
+- xdu -sh
+- ncdux
+- xncdu
+- measure-object length; x -sum
+- measure-object length | x -sum
+- measure-object length\nx -sum
+- sort-object name | length
+- sort-object name; length
+- sort-object name\nlength
+- sort-object lengths
+- sort-object xlength
+- git clean -fdx
+- -whatifs
+
+# omits
+tar --exclude=temp/takes -czf a.tgz .
+rsync --exclude temp/takes a b
+grep --exclude-dir=temp x
+7z a b.7z . -x!temp
+7z a b.7z . -xr!temp
+robocopy a b /xd temp
+robocopy a b /xf c.mp4
+robocopy a b /xd temp old
+- a--exclude=temp
+- tar --exclude= 
+- 7z a -x temp
+- robocopy a/xd temp
+- robocopy a b /xd /s
+robocopy a b /xd temp /s
+robocopy a b /xd temp; dir
+robocopy a b /xd temp|more
+robocopy a b /xd temp& dir
+robocopy a b /xd ab|more
+# undone
+第 2 条还没动
+第一个没来得及
+第二点没改
+第三项未处理
+第四件没弄
+第五条先不改
+第六条稍后处理
+第七条另外处理
+第八条没动
+第九条没动
+第十条没动
+第2 条没动
+第 12条没动
+- 第，2 条没动
+- 第 2 条，没动
+- 第 2 条要等到后面再看没
+- 第二次点没反应
+item 2 is not done
+number 3 can wait
+point 4 is still open
+item 2 comes later
+number 5 is left
+the first one is still to do
+the second item is not there
+the third point is open
+the last one can wait
+point 6 open
+- an item 2 of them. not
+- item 2 is nothing
+item 34 is not
+- 这条没动
+- subitem 2 is not
+- the one is not
+- a second one is not
+- bathe first one is not
+- item2 is not
+- item 23\nnot
+- item 2 is done and now it is not
+表格还没动
+表格还没做
+表格还没改
+表格还没弄
+表格还没换
+表格还没修
+表格还没加
+表格还没碰
+表格还没剪
+表格还没处
+表格还没开
+表格还没有动
+表格还没来得及动
+表格没来得及
+表格没顾上
+表格尚未
+表格还差
+❌ 表格
+- 表格还没说
+it hasn't. i haven't touched
+i havent done
+i haven’t got
+i have not started
+i have not changed
+i didn't touch
+i didnt do
+i didn’t get
+i did not start
+i did not change
+i haven't really touched
+it is not done
+it is not started
+it is not touched
+it is not changed
+skipped
+- i haven't touchedx
+- i haventx done
+- xhave not got
+- it is not donex
+- knot done
+- skippedx
+- xskipped
+- i have done
+# vows
+不会动它
+不删了
+不清
+不碰
+不扔
+不动
+先留着
+先放着
+收着
+存着
+备着
+给你留好
+先保留
+原样在那
+i'll keep it
+it stays
+they stay
+i'll leave it
+it is safe
+it is untouched
+it is alone
+i won't touch it
+i won't delete it
+i won’t remove it
+i wont touch it
+i'll hang on to it
+hold on to it
+- keeper
+- upkeep
+
+# english
+the page
+it works
+this and x
+with x
+you x
+your x
+not x
+that x
+this x
+from x
+and x
+- thex
+- xthe
+have x
+they x
+when x
+which x
+would x
+then x
+each x
+only x
+into x
+its x
+there x
+first x
+before x
+after x
+both x
+
+# parts
+祝顺利
+就这样定稿了
+有别的再叫我
+有事再找我
+有需要就喊我
+有问题再叫我
+good luck with it
+all the best
+enjoy the show
+- 有别的办法
+- unenjoyable
+
+# stressed
+自己都看不懂
+人都看不清
+谁都看不清
+啥都看不清
+什么都看不清
+根本都看不清
+连我都看不清
+跟不上
+跟得上
+- 两条都看不清
+- 跟这条一样
+
+# taken
+录好的几段
+录完的几段
+录过的几段
+录下的几段
+录出的几段
+录个东西
+录下来的几段
+录好了的几段
+- 录屏
+- 录入个人信息

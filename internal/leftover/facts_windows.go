@@ -13,14 +13,16 @@ import (
 // scene is a tree together with what the sessions say about it.
 type scene struct {
 	*tree
-	turns, runs []span         // sorted by start
-	edits       []span         // when an agent wrote to a file
-	last        int64          // when an agent last worked on it
-	ties        []tie          // which texts name which places by a path that leads there
-	roams       []tie          // which scripts go through which folders
-	blind       []*node        // scripts and notes that could not be read
-	words       []remark       // what was said of films
-	batch       []*node        // see batches
+	turns, runs []span   // sorted by start
+	edits       []span   // when an agent wrote to a file
+	last        int64    // when an agent last worked on it
+	ties        []tie    // which texts name which places by a path that leads there
+	roams       []tie    // which scripts go through which folders
+	blind       []*node  // scripts and notes that could not be read
+	words       []remark // what was said of films
+	batch       []*node  // see batches
+	mute        bool     // nobody knows what the user said: see unread
+	judged      map[*node]judgement
 	homes       map[int]string // where a session was opened, spelled as in low
 }
 
@@ -503,6 +505,16 @@ func (n *node) talked(user bool) bool {
 		found = found || is(d, true)
 	}
 	return found
+}
+
+// shownBy says that the agent told of n, or of what it is in, by itself.
+func (n *node) shownBy() bool {
+	for d := range n.up() {
+		if slices.ContainsFunc(d.said, func(m mention) bool { return m.voice == shared && !m.user && (m.exact || d == n) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // near says that n was made before an agent named the folder it is in as it

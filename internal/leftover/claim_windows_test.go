@@ -228,7 +228,9 @@ func TestAnswerToAnOffer(t *testing.T) {
 	if got := heard(t, w, `J:\film`, final, offer, user, "把字幕调大一点"); got[stay] != "" {
 		t.Errorf("no answer: %q", got)
 	}
-	if got := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。", user, "不要改字体"); got[stay] != "" {
+	// It is still there, which the agent did not notice. The next answer is to another question.
+	still := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。")
+	if got := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。", user, "不要改字体"); got[stay] != still[stay] {
 		t.Errorf("a no to something else: %q", got[stay])
 	}
 }

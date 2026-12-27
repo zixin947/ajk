@@ -2,6 +2,7 @@ package leftover
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -34,7 +35,21 @@ type remark struct {
 	waits   bool   // the film is a sample, or another one is still to come
 	tidies  bool   // the user wants room on the disk, and an agent looks at everything
 	spares  bool   // the takes of a film are to be kept
+	clears  bool   // the user spoke of deleting something, or of clearing something up
+	tells   bool   // it answers what the agent had asked, and that was about no film, and not whether something may go
+	nodded  bool   // the user said something that is no question and no plain praise, and the agent did nothing, and said little
+	undone  bool   // the agent did not do one of the things they asked for, and does not say which
+	vows    bool   // the agent said that something stays, and did nothing else
+	strange bool   // it answered in a language nobody here can read
+	unread  bool   // nobody knows what the user said, and text is what the agent answered
+	took    *remark
 }
+
+// People say things in their own way, and in some no list of words has. An agent
+// takes in what they meant, goes by it, and says so in words that hardly differ.
+// So each message is judged a second time by what the agent did and answered
+// alone, as took has it, with nothing in it of what the user said. What the user
+// said then may leave takes alone for longer, and never for less long.
 
 const events = `(?:网课|典礼|年会|答辩|发布会|演讲|讲座|面试|比赛|演出|彩排|路演|宣讲|开幕|闭幕|峰会|沙龙)`
 
@@ -81,7 +96,7 @@ var (
 	// In the conversation a film was made in, these are about the film, as far as
 	// anybody can tell.
 	sounds = compile(`
-		开头|结尾|开场|收尾|字幕|配乐|音乐|曲子|特写|音效|音频|旁白|解说|声音|音量|人声|杂音|噪音|节奏|转场|过渡|封面|水印
+		开头|结尾|开场|收尾|[前后]半[截段]|字幕|配乐|音乐|曲子|特写|音效|音频|旁白|解说|声音|音量|人声|杂音|噪音|节奏|转场|过渡|封面|水印
 		|画质|清晰度|分辨率|帧率|[横竖][屏版]|字[太号体小大]|二维码|不好[看听]|难[看听]|效果不
 		|[\d一二两三四五六七八九十半] ?(?:秒|分钟)的|\b(?:9:16|16:9|3:4|4:3)
 		|\b\d+[ -]?(?:s|sec(?:ond)?s?|min(?:ute)?s?) (?:version|one|cut)\b
@@ -94,7 +109,7 @@ var (
 		|\b(?:logo|sound|audio|volume|vertical|horizontal|opening|thumbnail)\b
 	`)
 	// "标题怎么写？" wants an answer and no more, but "怎么这么慢" is a complaint.
-	learns = compile(`怎么|如何|为什么|为啥|什么|啥|哪|多少|有几|是不是|有没有|\b(?:how|what|why|where|which|who|when|is there|are there|does|did)\b`)
+	learns = compile(`怎么|如何|为什么|为啥|什么|啥|哪|多[少长久大]|有几|是不是|有没有|\b(?:how|what|why|where|which|who|when|is there|are there|does|did)\b`)
 	alters = compile(`
 		(?:怎么|为什么|为啥|咋)(?:这么|那么|还|又|没|不|会)|(?:去掉|[改换加减删调弄搞缩剪](?:[^了载密速用]|$))
 		|[短长快慢大小高低亮暗多少早晚轻重]一?[点些]|太[短长快慢大小高低亮暗吵乱赶]|[看听]不清|没[看听]清
@@ -120,9 +135,9 @@ var (
 	// A page is called like what happens there, and a film is made to be shown there.
 	staged = compile(`
 		(直播|会议|采访|访谈|面试|比赛|网课|讲座)[”"」]?(?:那个|这个|的)?(?:页|间|室|模块|功能|系统|后台|平台|列表|界面|软件|小程序)
-		|(?:会议|开会|会上)要?(?:用|放|播|看|展示)
+		|(?:会议|开会|会上)[^，。\n录]{0,3}(?:用|放|播|看|展示)
 		|` + events + `要?在?(?:上|里|现场|台上)?(?:要用|用的|放|播|展示)
-		|\bfor (?:the |our |my |a |an )?(?:(?:staff|sales|team|board|client|weekly) )?meeting\b(?: (?:this|on) \w+| tonight| tomorrow)?
+		|\bfor (?:[a-z']+ ){0,3}meeting\b(?: (?:this|on) \w+| tonight| tomorrow)?
 		|\b(webinar|meeting|interview|live ?stream)s? (?:page|room|screen|module|feature|dashboard|scheduler|booking|tool|app)\b
 	`)
 	// What is there at that time only, or will be gone.
@@ -137,7 +152,7 @@ var (
 		|\b(?:record|capture)[^\n]{0,80}\b(?:(?:first|whole|entire) (?:hour|session)|keep (?:recording|going))\b
 		|\bwon['’]?t (?:do|be|happen) (?:another|again|back)\b
 		|\bwill be live\b|\b(?:unplugg\w+|the plug on|shut(?:ting)? down|decommission\w*|(?:switch|turn)(?:ed|ing)? off|wip(?:ed|ing)|retir(?:ed|ing)
-			|goes away|last (?:day|chance|time))\b[^\n]{0,150}\brecord
+			|goes away|last (?:day|chance|time)|plug (?:pulled|out))\b[^\n]{0,150}\b(?:record|film)
 		|\brecord\b[^\n]{0,80}\b(?:cut-?over|go-?live|fail-?over|switch-?over|only (?:happens )?once
 			|before (?:it|they)[^.\n]{0,15}(?:gone|goes|shut|wiped?|retired?|switch\w*))\b
 	`)
@@ -160,7 +175,7 @@ var (
 	// and programs have some of them, too, so they count where nothing else was done.
 	craft = compile(`
 		旁白|配音|音乐|曲子|字幕|片[头尾]|特写|开场|开头|结尾|收尾|画面|镜头|打码|马赛克|转场|淡[入出]|倍速|定格|素材|底片|成片|视频
-		|录[屏像制]|[重补]录|重新?[剪拼]|剪(?:辑|短|掉|好|进)|导出|重新合成|时长|总长|[\d一二两三四五六七八九十半] ?[秒帧]
+		|录[屏像制]|[重补]录|重新?[剪拼]|剪(?:辑|短|掉|好|进)|导出|重新合成|时长|总长|[\d一二两三四五六七八九十半] ?多?[秒帧]|[前后]半[截段]
 		|\b[0-4]:\d\d\b|\d{3,4} ?[x×] ?\d{3,4}|\b(?:1080|720)p\b|\bh\.?26[45]\b|\b\d+(?:\.\d+)?x\b
 		|\b(?:fps|mp4|mov|webm|videos?|footage|clips?|takes|scenes?|captions?|subtitles?|voice-?over|narration
 			|blur(?:red)?|end card|time-?lapse|walk-?through|demo|(?:re-?)?record(?:ed|ings?)|re-?(?:record|captured?|cut)|(?:can|to|we|i) record
@@ -173,6 +188,24 @@ var (
 		|\b(?:let me know|say the word|just say|if you(?:['’]d)? (?:like|want)|(?:once|when|whenever|after) (?:you|the|we|it|that)|i can|i['’]ll
 			|shall i|not yet|haven['’]?t|parked|on hold|should need|need to)\b
 	`)
+	// What it was asked for by a number, and did not do.
+	undone = compile(`
+		第 ?[\d一二三四五六七八九十]+ ?[条个点项件][^，。\n]{0,6}(?:没|未|先不|稍后|另外)
+		|还没(?:有|来得及)?[动做改弄换修加碰剪处开]|没来得及|没顾上|尚未|还差|❌
+		|\b(?:haven['’]?t|have not|did(?:n['’]?t| not)) (?:\w+ )?(?:touch(?:ed)?|do|done|get|got|start(?:ed)?|changed?)\b
+		|\bnot (?:done|started|touched|changed)\b|\bskipped\b
+		|\b(?:(?:item|number|point) \d+|the (?:first|second|third|last) (?:one|item|point))[^.\n]{0,12}\b(?:not|still|open|wait|later|left)\b
+	`)
+	// What it says to thanks.
+	closes = compile(`不客气|不用谢|随时|高兴|辛苦|\b(?:welcome|glad|happy|any ?time|no problem)\b`)
+	// And to somebody who has no wish left, whatever they said.
+	parts   = compile(`顺利|定稿|有(?:别的|事|需要|问题)[^，。\n]{0,3}[叫找喊]|\b(?:good luck|all the best|enjoy)\b`)
+	weighed = compile(`\d ?(?:[mgt]i?b\b|兆)`) // how large something is, if that is worth a word
+	// That something stays, whatever it is.
+	vows = compile(`不会?[动删清碰扔]|[留放收存备]着|留好|保留|原样|\b(?:keep|stays?|leave|safe|untouched|alone|won['’]?t (?:touch|delete|remove)|hang on to|hold on to)\b`)
+	// Words hardly any English text does without, and no other language has.
+	english  = compile(`\b(?:the|and|you|your|with|that|this|from|have|they|it|not|when|which|would|then|each|only|into|its|there|first|before|after|both)\b`)
+	thoseFew = compile(`[那这][几两三四五六\d] ?段`)
 	finished = compile(`
 		[改修加补换调做弄删去接配](?:好|完|掉|上|成)?了|已(?:经)?[改修加补换调做弄删去接配]
 		|\b(?:fixed|added|done|renamed|updated|removed|changed|bumped|merged|now)\b
@@ -214,10 +247,12 @@ var (
 		|\b(?:raw|footage|takes|recordings|captures?|screen ?(?:captures?|casts?|caps?)|originals|uncut|source clips
 			|mp4s?|webm|(?:you|we) recorded)\b
 	`)
+	// The same next to a word that something is to stay.
+	taken = compile(`录(?:好|完|过|下|出)?来?了?[的个]`)
 	// An agent says that they are there, or that it leaves them alone.
 	stock = func() *pattern {
 		const (
-			what = `(?:素材|原片|底片|毛片|片段|分段|录[像屏]|录的|原始(?:录|视频|文件)|\d ?[段条]|mp4
+			what = `(?:素材|原片|底片|毛片|片段|分段|录[像屏]|录的|原始(?:录|视频|文件)|(?:\d|[那这][几两三四五六]) ?[段条]|mp4
 				|\b(?:raw|footage|takes?|clips|recordings|captures?|screen ?caps?|originals|uncut|webm)\b)`
 			stay = `(?:都还?在|还在|不[动删清碰]|不会[动删清碰]|没有?(?:动|删|清|改动|任何改动|缺)|留着|先留|保留|原样|原处|放着|存着
 				|是?齐的|备份|一共|\b(?:leav(?:e|ing)|left|keep(?:ing)?|kept|stays?|safe|alone|still|untouched
@@ -270,7 +305,10 @@ func (h *hearer) films(v voice, low string) {
 	if v == final {
 		h.latest(func(w *remark) { w.answered(low) })
 		w.waits, w.later = waits.MatchString(low), unfinished.MatchString(low)
-		h.offers = offer.MatchString(low) && (speaks.MatchString(low) || sounds.MatchString(low) || cuts.MatchString(low))
+		film := speaks.MatchString(low) || sounds.MatchString(low) || cuts.MatchString(low)
+		h.offers = offer.MatchString(low) && film
+		h.asked = question.MatchString(low[strings.LastIndexAny(strings.TrimRight(low, " \n?？"), "\n。！；.!;")+1:]) && !speaks.MatchString(low) &&
+			!sounds.MatchString(common.ReplaceAllString(low, " ")) && !craft.MatchString(low) && !asking.MatchString(low)
 	} else {
 		h.wants = h.wants || material.MatchString(low)
 		w.asks, w.there, w.job = true, !h.alone, letters > errand
@@ -286,16 +324,22 @@ func (h *hearer) films(v voice, low string) {
 		if h.offers && w.pleased {
 			w.pleased, w.speaks = false, true
 		}
-		h.offers = false
+		w.tells = h.asked && letters <= 60
+		h.offers, h.asked = false, false
 	}
 	if v == user && letters <= short {
 		w.spares = spared.MatchString(unkept.ReplaceAllString(low, "")) || asking.MatchString(low) && exempt.MatchString(low)
 		page := pages(low)
 		w.live, w.event = live.MatchString(page) || once.MatchString(page), live.MatchString(low) || once.MatchString(low)
 		w.waits = waits.MatchString(low) && (w.speaks || w.sounds || cuts.MatchString(low)) || apiece.MatchString(joins.ReplaceAllString(low, " ")) || w.speaks && unfinished.MatchString(low)
-		w.tidies = (tidies.MatchString(low) || (asking.MatchString(low) || passes.MatchString(low)) && !w.speaks && !w.keeps) && !w.sounds && !remake.MatchString(low)
+		w.tidies = (tidies.MatchString(low) || passes.MatchString(low) && !w.speaks && !w.keeps) && !w.sounds && !remake.MatchString(low)
+		// "看不清" has the word for it as well, so what the agent does has to tell.
+		w.clears = !w.tidies && asking.MatchString(low) && !w.speaks && !w.keeps && !w.sounds && !remake.MatchString(low)
 		w.text = low
 		w.raw, w.past = mentions(low)
+	}
+	if v == user {
+		w.took = &remark{span: w.span, asks: true, there: w.there, unread: true, tells: w.tells}
 	}
 	if w != (remark{span: w.span}) {
 		h.t.words = append(h.t.words, w)
@@ -313,7 +357,8 @@ func (w *remark) answered(low string) {
 	letters := utf8.RuneCountInString(low)
 	said := paths.ReplaceAllString(low, " ") // the name of a file is no word for it
 	asks, offers := question.MatchString(low), offer.MatchString(low)
-	w.replied = true
+	w.took.answers(low)
+	w.tidies, w.replied = w.tidies || w.clears && w.took.tidies, true
 	// One word may mean anything, and in a long answer any word turns up.
 	hits := len(craft.FindAllStringIndex(said, -1))
 	film := w.speaks || w.sounds || craft.MatchString(w.text) || again.MatchString(w.text)
@@ -332,7 +377,69 @@ func (w *remark) answered(low string) {
 		// It worked on something, and that was no film.
 		w.sounds = sounds.MatchString(common.ReplaceAllString(w.text, " "))
 	}
+	// Thanks, a question that was answered, and what is to be another way about the film,
+	// are understood. "Can they stay?" and "sure." is no such answer.
+	rest := strings.IndexFunc(pleased.ReplaceAllString(w.text, ""), unicode.IsLetter)
+	thanks := w.pleased && rest < 0 || w.took.pleased && (w.pleased || parts.MatchString(low)) && !alters.MatchString(low)
+	known := w.learns || w.tells || len(low) > nod && question.MatchString(w.text) || w.alters && (w.speaks || w.sounds)
+	w.nodded = letters > 0 && letters <= 150 && !w.looked && !w.took.tidies && !thanks && !known
 }
+
+// strange says that a text is in neither of the languages the patterns are for.
+func strange(low string) bool {
+	han, other := 0, 0
+	for _, r := range low {
+		if unicode.Is(unicode.Han, r) {
+			han++
+		} else if unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) {
+			other++
+		}
+	}
+	return other > 4 && other*5 > han || han == 0 && len(wording.FindAllString(low, 6)) > 5 && !english.MatchString(low) && !finished.MatchString(low)
+}
+
+// alone is a message by what the agent made of it.
+func (w remark) alone() remark {
+	out := *w.took
+	out.span = w.span
+	return out
+}
+
+// answers hears the same where nobody knows what the user said.
+func (w *remark) answers(low string) {
+	letters, said := utf8.RuneCountInString(low), paths.ReplaceAllString(low, " ")
+	hits, asks := len(craft.FindAllStringIndex(said, -1)), question.MatchString(low)
+	about := hits > 0 && hits*150 >= letters-150
+	w.replied = true
+	w.echo, w.sounds = about && hits > 1 || echoes(said), about && hits == 1
+	w.learns = !about && !w.echo && len(low) > nod && !awaits.MatchString(said) // it told them something, and that was about no film
+	w.back = asks && !(w.learns && offer.MatchString(low)) || about && awaits.MatchString(said)
+	w.undone = undone.MatchString(said)
+	w.later = w.echo && letters <= short && puts.MatchString(yours.ReplaceAllString(said, " "))
+	w.vows, w.strange = letters <= 60 && vows.MatchString(low), strange(said)
+	w.did = !w.back && finished.MatchString(said) // and if that was the film, a new one is there
+	w.tidies = w.tidies || weighed.MatchString(low) && (mayGo.MatchString(low) || len(weighed.FindAllString(low, 2)) > 1)
+	w.kept = !w.tidies && letters <= short && stock.MatchString(low) && (raws.MatchString(low) || thoseFew.MatchString(low))
+	if letters <= short {
+		w.text = low
+	}
+	w.pleased = !about && !asks && letters <= 60 && (closes.MatchString(low) || parts.MatchString(low))
+}
+
+// echoes says that a paragraph of an answer asks something about a film, however long
+// the rest is about something else.
+func echoes(said string) bool {
+	for line := range strings.Lines(said) {
+		if hits := len(craft.FindAllStringIndex(line, -1)); hits > 1 && hits*150 >= utf8.RuneCountInString(line)-150 && question.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// nod is how long an answer is that tells nothing, such as "好的，记下了。", in bytes:
+// as many of them say less in English.
+const nod = 24
 
 // mentions says that a sentence is about the takes, and asks for nothing: what
 // it wants of them has other words than those that are listened for. past means
@@ -353,6 +460,7 @@ func (h *hearer) latest(do func(w *remark)) {
 	for i := len(h.t.words) - 1; i >= 0; i-- {
 		if w := &h.t.words[i]; w.asks {
 			do(w)
+			w.took.looked = w.looked
 			return
 		}
 	}

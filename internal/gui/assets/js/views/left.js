@@ -11,7 +11,7 @@ import * as model from "../model.js";
 
 // What an agent left behind, as a model reads it from the files and from what
 // was said about them. It can be wrong, so all of it goes to the recycle bin, and
-// only the takes of a finished film are ticked for the user, after a while.
+// nothing is ticked for the user.
 const base = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const folder = (path) => path.replace(/[\\/]*[^\\/]+[\\/]*$/, ""); // where it lies, "" for the project itself
 const full = (path, lead, look = "") => h("span", { class: `path full ${look}`.trim(), title: path }, lead && h("em", {}, lead), (path.match(/[^\\/]+[\\/]*|[\\/]+/g) || []).flatMap((part) => [part, h("wbr")]));
@@ -29,16 +29,16 @@ export function why(u, chosen) {
   const first = (list) => list.find((code) => u.signs?.includes(code)), is = first(WHAT), idle = first(IDLE);
   return [is && t("left.sign." + is), u.since ? rest(u, chosen) : idle && t("left.sign." + idle)].filter(Boolean).join(" · ");
 }
-// How long nobody has used the takes of a film, which is why they are ticked, or not yet.
-// After a week without them it is the days of the calendar that say it.
+// How long nobody has used the takes of a film. After a week without them it is the
+// days of the calendar that say it.
 const byWeek = (u) => WEEK.some((code) => u.signs.includes(code));
-// Some are not ticked whatever the days say, and then the row says why.
-const held = (u, chosen) => ["spoken", "long", !chosen && "asked"].find((code) => u.signs.includes(code));
+// Where something else speaks against it, the row says that instead.
+const held = (u, chosen) => ["spoken", "offered", "unclear", "long", !chosen && "asked"].find((code) => u.signs.includes(code));
 function rest(u, chosen) {
   const code = held(u, chosen);
   if (code) return t("left." + code);
   if (byWeek(u)) return t("left.untouched", { n: Math.floor((Date.now() - new Date(u.since)) / 864e5) });
-  return t(u.days && (u.tick || chosen) ? "left.calm" : u.days ? "left.recent" : "left.idle", { n: u.days });
+  return t(u.days ? "left.calm" : "left.idle", { n: u.days });
 }
 const about = (u) => [u.path, u.since && t("left.since", { when: day(u.since) }), u.since && !byWeek(u) && !held(u) && t("left.counted")].filter(Boolean).join("\n");
 // What was recorded for a film can only be recorded again.
@@ -80,33 +80,45 @@ function row(u, picked, dotted) {
 }
 const dot = () => h("i", { class: "dot", vars: { "--k": "var(--ink-3)" }, title: t("left.title") });
 
+// What a box for several of them ticks. What was recorded cannot be had again, so
+// each of those is ticked by itself.
+const together = (list) => list.filter((u) => !once(u));
+
 const note = () => h("p", { class: "left-note" }, t("left.note"));
 
-// The largest of them, and a word that brings the rest. What was ticked for the
-// user is never among the rest.
+// The largest of them, and a word that brings the rest.
 function few(list, key, open, draw, refresh) {
-  const small = list.slice(FEW).filter((u) => !u.tick), rest = open.has(key) || small.length < 2 ? [] : small;
+  const small = list.slice(FEW), rest = open.has(key) || small.length < 2 ? [] : small;
   const more = rest.length > 0 && h("div", { class: "item still left-more" }, h("button", { type: "button", class: "more", onclick: () => { const fresh = rest.map(draw); open.add(key); more.replaceWith(...fresh); refresh(); fresh[0].querySelector("input, button")?.focus({ preventScroll: true }); } }, t("sheet.more", { n: rest.length })));
   return [list.filter((u) => !rest.includes(u)).map(draw), more];
 }
 
-function tally(box, list) {
-  const on = list.filter((u) => left.picks.has(u.id)).length;
-  box.checked = on > 0 && on === list.length;
-  box.indeterminate = on > 0 && on < list.length;
-  box.disabled = !list.length || !ready();
+// What a box stands for, and how much of it is ticked.
+function counted(list) {
+  const on = list.filter((u) => left.picks.has(u.id)), of = new Set([...together(list), ...on]);
+  return { on: on.length, of: of.size };
 }
+function tally(box, list) {
+  const { on, of } = counted(list);
+  box.checked = on > 0 && on === of;
+  box.indeterminate = on > 0 && on < of;
+  box.disabled = !of || !ready();
+  box.title = alone(list);
+}
+// Why a box can tick none of them.
+const alone = (list) => (list.length && !counted(list).of ? t("left.single") : "");
+const mark = (list, on) => choose(on ? together(list) : list, on);
 
 // What was left behind in one project of the list, to be folded out. It is open
 // from the start if eager is set. changed is called when something is ticked,
 // and has to call update.
 export function leftPart({ list, key, open, eager, changed }) {
   const lines = [], can = list.filter((u) => !u.gone);
-  const all = h("input", { type: "checkbox", class: "box", "aria-label": t("left.all", { n: can.length }), onchange: () => { choose(can, all.checked); changed(); } });
+  const all = h("input", { type: "checkbox", class: "box", "aria-label": t("left.all", { n: can.length }), onchange: () => { mark(can, all.checked); changed(); } });
   const line = (u) => { const r = row(u, changed, true); lines.push(r); return r.el; };
   const about = h("span", { class: "path" });
   const update = () => {
-    const on = can.filter((u) => left.picks.has(u.id)).length;
+    const { on } = counted(can);
     about.textContent = [can.length > 0 && t("left.count", { n: can.length }), on > 0 && t("bar.picked", { n: on })].filter(Boolean).join(" · ");
     tally(all, can);
     for (const l of lines) l.update();
@@ -132,9 +144,11 @@ export function leftPart({ list, key, open, eager, changed }) {
   return {
     el, count: can.length, bytes: amount(can), update,
     open: ready, // for another choice
-    free: () => (ready() || seeking() ? can.length : 0),
-    on: () => (ready() || seeking() ? can.filter((u) => left.picks.has(u.id)).length : 0),
-    mark: (on) => { if (ready()) choose(can, on); },
+    all: () => (ready() || seeking() ? can.length : 0),
+    free: () => (ready() || seeking() ? counted(can).of : 0),
+    on: () => (ready() || seeking() ? counted(can).on : 0),
+    why: () => alone(can),
+    mark: (on) => { if (ready()) mark(can, on); },
   };
 }
 
@@ -144,8 +158,8 @@ export function leftCard(ui) {
   const el = h("section", { class: "card", data: { row: "left" } });
   let rows = [], seen = "", live = null;
   const shown = () => (ui.apart ? matching(ui.query) : []);
-  const pick = (list, on) => { choose(list, on); refresh(); ui.changed(); };
-  const line = (u) => { const r = row(u, () => { refresh(); ui.changed(); }); rows.push(r.update); return r.el; };
+  const picks = () => { refresh(); ui.changed(); };
+  const line = (u) => { const r = row(u, picks); rows.push(r.update); return r.el; };
 
   function build() {
     const d = left.state, list = shown(), open = list.filter((u) => !u.gone), all = units(), gone = model.binned(all), stuck = all.filter((u) => u.error && !u.gone).length, warned = d?.warnings || [];
@@ -170,7 +184,7 @@ export function leftCard(ui) {
     if (!list.length) {
       return add(el, [h("div", { class: "group-row" }, h("span", { class: "box none", "aria-hidden": "true" }), h("div", { class: "group-head" }, team, what, retry))]);
     }
-    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("left.all", { n: open.length }), onchange: () => pick(open, box.checked) });
+    const box = h("input", { type: "checkbox", class: "box", "aria-label": t("left.all", { n: open.length }), onchange: () => { mark(open, box.checked); picks(); } });
     const inner = h("div", { class: "items" }), opened = ui.open.has("left"), wrap = h("div", { class: "group" + (opened ? " open" : "") });
     let built = false;
     const fill = () => {
@@ -179,10 +193,7 @@ export function leftCard(ui) {
       const by = Map.groupBy ? Map.groupBy(list, (u) => u.root) : list.reduce((m, u) => m.set(u.root, [...(m.get(u.root) || []), u]), new Map());
       const groups = [...by].sort((a, b) => amount(b[1]) - amount(a[1]));
       const block = ([root, mine]) => [h("div", { class: "item still left-root" }, h("span", { class: "name", title: root }, tilde(root)), h("span", { class: "num" }, size(amount(mine.filter((u) => !u.gone))))), few(mine, "left " + root, ui.open, line, refresh)];
-      add(inner, [
-        note(),
-        groups.map(block),
-      ]);
+      add(inner, [note(), groups.map(block)]);
     };
     const head = h("button", { type: "button", class: "group-head", "aria-expanded": String(opened), onclick: () => {
       const now = head.getAttribute("aria-expanded") !== "true";

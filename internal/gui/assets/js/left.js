@@ -8,7 +8,8 @@ import { t } from "./i18n.js";
 // The scan does not wait for it: the page asks once for each scan, and again
 // only while there is something to wait for.
 // picks: ids of what is ticked. kept: what was put under Never clean here. own:
-// what the user ticked or not, by id, which the next scan does not undo.
+// what the user ticked or not, by id, which the next scan does not undo, unless
+// nobody had used it for days then, and somebody did since.
 export const left = { state: null, error: null, picks: new Set(), kept: new Set(), own: new Map() };
 export const looking = () => ["reading", "cleaning"].includes(left.state?.status);
 export const seeking = () => !left.error && (!left.state || left.state.status === "reading"); // what is shown is from the last look
@@ -16,13 +17,12 @@ export const binning = () => left.state?.status === "cleaning"; // no scan can s
 export const units = () => (left.state?.units || []).filter((u) => !left.kept.has(u.id));
 
 export function choose(list, on) {
-  for (const { id } of list) { left.picks[on ? "add" : "delete"](id); left.own.set(id, on); }
+  for (const { id, rested } of list) { left.picks[on ? "add" : "delete"](id); left.own.set(id, on && (rested ? "rested" : "any")); }
 }
-// What is ticked for the user: takes of a film that is done, once they have not
-// been used for long enough.
-const usual = () => units().filter((u) => u.tick && !u.gone);
-export const asUsual = () => { const list = usual().map((u) => u.id); return list.length === left.picks.size && list.every((id) => left.picks.has(id)); };
-export function reset() { left.own.clear(); left.picks = new Set(usual().map((u) => u.id)); }
+// Nothing is ticked for the user. A take of a film that is done can only be made
+// again with the same work, however long ago that was.
+export const asUsual = () => !left.picks.size;
+export function reset() { left.own.clear(); left.picks.clear(); }
 
 const listeners = new Set();
 export const onLeft = (fn) => { listeners.add(fn); };
@@ -38,9 +38,10 @@ function take(next) {
   if (other) left.kept.clear();
   // Nothing stays ticked once it was tried: what was refused has to be chosen anew.
   const tried = was?.status === "cleaning" && next.status !== "cleaning", stuck = next.units?.filter((u) => u.error && !u.gone).length;
-  if (other || tried) left.picks.clear();
-  // What the last look found is shown until the next is over, ticked as it will be.
-  if (["done", "reading"].includes(next.status) && (other || was?.status === "reading")) for (const u of units()) if (!u.gone && (left.own.get(u.id) ?? u.tick)) left.picks.add(u.id);
+  const anew = ["done", "reading"].includes(next.status) && (other || was?.status === "reading");
+  if (anew || other || tried) left.picks.clear();
+  // What the last look found is shown until the next is over, ticked as it was.
+  if (anew) for (const u of units()) if (!u.gone && (u.rested ? left.own.get(u.id) : left.own.get(u.id) === "any")) left.picks.add(u.id);
   tell();
   if (tried && !other && stuck) toast(t("deep.notMoved", { n: stuck }), "bad"); // the project it is in may be folded
   again(700);

@@ -96,8 +96,12 @@ type mention struct {
 	exact   bool // the path in full, or from the folder the command ran in; what stays, with all in it
 	plain   bool // what the user says, or what stays by its full path
 	user    bool // what stays because the user said so
-	kept    bool // what stays only because an agent told that it did not delete it
+	kept    bool // what stays only because an agent told that it did not delete it, or with user that they did not say yes to that
 }
+
+// agent says that it was the agent that named it, and not the user or what it was
+// told by them.
+func (m mention) agent() bool { return m.voice != user && m.voice != stay && !m.user }
 
 // span is a time an agent was at work, or one of its commands ran.
 type span struct {
@@ -264,27 +268,30 @@ var raw = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "", `\t`, " ", `\"`, 
 func read(line []byte, v any) bool { return json.Unmarshal(line, v) == nil || json.Valid(line) }
 
 type hearer struct {
-	ctx    context.Context
-	t      *talk
-	id     int
-	person bool // it is the user who asks
-	alone  bool // but not by hand: nobody has to be there
-	woods  *woods
-	home   *tree   // where the agent was started. Outside of all, it is a tree of its own
-	guest  []*tree // others, where it made something
-	after  handover
-	seen   map[saying]int    // where in names something is that is said again and again
-	wiped  map[string]string // commands that delete, by id
-	cwd    string
-	open   map[string]int // commands that have not come back, by id
-	last   string         // what the agent said, if it did nothing since
-	lastAt int64
-	said   int  // the words before this turn
-	wants  bool // the user spoke of takes, and may have asked for them
-	offers bool // the agent ended with the offer to cut another one
-	turn   int64
-	now    int64
-	was    int64 // the line before
+	ctx     context.Context
+	t       *talk
+	id      int
+	person  bool // it is the user who asks
+	alone   bool // but not by hand: nobody has to be there
+	woods   *woods
+	home    *tree   // where the agent was started. Outside of all, it is a tree of its own
+	guest   []*tree // others, where it made something
+	after   handover
+	offered handover          // the one before, which the user answered
+	seen    map[saying]int    // where in names something is that is said again and again
+	wiped   map[string]string // commands that delete, by id
+	struck  string            // those of this turn
+	cwd     string
+	open    map[string]int // commands that have not come back, by id
+	last    string         // what the agent said, if it did nothing since
+	lastAt  int64
+	said    int  // the words before this turn
+	wants   bool // the user spoke of takes, and may have asked for them
+	offers  bool // the agent ended with the offer to cut another one
+	asked   bool // it ended with a question, about no film, and not whether something may go
+	turn    int64
+	now     int64
+	was     int64 // the line before
 }
 
 const (
@@ -352,8 +359,8 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 	h.last = ""
 	low := strings.ToLower(text)
 	keeps := keepsWork.MatchString(low)
-	low = spoken.ReplaceAllString(low, " ")
-	h.latest(func(w *remark) { w.looked = true })
+	low = omits.ReplaceAllString(spoken.ReplaceAllString(low, " "), " ")
+	h.latest(func(w *remark) { w.looked, w.took.tidies = true, w.took.tidies || weighs.MatchString(low) })
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
 	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)) && !keeps, by: h.id})
@@ -363,6 +370,8 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 			h.wiped = map[string]string{}
 		}
 		h.wiped[id] = low
+		h.struck += low + "\n"
+		h.latest(func(w *remark) { w.tidies = w.tidies || w.clears })
 	}
 	first := len(h.t.names)
 	h.hear(command, low, cwd, code, w)
@@ -540,9 +549,10 @@ func (h *hearer) stayHere() {
 // leaves remembers what an agent handed over with these words, and what it said may
 // go or asked about, as the user may answer to that.
 func (h *hearer) leaves(low string, here []*node, names []named) {
-	h.after = handover{names: slices.Clone(names)}
-	h.latest(func(w *remark) { h.after.asks = w.tidies }) // what takes room may go
-	number := ""                                          // of the item a line belongs to
+	h.spared()
+	h.after = handover{names: slices.Clone(names), text: low, at: h.now}
+	h.latest(func(w *remark) { h.after.asks = w.tidies || w.clears }) // what takes room may go
+	number := ""                                                      // of the item a line belongs to
 	for _, line := range strings.Split(low, "\n") {
 		if m := numbered.FindStringSubmatch(line); m != nil {
 			number = m[1]
@@ -552,7 +562,7 @@ func (h *hearer) leaves(low string, here []*node, names []named) {
 		}
 		for _, s := range sentences(line) {
 			if asking.MatchString(s) && (question.MatchString(s) || mayGo.MatchString(s)) {
-				h.after.asks = true
+				h.after.asks, h.after.offers = true, h.after.offers || question.MatchString(s)
 				h.meant(s, here, func(n *node) { h.after.about = append(h.after.about, n) })
 			}
 		}
@@ -679,10 +689,38 @@ func (h *hearer) note(n *node, m mention) {
 
 // handover is what an agent said last, for the user to answer.
 type handover struct {
-	names []named
-	about []*node            // what it said may go, or asked about
-	items map[string][]*node // what it named in a list, by the number there
-	asks  bool               // whether something may go
+	text   string
+	at     int64
+	names  []named
+	about  []*node            // what it said may go, or asked about
+	items  map[string][]*node // what it named in a list, by the number there
+	asks   bool               // whether something may go
+	offers bool               // it asked whether to delete something
+}
+
+// spared notes what an agent had asked about, whether to delete it, and what it had
+// said may go if it went on to delete something else of that list. That is still
+// there, so whatever the user said, it was no yes.
+func (h *hearer) spared() {
+	o, struck := h.offered, h.struck
+	h.offered, h.struck = handover{}, ""
+	if !o.offers && (len(o.about) == 0 || !slices.ContainsFunc(strings.Fields(struck), func(w string) bool {
+		w = strings.Trim(w, "\"'`./\\,;")
+		return len(w) > 3 && strings.Contains(o.text, w)
+	})) {
+		return
+	}
+	list := o.about
+	if len(list) == 0 { // "shall I delete them?"
+		for _, m := range o.names {
+			list = append(list, m.n)
+		}
+	}
+	for _, n := range list {
+		if n.first < o.at { // it was not made anew
+			h.note(n, mention{voice: stay, exact: true, user: true, kept: true})
+		}
+	}
 }
 
 // item notes what the agent named under a number.
@@ -699,7 +737,7 @@ var (
 	ordinals = strings.Fields("一 二 三 四 五 六 七 八 九 first second third fourth fifth")
 	agrees   = compile(`删|清|扔|可以|行|好|随便|\b(?:ok|okay|yes|sure|go|fine|delete|remove|drop)\b`)
 	denies   = compile(`不行|不可以|不要|\b(?:no|not)\b`)
-	question = compile(`[?？吗]|要不要|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
+	question = compile(`[?？吗]|要不要|[行好对]不[行好对]|可不可以|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
 	// "Do not delete it", without a name.
 	thatStays = compile(`还要[看留]|还没[看用]完|\bkeep (?:it|them|this|that|those|these)\b|\bstill need|` + staying)
 )
@@ -708,7 +746,7 @@ var (
 // the places again. It returns whether that says of something that it must stay.
 func (h *hearer) answer(low string, unnamed bool) (said bool) {
 	last := h.after
-	h.after = handover{}
+	h.after, h.offered = handover{}, last
 	low = which.ReplaceAllString(simple.Replace(low), "，")
 	if declined(low) {
 		h.stay(last.about)

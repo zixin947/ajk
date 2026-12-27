@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -393,11 +394,14 @@ func TestTheFilmIsDone(t *testing.T) {
 		t.Run(said, func(t *testing.T) { // each frees what it takes on the disk
 			j := ago(t, 6, "录一段演示视频")
 			usual(j, handedOver)
-			if said != "" {
-				j.next(time.Hour, said, "", "好的。")
+			if done && said != "" {
+				j.next(time.Hour, said, "", "不客气。")
+			} else if said != "" {
+				j.next(time.Hour, said, "", "好的。") // which tells nothing
 			}
-			if got := len(j.find(0, nil)) > 0; got != done {
-				t.Errorf("listed %v", got)
+			found := j.find(0, nil)
+			if got := len(found) > 0 && !slices.Contains(found[0].Signs, "asked") && !slices.Contains(found[0].Signs, "unclear"); got != done {
+				t.Errorf("done %v: %v", got, found)
 			}
 		})
 	}

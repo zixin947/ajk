@@ -411,22 +411,32 @@ test("leftovers stand with the rest of their project, unticked, and count for it
   } finally { await done(); }
 });
 
-test("takes of a finished film go with all the rest, and are said to be gone for good", async () => {
+test("no box for several ticks a recording, and one that was ticked by hand is said to be gone for good", async () => {
   const { page, server, done } = await visit(joined({ left: { found: () => {
     const r = leftResult(["c:\\users\\sam\\CODE\\storefront", there("/Users/sam/code/ledger-engine")]);
-    r.units.push({ ...r.units[1], id: "l6", path: `${r.units[1].root}\\temp\\takes`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes: 3.5e9 });
+    r.units.push({ ...r.units[1], id: "l6", path: `${r.units[1].root}\\temp\\takes`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes: 3.5e9, rested: true });
+    r.units.push({ ...r.units[1], id: "l8", path: `${r.units[1].root}\\temp\\takes-2`, signs: ["undone", "redo"], mentioned: 0, mentions: [], bytes: 1e8 });
     r.units.push({ ...r.units[3], id: "l7", path: `${r.units[1].root}\\a.mp4`, keep: `${r.units[1].root}\\参考\\a.mp4`, kind: "file", why: "earlier", mentioned: 7, mentions: ["1.csv", "2.csv", "3.csv", "4.csv", "5.csv"] });
     return r;
   } } }));
   try {
     const store = project(page, "storefront"), on = (id) => store.locator(`[data-row=${id}] input`).isChecked();
-    await store.getByText("AI 剩余 5 项").waitFor();
+    await store.getByText("AI 剩余 6 项").waitFor();
     await store.locator(".group-head").click();
     await store.getByRole("button", { name: /^AI 干活剩下的/ }).click();
     assert.match(await store.locator("[data-row=l6]").textContent(), /^takes删了要重录成片已做好 · temp3\.5 GB/);
     assert.match(await store.locator("[data-row=l7]").textContent(), /^a\.mp4参考 里还有一份1\.csv、2\.csv、3\.csv 等 7 个文件 提到它/);
     await store.locator(".left-head input").click();
-    assert.deepEqual([await on("l2"), await on("l6"), await on("l7")], [true, true, true]);
+    assert.deepEqual([await on("l2"), await on("l6"), await on("l7"), await on("l8")], [true, false, true, false]);
+    assert.equal(await store.locator(".left-head input").evaluate((e) => e.checked && !e.indeterminate), true);
+    // Nor does the one for the project. It says that it is full, and one ticked by hand makes no difference to that.
+    await store.locator(".left-head input").click();
+    await store.locator(".group-row input").click();
+    if (!(await on("l2"))) await store.locator(".group-row input").click();
+    assert.deepEqual([await on("l2"), await on("l6"), await on("l8")], [true, false, false]);
+    for (const box of [".left-head input", ".group-row input"]) assert.equal(await store.locator(box).evaluate((e) => e.checked && !e.indeterminate), true, box);
+    assert.match(await store.locator(".group-head").first().textContent(), /(\d+)\/(?!\1\b)\d+/, "one of them is not ticked, and the numbers say so");
+    await store.locator("[data-row=l8] input").click();
     assert.equal(await store.locator(".left-head input").evaluate((e) => e.checked && !e.indeterminate), true);
     await store.locator(".left-head input").click();
     assert.equal(await store.locator(".twin input:checked").count(), 0);
@@ -663,18 +673,6 @@ test("a project with many leftovers shows the largest first, and the rest when a
   } finally { await done(); }
 });
 
-test("what is ticked for the user is never folded away", async () => {
-  const found = () => { const r = leftResult(); r.units = Array.from({ length: 30 }, (_, i) => ({ ...r.units[1], id: "m" + i, path: `${r.units[1].root}\\temp\\take-${i}`, bytes: (30 - i) * 1e7, ...(i > 26 && { since: "2026-12-11T13:21:00Z", days: 3, tick: true }) })); return r; };
-  const { page, done } = await visit(windows({}, { left: { found } }));
-  try {
-    await openCard(page);
-    assert.deepEqual(await card(page).locator(".twin").evaluateAll((l) => l.map((e) => e.dataset.row)), ["m0", "m1", "m2", "m3", "m4", "m5", "m6", "m7", "m27", "m28", "m29"]);
-    assert.equal(await card(page).locator(".twin input:checked").count(), 3);
-    await card(page).getByRole("button", { name: "另外 19 项" }).click();
-    assert.equal(await card(page).locator(".twin").count(), 30);
-  } finally { await done(); }
-});
-
 test("history names a duplicate as one", async () => {
   const { page, done } = await visit(windows({}), { path: "#history" });
   try {
@@ -844,34 +842,39 @@ test("away from Windows the other button brings the menu it always did", async (
   } finally { await done(); }
 });
 
-// Takes of a film: one nobody used for long enough, one too soon, and one that was
-// used just now.
+// Takes of a film: one nobody used for days, one for a day, and one that was used
+// just now.
 const filmed = () => {
-  const r = leftResult(), of = (id, name, bytes, days, tick) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, tick });
+  const r = leftResult(), of = (id, name, bytes, days, rested) => ({ ...r.units[1], id, path: `${r.units[1].root}\\temp\\${name}`, signs: ["film", "redo"], mentioned: 0, mentions: [], bytes, since: "2026-12-11T13:21:00Z", days, rested });
   r.units.push(of("t1", "takes", 3.5e9, 4, true), of("t2", "second", 700e6, 1, false), of("t3", "third", 90e6, 0, false));
   return r;
 };
 
-test("takes nobody has used on three days of work are ticked, and each row says why or why not", async () => {
+test("a recording is ticked by hand and in no other way, however long nobody used it", async () => {
   const left = { found: filmed };
   const { page, server, done } = await visit(windows({}, { left }));
   try {
     const store = project(page, "素材整理"), on = async () => (await store.locator(".twin").evaluateAll((l) => l.filter((e) => e.querySelector("input")?.checked).map((e) => e.dataset.row))).sort();
-    await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).waitFor();
+    const bin = dock(page).getByRole("button", { name: /^放进回收站/ });
     await store.locator(".group-head").click();
-    assert.match(await store.locator(".left-head").textContent(), /6 项 · 已选 1 项/);
-    assert.deepEqual(await on(), ["t1"]);
+    assert.match(await store.locator(".left-head").textContent(), /6 项6\.1 GB/);
+    assert.equal(await store.locator(".left-note button").count(), 0, "nothing offers to tick them");
+    assert.deepEqual([await on(), await bin.isVisible()], [[], false]);
     assert.match(await store.locator("[data-row=t1]").textContent(), /^takes删了要重录成片已做好 · 4 天没用 · temp/);
-    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 1 天没用，满 3 天会勾上/);
+    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 1 天没用 · temp/);
     assert.match(await store.locator("[data-row=t3]").textContent(), /成片已做好 · 刚用过/);
     assert.doesNotMatch(await store.locator("[data-row=l2]").textContent(), /天没用|刚用过/);
     assert.match(await store.locator("[data-row=t1] .path").getAttribute("title"), /temp\\takes\n最后用到：12月11日\n天数只算你用过 AI 的日子$/);
     const reset = dock(page).getByRole("button", { name: "恢复默认" });
     assert.equal(await reset.isDisabled(), true);
-
-    // What the user took off, or ticked, stays so after the next scan.
     await store.locator("[data-row=t1] input").click();
-    assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
+    assert.match(await store.locator(".left-head").textContent(), /6 项 · 已选 1 项/);
+    assert.deepEqual([await on(), await reset.isDisabled()], [["t1"], false]);
+    await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).waitFor();
+    await store.locator("[data-row=t1] input").click();
+    assert.deepEqual(await on(), []);
+
+    // What the user ticked stays so after the next scan.
     await store.locator("[data-row=l2] input").click();
     left.held = true;
     await page.getByRole("button", { name: "重新扫描" }).click();
@@ -883,20 +886,21 @@ test("takes nobody has used on three days of work are ticked, and each row says 
     await store.locator("[data-row=t1] input:enabled").waitFor();
     assert.deepEqual(await on(), ["l2"]);
     await reset.click();
-    assert.deepEqual([await on(), await reset.isDisabled()], [["t1"], true]);
-    await dock(page).getByRole("button", { name: "全不选" }).click();
-    assert.deepEqual([await on(), await reset.isDisabled()], [[], false]);
-    await reset.click();
+    assert.deepEqual([await on(), await reset.isDisabled()], [[], true]);
 
-    // Those that are not due are ticked with all the rest, and the last question says so.
+    // The boxes for all of them, and for the project, tick the rest. The last question says how long it was.
     await store.locator(".left-head input").click();
-    assert.deepEqual(await on(), ["l2", "l3", "l4", "t1", "t2", "t3"]);
-    await store.locator("[data-row=t3] input").click();
+    assert.deepEqual(await on(), ["l2", "l3", "l4"]);
+    await store.locator(".left-head input").click();
+    await store.locator(".group-row input").click();
+    if (!(await on()).length) await store.locator(".group-row input").click();
+    assert.deepEqual(await on(), ["l2", "l3", "l4"]);
+    for (const id of ["t1", "t2"]) await store.locator(`[data-row=${id}] input`).click();
     await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
     const asked = await sheet(page).locator(".pairs").textContent();
     assert.match(asked, /成片已做好 · 4 天没用 · 删了要重录/);
     assert.match(asked, /成片已做好 · 1 天没用 · 删了要重录/);
-    assert.doesNotMatch(asked, /刚用过|会勾上/);
+    assert.doesNotMatch(asked, /刚用过/);
     await sheet(page).getByRole("button", { name: "取消" }).click();
     assert.deepEqual(server.calls.filter((c) => c.name === "left/clean"), []);
   } finally { await done(); }
@@ -904,7 +908,7 @@ test("takes nobody has used on three days of work are ticked, and each row says 
 
 test("takes nobody touched for a week say how long that is, whether or not a film came of them", async () => {
   const since = (days) => new Date(Date.now() - (days * 24 + 1) * 36e5).toISOString();
-  const alone = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); Object.assign(of("t2"), { tick: true, signs: ["film", "redo", "untouched"], since: since(13) }); Object.assign(of("t3"), { signs: ["undone", "redo"], since: since(7) }); return r; };
+  const alone = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); Object.assign(of("t2"), { rested: true, signs: ["film", "redo", "untouched"], since: since(13) }); Object.assign(of("t3"), { signs: ["undone", "redo"], since: since(7) }); return r; };
   const { page, done } = await visit(windows({}, { left: { found: alone } }));
   try {
     const store = project(page, "素材整理");
@@ -912,33 +916,68 @@ test("takes nobody touched for a week say how long that is, whether or not a fil
     assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 13 天没碰/);
     assert.match(await store.locator("[data-row=t3]").textContent(), /录了没剪完 · 7 天没碰/);
     assert.match(await store.locator("[data-row=t2] .path").getAttribute("title"), /最后用到：[^\n]+$/, "no days are shown that would need explaining");
-    assert.deepEqual([await store.locator("[data-row=t2] input").isChecked(), await store.locator("[data-row=t3] input").isChecked()], [true, false]);
   } finally { await done(); }
 });
 
 test("takes that are held back whatever the days say, say why", async () => {
-  const held = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); of("t1").signs.push("spoken", "untouched"); of("t2").signs.push("asked"); of("t3").signs.push("long"); of("t1").tick = false; return r; };
+  const held = () => { const r = filmed(), of = (id) => r.units.find((u) => u.id === id); of("t1").signs.push("spoken", "untouched"); of("t2").signs.push("asked"); of("t3").signs.push("long"); of("t1").rested = false; return r; };
   const { page, done } = await visit(windows({}, { left: { found: held } }));
   try {
     const store = project(page, "素材整理"), text = (id) => store.locator(`[data-row=${id}]`).textContent();
     await store.locator(".group-head").click();
     assert.match(await text("t1"), /成片已做好 · 你提过这些录屏/);
-    assert.match(await text("t2"), /成片已做好 · 可能还要改，满 7 天会勾上/);
+    assert.match(await text("t2"), /成片已做好 · 可能还要改，先放 7 天/);
     assert.match(await text("t3"), /成片已做好 · 录得很久，先看一眼/);
     assert.doesNotMatch(await store.locator("[data-row=t2] .path").getAttribute("title"), /天数只算/, "no days are shown that would need explaining");
     await store.locator("[data-row=t2] input").click();
     await dock(page).getByRole("button", { name: /^放进回收站/ }).click();
     const asked = await sheet(page).locator(".pairs").textContent();
     assert.match(asked, /成片已做好 · 1 天没用/);
-    assert.doesNotMatch(asked, /会勾上/);
+    assert.doesNotMatch(asked, /先放 7 天/);
   } finally { await done(); }
 });
 
-test("nothing is ticked for the user again once a clean-up was tried", async () => {
+test("takes that were used since are no longer ticked, and their row says so", async () => {
+  let used = false;
+  const found = () => { const r = filmed(); if (used) Object.assign(r.units.find((u) => u.id === "t1"), { rested: false, days: 0 }); return r; };
+  const left = { found }, { page, done } = await visit(windows({}, { left }));
+  try {
+    const store = project(page, "素材整理"), row = (id) => store.locator(`[data-row=${id}]`), on = async () => (await store.locator(".twin").evaluateAll((l) => l.filter((e) => e.querySelector("input")?.checked).map((e) => e.dataset.row))).sort();
+    await store.locator(".group-head").click();
+    for (const id of ["t1", "t2"]) await row(id).locator("input").click();
+    assert.deepEqual(await on(), ["t1", "t2"]);
+    used = left.held = true;
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
+    left.held = false;
+    await row("t1").getByText("刚用过").waitFor();
+    assert.deepEqual(await on(), ["t2"], "what they ticked knowing that it was used lately stays so");
+  } finally { await done(); }
+});
+
+test("a box that can tick none of its takes says why", async () => {
+  const early = () => { const r = filmed(), root = r.units[1].root; r.units = r.units.filter((u) => u.root !== root || ["t2", "t3"].includes(u.id)); r.units.find((u) => u.id === "t3").signs.push("unclear"); r.units.find((u) => u.id === "t2").signs.push("offered"); return r; };
+  const { page, done } = await visit(windows({}, { left: { found: early } }));
+  try {
+    const store = project(page, "素材整理"), box = store.locator(".left-head input"), said = () => box.evaluate((e) => [e.disabled, e.indeterminate, e.title]);
+    await store.locator(".group-head").first().click();
+    await box.waitFor();
+    assert.deepEqual(await said(), [true, false, "录屏补不回来，要清就逐项勾"]);
+    assert.match(await store.locator("[data-row=t3]").textContent(), /成片已做好 · 有句话没听懂，先看一眼/);
+    assert.match(await store.locator("[data-row=t2]").textContent(), /成片已做好 · 问过要不要删，还没定/);
+    await store.locator("[data-row=t2] input").click();
+    assert.deepEqual(await said(), [false, false, ""], "one was ticked by hand, and can be taken back with it");
+    await box.click();
+    assert.deepEqual([await store.locator(".twin input:checked").count(), (await said())[0]], [0, true]);
+  } finally { await done(); }
+});
+
+test("nothing stays ticked once a clean-up was tried", async () => {
   const { page, server, done } = await visit(windows({}, { left: { found: filmed, refused: { t1: "没有移入回收站: 检查后有改动" } } }));
   try {
     const store = project(page, "素材整理");
     await store.locator(".group-head").click();
+    await store.locator("[data-row=t1] input").click();
     await dock(page).getByRole("button", { name: /^放进回收站 3\.5 GB/ }).click();
     await sheet(page).locator(".danger").click();
     await store.locator("[data-row=t1]").getByText("没有动").waitFor();
@@ -957,18 +996,20 @@ test("the number at the top is what is ticked, for the recycle bin as well", asy
     const lead = page.locator(".summary .lead"), said = async (pattern) => { await lead.filter({ hasText: pattern }).waitFor(); await still(page); return (await lead.textContent()).replace(/\s+/g, ""); };
     const alone = await said(/可以放心清理/), rebuilt = alone.match(/(\d+)项能重新生成/)[1];
     left.held = false;
-    const both = await said(/已经勾好/), sum = async () => (await dock(page).locator("strong").textContent()).replace(/\s+/g, "");
+    await page.locator(".facts .more", { hasText: /^AI 还剩下/ }).waitFor();
+    assert.equal(await said(/可以放心清理/), alone, "what was found is not counted before it is ticked");
+    await project(page, "素材整理").locator(".group-head").click();
+    await project(page, "素材整理").locator("[data-row=t1] input").click();
+    const both = await said(/已选中/), sum = async () => (await dock(page).locator("strong").textContent()).replace(/\s+/g, "");
     assert.ok(both.includes(await sum()), `${both} is what the line below says: ${await sum()}`);
     assert.ok(both.includes(`${rebuilt}项能重新生成·1项放进回收站`), both);
     // It does not shrink and grow again because of another scan.
     left.held = true;
     await page.getByRole("button", { name: "重新扫描" }).click();
     await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
-    assert.ok((await said(/已经勾好/)).includes("1项放进回收站"));
+    assert.ok((await said(/已选中/)).includes("1项放进回收站"));
     left.held = false;
     await page.locator(".facts .more", { hasText: /已勾 3\.5 GB$/ }).waitFor();
-    // With one ticked by hand it is what the user picked.
-    await project(page, "素材整理").locator(".group-head").click();
     await project(page, "素材整理").locator("[data-row=t2] input").click();
     assert.ok((await said(/已选中/)).includes("2项放进回收站"));
   } finally { await done(); }
@@ -1035,6 +1076,8 @@ test("what is ticked stays in sight under a filter, and in the numbers", async (
   const { page, done } = await visit(windows({}, { left: { found: filmed } }));
   try {
     const hint = page.locator(".facts .more", { hasText: "AI 还剩下" });
+    await project(page, "素材整理").locator(".group-head").click();
+    await project(page, "素材整理").locator("[data-row=t1] input").click();
     await hint.getByText("已勾 3.5 GB").waitFor();
     const key = page.locator(".legend .key", { hasText: "依赖" });
     await key.click();

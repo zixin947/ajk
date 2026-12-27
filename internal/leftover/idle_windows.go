@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// Whether they are ticked for the user goes by how long nobody used them or spoke
-// of them. That the user goes on working on the project, or talking to the same
-// agent about something else, is no use of them.
+// Nobody can get them back, so only the user ticks them, one by one. What is said of
+// them goes by how long nobody used them or spoke of them. That the user goes on
+// working on the project, or talking to the same agent about something else, is no
+// use of them.
 const (
 	settled   = 3       // days on which the user worked on the project without them
 	untouched = 7 * day // or a week by the calendar, whatever the user did
@@ -19,9 +20,9 @@ const (
 type calm struct {
 	since  int64  // when they were used last, or the user last asked for more of the film
 	days   int    // on which the user worked on the project after that
-	enough bool   // to tick them
+	enough bool   // for them to go
 	undone bool   // no film came of them, or not the last one
-	why    string // the sign that says why they are not ticked, whatever the days say
+	why    string // the sign that says why it is not enough, whatever the days say
 }
 
 // rested counts the days of work on the project after since, when they were used

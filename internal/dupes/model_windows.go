@@ -48,10 +48,10 @@ type Unit struct {
 	Root         string   `json:"root,omitempty"`  // the project, in a look at several
 
 	// Of the takes of a film: when they were used or spoken of last, the days the user
-	// worked on the project since, and whether it was long enough to have it ticked.
-	Since *time.Time `json:"since,omitempty"`
-	Days  int        `json:"days"`
-	Tick  bool       `json:"tick"`
+	// worked on the project since, and whether that is long enough for them to go.
+	Since  *time.Time `json:"since,omitempty"`
+	Days   int        `json:"days"`
+	Rested bool       `json:"rested"`
 
 	f            *finder
 	low, keepLow string

@@ -22,11 +22,13 @@ var (
 	// With these it may be about several films, or about this one after all.
 	mixesUp = compile(`[另都每跟和借拿照按]|一样|两[条个段批]|全部|所有|其[他它余]|第[一二三四五几\d]|[上前]一|最早
 		|\b(?:both|all|each|every|other|another|like|same|and|first|second)\b`)
+	// "我自己都跟不上" has a word for several in it, and is about one.
+	stressed = compile(`(?:自己|人|谁|啥|什么|根本|连[^，。\n]{1,6})都|跟[不得]`)
 	// Of several, one that is not the last.
 	numeral = compile(`第[一二两三四五六\d]条|[上前]一条|\b(?:first|second|previous) (?:one|video|film|clip)\b`)
 	// What follows the name of one, as people say it.
 	aFilm = compile(`
-		^[^，。\n]{0,4}(?:那[条支部]|这[条支部]|[影短]片|片子|视频|录[像屏制一]|录的)(?:的?(?:原始|原)?(?:录[像屏]|素材|片段)|那?几?[段条个])?
+		^[^，。\n]{0,4}(?:[那这](?:[条支部]|[几两三四五六\d] ?[段条])|[影短]片|片子|视频|录[像屏制一]|录的)(?:的?(?:原始|原)?(?:录[像屏]|素材|片段)|那?几?[段条个])?
 		|^ ?(?:one|videos?|films?|clips?|takes|footage|recordings?|demo|guide|tour)\b
 	`)
 )
@@ -132,6 +134,19 @@ func names(list []string, text string) bool {
 // others says that the user spoke of another film, or of the takes of one, and
 // that nothing in the message may be about these.
 func (s *scene) others(c cut, w remark) bool {
+	key := message{w.from, w.by, w.text}
+	is, known := c.apart[key]
+	if !known {
+		is = s.speaksOfOthers(c, w)
+		c.apart[key] = is
+	}
+	return is
+}
+
+func (s *scene) speaksOfOthers(c cut, w remark) bool {
+	if w.unread && !names(c.names, w.text) && s.toldOf(c, w) {
+		return true
+	}
 	if w.text == "" || names(c.names, w.text) || mixesUp.MatchString(w.text) {
 		return false
 	}
@@ -167,6 +182,15 @@ func (s *scene) others(c cut, w remark) bool {
 	}
 	// What names none is about the one they just made.
 	return just && !ours && !stays && !again.MatchString(w.text) && !names(c.asked, w.text)
+}
+
+// toldOf says that the agent named another film then, or the takes of one, by where
+// it is, and had nothing to do with these.
+func (s *scene) toldOf(c cut, w remark) bool {
+	of := func(n *node) bool {
+		return slices.ContainsFunc(n.said, func(m mention) bool { return m.session == w.by && (m.voice == told || m.voice == final) && w.has(m.at) })
+	}
+	return slices.ContainsFunc(c.others, of) && !c.touched(w) && !c.viewed(w) && !of(c.takes)
 }
 
 // parted takes the name of a film out of a sentence, with the word for a film, or

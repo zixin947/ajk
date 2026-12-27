@@ -176,7 +176,7 @@ export function cleanView() {
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
-  const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error])));
+  const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.signs])));
   function drawLeft() {
     if (list.isConnected && placed !== outline() && store.state.run?.status !== "running") glide(el, list, relist);
     more?.draw();
@@ -288,9 +288,9 @@ export function cleanView() {
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
-      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
+      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && asUsual();
       const quiet = pristine && now.count + bin.length === 0;
-      label.textContent = quiet ? t("sum.recentOnly") : t(!pristine ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
+      label.textContent = quiet ? t("sum.recentOnly") : t(pristine ? "sum.ready" : "sum.picked");
       const { classList } = number.parentElement;
       if (!bytes && now.unknown.length) untold(number, unit);
       else {
@@ -381,6 +381,7 @@ export function cleanView() {
     box.checked = on > 0 && on === of;
     box.indeterminate = on > 0 && on < of;
     box.disabled = store.state.run?.status === "running" || !(lot && !lot.open() ? free.length : of);
+    if (lot) box.title = of ? "" : lot.why();
     return on;
   }
   const sum = (of) => ({ bytes: of.reduce((n, i) => n + model.takes(i, idx.own.get(i.id)), 0), status: model.measured(of.map((i) => ({ bytes: i.size.bytes, status: i.size.status }))) });
@@ -464,7 +465,7 @@ export function cleanView() {
           for (const [k, part] of bars) { part.style.setProperty("--g", now.get(k) || 0); if (!now.get(k)) part.style.minWidth = 0; }
         }
         const on = settle(box, still, lot);
-        picked.textContent = on ? `${on}/${still.length + (lot?.free() || 0)}` : "";
+        picked.textContent = on ? `${on}/${still.length + (lot?.all() || 0)}` : "";
       } });
       card.append(wrap);
     }

@@ -40,6 +40,15 @@ func TestWhichFilmTheyMean(t *testing.T) {
 			p.say(w)
 		}
 	}
+	// tells names some places at the time the message was sent, or some time after.
+	tells := func(v voice, paths string, by int, after int64) func(p *plot) {
+		return func(p *plot) {
+			for _, path := range strings.Fields(paths) {
+				n := p.top.down(path)
+				n.said = append(n.said, mention{voice: v, session: by, at: p.at(1, 50) + after})
+			}
+		}
+	}
 	for _, c := range []struct {
 		name  string
 		by    int
@@ -95,6 +104,24 @@ func TestWhichFilmTheyMean(t *testing.T) {
 		{"until something about the other one", fresh, remark{text: "录屏别删，缴费那条上线再说", spares: true}, nil, false, false},
 		{"the same, with a word for that alone", fresh, remark{text: "先留着，缴费那条上线再说", keeps: true}, nil, false, false},
 		{"the same, and they only spoke of them", fresh, remark{text: "录屏还在吧，缴费那条上线再说", raw: true}, nil, false, false},
+
+		// The agent tells which one it was about, where nobody knows what the user said.
+		{"it says where the other one is", fresh, remark{unread: true, text: "在 temp/other。"}, tells(told, "temp/other", fresh, 0), true, false},
+		{"and it names this one as well", fresh, remark{unread: true, text: "在 temp/other。排队那条等你看完。"}, tells(told, "temp/other", fresh, 0), false, false},
+		{"when it hands that over", fresh, remark{unread: true, text: "在 temp/other。"}, tells(final, "temp/other", fresh, 0), true, false},
+		{"a command names it", fresh, remark{unread: true, text: "好了。"}, tells(command, "temp/other", fresh, 0), false, false},
+		{"another one says so", fresh, remark{unread: true, text: "好了。"}, tells(final, "temp/other", 9, 0), false, false},
+		{"it said so the day before", fresh, remark{unread: true, text: "好了。"}, tells(final, "temp/other", fresh, -day), false, false},
+		{"it says where both are", fresh, remark{unread: true, text: "在 temp。"}, tells(final, "temp/other temp/takes", fresh, 0), false, false},
+		{"it says where the other one is, and used the film", fresh, remark{unread: true, text: "在 temp/other。"}, func(p *plot) {
+			tells(final, "temp/other", fresh, 0)(p)
+			p.film.uses = append(p.film.uses, use{at: p.at(1, 50), by: fresh})
+		}, false, false},
+		{"and where the film is", fresh, remark{unread: true, text: "在 temp。"}, func(p *plot) {
+			tells(final, "temp/other", fresh, 0)(p)
+			p.film.said = append(p.film.said, mention{voice: final, session: fresh, at: p.at(1, 50)})
+		}, false, false},
+		{"the user says where the other one is", fresh, remark{text: "在 temp/other，开头改一下"}, tells(final, "temp/other", fresh, 0), false, false},
 
 		{"it is what they made there", second, remark{text: "先放着，等配音"}, nil, true, false},
 		{"the same, hours later", second, remark{text: "先放着，等配音"}, nil, false, true},
@@ -187,13 +214,17 @@ func TestTwoFilmsOfAProject(t *testing.T) {
 			m.began = m.at(8)
 			m.made(thing{`成片\缴费短.mp4`, 20, 9})
 		}},
-		"one is to be another way": {"ticked", "", func(m month) {
+		"one is to be another way": {"asked", "", func(m month) {
 			m.asked(8, "", "缴费那条结尾收得太急，先改报表", "npm run build", "报表好了，片子还没动。")
 		}},
-		"one is to stay": {"ticked", "", func(m month) {
+		"nobody says which": {"unclear", "", func(m month) {
+			m.asked(8, "", "后面再缓一缓", "", "缴费那条的开头还没动，结尾要再停几秒？")
+		}},
+		// "好，不动。" does not say of which, and both were made by the same agent.
+		"one is to stay": {"spoken", "", func(m month) {
 			m.said(8, "缴费的原始录屏别删，审计要看", "", "好，不动。")
 		}},
-		"this one is to stay": {"", "listed", func(m month) {
+		"this one is to stay": {"", "spoken", func(m month) {
 			m.said(8, "排队的原始录屏别删，审计要看", "", "好，不动。")
 		}},
 		"they are to stay": {"", "", func(m month) {
@@ -226,20 +257,20 @@ func TestAnAnswerByNumber(t *testing.T) {
 		"第二个留着，别的都删":                                 "",
 		"1 and 3 sure. hands off 2":                  "",
 		"除了 2 都可以删":                                  "",
-		"1 sure. hands off 3":                        "ticked",
+		"1 sure. hands off 3":                        "offered", // and no yes to 2
 		"2 不行，1 删":                                   "",
 		"1、3 删，2 等我看完":                               "",
 		"First and third sure, hands off the second": "",
 		"中间那个不可以":                                    "",
 		"ok hands off 2":                             "",
 		"行 2 很重要":                                    "",
-		"第三个文件别丢":                                    "ticked",
-		"第三个文件别丢，9 号前要":                              "ticked",
+		"第三个文件别丢":                                    "offered",
+		"第三个文件别丢，9 号前要":                              "offered",
 		"中间那个别碰":                                     "",
-		"1、2 删":                                      "ticked",
+		"1、2 删":                                      "offered", // but it is still there
 		"第二个是审计要的，留着":                                "",
-		"第三个别动":                                      "ticked",
-		"1 删":                                        "ticked",
+		"第三个别动":                                      "offered",
+		"1 删":                                        "offered",
 	} {
 		t.Run(answer, func(t *testing.T) { // each frees what it takes on the disk
 			m := filmed(t, "claudecode")

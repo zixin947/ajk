@@ -54,11 +54,35 @@ func (m month) judged(day int) (string, int) {
 	m.t.Helper()
 	got, days := "hidden", 0
 	for _, l := range m.find(time.Until(m.at(day).Add(6*time.Hour)), nil, m.more...) {
-		if got, days = "listed", l.Days; l.Tick {
+		if got, days = "listed", l.Days; l.Rested {
 			got = "ticked"
 		}
 	}
 	return got, days
+}
+
+// What goes through a folder one by one, and does more than to look, uses all of it.
+func TestThroughAFolder(t *testing.T) {
+	testenv.Home(t)
+	for low, want := range map[string]bool{
+		`for f in $(find temp -name '*.mp4'); do ffmpeg -i $f x; done`:           true,
+		`for f in $(find temp -name '*.mp4'); do ls -la "$f"; done`:              false,
+		`ls temp/*/*.mp4 | while read f; do python a.py "$f"; done`:              true,
+		`ls temp | while read f; do python a.py "$f"; done`:                      true,
+		`ls temp | while read f; do ls "$f"; done`:                               false,
+		`ls temp/*/*.mp4; npm run build`:                                         false,
+		`ls temp/*/*.mp4`:                                                        false,
+		`for f in temp/*/*.mp4; do ffprobe "$f"; done`:                           true,
+		`foreach ($f in gci temp) { ffmpeg -i $f.fullname x }`:                   true,
+		`gci temp -recurse | foreach-object { ffmpeg -i $_ x }`:                  true,
+		`gci temp -recurse | sort-object length`:                                 false,
+		`python -c "import os; print(sum(1 for _ in os.walk('temp')))" > n.json`: true,
+		`python a.py temp`: false,
+	} {
+		if got := swept(busily(low), "temp"); got != want {
+			t.Errorf("%s: %v", low, got)
+		}
+	}
 }
 
 // Used means not in the list for three days, and as good as used means in the
@@ -218,7 +242,9 @@ func TestWordsAboutTheFilm(t *testing.T) {
 		"it only looked":       {"listed", 4, func(m month) { m.said(2, "前面那块能不能短点", "ls 成片", "可以，裁掉两秒就行。") }},
 		"the agent has to ask": {"listed", 4, func(m month) { m.said(2, "the beginning is boring", "ls", "What would you like instead?") }},
 
-		"a question": {"ticked", 5, func(m month) { m.said(2, "what does the select do without a default", "", "It waits.") }},
+		"a question": {"ticked", 5, func(m month) {
+			m.said(2, "what does the select do without a default", "", "It blocks. With a default it goes on at once.")
+		}},
 		"asked to explain": {"ticked", 5, func(m month) {
 			m.said(2, "can you explain what the retry helper does?", "cat src/retry.ts", "It tries three times.")
 		}},

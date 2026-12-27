@@ -197,7 +197,7 @@ func TestThreeDaysOfWork(t *testing.T) {
 				c.do(m)
 				got, days := hidden, 0
 				for _, l := range m.find(time.Until(m.at(c.look).Add(6*time.Hour)), nil, m.more...) {
-					if got, days = listed, l.Days; l.Tick {
+					if got, days = listed, l.Days; l.Rested {
 						got = ticked
 					}
 				}
@@ -228,7 +228,7 @@ func TestWhatDoesNotCount(t *testing.T) {
 	ticks := func(day int) map[string]bool {
 		out := map[string]bool{}
 		for _, l := range m.job.find(time.Until(m.at(day)), nil, m.more...) {
-			out[filepath.Base(l.Path)] = l.Tick
+			out[filepath.Base(l.Path)] = l.Rested
 		}
 		return out
 	}
@@ -265,7 +265,7 @@ func TestTakesOfNoFilm(t *testing.T) {
 			m.run(m.takesIn(`temp\takes`, 6, 3))
 			c.do(m)
 			found := m.find(time.Until(m.at(c.look).Add(6*time.Hour)), nil, m.more...)
-			if len(found) != 0 != c.want || c.want && (found[0].Tick || !slices.Contains(found[0].Signs, "undone")) {
+			if len(found) != 0 != c.want || c.want && (found[0].Rested || !slices.Contains(found[0].Signs, "undone")) {
 				t.Errorf("%+v", found)
 			}
 		})
@@ -282,7 +282,7 @@ func TestAScriptReadFromElsewhere(t *testing.T) {
 	other.run(`python "` + m.path(`temp\cut.py`) + `"`)
 	other.end("看过了。")
 	found := m.job.find(0, nil, other.sessions()...)
-	if len(found) != 1 || !found[0].Tick || found[0].Days != 3 {
+	if len(found) != 1 || !found[0].Rested || found[0].Days != 3 {
 		t.Errorf("%+v", found)
 	}
 }

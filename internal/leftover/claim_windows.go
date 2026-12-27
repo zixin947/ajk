@@ -69,7 +69,7 @@ var (
 	unkept = compile(`
 		(?:不需要|不用|不必|无需|没必要|不再|没有?)再?(?:保留|留着|留下)
 		|(?m:(?:不再?|没有?|无)(?:需要|必要)(?:的|了|[ ，,。；;！!、）)]|$))|不再需要|\bno need to keep
-		|\bonly needed\b
+		|\bonly needed\b|\bkeep (?:it|this) (?:lean|light|short|simple|small)\b
 	`)
 	// A question that names nothing: "which of them are not to be deleted?" With
 	// a colon after it, the answer follows.
@@ -137,7 +137,7 @@ var (
 	atOnce = compile(`(?:不要|别|不能|不可以?|不应|不该)(?:直接|一键|一次性|一股脑)(?:全部|整个)?清空|整个都?(?:删|清)`)
 	item   = compile(`^(\s*)(?:[-•+·]\s*|\*\s+|\d+[.)、]\s*)`)
 	// Both ways to write Chinese, and words that only look like one of those.
-	simple = strings.NewReplacer("别移动", "别动", "不要移动", "不要动", "刪", "删", "別", "别", "甭", "别", "還", "还", "動", "动", "丟", "丢", "掃", "扫", "著", "着",
+	simple = strings.NewReplacer("别移动", "别动", "不要移动", "不要动", "刪", "删", "別", "别", "甭", "别", "還", "还", "動", "动", "丟", "丢", "掃", "扫", "著", "着", "下礼拜", "下周", "下星期", "下周",
 		"没有用完", "没用完", "没用完", "没用完", "没用到", "没用完", "还没用", "没用完", "没有用", "", "没用", "", "用户", "人",
 		"特别", "", "分别", "", "区别", "", "类别", "", "级别", "", "识别", "", "动画", "", "动态", "", "动作", "", "自动", "", "移动", "", "滚动", "", "启动", "", "重要的是", "", "清楚", "", "清晰", "", "清单", "", "清华", "")
 	// A drive as people call it, with what is named there.

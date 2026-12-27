@@ -22,10 +22,10 @@ type Leaf struct {
 	Signs []string
 	Born  time.Time
 	// Of the takes of a film: when they were used or spoken of last, on how many days
-	// the user worked on the project since, and whether to tick them.
-	Since time.Time
-	Days  int
-	Tick  bool
+	// the user worked on the project since, and whether that is long enough.
+	Since  time.Time
+	Days   int
+	Rested bool
 }
 
 const (

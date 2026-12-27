@@ -376,7 +376,7 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 		}
 		// Nor may anybody have used it since, if that is what it goes by.
 		if !slices.ContainsFunc(c.idle, func(l leftover.Leaf) bool {
-			return under(strings.ToLower(l.Path), goes) && (l.Tick || !u.Tick) && (u.Since == nil || !l.Since.After(*u.Since))
+			return under(strings.ToLower(l.Path), goes) && (l.Rested || !u.Rested) && (u.Since == nil || !l.Since.After(*u.Since))
 		}) {
 			if c.unsure {
 				return 0, errUnsure
