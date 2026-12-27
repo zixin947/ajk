@@ -80,9 +80,9 @@ function row(u, picked, dotted) {
 }
 const dot = () => h("i", { class: "dot", vars: { "--k": "var(--ink-3)" }, title: t("left.title") });
 
-// What a box for several of them ticks. What was recorded cannot be had again, so
-// each of those is ticked by itself.
-const together = (list) => list.filter((u) => !once(u));
+// What a box for several of them ticks: that of which another copy stays, and no
+// more. The rest was guessed, so each of it is ticked by itself.
+const together = (list) => list.filter((u) => u.why !== "left");
 
 const note = () => h("p", { class: "left-note" }, t("left.note"));
 
