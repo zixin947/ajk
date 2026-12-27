@@ -170,7 +170,7 @@ func TestDshPacked(t *testing.T) {
 		j.ask(strings.Repeat("再说一句别的。", 50))
 		return j, packed(t, j.lines)
 	}
-	look := func(j *job, b []byte) ([]string, error) {
+	look := func(j *job, b []byte, cut bool) ([]string, error) {
 		path := filepath.Join(t.TempDir(), "session.v4.jsonl.zstd")
 		if err := os.WriteFile(path, b, 0600); err != nil {
 			t.Fatal(err)
@@ -180,6 +180,9 @@ func TestDshPacked(t *testing.T) {
 			t.Fatal(err)
 		}
 		v.now = v.now.Add(old)
+		if got := len(v.Foreign(j.root)) > 0; got != cut {
+			t.Error("cut short:", got)
+		}
 		leaves, err := v.Find(context.Background(), j.root, nil)
 		var out []string
 		for _, l := range leaves {
@@ -200,7 +203,7 @@ func TestDshPacked(t *testing.T) {
 		"damaged at the head": {false, func(b []byte) []byte { return append([]byte("\x28\xb5\x2f\xfdno"), b[6:]...) }, nil, true},
 	} {
 		j, b := make(c.keep)
-		got, err := look(j, c.cut(b))
+		got, err := look(j, c.cut(b), strings.HasPrefix(name, "no end"))
 		if !slices.Equal(got, c.want) || (err != nil) != c.deaf {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
@@ -221,7 +224,7 @@ func TestDshOfAnotherFormat(t *testing.T) {
 		if err := os.WriteFile(path, []byte(string(head)+"\n"+string(said)+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		return Session{Path: path, Agent: "dsh", Folder: j.root}
+		return Session{Path: path, Agent: "dsh"} // only the session says where
 	}
 	for version, known := range map[int]bool{dshFormat: true, dshFormat + 1: false, 0: false} {
 		v, err := Look(context.Background(), []string{j.root}, append(j.sessions(), other(version)))

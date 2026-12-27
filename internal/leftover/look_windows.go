@@ -26,7 +26,8 @@ type view struct {
 	foreign []stranger
 }
 
-// stranger is a session of an agent whose format nobody here knows.
+// stranger is a session of an agent whose format nobody here knows, or whose end
+// is missing.
 type stranger struct{ agent, home string }
 
 // unheard is a session that could not be read to the end.
@@ -213,7 +214,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		// little about it: not what was handed over there, nor what is in use.
 		about := map[*tree]bool{}
 		home := spelled(strings.TrimPrefix(cmp.Or(sessions[i].Folder, t.home), `\\?\`))
-		if t.err == errForeign {
+		if t.err == errForeign || t.err == nil && t.cut {
 			v.foreign = append(v.foreign, stranger{sessions[i].Agent, home})
 		} else if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
 			if home == "/" {

@@ -52,7 +52,7 @@ type node struct {
 	runs   bool             // that is a program somebody can start
 	shown  []span           // turns of an agent that named this folder at the end
 	uses   []use            // when somebody used it
-	keys   int              // keys and databases, which may be the only ones
+	keys   int              // keys, databases and trained models, which may be the only ones
 	gifts  []span           // when one named it, or a film in here, and not as what a film was made of
 }
 

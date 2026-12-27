@@ -62,7 +62,7 @@ func (v *View) Deaf(root string) error {
 }
 
 // Foreign lists the agents that worked in a project and whose sessions are in a
-// format nobody here knows.
+// format nobody here knows, or cut short. They may say that something is to stay.
 func (v *View) Foreign(root string) (out []string) {
 	for _, s := range v.v.foreign {
 		if s.home != "/" && Related(root, s.home) && !slices.Contains(out, s.agent) {

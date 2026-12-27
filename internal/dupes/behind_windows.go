@@ -67,10 +67,11 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		}
 		return leftover.Look(ctx, roots, sessions)
 	}
-	seen, err := look(ctx, items)
+	view, err := look(ctx, items)
 	if err != nil {
 		return nil, nil, err // what was not read may say that something is to stay
 	}
+	seen := &careful{View: view, o: o, items: items, left: map[string][]string{}}
 	var notes []string
 	var reports []*Report
 	var deaf error
@@ -93,11 +94,8 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		case err != nil:
 			notes = append(notes, fmt.Sprintf("没能检查这个项目: %s；%v", root, err))
 		default:
-			unheard := strangers(o, root, items, seen)
-			for _, u := range r.Units {
-				if u.Why == Left {
-					u.Unheard = unheard
-				}
+			if names := seen.left[root]; names != nil {
+				notes = append(notes, fmt.Sprintf("有 AI 的对话没读全，只列了有另一份的: %s；用过 %s", root, strings.Join(names, "、")))
 			}
 			reports = append(reports, r)
 		}
@@ -110,13 +108,38 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 	all.again = func(ctx context.Context) (_ Seen, err error) {
 		defer leftover.Caught(&err)
 		// New sessions count too, so they are looked for anew.
-		return look(ctx, scan.RunWithDiscovery(o.Home, o.Config, nil, true).Items)
+		now, o := scan.RunWithDiscovery(o.Home, o.Config, nil, true), o
+		view, err := look(ctx, now.Items)
+		if err != nil {
+			return nil, err
+		}
+		o.Worked = Worked(now.Found)
+		return &careful{View: view, o: o, items: now.Items, left: map[string][]string{}}, nil
 	}
 	return all, large, nil
 }
 
+// careful lists no leftovers where an agent worked that was not heard to the end.
+// It may have been told to keep them. Of a copy another one stays.
+type careful struct {
+	*leftover.View
+	o     Options
+	items []scan.Item
+	left  map[string][]string // the projects that lost something by it, and to whom
+}
+
+func (c *careful) Find(ctx context.Context, root string, skip func(path string) bool) ([]leftover.Leaf, error) {
+	leaves, err := c.View.Find(ctx, root, skip)
+	if len(leaves) > 0 {
+		if names := strangers(c.o, root, c.items, c.View); len(names) > 0 {
+			c.left[root], leaves = names, nil
+		}
+	}
+	return leaves, err
+}
+
 // strangers are the agents that worked in a project and that nobody here can
-// hear. T3 runs others, which keep what was said there.
+// hear, or not to the end. T3 runs others, which keep what was said there.
 func strangers(o Options, root string, items []scan.Item, seen *leftover.View) []string {
 	out := seen.Foreign(root)
 	add := func(folder string, names ...string) {

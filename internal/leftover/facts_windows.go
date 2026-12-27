@@ -181,8 +181,8 @@ func (s *scene) trace() {
 		// nothing fetched is somebody's own.
 		pinned := pinning(n.name) && !library(n)
 		alien := n.bytes > 0 && !byItself(n.name) && (!f.made || n.write > n.born+slack && !working(n.write) || f.brought || n.older(f.by))
-		// What nothing fetched may be the only one. A browser has some of its own.
-		key := !byItself(n.name) && n.ages == 0 && (check.Entry(n.name, true) != "" || check.DatabaseName(n.name) != "") && !library(n) && !n.browsed()
+		// It may be the only one, whatever brought it. A browser has some of its own.
+		key := !byItself(n.name) && (check.Entry(n.name, true) != "" || check.DatabaseName(n.name) != "" || check.Costly(n.name) || strings.HasSuffix(strings.ToLower(n.name), "model.bin")) && !library(n) && !n.browsed()
 		for d := n; d != nil; d = d.parent {
 			if key {
 				d.keys++

@@ -123,9 +123,6 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 			why = append(why, "最后用到 "+u.Since.Local().Format("2006-01-02"))
 		}
 		fmt.Fprintf(out, "  %s\n", strings.Join(why, "，"))
-		if len(u.Unheard) > 0 {
-			fmt.Fprintf(out, "  这里也用过 %s，那边的对话没看\n", strings.Join(u.Unheard, "、"))
-		}
 	}
 	if len(r.Units) == 0 {
 		fmt.Fprintln(out, "没有发现 AI 干完活留下的东西")

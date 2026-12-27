@@ -53,10 +53,6 @@ type Unit struct {
 	Days   int        `json:"days"`
 	Rested bool       `json:"rested"`
 
-	// Agents that worked on the project too, and whose conversations nobody here can
-	// read. They may say that it is to stay.
-	Unheard []string `json:"unheard,omitempty"`
-
 	f            *finder
 	low, keepLow string
 	pairs        []pair

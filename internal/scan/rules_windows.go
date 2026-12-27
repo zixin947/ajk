@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 func init() {
@@ -100,16 +102,9 @@ func windowsOwnership(ctx context.Context, i Item) (notice, block string, known 
 			notice = looseOutput
 		}
 		return notice, unlisted(i.Path), true
-	case "dist":
-		block = ownSource(ctx, i.Path)
-		return "", block, block != ""
 	case "build":
-		if marker(parent, "build.gradle") {
+		if marker(parent, "build.gradle") || marker(parent, "package.json") {
 			return "", "", false
-		}
-		if marker(parent, "package.json") {
-			block = ownSource(ctx, i.Path)
-			return "", block, block != ""
 		}
 		if marker(parent, "build.gradle.kts") {
 			return "", "", true
@@ -120,51 +115,12 @@ func windowsOwnership(ctx context.Context, i Item) (notice, block string, known 
 	return "", "", false
 }
 
-// ownSource says that a folder git does not ignore holds source files, which no
-// bundler writes. What git ignores is taken for the work of one.
-func ownSource(ctx context.Context, path string) string {
-	found := false
-	err := filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil {
-			err = ctx.Err()
-		}
-		if err != nil || d.IsDir() {
-			return err
-		}
-		switch name := strings.ToLower(d.Name()); filepath.Ext(name) {
-		case ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".jsx":
-			if !strings.HasSuffix(name, ".d.ts") {
-				found = true
-				return fs.SkipAll
-			}
-		}
-		return nil
-	})
-	switch {
-	case err != nil:
-		return "产物依据已变化"
-	case !found:
-		return ""
-	}
-	if _, ignored := gitIgnores(path); ignored {
-		return ""
-	}
-	return "含源码文件"
-}
-
-// windowsEntry looks for data and models in what a build wrote. They may have
-// taken days to make, or a long download.
+// windowsEntry looks for data and models in what a build wrote. A package in an
+// environment of tox brings its own, and .pth files are how Python finds some of
+// them.
 func windowsEntry(i *Item, path string) string {
-	if !i.Kind.BuildLike() {
-		return ""
-	}
-	switch ext := strings.ToLower(filepath.Ext(path)); ext {
-	case ".duckdb", ".safetensors", ".gguf", ".ckpt", ".pt", ".pth", ".onnx":
-		// A package in an environment of tox brings its own, and .pth files are
-		// how Python finds some of them.
-		if !strings.Contains(strings.ToLower(path), `\site-packages\`) {
-			return "含数据或模型文件"
-		}
+	if i.Kind.BuildLike() && check.Costly(path) && !strings.Contains(strings.ToLower(path), `\site-packages\`) {
+		return "含数据或模型文件"
 	}
 	return ""
 }

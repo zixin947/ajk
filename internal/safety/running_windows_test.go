@@ -34,7 +34,13 @@ func place(t *testing.T, from, to string) string {
 // start runs a copy of ping, which waits, and gives back how to end it.
 func start(t *testing.T, exe string) (stop func()) {
 	t.Helper()
+	return startIn(t, exe, "")
+}
+
+func startIn(t *testing.T, exe, dir string) (stop func()) {
+	t.Helper()
 	c := exec.Command(exe, "-n", "60", "127.0.0.1")
+	c.Dir = dir
 	must(t, c.Start())
 	over := false
 	stop = func() {
@@ -108,6 +114,35 @@ func TestWindowsRunningProgram(t *testing.T) {
 	if _, err := os.Lstat(item.Path); !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
+}
+
+// A server is started from elsewhere and works in the project. What it serves is
+// not ticked, and what it stands in may not go.
+func TestWindowsWorksInProject(t *testing.T) {
+	p, _, _, find := project(t)
+	item := find()
+	look := func(where string, busy bool, said string) {
+		t.Helper()
+		ins := NewInspector(t.Context(), p)
+		if got := ins.ProjectBusy(item); got != busy {
+			t.Errorf("%s: busy %v", where, got)
+		}
+		if got := ins.Inspect(t.Context(), item); got != said {
+			t.Errorf("%s: %q", where, got)
+		}
+	}
+	root := filepath.Dir(item.Path)
+	look("nobody", false, "")
+	for dir, said := range map[string]string{root: "", strings.ToUpper(root): "", item.Path: "正被占用", filepath.Join(item.Path, "esbuild"): "正被占用"} {
+		stop := startIn(t, "ping.exe", dir)
+		look(dir, true, said)
+		stop()
+	}
+	stop := startIn(t, "ping.exe", filepath.Dir(root))
+	look("the folder above", false, "")
+	stop()
+	t.Chdir(root)
+	look("AJK itself", false, "")
 }
 
 // A library is loaded by a program that lies elsewhere, so no list of programs
@@ -212,5 +247,100 @@ func TestWindowsLoadedInWorktree(t *testing.T) {
 		t.Fatal("files left:", got, "of", before)
 	}
 	must(t, windows.FreeLibrary(h))
+	removed(t, p, item)
+}
+
+// What is read-only may not be written to by anybody, running or not.
+func TestWindowsLoadedReadOnly(t *testing.T) {
+	for _, name := range []string{"native.node", "native.dll", "native.bin"} {
+		p, _, exe, find := project(t)
+		dll := place(t, "version.dll", filepath.Join(filepath.Dir(exe), name))
+		must(t, os.Chmod(dll, 0400))
+		must(t, os.Chmod(exe, 0400))
+		t.Cleanup(func() { _, _ = os.Chmod(dll, 0600), os.Chmod(exe, 0600) })
+		item := find()
+		before := count(t, item.Path)
+		h, err := windows.LoadLibrary(dll)
+		must(t, err)
+		reject(t, p, item, `正被占用 "esbuild\bin\`+name)
+		must(t, windows.FreeLibrary(h))
+		stop := start(t, exe)
+		if file, err := check.Running(t.Context(), item.Path); file != exe || err != nil {
+			t.Error(file, err)
+		}
+		if got := count(t, item.Path); got != before {
+			t.Fatal("files left:", got, "of", before)
+		}
+		stop()
+		if got := p.Delete(t.Context(), item); got.Error != "" {
+			t.Fatal(got.Error)
+		}
+	}
+}
+
+// The same with a second name, and with a path most programs cannot use.
+func TestWindowsReadOnlyElsewhere(t *testing.T) {
+	dir := t.TempDir()
+	deep := filepath.Join(dir, "in", strings.Repeat("d", 120), strings.Repeat("e", 120))
+	must(t, os.MkdirAll(deep, 0700))
+	dll := place(t, "version.dll", filepath.Join(dir, "store", "a.dll"))
+	must(t, os.Link(dll, filepath.Join(dir, "in", "a.dll")))
+	b, err := os.ReadFile(dll)
+	must(t, err)
+	far := filepath.Join(deep, "b.dll")
+	must(t, os.WriteFile(far, b, 0400))
+	must(t, os.Chmod(dll, 0400))
+	t.Cleanup(func() { _, _ = os.Chmod(dll, 0600), os.Chmod(far, 0600) })
+	h, err := windows.LoadLibrary(dll)
+	must(t, err)
+	defer windows.FreeLibrary(h)
+	look := func(want string) {
+		t.Helper()
+		if file, err := check.Running(t.Context(), filepath.Join(dir, "in")); file != want || err != nil {
+			t.Fatal(file, err)
+		}
+	}
+	look("")
+	k, err := windows.LoadLibrary(`\\?\` + far)
+	must(t, err)
+	look(far)
+	must(t, windows.FreeLibrary(k))
+	look("")
+}
+
+// git would delete the files up to the one that is open, or all of them when a
+// terminal stands in a folder. Delete tries a rename first, which tells of both.
+// What is opened after that is noticed right before git starts.
+func TestWindowsWorktreeInUse(t *testing.T) {
+	p, wt, _ := tree(t, "[core]\nautocrlf = false\n")
+	sub := filepath.Join(wt, "node_modules", "native")
+	file := filepath.Join(sub, "index.js")
+	write(t, file, "x")
+	item := listed(t, p, wt)
+	if item.Protected != "" {
+		t.Fatal(item.Protected)
+	}
+	before := count(t, wt)
+	hold := func(path string) func() {
+		name, err := windows.UTF16PtrFromString(path)
+		must(t, err)
+		h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+		must(t, err)
+		return func() { must(t, windows.CloseHandle(h)) }
+	}
+	for _, path := range []string{file, sub, wt} { // a folder is held like this by who works in it
+		release := hold(path)
+		if got, err := check.InUse(t.Context(), wt); got != path || err != nil {
+			t.Error(got, err)
+		}
+		reject(t, p, item, "可能被占用")
+		if err := scan.RemoveWorktree(t.Context(), p.Home, item, nil); err == nil || !strings.Contains(err.Error(), "正被占用 \""+path+"\"") {
+			t.Error(path, err)
+		}
+		if got := count(t, wt); got != before {
+			t.Fatal("files left:", got, "of", before)
+		}
+		release()
+	}
 	removed(t, p, item)
 }

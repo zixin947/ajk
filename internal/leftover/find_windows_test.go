@@ -502,3 +502,42 @@ func TestAnUnreadableSessionIsCounted(t *testing.T) {
 		t.Errorf("deaf %v, %v", v.Deaf(j.root), err)
 	}
 }
+
+// A key, a database or a trained model may be the only one, also when it came out
+// of an archive and is older than its place here. Another thing was made last, so
+// that alone does not keep the folder.
+func TestWhatMayBeTheOnlyOne(t *testing.T) {
+	scene := func(t *testing.T, name string, old bool) []Leaf {
+		j := newJob(t, "claudecode")
+		start := time.Now().Add(-9 * 24 * time.Hour)
+		j.began, j.lines = start, nil
+		j.ask("做一个片头")
+		j.run(`Expand-Archive D:/x/pack.zip temp/p && python make.py --out 成片/a.mp4`)
+		for _, f := range []struct {
+			name string
+			size int64
+		}{{`temp\p\core.dll`, 60e6}, {`temp\p\` + name, 50e3}} {
+			p := filepath.Join(j.root, f.name)
+			testenv.Aged(t, p, f.size, start.Add(5*time.Second))
+			if was := start.Add(-300 * 24 * time.Hour); old {
+				if err := os.Chtimes(p, was, was); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		testenv.Aged(t, filepath.Join(j.root, `成片\a.mp4`), 30e6, start.Add(12*time.Second))
+		j.end("好了，在 成片/a.mp4。")
+		return j.find(0, nil)
+	}
+	for name, stays := range map[string]bool{
+		"prod.pem": true, ".env": true, "vault.kdbx": true, "users.sqlite": true, "events.duckdb": true,
+		"lora.safetensors": true, "q4.GGUF": true, "last.ckpt": true, "best.pt": true, "net.pth": true, "a.onnx": true, "pytorch_model.bin": true,
+		"read.txt": false, "Thumbs.db": false, `Lib\site-packages\paths.pth`: false, `node_modules\a\test.pem`: false,
+	} {
+		for _, old := range []bool{false, true} {
+			if got := scene(t, name, old); (len(got) == 0) != stays {
+				t.Errorf("%s, old %v: %+v", name, old, got)
+			}
+		}
+	}
+}

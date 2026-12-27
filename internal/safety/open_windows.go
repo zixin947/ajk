@@ -5,15 +5,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/zixin947/ajk/internal/safety/check"
 )
 
-// openPaths lists where programs run from. Those of the system and of other users
-// cannot be asked, and are no reason to stop: files that are open elsewhere make
-// the rename fail, and inUse looks at the rest right before it.
+// openPaths lists where programs run from and the folders they work in, as a
+// server does that lies elsewhere. Those of the system and of other users cannot
+// be asked, and are no reason to stop: files that are open elsewhere make the
+// rename fail, and inUse looks at the rest right before it.
 func openPaths(ctx context.Context) (map[string]bool, int, error) {
 	ids := make([]uint32, 1024)
 	for {
@@ -33,20 +35,21 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 		if ctx.Err() != nil {
 			return nil, 0, ctx.Err()
 		}
-		path := image(id)
 		self := id == uint32(os.Getpid())
-		if path == "" || seen[path] && !self {
-			continue
-		}
-		seen[path] = true
-		// The scan has every name as the disk spells it.
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			path = real
-		}
-		if self {
-			mark(own, path)
-		} else {
-			mark(paths, path)
+		for _, path := range []string{image(id), workingDir(id)} {
+			if path == "" || seen[path] && !self {
+				continue
+			}
+			seen[path] = true
+			// The scan has every name as the disk spells it.
+			if real, err := filepath.EvalSymlinks(path); err == nil {
+				path = real
+			}
+			if self {
+				mark(own, path)
+			} else {
+				mark(paths, path)
+			}
 		}
 	}
 	return paths, 0, nil
@@ -65,6 +68,43 @@ func image(id uint32) string {
 		return ""
 	}
 	return windows.UTF16ToString(name[:size])
+}
+
+// workingDir is the folder a process works in, or "" if nobody may know. Windows
+// has no call for it, so it is read where the process keeps it.
+func workingDir(id uint32) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_VM_READ, false, id)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	// Addresses in there mean nothing here, so they are numbers and no pointers.
+	var info [6]uintptr // PROCESS_BASIC_INFORMATION
+	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), nil) != nil {
+		return ""
+	}
+	var params uintptr
+	if !peek(h, info[1]+unsafe.Offsetof(windows.PEB{}.ProcessParameters), &params, unsafe.Sizeof(params)) {
+		return ""
+	}
+	var name struct { // NTUnicodeString
+		length, _ uint16
+		buffer    uintptr
+	}
+	if !peek(h, params+unsafe.Offsetof(windows.RTL_USER_PROCESS_PARAMETERS{}.CurrentDirectory), &name, unsafe.Sizeof(name)) || name.length < 2 {
+		return ""
+	}
+	path := make([]uint16, name.length/2)
+	if !peek(h, name.buffer, &path[0], uintptr(len(path))*2) {
+		return ""
+	}
+	return windows.UTF16ToString(path)
+}
+
+// peek copies size bytes of another process to where to points.
+func peek[T any](h windows.Handle, at uintptr, to *T, size uintptr) bool {
+	var n uintptr
+	return windows.ReadProcessMemory(h, at, (*byte)(unsafe.Pointer(to)), size, &n) == nil && n == size
 }
 
 func init() {

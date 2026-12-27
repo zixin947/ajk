@@ -123,6 +123,7 @@ type talk struct {
 	words       []remark  // what was said of films
 	gifts       []showing // the same and films, unless they are what the work was made of
 	home        string    // the first folder it worked in
+	cut         bool      // the end is missing, and nobody knows what was said there
 	err         error
 }
 
@@ -217,8 +218,8 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 			return t
 		}
 		line, long = line[:0], false
-		// One that is packed as it is written may end in the middle, as a line may.
-		if e == io.EOF || e == io.ErrUnexpectedEOF && s.Agent == "dsh" {
+		// One that is packed as it is written may end in the middle.
+		if t.cut = e == io.ErrUnexpectedEOF && s.Agent == "dsh"; t.cut || e == io.EOF {
 			break
 		}
 		if e != nil {

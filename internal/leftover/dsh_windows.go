@@ -72,12 +72,12 @@ func (h *hearer) dsh(line []byte) bool {
 	d := e.Data
 	switch e.Type {
 	case "session":
+		if e.Cwd != "" {
+			h.cwd = e.Cwd
+		}
 		if e.Version != dshFormat {
 			h.t.err = errForeign
 			return true
-		}
-		if e.Cwd != "" {
-			h.cwd = e.Cwd
 		}
 		h.person = h.person && e.Origin != "subagent"
 	case "turn/start":

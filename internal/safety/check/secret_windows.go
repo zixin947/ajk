@@ -22,3 +22,13 @@ func init() {
 		return false
 	}
 }
+
+// Costly says that a file is a database or a model that may have taken days to
+// make, or a long download.
+func Costly(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".duckdb", ".safetensors", ".gguf", ".ckpt", ".pt", ".pth", ".onnx":
+		return true
+	}
+	return false
+}
