@@ -55,6 +55,7 @@ func cachedV(t *testing.T) (*api, string, object) {
 	mustV(t, e)
 	cfg, e := paths.ReadConfig()
 	mustV(t, e)
+	testenv.Remember(t, "fixture", d)
 	r := scan.Run(h, cfg, nil)
 	if len(r.Items) != 1 || !r.Items[0].DefaultSelected {
 		t.Fatal(r)
@@ -407,6 +408,7 @@ func TestLooseReview(t *testing.T) {
 			mustV(t, e)
 			c, e := paths.ReadConfig()
 			mustV(t, e)
+			testenv.Remember(t, "fixture", d)
 			r := scan.Run(h, c, nil)
 			i := r.Items[0]
 			if !i.DefaultSelected {

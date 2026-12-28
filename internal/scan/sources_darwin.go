@@ -34,6 +34,7 @@ type sources struct {
 
 func init() {
 	extraRoots = moreRoots
+	platformDefaults = macDefaults
 	skipSDK = sdk
 }
 func personalName(home, p string) string {
@@ -148,36 +149,33 @@ func moreRoots(s *scanner, home string, c appdir.Config, candidates map[string][
 	}
 	paths, err := appdir.Resolve()
 	if err == nil {
-		var prior []remembered
-		if b, e := os.ReadFile(filepath.Join(paths.State, "projects.json")); e == nil && json.Unmarshal(b, &prior) == nil && len(prior) <= 4096 {
-			for _, r := range prior {
-				k := r.Path + "\x00" + r.Source
-				if _, ok := x.memory[k]; ok || !contains(home, r.Path) || !filepath.IsAbs(r.Path) {
-					continue
-				}
-				editor := strings.HasPrefix(r.Source, "editor:")
-				active := editor || slices.ContainsFunc(s.plugins, func(p agent.Plugin) bool { return p.ID == r.Source })
-				if !active || !x.enabled && personalName(home, r.Path) != "" {
-					if active {
-						x.skipped[r.Path] = true
-					}
-					x.memory[k] = r
-					continue
-				}
-				if !x.allowed(r.Path) {
-					if now.Sub(r.Seen) < 180*24*time.Hour {
-						x.memory[k] = r
-					}
-					continue
+		for _, r := range priorProjects(paths) {
+			k := r.Path + "\x00" + r.Source
+			if _, ok := x.memory[k]; ok || !contains(home, r.Path) || !filepath.IsAbs(r.Path) {
+				continue
+			}
+			editor := strings.HasPrefix(r.Source, "editor:")
+			active := editor || slices.ContainsFunc(s.plugins, func(p agent.Plugin) bool { return p.ID == r.Source })
+			if !active || !x.enabled && personalName(home, r.Path) != "" {
+				if active {
+					x.skipped[r.Path] = true
 				}
 				x.memory[k] = r
-				if editor && !evidenceDir(r.Path, false) {
-					continue
+				continue
+			}
+			if !x.allowed(r.Path) {
+				if now.Sub(r.Seen) < 180*24*time.Hour {
+					x.memory[k] = r
 				}
-				add(r.Path, "以前见过", false)
-				if !editor && candidates[Spelled(r.Path)] != nil {
-					s.projects[Spelled(r.Path)] = addSource(s.projects[Spelled(r.Path)], r.Source)
-				}
+				continue
+			}
+			x.memory[k] = r
+			if editor && !evidenceDir(r.Path, false) {
+				continue
+			}
+			add(r.Path, "以前见过", false)
+			if !editor && candidates[Spelled(r.Path)] != nil {
+				s.projects[Spelled(r.Path)] = addSource(s.projects[Spelled(r.Path)], r.Source)
 			}
 		}
 	}
@@ -248,19 +246,6 @@ func moreRoots(s *scanner, home string, c appdir.Config, candidates map[string][
 			}
 		}
 		return true
-	}
-	s.result.finishSources = func(r *Result) {
-		for j := range r.Items {
-			i := &r.Items[j]
-			if i.Kind != Worktree && !i.Kind.BuildLike() && i.Kind != Dependency {
-				continue
-			}
-			if s.newSource(i.Path) && i.Agent == "" && len(i.Project.Agents) == 0 {
-				i.NoRecord = true
-				i.DefaultSelected = false
-			}
-		}
-		r.Recount()
 	}
 	if err == nil {
 		s.result.persist = func() {

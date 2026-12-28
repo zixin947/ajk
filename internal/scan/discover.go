@@ -536,6 +536,12 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
 		}
 	}
+	// Read supplemental activity alongside existing Git and size jobs, but
+	// only apply it after both have finished computing the original defaults.
+	var restrict func()
+	if platformDefaults != nil {
+		restrict = platformDefaults(s, config, discover, len(roots) > 0, jobs)
+	}
 	var gitDone sync.WaitGroup
 	gitDone.Go(func() { jobs.RunContext(ctx, crew.Size()) })
 	if watch == nil {
@@ -582,6 +588,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if ctx.Err() != nil {
 		return Result{}
 	}
+	if restrict != nil {
+		restrict()
+	}
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -619,10 +628,6 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 
 	if applyOrigins != nil && sel == nil && len(roots) == 0 && ctx.Err() == nil {
 		applyOrigins(s)
-	}
-	if s.result.finishSources != nil {
-		s.result.finishSources(&s.result)
-		s.result.finishSources = nil
 	}
 	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
 		collectStorage(s)

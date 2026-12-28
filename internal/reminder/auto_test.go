@@ -55,6 +55,7 @@ func TestAutoCycle(t *testing.T) {
 					}
 					age(d)
 					age(src)
+					testenv.Remember(t, "fixture", root)
 					var selected []string
 					tickAt := func(at time.Time) *Auto {
 						var event *Auto

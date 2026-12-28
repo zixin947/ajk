@@ -37,6 +37,7 @@ func setupClean(t *testing.T) fixture {
 	mustClean(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	old := time.Now().Add(-240 * time.Hour)
 	mustClean(t, os.Chtimes(filepath.Join(root, "package.json"), old, old))
+	testenv.Remember(t, "fixture", root)
 	return fixture{t, root, paths}
 }
 

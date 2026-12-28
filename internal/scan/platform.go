@@ -4,12 +4,14 @@ import (
 	"context"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/crew"
 )
 
 // A platform may set these in its own files. nil keeps the shared behaviour.
 var (
-	extraRoots func(*scanner, string, appdir.Config, map[string][]string, func(string, string, bool))
-	skipSDK    = func(string) bool { return false }
+	platformDefaults func(*scanner, appdir.Config, bool, bool, *crew.Crew) func()
+	extraRoots       func(*scanner, string, appdir.Config, map[string][]string, func(string, string, bool))
+	skipSDK          = func(string) bool { return false }
 	// platformGit adds the options git needs here for a command run in dir.
 	platformGit func(ctx context.Context, dir string, args []string) []string
 	// platformWrites finds the files agents wrote, by path.

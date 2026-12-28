@@ -42,10 +42,12 @@ func init() {
 		p := agent.Plugin{ID: id, Private: []string{dir}, ProjectRoots: db, Records: records, DiscoverRecords: true}
 		switch id {
 		case "gemini":
+			p.Activity = geminiActivity
 			p.Storage = []agent.Storage{
 				{Kind: "other", Path: ".gemini/tmp", Note: "Gemini CLI 项目临时数据，包含会话记录"},
 			}
 		case "opencode":
+			p.Activity = openCodeActivity
 			p.Private = append(p.Private, ".cache/opencode")
 			p.Storage = []agent.Storage{
 				{Kind: "snapshot", Path: ".local/share/opencode/snapshot", Note: "OpenCode 文件快照"},
@@ -55,7 +57,10 @@ func init() {
 			p.HomeRelative = "orca/workspaces"
 		case "devin":
 			p.Private = append(p.Private, ".devin")
+		case "copilot":
+			p.Activity = copilotActivity
 		case "workbuddy":
+			p.Activity = workBuddyActivity
 			p.Private = append(p.Private, ".workbuddy-ai")
 		}
 		agent.Register(p)

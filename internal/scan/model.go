@@ -127,7 +127,6 @@ func (r Result) Remember() {
 
 type Result struct {
 	persist          func()
-	finishSources    func(*Result)
 	Skipped          int      `json:"-"`
 	Denied           []string `json:"-"`
 	Unread           []string `json:"-"`

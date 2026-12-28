@@ -1,6 +1,7 @@
 package reminder
 
 import (
+	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"time"
 )
+
+func init() { agent.Register(agent.Plugin{ID: "fixture"}) }
 
 func TestLooseAuto(t *testing.T) {
 	h := testenv.Home(t)
@@ -59,6 +62,7 @@ func TestUnrelatedPythonManifest(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
+	testenv.Remember(t, "fixture", filepath.Join(d, "api"))
 	r := scan.Run(h, appdir.Config{}, nil)
 	if len(r.Items) != 2 {
 		t.Fatal(r.Items)
@@ -71,6 +75,34 @@ func TestUnrelatedPythonManifest(t *testing.T) {
 			}
 		} else if i.Restore != "listed" || i.RestoreDir != dir || !i.DefaultSelected {
 			t.Fatal(i)
+		}
+	}
+}
+
+func TestNoAgentAuto(t *testing.T) {
+	h := testenv.Home(t)
+	dir := filepath.Join(h, "code/demo")
+	out := filepath.Join(dir, ".next")
+	if e := os.MkdirAll(out, 0700); e != nil {
+		t.Fatal(e)
+	}
+	manifest := filepath.Join(dir, "package.json")
+	if e := os.WriteFile(manifest, []byte("{}"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	old := time.Now().Add(-60 * 24 * time.Hour)
+	for _, file := range []string{out, manifest} {
+		if e := os.Chtimes(file, old, old); e != nil {
+			t.Fatal(e)
+		}
+	}
+	for _, recorded := range []bool{false, true} {
+		if recorded {
+			testenv.Remember(t, "fixture", dir)
+		}
+		r := scan.Run(h, appdir.Config{}, nil)
+		if len(r.Items) != 1 || eligible(r.Items[0], time.Now(), 14) != recorded {
+			t.Fatal(recorded, r.Items)
 		}
 	}
 }

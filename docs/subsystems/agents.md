@@ -67,7 +67,19 @@
 | StepCode | .stepcode/agent/sessions 下 Pi 格式 JSONL 的 cwd | stepcode.go |
 | CatPaw | .sankuai/CatPawAI/sqliteDB/globalCache.sqlite 的 t_conversations.workspace_id | catpaw.go |
 
-新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 8 行、1 MiB。只读 SQLite 使用 immutable，最多 2048 行、1 MiB，可能未看到 WAL 内尚未合并的更新。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 64 行、1 MiB。只读 SQLite 使用 immutable，最多 2048 行、1 MiB，可能未看到 WAL 内尚未合并的更新。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+
+### macOS 仅用于取消预选的活动
+
+已有的 `projects.json` 保留上次见过的 Agent 与项目路径。会话过期后，仍存在且通过原来源检查的项目可沿用这份记录。显式指定根也只匹配扫描实际到达的项目，不能从记忆中追加根。禁用的 Agent 和编辑器不提供预选依据。
+
+以下线索只在项目发现、归组结束后用于核对活动。它们不增加项目、扫描范围、安装者、清理权限或持久化的项目来源。只在原本满足条件时保留预选。每个补充来源限时 3 秒，文件来源最多 20,000 个条目和 2,048 个文件头。
+
+- OpenCode 只读查询 `session.directory` 和各项目的 `time_updated`（[毫秒时间样本](https://github.com/anomalyco/opencode/issues/25392)）。缺时间列、单位未知或同一项目混有异常时间时该项目不预选。非空预写日志可能包含主库中没有的项目，无法可靠判断时取消本轮产物预选。
+- Copilot 补读[启动事件](https://github.com/github/copilot-cli/issues/2000)的 `data.context.cwd`，与旧字段冲突则双方都不预选。WorkBuddy 另外检查两个已登记 projects 路径下子目录的 JSONL。
+- Gemini 只用 [项目标记](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/projectRegistry.ts) `.project_root` 关联同项目 chats 内会话的修改时间。没有标记的旧哈希不能反推目录。
+
+无法归属的读取失败或截断会提示并取消本轮产物预选。会话文件仍然只报告占用。
 
 ## Windows 项目来源
 

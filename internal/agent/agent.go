@@ -1,8 +1,16 @@
 package agent
 
-import "slices"
+import (
+	"context"
+	"regexp"
+	"slices"
+	"time"
+)
 
 const UUID = `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`
+
+// DeniedRecord filters private filenames before any session reader opens them.
+var DeniedRecord = regexp.MustCompile(`(?i)(auth|credential|config|setting|secret|token|passwd|password|keychain|login|cookie|\.env)`)
 
 type Record struct {
 	Session bool
@@ -16,6 +24,9 @@ type Storage struct {
 	ProjectLogPrefix string
 }
 type Plugin struct {
+	// Activity can veto a default, never discover roots or grant cleanup rights.
+	// Zero times mean unknown activity for that directory.
+	Activity        func(context.Context, string) (map[string]time.Time, error)
 	Storage         []Storage
 	Private         []string
 	DiscoverRecords bool

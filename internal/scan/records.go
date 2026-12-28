@@ -15,7 +15,7 @@ import (
 	"github.com/zixin947/ajk/internal/agent"
 )
 
-var deniedRecord = regexp.MustCompile(`(?i)(auth|credential|config|setting|secret|token|passwd|password|keychain|login|cookie|\.env)`)
+var deniedRecord = agent.DeniedRecord
 
 func IsRecord(i Item) bool {
 	return i.Kind == AgentStorage || i.Kind == AgentLog || i.Kind == AgentSession
