@@ -1,6 +1,6 @@
-import { active, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
+import { active, blob, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
-import { t, fullName, listing, reason, sentences, toolName } from "./i18n.js";
+import { t, appOf, fullName, listing, reason, reopens, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
@@ -90,7 +90,7 @@ export function confirmClean(pick, from) {
       (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
-      way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache") && t("sheet.ownCaches")), size(total(own)), own, ""),
+      way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache" && !blob(i)) && t("sheet.ownCaches"), ...[["sheet.ownBlob", own.filter(blob)], ["sheet.ownReopen", own.filter((i) => blob(i) && reopens(i))]].map(([key, some]) => some.length > 0 && t(key, { app: listing([...new Set(some.map(appOf))]) }))), size(total(own)), own, ""),
       way(t("sheet.cargo"), sentences(t("sheet.cargoWhy"), alone && t("cargo.both")), size(total(cargo)), cargo, ""),
       way(t("sheet.xcode"), t("sheet.xcodeWhy"), size(total(xcode)), xcode, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")

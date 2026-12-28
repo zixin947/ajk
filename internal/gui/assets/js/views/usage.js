@@ -58,8 +58,8 @@ function trail(at) {
 }
 
 // ui.view and ui.window are what was chosen, ui.open the lines that are open. The
-// rest is how the page folds lines, writes sizes and opens folders.
-export function usageCard({ ui, query, folded, quietCard, said, reveal }) {
+// rest is how the page folds lines, writes sizes, opens folders and leads to a row.
+export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) {
   const all = usage(), agents = query ? agentsFor(query) : all.agents, panes = new Set();
   let lost = document.activeElement?.closest('.card[data-row="records"]') ? trail(document.activeElement) : []; // the card is made anew, and the keyboard may be on the old one
   onUsage((list) => { for (const p of [...panes]) if (p.list === list) p.draw(); });
@@ -172,7 +172,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal }) {
     const [name, why] = spot(r, agent), item = r.cacheItemId && store.state.result.items.find((i) => i.id === r.cacheItemId), it = item || { ...r, agent };
     return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path whole" }, line(place(r.path), r.files > 1 && files(r.files)))), r.revealId && reveal({ id: r.revealId }), num(r),
       h("div", { class: "words" }, r.kind !== "blob" ? h("p", { class: "say" }, why) : [h("p", { class: "say" }, blobNote(it)),
-        h("p", { class: "say" }, blobWhy(it))]));
+        h("p", { class: "say" }, blobWhy(it), item && [" ", h("button", { type: "button", class: "more", data: { keep: `seek ${item.id}` }, onclick: () => seek(item) }, t(it.blobState === "ready" ? "usage.toTick" : "usage.toRow"))])]));
   }
 
   // By project: whose sessions they are. What belongs to none, and what cannot be

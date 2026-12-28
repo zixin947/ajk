@@ -7,7 +7,7 @@ import { size, sizeParts, tilde } from "./format.js";
 import { KINDS } from "./model.js";
 import { common, outdated, team } from "./logos.js";
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const colour = (kind) => (KINDS.includes(kind) ? `var(--k-${kind})` : "var(--ink-3)");
 
 // Counts a number to its new value from whatever it shows now.

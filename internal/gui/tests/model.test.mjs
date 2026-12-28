@@ -70,6 +70,19 @@ test("nothing agents keep can be chosen, or is part of a total", () => {
   assert.deepEqual(model.totals(everything, chosen, model.index(everything)), model.totals(items, chosen, idx));
 });
 
+test("temporary files can only be picked by hand, and only once they are ready", () => {
+  const blob = { id: "b", kind: "agent-cache", agent: "cursor", storageKind: "blob", blobState: "ready", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", project: { root: "/Users/demo", name: "" }, size: { status: "complete", bytes: 5 }, deleteMode: "permanent", defaultSelected: true };
+  assert.equal(model.selectable(blob), true);
+  assert.equal(model.selection([blob], new Map()).size, 0, "whatever the backend would have ticked");
+  assert.deepEqual([...model.selection([blob], new Map([["b", true]]))], ["b"]);
+  for (const blobState of ["running", "busy", "unknown", "invalid", "protected", "unverified", "later", undefined]) assert.equal(model.selection([{ ...blob, blobState }], new Map([["b", true]])).size, 0, blobState);
+  assert.equal(model.selectable({ ...blob, protected: "Cursor 正在运行" }), false);
+  assert.equal(model.selectable({ ...blob, deleteMode: "report-only" }), false);
+  // Any other cache of a desktop app is as it was.
+  const { blobState, storageKind, ...cache } = blob;
+  assert.deepEqual([...model.selection([cache], new Map())], ["b"]);
+});
+
 test("a sum of what was only half measured says so", () => {
   const part = (bytes, status) => ({ bytes, status });
   assert.equal(model.measured([part(1, "complete"), part(0, "complete")]), "complete");
@@ -343,6 +356,7 @@ test("leftovers join their project, whatever the case of its path, or make one",
   assert.deepEqual(size[0].agents, ["codex"]);
   assert.deepEqual(model.sortGroups(make(), "idle", by).map((g) => g.name), ["Two!", "Held!", "One!", "new"], "what nobody knows the age of comes last");
 });
+
 
 test("either side of a pair knows what goes with it", () => {
   const [, archive, , folder, file] = deepResult().units;

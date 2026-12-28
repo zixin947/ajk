@@ -1,5 +1,5 @@
 import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
-import { t, agentName, cacheNote, fullName, itemName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
+import { t, agentName, appOf, blobWhy, cacheNote, fullName, itemName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
 import { store, rescan, send, busy } from "../store.js";
@@ -14,7 +14,7 @@ import { onOther, ticks } from "../menu.js";
 import { deepCard, check } from "./deep.js";
 import { left as rest, asUsual, choose, reset as restore, units, seek, retry, seeking } from "../left.js";
 import { leftCard, leftPart, matching, confirmLeft, free, goTo, picked, ready as settled, amount as weight } from "./left.js";
-import { scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
+import { calm, scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 import { usage, sync } from "../usage.js";
 import { usageCard } from "./usage.js";
 
@@ -290,7 +290,7 @@ export function cleanView() {
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
-      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
+      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === model.byDefault(i)) && (!bin.length || asUsual());
       const quiet = pristine && now.count + bin.length === 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(!pristine ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
       const { classList } = number.parentElement;
@@ -301,7 +301,7 @@ export function cleanView() {
         countFigure(number, unit, bytes, was ? { from: 0, ms: 220 } : handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
       }
       handoff = undefined;
-      why.textContent = quiet ? t("sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      why.textContent = quiet ? t(cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : "sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
       if (result.stale || store.state.scan.status === "running") {
         const p = store.state.scan;
         why.textContent = t("scan.refresh") + (p.total && p.phase !== "records" ? " · " + p.done + " / " + p.total : "");
@@ -326,11 +326,12 @@ export function cleanView() {
     const root = ui.by === "project" ? item.project.root : "", dir = item.restoreDir || root;
     const restore = item.restoreCommand && (dir === root ? t("list.restore", { cmd: item.restoreCommand }) : t("list.restoreIn", { cmd: item.restoreCommand, dir: root && model.within(root, dir) ? dir.slice(root.length + 1) : tilde(dir) }));
     const about = item.tool ? toolNote(item.tool) : cacheNote(item);
+    const temporary = model.blob(item) && h("span", { class: "why" }, can ? t("blob.care", { app: appOf(item) }) : blobWhy(item));
     const source = can && model.downloads(item) && model.unpacked(items), both = source && h("span", { class: "why" }, t("cargo.both"));
     const guard = () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {});
     const el = h("div", { class: "item" + (can ? "" : " still off"), data: { row: item.id }, oncontextmenu: other(item, can && guard), onclick: (e) => { if (!can || e.target.closest("button, input") || box.disabled || !ticks(e)) return; box.click(); } },
       can ? box : h("span", { class: "box none", "aria-hidden": "true" }), h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), both, !can && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), both, temporary, !can && !temporary && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": seeWord(), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
         can && h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: guard }, icon("shield", 15))),
@@ -558,8 +559,17 @@ export function cleanView() {
     }, rowsOf));
   }
 
+  // Leads from how much a cache takes to the row where it can be ticked.
+  function seekRow(item) {
+    ui.query = search.value = ""; ui.kind = "";
+    ui.open.add(ui.by + "own").add(`own ${item.agent}`);
+    draw();
+    const row = [...list.querySelectorAll("[data-row]")].find((r) => r.dataset.row === item.id);
+    row?.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
+    row?.querySelector("input:not(:disabled), button")?.focus({ preventScroll: true });
+  }
   // A newer backend on the Mac sums it up, and says more of it when asked.
-  const keepsCard = (query = ui.query) => (usage() ? usageCard({ ui, query, folded, quietCard, said, reveal }) : null);
+  const keepsCard = (query = ui.query) => (usage() ? usageCard({ ui, query, folded, quietCard, said, reveal, seek: seekRow }) : null);
 
   // What agents keep for themselves. It is here to be seen: how much each of them
   // takes, what that is, and where. AJK never deletes any of it.
@@ -686,7 +696,7 @@ export function cleanView() {
     later.textContent = !now.unknown.length ? "" : now.chosen || bin.length ? t("later.also", { names: names(now.unknown) }) : t("later.only");
     go.disabled = now.count + extra === 0; // what is picked is checked again first, however old the list is
     none.disabled = now.count + extra + bin.length === 0;
-    reset.disabled = !extra && (!settled() || asUsual()) && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
+    reset.disabled = !extra && (!settled() || asUsual()) && items.every((i) => !model.selectable(i) || chosen.has(i.id) === model.byDefault(i));
   }
 
   // Plays what the last answer says was cleaned, once each.

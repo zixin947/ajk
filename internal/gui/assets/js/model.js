@@ -38,7 +38,11 @@ export function kindOf(item) {
 // backend can tell. If anything it says is missing, the lock stands.
 export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
 export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
-export const selectable = (item) => !item.protected && !reportOnly(item);
+// Temporary files of a desktop app go for good, and the app must not be running.
+// So the backend has to say that they are ready, and only the user picks them.
+export const blob = (item) => item.storageKind === "blob";
+export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
+export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item);
 
 // Caches AJK deletes by itself. The others are cleared by their own tool.
 export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
@@ -286,7 +290,7 @@ export function selection(items, overrides) {
   const chosen = new Set();
   for (const item of items) {
     if (!selectable(item)) continue;
-    if (overrides.get(item.id) ?? item.defaultSelected) chosen.add(item.id);
+    if (overrides.get(item.id) ?? byDefault(item)) chosen.add(item.id);
   }
   return chosen;
 }
