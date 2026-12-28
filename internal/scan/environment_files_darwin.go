@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"bufio"
 	"context"
 	"encoding/csv"
 	"io"
@@ -27,7 +28,10 @@ type environmentFiles struct {
 	candidates    map[string]int64
 }
 
-func (v *environmentFiles) Entry(path string, d os.DirEntry) string {
+func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) string {
+	if inherited != "" {
+		return inherited
+	}
 	rel := strings.TrimPrefix(path, v.root+"/")
 	name := strings.ToLower(d.Name())
 	if d.IsDir() {
@@ -44,9 +48,7 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry) string {
 	if !d.Type().IsRegular() {
 		return ""
 	}
-	if reason := userState(name); reason != "" {
-		return reason
-	}
+	state := userState(name)
 	switch rel {
 	case "bin/activate", "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store":
 		return ""
@@ -58,9 +60,12 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry) string {
 		if check.DatabaseName(name) != "" {
 			return "虚拟环境含额外数据库"
 		}
-		return ""
+		if reason := check.Entry(name, true); reason != "" {
+			return reason
+		}
+		return state
 	}
-	candidate := strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || check.DatabaseName(name) != ""
+	candidate := state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || check.DatabaseName(name) != ""
 	switch filepath.Ext(name) {
 	case ".py", ".pyw", ".sh", ".js", ".rb", ".pl", ".bash", ".zsh", ".ps1", ".ipynb", ".pth":
 		candidate = true
@@ -107,7 +112,45 @@ func (v *environmentFiles) Finish(ctx context.Context) string {
 		}
 	}
 	if len(v.candidates) != 0 {
-		return "虚拟环境含清单外的脚本、密钥或数据库"
+		creator := environmentCreator(v.root)
+		for rel := range v.candidates {
+			if creator != "" && virtualenvBootstrap.MatchString(rel) {
+				continue
+			}
+			if creator == "virtualenv" && (rel == "bin/activate.xsh" || rel == "bin/deactivate.csh") {
+				continue
+			}
+			if reason := userState(strings.ToLower(filepath.Base(rel))); reason != "" {
+				return reason
+			}
+			return "虚拟环境含清单外的脚本、密钥或数据库"
+		}
+	}
+	return ""
+}
+
+// Only allow unrecorded bootstrap files in the precise locations used by
+// uv and virtualenv, with a creator marker from the environment itself.
+var virtualenvBootstrap = regexp.MustCompile(`^(bin/pydoc\.bat|lib(64)?/python[0-9]+\.[0-9]+/site-packages/_virtualenv\.(py|pth))$`)
+
+func environmentCreator(root string) string {
+	path := filepath.Join(root, "pyvenv.cfg")
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 64<<10 {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(io.LimitReader(f, 64<<10))
+	for scanner.Scan() {
+		k, v, ok := strings.Cut(scanner.Text(), "=")
+		k = strings.TrimSpace(k)
+		if ok && (k == "uv" || k == "virtualenv") && strings.TrimSpace(v) != "" {
+			return k
+		}
 	}
 	return ""
 }

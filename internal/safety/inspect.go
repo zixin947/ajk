@@ -275,17 +275,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
-		if personal != nil && path != item.Path {
-			if reason := personal.Entry(path, d); reason != "" {
-				return errors.New(reason)
-			}
-		}
 		if checkRoot && filepath.Dir(path) == item.Path {
 			if reason := item.RootFileReason(d); reason != "" {
 				return errors.New(reason)
 			}
 		}
-		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
+		if reason := item.ContentReason(path, d, personal); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {

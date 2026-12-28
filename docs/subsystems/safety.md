@@ -19,9 +19,10 @@
 
 依赖和测试产物在统计大小的同一次目录遍历中检查，完成后才计算默认选择。只读相关元数据，不启动工具或运行项目代码。命中一项就保护整个候选目录，并阻止从外层工作区一并移除。选择 ID、手动选择、默认选择和自动清理都复用保护结果。执行时重新检查，依赖和测试产物改名暂存后再查一次，失败时尝试无覆盖地改回原名。工作区交给 Git 前还会重新核对发现的内部依赖和测试产物。
 
-- 测试产物在各层识别数据库及旁文件。构建目录仍只查最外层数据库。不同构建系统可能自行生成数据库，尚无统一依据识别更深处的来源。
-- `node_modules` 检查各层的浏览器资料、会话、常见日志、登录状态、设置、环境文件、密钥和数据库。仅凭目录叫 test 或 fixtures 不放行。允许包内的测试/示例密钥、环境样本与示例库时，还要求所属包的普通 `package.json` 能读取、名称吻合且版本非空。浏览器、会话和登录状态信号优先。包名、清单与示例位置只能提供线索，无法证明内容从未改过。
-- Python 虚拟环境在原有外层结构检查之外，核对 bin、lib、lib64 内的脚本、环境文件、密钥和数据库。解释器和常规激活文件按名称辨认。用 [安装记录格式](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 读取 site-packages 下各 dist-info 的 RECORD。按相对路径和提供的大小核对，允许指到同一环境内的 bin。缺清单、未列出清单自身、无法解析、越出环境、有可编辑安装标记或候选文件归属不明时保护。单份限 8 MiB、不到 20 万行，合计限 64 MiB。清单可能无哈希，不将路径和大小核对当成内容完整性证明。
+- 测试产物在各层识别数据库及旁文件。只对 [.mypy_cache 的固定格式](https://github.com/python/mypy/blob/master/misc/convert-cache.py) 例外，允许版本号目录直接包含 cache.db、cache.数字.db 及其 SQLite 旁文件。构建目录仍只查最外层数据库。不同构建系统可能自行生成数据库，尚无统一依据识别更深处的来源。
+- `.tox` 和 `.nox` 子环境有普通 pyvenv.cfg 时，其 bin、lib、lib64 使用下述虚拟环境规则。识别 [tox 的编号调用日志](https://tox.wiki/en/stable/reference/config.html)、[Playwright 的散列名附件](https://github.com/microsoft/playwright/blob/main/packages/playwright/src/util.ts)、[Allure 的 UUID 日志附件](https://allurereport.org/docs/how-it-works-test-result-file/)和[报告内 32 位十六进制名称的日志附件](https://github.com/allure-framework/allure3/issues/171)，位置与格式都要匹配。pytest 的 nodeids 和 .NET 的 .diag 正常通过。任意配置的日志路径、无明确归属的数据库仍保护。
+- `node_modules` 检查各层的浏览器资料、会话、常见日志、登录状态、设置、环境文件、密钥和数据库。仅凭目录叫 test 或 fixtures 不放行。允许包内的测试/示例密钥、环境样本与示例库时，还要求所属包的普通 `package.json` 能读取、名称吻合且版本非空。有同样包清单依据时，包内通用 settings.json、history.json、session.json、config.toml、.log 不单凭名字拦截。顶层、无包依据的目录和已知个人资料路径仍保护。浏览器、JSONL 会话和登录状态信号优先。解包、复制或同步都会改变时间，不能按时间差证明是谁放入的。包名、清单与示例位置只能提供线索，无法证明内容从未改过。
+- Python 虚拟环境在原有外层结构检查之外，核对 bin、lib、lib64 内的脚本、设置、日志、环境文件、密钥和数据库。解释器和常规激活文件按名称辨认。先用安装清单核对候选，再检查建环境工具的文件。pyvenv.cfg 有 uv 或 virtualenv 标记时，允许 bin/pydoc.bat 和标准 site-packages 直属的 _virtualenv.py、_virtualenv.pth。virtualenv 还识别 bin/activate.xsh 和 bin/deactivate.csh。用 [安装记录格式](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 读取 site-packages 下各 dist-info 的 RECORD。按相对路径和提供的大小核对，允许指到同一环境内的 bin。缺清单、未列出清单自身、无法解析、越出环境、有可编辑安装标记或候选文件归属不明时保护。单份限 8 MiB、不到 20 万行，合计限 64 MiB。清单可能无哈希，不将路径和大小核对当成内容完整性证明。
 - 旧暂存目录按还原后的名称选择检查规则。新规则仅在 macOS 注册，Windows 和 Linux 保持原来的平台判断。
 
 测试产物还检查常见录像、auth.json 与 storageState 等登录状态文件名。删除前复查识别证据和内容。无法识别任意改名或压缩包内的敏感文件。

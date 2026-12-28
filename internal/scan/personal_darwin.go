@@ -31,7 +31,7 @@ func macPersonalFiles(i Item) PersonalFiles {
 		}
 	}
 	if i.Kind == TestOutput {
-		return testFiles{}
+		return &testFiles{root: i.Path, name: name}
 	}
 	if i.Kind != Dependency {
 		return nil
@@ -44,21 +44,6 @@ func macPersonalFiles(i Item) PersonalFiles {
 	}
 	return nil
 }
-
-type testFiles struct{}
-
-func (testFiles) Entry(_ string, d os.DirEntry) string {
-	if d.Type().IsRegular() {
-		if check.DatabaseName(d.Name()) != "" {
-			return "测试产物含数据库或旁文件"
-		}
-		if reason := userState(strings.ToLower(d.Name())); reason != "" {
-			return reason
-		}
-	}
-	return ""
-}
-func (testFiles) Finish(context.Context) string { return "" }
 
 func userState(name string) string {
 	switch name {
@@ -80,7 +65,10 @@ func userState(name string) string {
 type nodeFiles struct{ root string }
 
 func (nodeFiles) Finish(context.Context) string { return "" }
-func (n nodeFiles) Entry(path string, d os.DirEntry) string {
+func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
+	if inherited != "" {
+		return inherited
+	}
 	name := strings.ToLower(d.Name())
 	if d.IsDir() {
 		switch name {
@@ -92,6 +80,18 @@ func (n nodeFiles) Entry(path string, d os.DirEntry) string {
 		return ""
 	}
 	if reason := userState(name); reason != "" {
+		// Archive timestamps don't establish when a file was added. Only
+		// ambiguous names can be package content. Login and browser data win.
+		switch name {
+		case "settings.json", "history.json", "session.json", "config.toml":
+		default:
+			if !strings.HasSuffix(name, ".log") {
+				return reason
+			}
+		}
+		if nodePackage(n.root, strings.TrimPrefix(path, n.root+"/"), false) {
+			return ""
+		}
 		return reason
 	}
 	reason := check.Entry(name, true)
@@ -107,13 +107,13 @@ func (n nodeFiles) Entry(path string, d os.DirEntry) string {
 	if !strings.Contains(rel, "/") {
 		return reason
 	}
-	if nodeExample(n.root, rel) {
+	if nodePackage(n.root, rel, true) {
 		return ""
 	}
 	return reason
 }
 
-func nodeExample(root, rel string) bool {
+func nodePackage(root, rel string, requireExample bool) bool {
 	parts := strings.Split(rel, "/")
 	start := 0
 	for j, part := range parts[:len(parts)-1] {
@@ -125,7 +125,7 @@ func nodeExample(root, rel string) bool {
 	if strings.HasPrefix(parts[start], "@") {
 		end++
 	}
-	if end >= len(parts) {
+	if end >= len(parts) || strings.HasPrefix(parts[start], ".") {
 		return false
 	}
 	example := false
@@ -133,13 +133,13 @@ func nodeExample(root, rel string) bool {
 		switch strings.ToLower(part) {
 		case "test", "tests", "__tests__", "__fixtures__", "fixtures", "fixture", "example", "examples", "samples", "sample", "testdata", "spec":
 			example = true
-		case "user-data", "userdata", "profile", "profiles", "default", "sessions", "logs", "backups":
+		case "user-data", "userdata", "profile", "profiles", "default", "sessions", "logs", "backups", ".auth", ".claude", ".codex", ".gemini", ".copilot":
 			return false
 		}
 	}
 	base := strings.ToLower(parts[len(parts)-1])
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
-	if !example && stem != "test" && stem != "example" && stem != "sample" && stem != "demo" {
+	if requireExample && !example && stem != "test" && stem != "example" && stem != "sample" && stem != "demo" {
 		return false
 	}
 	pkg := filepath.Join(root, strings.Join(parts[:end], "/"))

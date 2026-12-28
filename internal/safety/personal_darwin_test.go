@@ -14,6 +14,10 @@ import (
 func TestLatePersonalFiles(t *testing.T) {
 	for _, tc := range []struct{ name, file, reason string }{
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
+		{"node_modules", "settings.json", "设置"},
+		{".tox", "py312/lib/mine.sqlite", "清单"},
+		{".nox", "unit/bin/mine.py", "清单"},
+		{".mypy_cache", "3.12/local.db", "数据库"},
 		{".venv", "bin/mine.py", "清单"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
 	} {
@@ -34,6 +38,20 @@ func TestLatePersonalFiles(t *testing.T) {
 						put(filepath.Join(target, name), "")
 					}
 					put(filepath.Join(project, "requirements.txt"), "")
+					put(filepath.Join(target, "pyvenv.cfg"), "uv = 0.7.6")
+					put(filepath.Join(target, "bin/pydoc.bat"), "uv")
+				}
+				switch tc.name {
+				case ".tox":
+					put(filepath.Join(project, "tox.ini"), "[tox]")
+					put(filepath.Join(target, "py312/pyvenv.cfg"), "virtualenv = 20")
+					put(filepath.Join(target, "py312/log/1-commands[0].log"), "log")
+				case ".nox":
+					put(filepath.Join(project, "noxfile.py"), "")
+					put(filepath.Join(target, "unit/pyvenv.cfg"), "virtualenv = 20")
+				case ".mypy_cache":
+					put(filepath.Join(project, "mypy.ini"), "[mypy]")
+					put(filepath.Join(target, "3.12/cache.5.db"), "cache")
 				}
 				if tc.name == ".pytest_cache" {
 					put(filepath.Join(target, "v/cache/nodeids"), "[]")
@@ -49,6 +67,9 @@ func TestLatePersonalFiles(t *testing.T) {
 				b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
 				if when == "after-scan" {
 					put(filepath.Join(target, tc.file), "keep")
+					// Exercise the content check even when a writer restores the
+					// enclosing directory's timestamp.
+					must(t, os.Chtimes(target, i.Fingerprint.Modified, i.Fingerprint.Modified))
 				}
 				renamed := false
 				b.rename = func(root *os.Root, src, dst string) error {
