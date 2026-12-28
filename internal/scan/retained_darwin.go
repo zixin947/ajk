@@ -68,7 +68,10 @@ func (r *retainedFiles) check(ctx context.Context) string {
 			}
 			break
 		}
-		if !os.IsNotExist(e) || filepath.Dir(dir) == dir {
+		if !os.IsNotExist(e) {
+			return reason()
+		}
+		if filepath.Dir(dir) == dir {
 			break
 		}
 	}
@@ -76,14 +79,15 @@ func (r *retainedFiles) check(ctx context.Context) string {
 		path string
 		info os.FileInfo
 	}
-	byExt := map[string][]candidate{}
+	// Resource maps can change both the basename and the extension. Never
+	// read contents just because a filename happens to look familiar.
+	bySize := map[int64][]candidate{}
 	for path := range r.suspects {
 		st, e := os.Lstat(path)
 		if e != nil || !availableFile(st) {
 			return reason()
 		}
-		ext := strings.ToLower(filepath.Ext(path))
-		byExt[ext] = append(byExt[ext], candidate{path, st})
+		bySize[st.Size()] = append(bySize[st.Size()], candidate{path, st})
 	}
 	root, e := os.Lstat(base)
 	if e != nil {
@@ -123,16 +127,12 @@ func (r *retainedFiles) check(ctx context.Context) string {
 		if !d.Type().IsRegular() {
 			return nil
 		}
-		files := byExt[strings.ToLower(filepath.Ext(path))]
-		if len(files) == 0 {
-			return nil
-		}
 		st, err := d.Info()
 		if err != nil || !availableFile(st) {
 			return nil
 		}
-		for _, c := range files {
-			if _, pending := r.suspects[c.path]; pending && c.info.Size() == st.Size() && st.Size() <= budget {
+		for _, c := range bySize[st.Size()] {
+			if _, pending := r.suspects[c.path]; pending && st.Size() <= budget {
 				budget -= st.Size()
 				if equalFiles(ctx, path, st, c.path, c.info) {
 					delete(r.suspects, c.path)

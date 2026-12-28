@@ -23,6 +23,12 @@ func TestSessionExclusions(t *testing.T) {
 				t.Fatal(e)
 			}
 			want := !excluded(target)
+			if !want {
+				// Even an absent destination must be rejected before a lookup.
+				if _, err := ValidateRoot(h, filepath.Join(outer, "absent")); err != errProtected {
+					t.Errorf("probed excluded alias before rejecting it: %v", err)
+				}
+			}
 			original := aliasLstat
 			defer func() { aliasLstat = original }()
 			aliasLstat = func(p string) (os.FileInfo, error) {

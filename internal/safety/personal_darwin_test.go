@@ -122,3 +122,40 @@ func TestLatePersonalFiles(t *testing.T) {
 		}
 	}
 }
+
+// The selected file is unchanged. Only its supposed surviving copy changes
+// after the original item has been renamed. A cached equality result is unsafe.
+func TestRetainedCopyDisappears(t *testing.T) {
+	h := testenv.Home(t)
+	project := filepath.Join(h, "code", "asset")
+	root := filepath.Join(project, "target")
+	put := func(path, value string) {
+		must(t, os.MkdirAll(filepath.Dir(path), 0700))
+		must(t, os.WriteFile(path, []byte(value), 0600))
+	}
+	put(filepath.Join(project, "Cargo.toml"), "[package]")
+	copy := filepath.Join(project, "data", "seed.sqlite")
+	resource := filepath.Join(root, "debug", "seed.sqlite")
+	put(copy, "same")
+	put(resource, "same")
+	r := scan.Run(h, appdir.Config{}, []string{project})
+	if len(r.Items) != 1 || r.Items[0].Protected != "" {
+		t.Fatal(r.Items)
+	}
+	b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
+	renamed := false
+	b.rename = func(parent *os.Root, src, dst string) error {
+		must(t, parent.Rename(src, dst))
+		renamed = true
+		return os.Remove(copy)
+	}
+	result := b.DeleteRecorded(t.Context(), r.Items[0], func(Result) error { return nil })
+	if !renamed || result.Bytes != 0 || !strings.Contains(result.Error, "数据库") || result.StagingPath != "" {
+		t.Fatal(result)
+	}
+	got, err := os.ReadFile(resource)
+	must(t, err)
+	if string(got) != "same" {
+		t.Fatal("only remaining copy lost")
+	}
+}

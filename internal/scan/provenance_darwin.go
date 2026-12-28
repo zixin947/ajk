@@ -42,8 +42,7 @@ func macPersonalFiles(i Item) PersonalFiles {
 }
 
 func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string {
-	name := strings.ToLower(d.Name())
-	if name == ".env" {
+	if strings.EqualFold(d.Name(), ".env") {
 		reason = "密钥或环境文件"
 	}
 	if !d.Type().IsRegular() {
@@ -53,12 +52,13 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 		return a.files.Entry(path, d, reason)
 	}
 	if a.bin {
-		return check.Entry(name, false)
+		return check.Entry(d.Name(), false)
 	}
 	if a.files != nil {
 		reason = a.files.Entry(path, d, reason)
 	} else {
-		rel := strings.TrimPrefix(path, a.copies.root+"/")
+		name := strings.ToLower(d.Name())
+		rel := strings.TrimPrefix(strings.TrimPrefix(path, a.copies.root), "/")
 		if reason == "" {
 			reason = personalKind(name)
 		}
@@ -66,7 +66,7 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 			return ""
 		}
 	}
-	if reason == "" || reason == unknownInstall || reason == unknownSource || check.Entry(name, false) != "" {
+	if reason == "" || reason == unknownInstall || reason == unknownSource || check.Entry(d.Name(), false) != "" {
 		return reason
 	}
 	if reason == "无法核实虚拟环境激活脚本" || reason == "虚拟环境激活脚本含密钥或密码设置" {

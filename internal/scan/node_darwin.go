@@ -20,7 +20,7 @@ const unownedLauncher = "依赖目录含无法核实的启动脚本"
 
 type nodeFiles struct {
 	root      string
-	manifests sync.Map // package directory -> *nodePackage, valid only for this walk
+	manifests sync.Map // one lazy manifest reader per package and traversal
 }
 type nodePackage struct {
 	Name, Version string
@@ -30,17 +30,25 @@ type nodePackage struct {
 }
 
 func (n *nodeFiles) manifest(dir string) *nodePackage {
-	if v, ok := n.manifests.Load(dir); ok {
-		return v.(*nodePackage)
+	v, ok := n.manifests.Load(dir)
+	if !ok {
+		v, _ = n.manifests.LoadOrStore(dir, sync.OnceValue(func() *nodePackage { return n.readManifest(dir) }))
 	}
+	return v.(func() *nodePackage)()
+}
+
+func (n *nodeFiles) readManifest(dir string) *nodePackage {
 	p := &nodePackage{}
 	path := n.root + "/" + dir + "/package.json"
 	st, e := os.Lstat(path)
 	if e == nil && availableFile(st) && st.Size() <= 1<<20 {
 		if f := openRegular(path, st); f != nil {
-			b, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
+			// One extra byte detects growth. A stable, nonempty manifest
+			// ends just before the buffer fills.
+			b := make([]byte, st.Size()+1)
+			n, err := io.ReadFull(f, b)
 			f.Close()
-			if err != nil || int64(len(b)) != st.Size() || json.Unmarshal(b, p) != nil {
+			if err != io.ErrUnexpectedEOF || int64(n) != st.Size() || json.Unmarshal(b[:n], p) != nil {
 				p = &nodePackage{}
 			}
 		}
@@ -54,8 +62,7 @@ func (n *nodeFiles) manifest(dir string) *nodePackage {
 			}
 		}
 	}
-	val, _ := n.manifests.LoadOrStore(dir, p)
-	return val.(*nodePackage)
+	return p
 }
 
 // Resolve packages at actual node_modules boundaries, including scoped
@@ -234,10 +241,10 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 			return "含浏览器个人资料或登录状态"
 		}
 	}
-	if !d.Type().IsRegular() || check.Entry(name, false) != "" {
+	if !d.Type().IsRegular() || inherited != "" && check.Entry(name, false) != "" {
 		return inherited
 	}
-	rel := strings.TrimPrefix(path, n.root+"/")
+	rel := strings.TrimPrefix(strings.TrimPrefix(path, n.root), "/")
 	dir, _, sub := strings.Cut(rel, "/")
 	if !sub {
 		switch rel {
