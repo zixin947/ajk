@@ -350,40 +350,59 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/reveal":
 		if a.result != nil {
-			for _, i := range a.result.Items {
-				if i.ID == q.ID && i.WorkspaceState != "registration-only" {
-					if showFile != nil {
-						a.mu.Unlock() // the first one takes a while
-						_, absent := os.Lstat(i.Path)
-						var err error
-						if absent == nil {
-							err = showFile(i.Path)
-						}
-						a.mu.Lock()
-						switch {
-						case absent != nil:
-							problem(w, 404, "absent", "已经不在了")
-						case err != nil:
-							problem(w, 500, "reveal", "无法打开资源管理器")
-						default:
-							a.state(w, paths, cfg, home, compact)
-						}
+			target := ""
+			if a.indexOf == a.result && a.index != nil {
+				target = a.index.RevealFolder(q.ID)
+				if target != "" {
+					// Never follow a link created after this folder was measured.
+					resolved, err := filepath.EvalSymlinks(target)
+					if err != nil || resolved != target {
+						problem(w, 404, "absent", "已经不在了")
 						return
 					}
-					cmd := exec.Command("xdg-open", filepath.Dir(i.Path))
-					if runtime.GOOS == "darwin" {
-						cmd = exec.Command("open", "-R", i.Path)
-					}
-					if err := cmd.Start(); err != nil {
-						problem(w, 500, "reveal", "无法打开目录")
-						return
-					}
-					go cmd.Wait()
-					a.state(w, paths, cfg, home, compact)
-					return
 				}
 			}
+			if target == "" {
+				for _, i := range a.result.Items {
+					if i.ID == q.ID && i.WorkspaceState != "registration-only" {
+						target = i.Path
+						break
+					}
+				}
+			}
+			if target != "" {
+				if showFile != nil {
+					a.mu.Unlock() // the first one takes a while
+					_, absent := os.Lstat(target)
+					var err error
+					if absent == nil {
+						err = showFile(target)
+					}
+					a.mu.Lock()
+					switch {
+					case absent != nil:
+						problem(w, 404, "absent", "已经不在了")
+					case err != nil:
+						problem(w, 500, "reveal", "无法打开资源管理器")
+					default:
+						a.state(w, paths, cfg, home, compact)
+					}
+					return
+				}
+				cmd := exec.Command("xdg-open", filepath.Dir(target))
+				if runtime.GOOS == "darwin" {
+					cmd = exec.Command("open", "-R", target)
+				}
+				if err := cmd.Start(); err != nil {
+					problem(w, 500, "reveal", "无法打开目录")
+					return
+				}
+				go cmd.Wait()
+				a.state(w, paths, cfg, home, compact)
+				return
+			}
 		}
+
 		problem(w, 404, "id", "项目不存在")
 		return
 	case "/api/roots", "/api/protect", "/api/settings":
@@ -515,7 +534,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.plan = nil
 	a.stale = false
 	r.Remember()
-	a.scannedAt = time.Now().Format(time.RFC3339Nano)
+	a.scannedAt = scanStamp(runtime.GOOS, time.Now())
 	a.scopeKey = scope(cfg)
 	a.result = &r
 	a.found = found
@@ -823,4 +842,13 @@ func scanStopTimeout(holders bool) time.Duration {
 		return 30 * time.Second
 	}
 	return time.Second
+}
+
+// Session windows exclude files newer than the snapshot. Rounding down
+// would treat files written in the same second as future records on macOS.
+func scanStamp(platform string, at time.Time) string {
+	if platform == "darwin" {
+		return at.Format(time.RFC3339Nano)
+	}
+	return at.Format(time.RFC3339)
 }

@@ -6,7 +6,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 验证用 go test -race ./internal/gui，所有写操作使用临时 HOME。
 
-网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。完整扫描后原子保存，清理开始前作废，结束后保存剩余项及原来的 scannedAt。版本或范围不符、损坏时忽略。命令行不使用快照。
+网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。完整扫描后原子保存，清理开始前作废，结束后保存剩余项及原来的 scannedAt。macOS 快照格式为 4，scannedAt 保留秒内精度，避免同一秒写入的会话被误算为未来记录。Linux 和 Windows 保持整秒。版本或范围不符、损坏时忽略。命令行不使用快照。
 
 ## 从旧列表生成计划
 
@@ -120,9 +120,9 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 
 三个 POST 沿用同源、令牌、JSON 和 1 MiB 限制。必传 scanId、usageId，可传 offset（默认 0）和 limit（默认 25，最大 50）。每页返回 asOf、两个 ID、offset、limit、total、nextOffset 与 rows。按 nextOffset 续取，为 null 时结束。大小为字节，完整性为 complete、partial、unknown。
 
-- `/api/usage/locations` 必传 agent。各位置按大小降序，再按 kind、path 升序。revealId 仅可定位，cacheItemId 关联现有手选行。
+- `/api/usage/locations` 必传 agent。各位置按大小降序，再按 kind、path 升序。会话目录的其他内容完整且文件数和字节数都为零时省略该行，total 和 locations 同步扣除。不完整或含零字节文件的行仍保留。session 位置的 revealId 定位该目录。没有独立目录行时使用本次快照专用 ID。revealId 只可定位，cacheItemId 关联现有手选行。symlink 表示跳过了符号链接来源。
 - `/api/usage/projects` 可传 window（all、7d、30d）。项目按大小降序、root 升序。summary 含未归属，unassigned 单列原因，shared 为全部共用数据库。7 天和 30 天为截至 asOf 的连续 24 小时区间。
-- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。按 modifiedAt 降序，未知排最后，再按 agent、path 升序。只返回文件元数据。
+- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。project 先按 bytes 降序，同大小按 modifiedAt 降序，时间未知的排在同大小的末尾，再按 agent、path 升序。lastModifiedAt 取项目内最新的文件时间。unassigned 和 shared 沿用修改时间降序、未知最后，再按 agent、path 升序。只返回文件元数据。
 
 清理中返回 409 busy，换快照、改范围或复核后旧 ID 返回 409 usage_expired。选项错误返回 400 usage_args，格式错误返回 400 json。无该 Agent 或项目返回 404 usage_not_found。已知空组返回 200 和空数组。读不全仍返回 200 和状态，索引不可用返回 500 usage。
 

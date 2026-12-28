@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
@@ -83,5 +84,29 @@ func TestUsageSkipsActionCache(t *testing.T) {
 				t.Fatal("wrote", filepath.Base(file))
 			}
 		}
+	}
+}
+
+func TestSessionsLargestFirst(t *testing.T) {
+	h := testenv.Home(t)
+	dir := filepath.Join(h, ".claude/projects/demo")
+	mustClean(t, os.MkdirAll(dir, 0700))
+	project := filepath.Join(h, "code/app")
+	mustClean(t, os.MkdirAll(project, 0700))
+	first := "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl"
+	second := "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeef.jsonl"
+	b, _ := json.Marshal(map[string]string{"cwd": project})
+	for _, n := range []string{first, second} {
+		data := append(b, 10)
+		if n == first {
+			data = append(data, make([]byte, 1000)...)
+		}
+		mustClean(t, os.WriteFile(filepath.Join(dir, n), data, 0600))
+	}
+	old := time.Now().Add(-time.Hour)
+	mustClean(t, os.Chtimes(filepath.Join(dir, first), old, old))
+	var out, errs bytes.Buffer
+	if code := run("test", []string{"sessions", "--project", project, "--limit", "1", "--json"}, &out, &errs); code != 0 || !strings.Contains(out.String(), first) || strings.Contains(out.String(), second) {
+		t.Fatal(code, out.String(), errs.String())
 	}
 }
