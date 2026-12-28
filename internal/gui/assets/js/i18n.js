@@ -2,6 +2,7 @@ const zh = {
   "nav.clean": "清理", "nav.history": "历史", "nav.settings": "设置", "nav.label": "页面",
   "act.rescan": "重新扫描", "act.scan": "开始扫描", "act.cancel": "取消", "act.close": "关闭", "act.retry": "重试", "act.add": "添加", "act.remove": "移除", "act.reveal": "在文件夹中显示", "act.explorer": "打开所在文件夹", "act.explorerOther": "打开留下的那份所在文件夹", "act.protect": "永不清理", "act.undo": "撤销", "act.done": "完成",
 
+  "sum.cachePicked": "已选 {n} 项，缓存会按需重新下载或生成",
   "sum.ready": "可以放心清理", "sum.picked": "已选中",
   "sum.why": "{n} 项能重新生成，所在的项目也有 7 天没动过", "sum.whyPicked": "已选 {n} 项",
   "sum.found": "共找到 {size}", "sum.scanned": "{ago}扫描",
@@ -149,6 +150,7 @@ const en = {
   "nav.clean": "Clean up", "nav.history": "History", "nav.settings": "Settings", "nav.label": "Pages",
   "act.rescan": "Scan again", "act.scan": "Scan", "act.cancel": "Cancel", "act.close": "Close", "act.retry": "Try again", "act.add": "Add", "act.remove": "Remove", "act.reveal": "Show in folder", "act.explorer": "Open file location", "act.explorerOther": "Open location of the copy that stays", "act.protect": "Never clean", "act.undo": "Undo", "act.done": "Done",
 
+  "sum.cachePicked": "{n} selected. Caches will be downloaded or rebuilt as needed",
   "sum.ready": "Safe to clean", "sum.picked": "Selected",
   "sum.why": "{n} items that can be rebuilt, in projects untouched for 7 days", "sum.whyPicked": "{n} items selected",
   "sum.found": "{size} found", "sum.scanned": "Scanned {ago}",

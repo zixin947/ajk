@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -90,4 +91,20 @@ func NpxSupported(ctx context.Context, home, bin string) bool {
 	cmd.Env = append(os.Environ(), "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false")
 	out, err := cmd.Output()
 	return err == nil && strings.Contains(string(out), "npm cache npx rm")
+}
+
+// SelectInteractiveCaches is only for fresh scans presented for confirmation.
+// Keep scan defaults unchanged for scripts, reminders and unattended cleanup.
+func (r *Result) SelectInteractiveCaches() {
+	for n, i := range r.Items {
+		if i.interactiveCache(runtime.GOOS) && !i.DefaultSelected {
+			r.Items[n].DefaultSelected = true
+			r.ReclaimableBytes += i.Size.Estimate()
+		}
+	}
+}
+
+func (i Item) interactiveCache(platform string) bool {
+	return platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
+		(i.DeleteMode == OwnerCommand || i.DeleteMode == Permanent && i.DirectCleanup())
 }

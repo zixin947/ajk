@@ -215,3 +215,14 @@ func TestAutoExcludesStorage(t *testing.T) {
 		t.Fatal("storage in auto clean")
 	}
 }
+
+func TestInteractiveCachesNeverEligible(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-60 * 24 * time.Hour)
+	for _, tool := range []string{"cargo-registry-src", "xcode-derived", "npm"} {
+		i := scan.Item{Kind: scan.ToolCache, Tool: tool, DefaultSelected: true, Rebuildable: true, DeleteMode: scan.Permanent, Size: scan.Size{Status: "complete"}, ProjectActivity: old.Format(time.RFC3339Nano), LastActivity: old}
+		if eligible(i, now, 7) {
+			t.Fatal(tool)
+		}
+	}
+}

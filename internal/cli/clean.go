@@ -100,6 +100,11 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {
 	if slices.ContainsFunc(p.Items, func(c choice) bool { return c.Selected && c.Kind == scan.Worktree }) {
 		fmt.Fprintln(out, "删除后，绑定该 worktree 的 Agent 会话可能无法继续。")
 	}
+	if slices.ContainsFunc(p.Items, func(c choice) bool {
+		return c.Selected && c.Kind == scan.ToolCache && c.DeleteMode == scan.OwnerCommand && c.DefaultSelected
+	}) {
+		fmt.Fprintln(out, "工具缓存由所属工具的命令清理，以后可能需要重新下载。")
+	}
 	fmt.Fprintln(out, "将清理所选项（产物永久删除，日志和会话进回收站），输入 yes 确认")
 	return input.Scan() && input.Text() == "yes"
 }
@@ -178,6 +183,9 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		return finish(err)
 	}
 	result := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+	if interactive && !*safe && len(ids) == 0 {
+		result.SelectInteractiveCaches()
+	}
 	ctx := context.Background()
 	policy := safety.Policy{Home: home, Roots: result.Roots}
 	if err := p.Prepare(ctx, paths, home, result, ids, *safe); err != nil {
