@@ -48,7 +48,7 @@ func TestForeignData(t *testing.T) {
 			h := sandbox(t)
 			p := filepath.Join(h, tc.path)
 			write(t, p, "data")
-			for _, name := range []string{"pkg", "@scope/pkg"} {
+			for _, name := range []string{"pkg", "@scope/pkg", "playwright-core"} {
 				write(t, filepath.Join(h, "node_modules", name, "package.json"), `{"name":"`+name+`","version":"1.2.3"}`)
 			}
 			root := p

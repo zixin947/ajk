@@ -50,11 +50,13 @@ var interpreter = regexp.MustCompile(`^bin/python([0-9]+(\.[0-9]+)?)?$`)
 // Collect candidates during the existing bulk walk. Read distribution and
 // link metadata only. Never import a package or run pip.
 type environmentFiles struct {
+	copies          *retainedFiles
 	root, container string
 	mu              sync.Mutex
 	distributions   []string
 	candidates      map[string]int64
 	eggSources      map[string]bool
+	browserDrivers  []string
 }
 
 func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) string {
@@ -84,7 +86,7 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	if !d.Type().IsRegular() {
 		return ""
 	}
-	state := userState(name)
+	state := personalKind(name)
 	switch rel {
 	case "bin/activate":
 		return activationReason(path)
@@ -94,25 +96,12 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	if interpreter.MatchString(rel) {
 		return ""
 	}
-	if !strings.HasPrefix(rel, "lib/") && !strings.HasPrefix(rel, "lib64/") && !strings.HasPrefix(rel, "bin/") {
-		if check.DatabaseName(name) != "" {
-			return "虚拟环境含额外数据库"
-		}
-		if reason := check.Entry(name, true); reason != "" {
-			return reason
-		}
-		return state
-	}
-	candidate := marked || state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || check.DatabaseName(name) != ""
-	switch filepath.Ext(name) {
-	case ".py", ".pyw", ".sh", ".js", ".rb", ".pl", ".bash", ".zsh", ".ps1", ".ipynb", ".pth":
-		candidate = true
-	}
+	candidate := marked || state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || strings.HasSuffix(name, ".pth")
 	st, e := d.Info()
 	if e != nil {
 		return unknownInstall
 	}
-	if !candidate && st.Mode().Perm()&0111 == 0 {
+	if !candidate && (st.Mode().Perm()&0111 == 0 || !strings.HasPrefix(rel, "lib/") && !strings.HasPrefix(rel, "lib64/")) {
 		return ""
 	}
 	v.mu.Lock()
@@ -162,7 +151,7 @@ func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
 	if len(v.candidates) != 0 {
 		creator := environmentCreator(v.root)
 		for rel := range v.candidates {
-			if v.linkedPaths(rel) {
+			if v.linkedPaths(rel) || v.browser(rel) {
 				continue
 			}
 			if creator != "" && virtualenvBootstrap.MatchString(rel) {
@@ -171,10 +160,20 @@ func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
 			if creator == "virtualenv" && (rel == "bin/activate.xsh" || rel == "bin/deactivate.csh") {
 				continue
 			}
-			if reason := userState(strings.ToLower(filepath.Base(rel))); reason != "" {
-				return reason
+			name := strings.ToLower(filepath.Base(rel))
+			if editableMarker(name) || strings.HasSuffix(name, ".pth") {
+				return unknownSource
 			}
-			return "虚拟环境含清单外的脚本、密钥或数据库"
+			reason := userState(name)
+			if reason == "" {
+				reason = "虚拟环境含清单外的脚本、密钥或数据库"
+			}
+			if personalKind(name) == media {
+				reason = media
+			}
+			if r := v.copies.add(filepath.Join(v.root, rel), reason); r != "" {
+				return r
+			}
 		}
 	}
 	return ""
@@ -266,6 +265,9 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 		if !filepath.IsLocal(file) {
 			return false
 		}
+		if file == filepath.Join(site, "playwright/driver/package/package.json") && strings.HasPrefix(filepath.Base(filepath.Dir(rel)), "playwright-") {
+			v.browserDrivers = append(v.browserDrivers, filepath.Dir(file))
+		}
 		if file == rel {
 			self = true
 		}
@@ -280,6 +282,15 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 				}
 			}
 			delete(v.candidates, file)
+		}
+	}
+	return false
+}
+
+func (v *environmentFiles) browser(rel string) bool {
+	for _, driver := range v.browserDrivers {
+		if file, ok := strings.CutPrefix(rel, driver+"/"); ok && installedBrowser(filepath.Join(v.root, driver), file) {
+			return true
 		}
 	}
 	return false

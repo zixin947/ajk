@@ -42,6 +42,7 @@ func TestUnlockContent(t *testing.T) {
 	git("worktree", "lock", "--reason", fmt.Sprintf("claude agent demo (pid %d start 123)", dead.Process.Pid), wt)
 	file := filepath.Join(wt, "node_modules/pkg/login.json")
 	selectionFile(t, filepath.Join(filepath.Dir(file), "index.js"), "sample", true)
+	selectionFile(t, filepath.Join(filepath.Dir(file), "package.json"), `{"name":"pkg","version":"1"}`, true)
 	r := scan.Run(h, appdir.Config{}, []string{repo})
 	p := safety.Policy{Home: h, Roots: r.Roots}
 	var i scan.Item

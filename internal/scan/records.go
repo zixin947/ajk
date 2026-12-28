@@ -78,6 +78,7 @@ func recordProject(path string, r agent.Record, copilot bool, display *string) (
 	return "", "no_project"
 }
 func (s *scanner) records(catalog bool) {
+	blocked := make(map[string]bool)
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		s.warn(e)
@@ -146,6 +147,16 @@ func (s *scanner) records(catalog bool) {
 					}
 				}
 				name := "未知"
+				if cwd != "" && excludedSession != nil {
+					skip, ok := blocked[cwd]
+					if !ok {
+						skip = excludedSession(cwd)
+						blocked[cwd] = skip
+					}
+					if skip {
+						cwd = ""
+					}
+				}
 				if cwd != "" {
 					name = filepath.Base(cwd)
 				}

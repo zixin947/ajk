@@ -54,8 +54,8 @@ func TestActivityScope(t *testing.T) {
 			}
 			for _, roots := range [][]string{nil, {filepath.Join(h, "code")}} {
 				r := scan.Run(h, appdir.Config{}, roots)
-				if !selectedProject(t, r, p).DefaultSelected {
-					t.Error("unrelated project lost default", roots)
+				if selectedProject(t, r, p).DefaultSelected == (mode == "wal") {
+					t.Error("incorrect default for unrelated project", roots)
 				}
 				if mode != "no-table" && mode != "symlink" && selectedProject(t, r, q).DefaultSelected {
 					t.Error("activity or uncertainty ignored", roots)

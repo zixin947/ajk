@@ -52,6 +52,7 @@ func TestIgnoredWorktreeContents(t *testing.T) {
 				}
 			case "node_modules":
 				put(filepath.Join(root, "pkg/index.js"), "test")
+				put(filepath.Join(root, "pkg/package.json"), `{"name":"pkg","version":"1"}`)
 			case "coverage":
 				put(filepath.Join(root, "lcov.info"), "test")
 			case "test-results":

@@ -21,8 +21,12 @@ func TestPackageRootEvidence(t *testing.T) {
 			for _, dir := range []string{"bottleneck", "@scope/sdk"} {
 				write(t, filepath.Join(root, dir, "package.json"), `{"name":"`+dir+`","version":"1"}`)
 			}
-			write(t, filepath.Join(root, "wrong-name/package.json"), `{"name":"other","version":"1"}`)
-			write(t, filepath.Join(root, "missing-version/package.json"), `{"name":"missing-version"}`)
+			if tc.name == "wrong-name/.env" {
+				write(t, filepath.Join(root, "wrong-name/package.json"), `{"name":"other","version":"1"}`)
+			}
+			if tc.name == "missing-version/.env" {
+				write(t, filepath.Join(root, "missing-version/package.json"), `{"name":"missing-version"}`)
+			}
 			write(t, filepath.Join(root, tc.name), "fixture")
 			if got := protectionFor(t, root, Dependency); (got != "") != tc.block {
 				t.Errorf("want blocked=%v got %q", tc.block, got)

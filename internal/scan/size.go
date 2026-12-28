@@ -427,7 +427,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
 		reason := item.ContentReason(path, d, t.personal)
-		if depth == 1 && reason == "" {
+		if depth == 1 && t.personal == nil && reason == "" {
 			reason = item.RootFileReason(d)
 		}
 		if depth > 0 && reason == "" && item.Kind == ToolCache {

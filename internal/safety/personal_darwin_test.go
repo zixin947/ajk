@@ -18,6 +18,12 @@ func TestLatePersonalFiles(t *testing.T) {
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
 		{"node_modules", "settings.json", "设置"},
 		{"coverage", "sub/merge.py", "源码"},
+		{"target", "debug/local.sqlite3", "数据库"},
+		{"target", "debug/scripts/finish.sh", "源码"},
+		{".next", "server/film.webm", "影音"},
+		{"node_modules", ".bin/backup.sh", "脚本"},
+		{"node_modules", "extra/loose.txt", "包清单"},
+		{".venv", "lib/cast.mp4", "影音"},
 		{".tox", "py312/lib/mine.sqlite", "清单"},
 		{".nox", "unit/bin/mine.py", "清单"},
 		{".mypy_cache", "3.12/local.db", "数据库"},
@@ -61,6 +67,8 @@ func TestLatePersonalFiles(t *testing.T) {
 					changed = `{"access_token":"sample"}`
 				}
 				switch tc.name {
+				case "target":
+					put(filepath.Join(project, "Cargo.toml"), "[package]")
 				case "coverage":
 					must(t, exec.Command("git", "init", "-q", project).Run())
 					put(filepath.Join(project, ".gitignore"), "coverage/\n")

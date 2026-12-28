@@ -138,3 +138,45 @@ func TestAliasChainLimitsAndContainer(t *testing.T) {
 		}
 	}
 }
+func TestExplicitAliasAccess(t *testing.T) {
+	for _, parent := range []string{"Documents", ".private", "Library"} {
+		t.Run(parent, func(t *testing.T) {
+			h := sandbox(t)
+			dir := filepath.Join(h, parent)
+			project := filepath.Join(dir, "cafe\u0301")
+			sibling := filepath.Join(dir, "cafe-other")
+			mkdir(t, filepath.Join(project, "src"))
+			mkdir(t, sibling)
+			alias := filepath.Join(h, "shortcut")
+			if err := os.Symlink(project, alias); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(sibling, filepath.Join(project, "exit")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(sibling, filepath.Join(h, "elsewhere")); err != nil {
+				t.Fatal(err)
+			}
+			prev, read := aliasLstat, aliasReadlink
+			defer func() { aliasLstat, aliasReadlink = prev, read }()
+			trace := func(path string) {
+				if contains(sibling, path) || strings.HasPrefix(path, filepath.Join(project, "exit")+"/") || excluded(path) {
+					t.Errorf("accessed %s", path)
+				}
+			}
+			aliasLstat = func(path string) (os.FileInfo, error) { trace(path); return prev(path) }
+			aliasReadlink = func(path string) (string, error) { trace(path); return read(path) }
+			for _, history := range []string{alias, filepath.Join(alias, "src"), filepath.Join(dir, "café", "src"), "/System/Volumes/Data" + project} {
+				if selectionWithHistory(t, h, project, history, false) {
+					t.Errorf("missed history %s", history)
+				}
+			}
+			for _, path := range []string{sibling, filepath.Join(h, "elsewhere"), filepath.Join(project, "exit", "x"), filepath.Join(project, "Dropbox", "x")} {
+				a := activityAliases{home: h, scope: sources{Home: h}, roots: map[string][]*Item{strings.ToLower(project): {{ActivityRoot: project}}}}
+				if ids := a.chain(path); len(ids) != 0 {
+					t.Error("scope widened", path)
+				}
+			}
+		})
+	}
+}
