@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { blobNote, blobWhy, cacheNote, dictionaries, fullName, itemName, reason, setLang, spot, storeName, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
 import { AWKWARD, caches, deepResult, fixture, spares, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
@@ -180,6 +180,43 @@ test("what the backend says about a place is put plainly, in both languages", ()
   assert.equal(storeNote("vm"), t("store.note.vm"));
 });
 
+test("every place says what it is and why it stays, each kind that is not known too", () => {
+  const known = [["codex", "other", ".codex/rollout-images"], ["opencode", "other", ".local/share/opencode/tool-output"], ["gemini", "other", ".gemini/tmp"], ["codex", "database", ".codex/state_5.sqlite"], ["codex", "database", ".codex/state_5.sqlite-wal"], ["cursor", "database", "Library/Application Support/Cursor/User/globalStorage/state.vscdb"]];
+  const said = { zh: new Set(), en: new Set() };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const [agent, kind, path] of known) {
+      const [name, why] = spot({ kind, path: `/Users/demo/${path}` }, agent), plain = spot({ kind, path: "/Users/demo/somewhere" }, agent);
+      assert.notEqual(name, plain[0], path);
+      said[lang].add(name);
+      if (lang === "en") assert.doesNotMatch(name + why, /[一-鿿]/); else assert.match(why, /AJK 不删$/);
+    }
+    for (const kind of ["session", "log", "snapshot", "vm", "database", "other", "later"]) {
+      const [name, why] = spot({ kind, path: "/Users/demo/somewhere" }, "newcomer");
+      assert.doesNotMatch(name + why, /^(store|keep)\.|undefined/);
+      assert.ok(name && why, kind);
+    }
+  }
+  assert.deepEqual([said.zh.size, said.en.size], [known.length, known.length]);
+  setLang("zh");
+  assert.deepEqual([storeName("blob"), storeName("later")], ["临时文件", storeName("other")]);
+});
+
+test("temporary files are named, and each state of theirs has a reason of its own", () => {
+  const blob = { kind: "agent-cache", agent: "cursor", storageKind: "blob", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", notice: "重开 Cursor 通常也会清掉上次留下的临时文件。", protected: "", project: {} };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const states = ["ready", "running", "busy", "unknown", "invalid", "protected", "unverified"], all = states.map((blobState) => blobWhy({ ...blob, blobState }));
+    assert.equal(new Set(all).size, states.length);
+    for (const why of [...all, blobNote(blob), itemName(blob)]) assert.doesNotMatch(why, lang === "en" ? /[一-鿿]|\{/ : /\{|^blob\./);
+    assert.equal(blobWhy({ ...blob, blobState: "later" }), blobWhy({ ...blob, blobState: "unknown" }));
+    assert.notEqual(blobNote(blob), blobNote({ ...blob, notice: "" }), "it only promises what the backend does");
+    assert.equal(cacheNote(blob), blobNote(blob));
+    assert.match(fullName(blob), /^Cursor · .+blob_storage/);
+  }
+  setLang("zh");
+});
+
 test("search looks at project, path, agent and branch, all words together", () => {
   assert.equal(model.matches(tree, "storefront rounding"), true);
   assert.equal(model.matches(tree, "storefront ledger"), false);
@@ -306,7 +343,6 @@ test("leftovers join their project, whatever the case of its path, or make one",
   assert.deepEqual(size[0].agents, ["codex"]);
   assert.deepEqual(model.sortGroups(make(), "idle", by).map((g) => g.name), ["Two!", "Held!", "One!", "new"], "what nobody knows the age of comes last");
 });
-
 
 test("either side of a pair knows what goes with it", () => {
   const [, archive, , folder, file] = deepResult().units;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { browser, dock, engine, narrow, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
+import { browser, dock, endpoint, engine, narrow, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
 import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
@@ -1170,7 +1170,7 @@ test("folders found by themselves say how, and a long list stays short until ask
 });
 
 // Long enough for the page to have drawn what is going on more than once.
-const progress = async (page, times = 3) => { for (let n = 0; n < times; n++) await page.waitForResponse((r) => r.url().endsWith("/api/progress")); };
+const progress = async (page, times = 3) => { for (let n = 0; n < times; n++) await page.waitForResponse(endpoint("progress")); };
 const panel = { path: "?mode=panel", viewport: { width: 360, height: 560 } };
 // A click is answered at once by the page, but its request takes a moment to arrive.
 const arrived = async (server, names) => {
@@ -1245,19 +1245,19 @@ test("a path being typed is left alone when the settings change meanwhile", asyn
 test("a choice that could not be saved goes back to what it was", async () => {
   const { page, server, done } = await visit({ autoClean: { enabled: true } }, { path: "#settings" });
   try {
-    await page.route("**/api/settings", (route) => route.fulfill({ status: 500, json: { code: "config", error: "配置写不进去" } }));
+    await page.route(endpoint("settings"), (route) => route.fulfill({ status: 500, json: { code: "config", error: "配置写不进去" } }));
     const groups = page.locator("main .seg"), stuck = [];
     assert.equal(await groups.count(), 6);
     for (const group of await groups.all()) {
       const chosen = () => group.locator("[aria-checked=true]").textContent(), was = await chosen();
-      const answer = page.waitForResponse("**/api/settings");
+      const answer = page.waitForResponse(endpoint("settings"));
       await group.locator("[aria-checked=false]").first().click();
       await answer;
       await page.waitForTimeout(100);
       if (await chosen() !== was) stuck.push(await group.getAttribute("aria-label"));
     }
     assert.deepEqual(stuck, [], "these still show what was not saved");
-    await page.unroute("**/api/settings");
+    await page.unroute(endpoint("settings"));
     await page.getByRole("radio", { name: "深色" }).click();
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(server.state.settings.theme, "dark");
@@ -1267,7 +1267,7 @@ test("a choice that could not be saved goes back to what it was", async () => {
 test("details of a run that did not load are asked for again, those that did are not", async () => {
   const { page, server, done } = await visit({}, { path: "#history" });
   try {
-    await page.route("**/api/history/detail", (route) => route.abort(), { times: 1 });
+    await page.route(endpoint("history/detail"), (route) => route.abort(), { times: 1 });
     const run = page.locator(".group-head").first();
     await run.click();
     await page.getByText("操作没有成功，请重试。").waitFor();
@@ -1285,17 +1285,17 @@ test("a clean-up that cannot start says why once, however often it is tried", as
   const { page, done } = await visit();
   try {
     let tries = 0;
-    await page.route("**/api/clean", (route) => route.fulfill({ status: 409, json: ++tries < 3 ? { code: "busy", error: "" } : { code: "config", error: "配置不可读" } }));
+    await page.route(endpoint("clean"), (route) => route.fulfill({ status: 409, json: ++tries < 3 ? { code: "busy", error: "" } : { code: "config", error: "配置不可读" } }));
     await dock(page).getByRole("button", { name: "清理…" }).click();
     const go = sheet(page).locator(".danger:enabled");
     for (let n = 0; n < 3; n++) {
-      const answer = page.waitForResponse("**/api/clean");
+      const answer = page.waitForResponse(endpoint("clean"));
       await go.click();
       await answer;
       await go.waitFor();
     }
     assert.deepEqual(await page.locator(".foot-error").allTextContents(), ["配置不可读"]);
-    await page.unroute("**/api/clean");
+    await page.unroute(endpoint("clean"));
     await go.click();
     await page.getByText("清理了 8 项").waitFor();
   } finally { await done(); }
@@ -1438,7 +1438,7 @@ test("undo covers nothing of its run, however narrow the window, and works by ke
       await page.locator(".group-head").first().focus();
       await page.keyboard.press("Tab");
       assert.equal(await undo.first().evaluate((e) => e === document.activeElement), true);
-      const sent = page.waitForRequest((r) => r.url().endsWith("/api/undo"));
+      const sent = page.waitForRequest(endpoint("undo"));
       await page.keyboard.press("Enter");
       assert.equal((await sent).postDataJSON().runId, "R9");
     } finally { await done(); }
@@ -1630,7 +1630,7 @@ test("whoever went to look at the files comes back to a list that knows", async 
   try {
     const run = page.locator(".group", { hasText: "中途中断" }), entry = server.state.history[0];
     let asked = 0;
-    page.on("request", (r) => { if (r.url().endsWith("/api/state")) asked++; });
+    page.on("request", (r) => { if (endpoint("state").test(r.url())) asked++; });
     // Files that are moved or thrown away elsewhere are nothing the backend announces.
     entry.pending = 2;
     await page.evaluate(() => { location.hash = "history"; });

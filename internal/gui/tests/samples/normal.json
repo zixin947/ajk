@@ -1,0 +1,1455 @@
+{
+  "state": {
+    "schema": 1,
+    "rev": 2,
+    "version": "dev",
+    "platform": "darwin",
+    "update": null,
+    "disk": {
+      "total": 500000000000,
+      "free": 125000000000,
+      "strain": 0
+    },
+    "scan": {
+      "status": "done",
+      "phase": "",
+      "found": 39,
+      "current": "",
+      "error": "",
+      "startedAt": "2026-12-28T03:59:55Z",
+      "finishedAt": "2026-12-28T04:00:00Z"
+    },
+    "run": null,
+    "result": {
+      "scanId": "scan-1",
+      "stale": false,
+      "scannedAt": "2026-12-28T04:00:00Z",
+      "items": [
+        {
+          "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+          "agent": "cursor",
+          "kind": "agent-cache",
+          "storageKind": "blob",
+          "blobState": "ready",
+          "project": {
+            "name": "Agent 程序和缓存",
+            "root": "/Users/demo",
+            "agents": null
+          },
+          "path": "/Users/demo/Library/Application Support/Cursor/blob_storage",
+          "projectActivity": "",
+          "restore": "",
+          "restoreCommand": "",
+          "notice": "重开 Cursor 通常也会清掉上次留下的临时文件。",
+          "protected": "",
+          "size": {
+            "status": "complete",
+            "bytes": 83886080
+          },
+          "lastActivity": "2026-12-28T03:00:00Z",
+          "rebuildable": true,
+          "defaultSelected": false,
+          "deleteMode": "permanent"
+        }
+      ],
+      "branches": [],
+      "roots": [
+        "/Users/demo/code"
+      ],
+      "warnings": [],
+      "totalBytes": 310378496,
+      "reclaimableBytes": 0,
+      "usage": {
+        "version": 1,
+        "usageId": "usage-1",
+        "bytes": 310378496,
+        "status": "complete",
+        "sessionFiles": 9,
+        "agents": [
+          {
+            "agent": "cursor",
+            "bytes": 115343360,
+            "status": "complete",
+            "locations": 3,
+            "sessionFiles": 0,
+            "kinds": [
+              {
+                "kind": "blob",
+                "bytes": 83886080,
+                "status": "complete"
+              },
+              {
+                "kind": "database",
+                "bytes": 31457280,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "codex",
+            "bytes": 73400320,
+            "status": "complete",
+            "locations": 7,
+            "sessionFiles": 2,
+            "kinds": [
+              {
+                "kind": "database",
+                "bytes": 36700160,
+                "status": "complete"
+              },
+              {
+                "kind": "session",
+                "bytes": 25165824,
+                "status": "complete"
+              },
+              {
+                "kind": "other",
+                "bytes": 9437184,
+                "status": "complete"
+              },
+              {
+                "kind": "log",
+                "bytes": 2097152,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "claudecode",
+            "bytes": 67108864,
+            "status": "complete",
+            "locations": 3,
+            "sessionFiles": 3,
+            "kinds": [
+              {
+                "kind": "session",
+                "bytes": 57671680,
+                "status": "complete"
+              },
+              {
+                "kind": "log",
+                "bytes": 5242880,
+                "status": "complete"
+              },
+              {
+                "kind": "other",
+                "bytes": 4194304,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "copilot",
+            "bytes": 22020096,
+            "status": "complete",
+            "locations": 4,
+            "sessionFiles": 2,
+            "kinds": [
+              {
+                "kind": "session",
+                "bytes": 10485760,
+                "status": "complete"
+              },
+              {
+                "kind": "database",
+                "bytes": 8388608,
+                "status": "complete"
+              },
+              {
+                "kind": "other",
+                "bytes": 2097152,
+                "status": "complete"
+              },
+              {
+                "kind": "log",
+                "bytes": 1048576,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "opencode",
+            "bytes": 20971520,
+            "status": "complete",
+            "locations": 3,
+            "sessionFiles": 0,
+            "kinds": [
+              {
+                "kind": "database",
+                "bytes": 12582912,
+                "status": "complete"
+              },
+              {
+                "kind": "other",
+                "bytes": 7340032,
+                "status": "complete"
+              },
+              {
+                "kind": "log",
+                "bytes": 1048576,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "gemini",
+            "bytes": 10485760,
+            "status": "complete",
+            "locations": 2,
+            "sessionFiles": 1,
+            "kinds": [
+              {
+                "kind": "session",
+                "bytes": 7340032,
+                "status": "complete"
+              },
+              {
+                "kind": "snapshot",
+                "bytes": 3145728,
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "agent": "pi",
+            "bytes": 1048576,
+            "status": "complete",
+            "locations": 1,
+            "sessionFiles": 1,
+            "kinds": [
+              {
+                "kind": "session",
+                "bytes": 1048576,
+                "status": "complete"
+              }
+            ]
+          }
+        ],
+        "issues": []
+      }
+    },
+    "history": [],
+    "historyError": "",
+    "trend": {
+      "since": "0001-01-01T00:00:00Z",
+      "days": 0,
+      "added": 0,
+      "cleaned": 0,
+      "net": 0,
+      "points": [],
+      "projects": [],
+      "agents": [
+        {
+          "agent": "pi",
+          "bytes": 1048576,
+          "net": 524288,
+          "days": 1,
+          "spike": false,
+          "storageKind": "session"
+        }
+      ]
+    },
+    "settings": {
+      "language": "zh",
+      "theme": "system",
+      "roots": [
+        {
+          "path": "/Users/demo/code",
+          "sources": [
+            "默认"
+          ],
+          "removable": false
+        }
+      ],
+      "protect": {
+        "paths": [],
+        "projects": []
+      },
+      "agents": [
+        {
+          "found": true,
+          "id": "cursor",
+          "name": "cursor",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "codex",
+          "name": "codex",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "claudecode",
+          "name": "claudecode",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "copilot",
+          "name": "copilot",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "opencode",
+          "name": "opencode",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "gemini",
+          "name": "gemini",
+          "enabled": true
+        },
+        {
+          "found": true,
+          "id": "pi",
+          "name": "pi",
+          "enabled": true
+        }
+      ],
+      "personalFolders": {
+        "enabled": false,
+        "skipped": 0,
+        "denied": []
+      },
+      "updates": {
+        "auto": false
+      },
+      "autoClean": {
+        "enabled": false,
+        "intervalDays": 7,
+        "idleDays": 14,
+        "lastRunAt": "",
+        "nextRunAt": "",
+        "skipped": "",
+        "preview": null
+      },
+      "reminder": {
+        "enabled": false,
+        "lowDisk": true,
+        "intervalHours": 24,
+        "thresholdBytes": 10000000000
+      }
+    }
+  },
+  "calls": [
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "claudecode",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "claudecode",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 3,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "session",
+            "path": "/Users/demo/.claude/projects",
+            "bytes": 57671680,
+            "files": 3,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "log",
+            "path": "/Users/demo/.claude/debug",
+            "bytes": 5242880,
+            "files": 5,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015f92",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "other",
+            "path": "/Users/demo/.claude/plugins/cache/temp_abc",
+            "bytes": 4194304,
+            "files": 8,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015f93",
+            "notice": "插件下载暂存目录，仅显示占用。",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "codex",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "codex",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 7,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "database",
+            "path": "/Users/demo/.codex/state_5.sqlite",
+            "bytes": 33554432,
+            "files": 1,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000006",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "session",
+            "path": "/Users/demo/.codex/archived_sessions",
+            "bytes": 16777216,
+            "files": 1,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "other",
+            "path": "/Users/demo/.codex/rollout-images",
+            "bytes": 9437184,
+            "files": 3,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015f99",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "session",
+            "path": "/Users/demo/.codex/sessions",
+            "bytes": 8388608,
+            "files": 1,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "database",
+            "path": "/Users/demo/.codex/state_5.sqlite-wal",
+            "bytes": 2097152,
+            "files": 1,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000007",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "log",
+            "path": "/Users/demo/.codex/log/codex-tui.log",
+            "bytes": 2097152,
+            "files": 1,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015f9a",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "database",
+            "path": "/Users/demo/.codex/state_5.sqlite-shm",
+            "bytes": 1048576,
+            "files": 1,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000008",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "cursor",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "cursor",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 3,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "blob",
+            "path": "/Users/demo/Library/Application Support/Cursor/blob_storage",
+            "bytes": 83886080,
+            "files": 256,
+            "status": "complete",
+            "revealId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+            "notice": "重开 Cursor 通常也会清掉上次留下的临时文件。",
+            "cacheItemId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+            "blobState": "ready"
+          },
+          {
+            "kind": "database",
+            "path": "/Users/demo/Library/Application Support/Cursor/User/globalStorage/state.vscdb.backup",
+            "bytes": 20971520,
+            "files": 1,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000009",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "database",
+            "path": "/Users/demo/Library/Application Support/Cursor/User/workspaceStorage/abc123/state.vscdb",
+            "bytes": 10485760,
+            "files": 1,
+            "status": "complete",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000a",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "opencode",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "opencode",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 3,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "database",
+            "path": "/Users/demo/.local/share/opencode/opencode.db",
+            "bytes": 12582912,
+            "files": 1,
+            "status": "complete",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000b",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "other",
+            "path": "/Users/demo/.local/share/opencode/tool-output",
+            "bytes": 7340032,
+            "files": 6,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015f9f",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "log",
+            "path": "/Users/demo/.local/share/opencode/log",
+            "bytes": 1048576,
+            "files": 2,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015fa0",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "copilot",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "copilot",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 4,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "session",
+            "path": "/Users/demo/.copilot/session-state",
+            "bytes": 10485760,
+            "files": 2,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "database",
+            "path": "/Users/demo/.copilot/session-store.db",
+            "bytes": 8388608,
+            "files": 1,
+            "status": "complete",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000e",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "other",
+            "path": "/Users/demo/.copilot/session-state",
+            "bytes": 2097152,
+            "files": 3,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015fa2",
+            "notice": "会话目录中的其余文件，已扣除事件记录。",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "log",
+            "path": "/Users/demo/.copilot/logs",
+            "bytes": 1048576,
+            "files": 3,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015fa4",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "gemini",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "gemini",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 2,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "session",
+            "path": "/Users/demo/.gemini/tmp",
+            "bytes": 7340032,
+            "files": 1,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          },
+          {
+            "kind": "snapshot",
+            "path": "/Users/demo/.gemini/history",
+            "bytes": 3145728,
+            "files": 12,
+            "status": "complete",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015fa6",
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/locations",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "pi",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "agent": "pi",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "total": 1,
+        "nextOffset": null,
+        "rows": [
+          {
+            "kind": "session",
+            "path": "/Users/demo/.pi/agent/sessions",
+            "bytes": 1048576,
+            "files": 1,
+            "status": "complete",
+            "revealId": null,
+            "notice": "",
+            "cacheItemId": null,
+            "blobState": null
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/projects",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": null,
+        "summary": {
+          "bytes": 101711872,
+          "status": "complete",
+          "files": 9,
+          "undatedFiles": 0
+        },
+        "unassigned": {
+          "bytes": 14680064,
+          "status": "complete",
+          "files": 3,
+          "reasons": [
+            {
+              "code": "no_project",
+              "files": 2
+            },
+            {
+              "code": "unsupported",
+              "files": 1
+            }
+          ]
+        },
+        "shared": {
+          "bytes": 89128960,
+          "status": "complete",
+          "files": 7
+        },
+        "total": 2,
+        "nextOffset": null,
+        "rows": [
+          {
+            "projectId": "p-1",
+            "root": "/Users/demo/code/atlas",
+            "name": "atlas",
+            "agents": [
+              "claudecode",
+              "codex",
+              "copilot",
+              "pi"
+            ],
+            "bytes": 57671680,
+            "status": "complete",
+            "files": 4,
+            "lastModifiedAt": "2026-12-27T04:00:00Z"
+          },
+          {
+            "projectId": "p-2",
+            "root": "/Users/demo/code/studio",
+            "name": "studio",
+            "agents": [
+              "claudecode",
+              "codex"
+            ],
+            "bytes": 29360128,
+            "status": "complete",
+            "files": 2,
+            "lastModifiedAt": "2026-12-09T04:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": null,
+        "total": 4,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-atlas/00000000-0000-4000-8000-000000000001.jsonl",
+            "bytes": 41943040,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
+          },
+          {
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
+            "status": "complete",
+            "modifiedAt": "2026-12-25T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
+          },
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000006/events.jsonl",
+            "bytes": 6291456,
+            "status": "complete",
+            "modifiedAt": "2026-12-21T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
+          },
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
+            "bytes": 8388608,
+            "status": "complete",
+            "modifiedAt": "2026-12-02T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "project",
+        "projectId": "p-2",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "project",
+        "projectId": "p-2",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": null,
+        "total": 2,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-studio/00000000-0000-4000-8000-000000000002.jsonl",
+            "bytes": 12582912,
+            "status": "complete",
+            "modifiedAt": "2026-12-09T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000002"
+          },
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/archived_sessions/rollout-2026-10-27T03-42-12-00000000-0000-4000-8000-000000000005.jsonl.zst",
+            "bytes": 16777216,
+            "status": "complete",
+            "modifiedAt": "2026-10-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000005"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": null,
+        "total": 3,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000007/events.jsonl",
+            "bytes": 4194304,
+            "status": "complete",
+            "modifiedAt": "2026-12-22T04:00:00Z",
+            "reason": "no_project",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000d"
+          },
+          {
+            "agent": "gemini",
+            "path": "/Users/demo/.gemini/tmp/xyz/chats/session-a.json",
+            "bytes": 7340032,
+            "status": "complete",
+            "modifiedAt": "2026-11-28T04:00:00Z",
+            "reason": "unsupported",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000f"
+          },
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-missing/00000000-0000-4000-8000-000000000003.jsonl",
+            "bytes": 3145728,
+            "status": "complete",
+            "modifiedAt": "2026-11-06T04:00:00Z",
+            "reason": "no_project",
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000003"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/projects",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-12-21T04:00:00Z",
+        "summary": {
+          "bytes": 53477376,
+          "status": "complete",
+          "files": 4,
+          "undatedFiles": 0
+        },
+        "unassigned": {
+          "bytes": 4194304,
+          "status": "complete",
+          "files": 1,
+          "reasons": [
+            {
+              "code": "no_project",
+              "files": 1
+            }
+          ]
+        },
+        "shared": {
+          "bytes": 89128960,
+          "status": "complete",
+          "files": 7
+        },
+        "total": 1,
+        "nextOffset": null,
+        "rows": [
+          {
+            "projectId": "p-1",
+            "root": "/Users/demo/code/atlas",
+            "name": "atlas",
+            "agents": [
+              "claudecode",
+              "copilot",
+              "pi"
+            ],
+            "bytes": 49283072,
+            "status": "complete",
+            "files": 3,
+            "lastModifiedAt": "2026-12-27T04:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-12-21T04:00:00Z",
+        "total": 3,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-atlas/00000000-0000-4000-8000-000000000001.jsonl",
+            "bytes": 41943040,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
+          },
+          {
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
+            "status": "complete",
+            "modifiedAt": "2026-12-25T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
+          },
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000006/events.jsonl",
+            "bytes": 6291456,
+            "status": "complete",
+            "modifiedAt": "2026-12-21T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "7d",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-12-21T04:00:00Z",
+        "total": 1,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000007/events.jsonl",
+            "bytes": 4194304,
+            "status": "complete",
+            "modifiedAt": "2026-12-22T04:00:00Z",
+            "reason": "no_project",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000d"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/projects",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-11-28T04:00:00Z",
+        "summary": {
+          "bytes": 81788928,
+          "status": "complete",
+          "files": 7,
+          "undatedFiles": 0
+        },
+        "unassigned": {
+          "bytes": 11534336,
+          "status": "complete",
+          "files": 2,
+          "reasons": [
+            {
+              "code": "no_project",
+              "files": 1
+            },
+            {
+              "code": "unsupported",
+              "files": 1
+            }
+          ]
+        },
+        "shared": {
+          "bytes": 89128960,
+          "status": "complete",
+          "files": 7
+        },
+        "total": 2,
+        "nextOffset": null,
+        "rows": [
+          {
+            "projectId": "p-1",
+            "root": "/Users/demo/code/atlas",
+            "name": "atlas",
+            "agents": [
+              "claudecode",
+              "codex",
+              "copilot",
+              "pi"
+            ],
+            "bytes": 57671680,
+            "status": "complete",
+            "files": 4,
+            "lastModifiedAt": "2026-12-27T04:00:00Z"
+          },
+          {
+            "projectId": "p-2",
+            "root": "/Users/demo/code/studio",
+            "name": "studio",
+            "agents": [
+              "claudecode"
+            ],
+            "bytes": 12582912,
+            "status": "complete",
+            "files": 1,
+            "lastModifiedAt": "2026-12-09T04:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "project",
+        "projectId": "p-1",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-11-28T04:00:00Z",
+        "total": 4,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-atlas/00000000-0000-4000-8000-000000000001.jsonl",
+            "bytes": 41943040,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
+          },
+          {
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
+            "status": "complete",
+            "modifiedAt": "2026-12-25T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
+          },
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000006/events.jsonl",
+            "bytes": 6291456,
+            "status": "complete",
+            "modifiedAt": "2026-12-21T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
+          },
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
+            "bytes": 8388608,
+            "status": "complete",
+            "modifiedAt": "2026-12-02T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "project",
+        "projectId": "p-2",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "project",
+        "projectId": "p-2",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-11-28T04:00:00Z",
+        "total": 1,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-studio/00000000-0000-4000-8000-000000000002.jsonl",
+            "bytes": 12582912,
+            "status": "complete",
+            "modifiedAt": "2026-12-09T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000002"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "30d",
+        "group": "unassigned",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": "2026-11-28T04:00:00Z",
+        "total": 2,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000007/events.jsonl",
+            "bytes": 4194304,
+            "status": "complete",
+            "modifiedAt": "2026-12-22T04:00:00Z",
+            "reason": "no_project",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000d"
+          },
+          {
+            "agent": "gemini",
+            "path": "/Users/demo/.gemini/tmp/xyz/chats/session-a.json",
+            "bytes": 7340032,
+            "status": "complete",
+            "modifiedAt": "2026-11-28T04:00:00Z",
+            "reason": "unsupported",
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000f"
+          }
+        ]
+      }
+    },
+    {
+      "path": "/api/usage/files",
+      "body": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "shared",
+        "offset": 0,
+        "limit": 25
+      },
+      "status": 200,
+      "response": {
+        "scanId": "scan-1",
+        "usageId": "usage-1",
+        "window": "all",
+        "group": "shared",
+        "offset": 0,
+        "limit": 25,
+        "asOf": "2026-12-28T04:00:00Z",
+        "from": null,
+        "total": 7,
+        "nextOffset": null,
+        "rows": [
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/state_5.sqlite",
+            "bytes": 33554432,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000006"
+          },
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/state_5.sqlite-shm",
+            "bytes": 1048576,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000008"
+          },
+          {
+            "agent": "codex",
+            "path": "/Users/demo/.codex/state_5.sqlite-wal",
+            "bytes": 2097152,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000007"
+          },
+          {
+            "agent": "copilot",
+            "path": "/Users/demo/.copilot/session-store.db",
+            "bytes": 8388608,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000e"
+          },
+          {
+            "agent": "cursor",
+            "path": "/Users/demo/Library/Application Support/Cursor/User/globalStorage/state.vscdb.backup",
+            "bytes": 20971520,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000009"
+          },
+          {
+            "agent": "cursor",
+            "path": "/Users/demo/Library/Application Support/Cursor/User/workspaceStorage/abc123/state.vscdb",
+            "bytes": 10485760,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000a"
+          },
+          {
+            "agent": "opencode",
+            "path": "/Users/demo/.local/share/opencode/opencode.db",
+            "bytes": 12582912,
+            "status": "complete",
+            "modifiedAt": "2026-12-27T04:00:00Z",
+            "reason": null,
+            "revealId": "000000000000000000000000000000000000000000000000000000000000000b"
+          }
+        ]
+      }
+    }
+  ]
+}
