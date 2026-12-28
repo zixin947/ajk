@@ -94,7 +94,7 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 
 macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 和 brew 显示 size.bytes 总占用，size.freeable 为 0 表示不计入计划，界面展示 notice，不能解释为预计释放 0 字节。brew 和不支持清理的 npx 使用 report-only。
 
-macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
+macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database、blob 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
 
 macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组、默认不勾选，使用 permanent，不能撤销。旧快照没有这些字段时不得据缺省值推断授权。
 
@@ -113,3 +113,15 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 - star 仅在用户主动点击后通过本机已登录的 gh 对 github.com 的 zixin947/ajk 发起 PUT，不预查、不轮询、不自动打开网页。并发请求共用一次执行，成功后再次点击不发请求。找不到工具、未登录、网络故障、退出失败或超时返回 200 和 ok=false，不写入状态。请求取消、窗口关闭或超过 15 秒时终止命令及其进程组。AJK 不收集或记录命令输出。
 - open 仅在用户选择后交给系统浏览器打开 https://github.com/zixin947/ajk，打开成功才记 dismissed，不核实网页上的操作。
 - dismiss 只在本地记 dismissed，不联网。
+
+## macOS 占用和会话分页
+
+`GET /api/state?usage=compact` 及回送 state 的 POST 可选用精简格式。仅传输时隐藏 agent-storage、agent-session、agent-log，在 result.usage 内返回 version=1、usageId、bytes、sessionFiles、status、agents、issues。未带参数时保持原格式。非 macOS 或无 usage 的客户端沿用原列表。快照格式 3 含独占计量依据，恢复时重新生成 usageId。
+
+三个 POST 沿用同源、令牌、JSON 和 1 MiB 限制。必传 scanId、usageId，可传 offset（默认 0）和 limit（默认 25，最大 50）。每页返回 asOf、两个 ID、offset、limit、total、nextOffset 与 rows。按 nextOffset 续取，为 null 时结束。大小为字节，完整性为 complete、partial、unknown。
+
+- `/api/usage/locations` 必传 agent。各位置按大小降序，再按 kind、path 升序。revealId 仅可定位，cacheItemId 关联现有手选行。
+- `/api/usage/projects` 可传 window（all、7d、30d）。项目按大小降序、root 升序。summary 含未归属，unassigned 单列原因，shared 为全部共用数据库。7 天和 30 天为截至 asOf 的连续 24 小时区间。
+- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。按 modifiedAt 降序，未知排最后，再按 agent、path 升序。只返回文件元数据。
+
+清理中返回 409 busy，换快照、改范围或复核后旧 ID 返回 409 usage_expired。选项错误返回 400 usage_args，格式错误返回 400 json。无该 Agent 或项目返回 404 usage_not_found。已知空组返回 200 和空数组。读不全仍返回 200 和状态，索引不可用返回 500 usage。

@@ -140,13 +140,18 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 
 ## macOS 的只读占用明细
 
-完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读条目不参加趋势、提醒或清理授权。
+完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读项可以参与 Agent 增长统计与提醒，不能授权清理。固定数据库还计同名 -shm、-journal，备份不通配旁文件。
 
 - Claude Code 的 [项目记录及子会话](https://code.claude.com/docs/en/sub-agents)、工具输出在 `~/.claude/projects` 一并统计，保留天数见 [cleanupPeriodDays](https://code.claude.com/docs/en/settings)。另列 `debug` 和 `file-history`，参见[更新记录](https://code.claude.com/docs/en/changelog)与[检查点说明](https://code.claude.com/docs/en/checkpointing)。Claude Desktop 的 [Cowork 虚拟机](https://support.claude.com/en/articles/17828685-run-your-endpoint-detection-and-response-edr-sensor-in-claude-cowork-on-claude-desktop) 路径依据[公开检测脚本](https://gist.github.com/nwlucas/3ad9447b57672c70107bf8d9d2569039)，仅统计 `~/Library/Application Support/Claude/vm_bundles` 中常规文件的 st_blocks × 512，不提供删除指引。
 - Codex 的 [会话和归档](https://github.com/openai/codex/tree/main/codex-rs/rollout) 以及 [SQLite 诊断库](https://github.com/openai/codex/blob/main/codex-rs/state/src/sqlite.rs) 分列，识别 `~/.codex/{sessions,archived_sessions,logs_1.sqlite,logs_2.sqlite}`。
 - OpenCode 的 [snapshot 源码](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/snapshot/index.ts) 和[数据库文档](https://opencode.ai/docs/troubleshooting/)对应 `~/.local/share/opencode/{snapshot,opencode.db}`。
 - Cursor 全局状态文件 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 的位置依据[公开脚本](https://gist.github.com/jameslk/a26297fc78205978858a035ada1a42e4)，不读取键值。
-- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
+- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，识别出的会话归 session，其余文件归 other。另计 `~/.gemini/history` 下的[快照](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/checkpointing.md)。
+
+- Codex 另计 `rollout-images`、`log/codex-tui.log`、`state_5.sqlite`。Cursor 另计 `User/globalStorage/state.vscdb.backup` 与 `User/workspaceStorage/<一级目录>/state.vscdb`。不扫描工作区存储的其他内容。
+- OpenCode 另计 `tool-output`、`log`。[Copilot](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) 计 `.copilot/session-store.db`、`logs` 以及 `session-state`，单列 events.jsonl 后其余算 other。
+- [Claude Code 2.1.332 的变更记录](https://code.claude.com/docs/en/changelog?v=2.1.332)说明插件下载失败可能留下临时目录。仅计 `.claude/plugins/cache/temp_*` 的直接匹配目录。
+- Claude、Codex、Cursor 桌面版另计 `~/Library/Application Support/<应用名>/blob_storage`。见[安全限制](safety.md)。
 
 Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
 
