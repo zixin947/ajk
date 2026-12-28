@@ -132,6 +132,7 @@ func addRuntimeDLLs(path string, allowed map[string]bool) error {
 }
 
 func checkBinFiles(ctx context.Context, dir string) string {
+	original := filepath.Join(filepath.Dir(dir), "bin")
 	allowed := map[string]bool{}
 	obj := filepath.Join(filepath.Dir(dir), "obj")
 	err := filepath.WalkDir(obj, func(p string, d fs.DirEntry, e error) error {
@@ -153,6 +154,13 @@ func checkBinFiles(ctx context.Context, dir string) string {
 			path := strings.TrimSuffix(line, "\r")
 			if !filepath.IsAbs(path) {
 				continue
+			}
+			if dir != original && staged(filepath.Base(dir)) {
+				rel, err := filepath.Rel(original, path)
+				if err != nil || !filepath.IsLocal(rel) {
+					continue
+				}
+				path = filepath.Join(dir, rel)
 			}
 			real, e := filepath.EvalSymlinks(path)
 			if e != nil || !contains(dir, real) {

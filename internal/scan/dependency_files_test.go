@@ -17,7 +17,7 @@ func TestDependencyRoot(t *testing.T) {
 			for _, file := range []string{".package-lock.json", ".yarn-integrity", ".modules.yaml", ".yarn-state.yml", "pkg/tests/private.key", "@scope/pkg/fixtures/.env.example", ".pnpm/pkg@1/node_modules/pkg/test.db", "module.key/index.js"} {
 				write(t, filepath.Join(root, file), "{}")
 			}
-			for path, name := range map[string]string{"pkg": "pkg", "@scope/pkg": "@scope/pkg", ".pnpm/pkg@1/node_modules/pkg": "pkg"} {
+			for path, name := range map[string]string{"module.key": "module.key", "pkg": "pkg", "@scope/pkg": "@scope/pkg", ".pnpm/pkg@1/node_modules/pkg": "pkg"} {
 				write(t, filepath.Join(root, path, "package.json"), `{"name":"`+name+`","version":"1.0.0"}`)
 			}
 		} else {
