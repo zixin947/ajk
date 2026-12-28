@@ -113,20 +113,34 @@ func evidenceDir(d string, nested bool) bool {
 	}
 	return false
 }
-func (s *sources) allowed(p string) bool {
+
+// permits is the common, purely lexical gate. Call it before any file
+// operation on a remembered path or on an individual link target.
+func (s *sources) permits(p string) bool {
 	if !filepath.IsAbs(p) || p == s.Home || !contains(s.Home, p) || excluded(p) {
 		return false
 	}
 	if !s.enabled && personalName(s.Home, p) != "" {
-		s.skipped[p] = true
+		if s.skipped != nil {
+			s.skipped[p] = true
+		}
+		return false
+	}
+	rel, _ := filepath.Rel(s.Home, p)
+	for _, part := range strings.Split(rel, "/") {
+		if strings.HasPrefix(part, ".") || strings.EqualFold(part, "Library") {
+			return false
+		}
+	}
+	return true
+}
+func (s *sources) allowed(p string) bool {
+	if !s.permits(p) {
 		return false
 	}
 	rel, _ := filepath.Rel(s.Home, p)
 	dir := s.Home
 	for _, part := range strings.Split(rel, "/") {
-		if strings.HasPrefix(part, ".") || strings.EqualFold(part, "Library") {
-			return false
-		}
 		dir = filepath.Join(dir, part)
 		f, e := os.Lstat(dir)
 		if e != nil || !f.IsDir() || software(dir) {
