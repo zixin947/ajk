@@ -76,6 +76,8 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	BlobState              string `json:"blobState,omitempty"`
+	blobProof, blobVersion string
 	Version                string `json:"version,omitempty"`
 	Unlockable             bool   `json:"unlockable,omitempty"`
 	lockPath               string
@@ -126,6 +128,11 @@ func (r Result) Remember() {
 }
 
 type Result struct {
+	Meter Meter `json:"-"`
+	// Extra ignored artifacts verified for worktree removal. Never offered as
+	// separate cleanup targets or persisted in cached results.
+	WorktreeArtifacts []Item `json:"-"`
+
 	persist          func()
 	Skipped          int      `json:"-"`
 	Denied           []string `json:"-"`

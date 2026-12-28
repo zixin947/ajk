@@ -131,10 +131,11 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		// The journal callback and lock recovery can run after the first
 		// worktree check. An ignored child can change without touching the
 		// worktree root, so check its contents again before handing it to Git.
+		children := append(current.Items[:len(current.Items):len(current.Items)], current.WorktreeArtifacts...)
 		recheckChildren := func() error {
 			if runtime.GOOS == "darwin" {
-				for _, child := range current.Items {
-					if child.PersonalFiles() != nil {
+				for _, child := range children {
+					if child.PersonalFiles() != nil || child.Kind.BuildLike() {
 						if err := verify(child); err != nil {
 							return err
 						}

@@ -207,6 +207,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if err := verify(item); err != nil {
 		return err.Error()
 	}
+	if item.StorageKind == "blob" && i.Incomplete() {
+		return "占用状态未知"
+	}
 	if reason := agentProcess(ctx, item); reason != "" {
 		return reason
 	}

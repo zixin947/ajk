@@ -14,7 +14,7 @@ func TestDependencyRoot(t *testing.T) {
 		mkdir(t, root)
 		// Populate each ecosystem with its own installation evidence.
 		if dir == "node_modules" {
-			for _, file := range []string{".package-lock.json", ".yarn-integrity", ".modules.yaml", ".yarn-state.yml", "pkg/tests/private.key", "@scope/pkg/fixtures/.env", ".pnpm/pkg@1/node_modules/pkg/test.db", "module.key/index.js"} {
+			for _, file := range []string{".package-lock.json", ".yarn-integrity", ".modules.yaml", ".yarn-state.yml", "pkg/tests/private.key", "@scope/pkg/fixtures/.env.example", ".pnpm/pkg@1/node_modules/pkg/test.db", "module.key/index.js"} {
 				write(t, filepath.Join(root, file), "{}")
 			}
 			for path, name := range map[string]string{"pkg": "pkg", "@scope/pkg": "@scope/pkg", ".pnpm/pkg@1/node_modules/pkg": "pkg"} {

@@ -45,6 +45,9 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	issue                string
+	exclude              map[string]bool
+	files                int
 	personal             PersonalFiles
 	ctx                  context.Context
 	mu                   sync.Mutex
@@ -73,6 +76,9 @@ func measureLive(result *Result, done func(int, int)) {
 func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	items := result.Items
 	shared := make([]links, len(items))
+	order, mask := result.meterOrder()
+	counts := make([]int, len(items))
+	issues := make([]string, len(items))
 	pool := crew.New()
 	var finished atomic.Int64
 	nestedRoots := map[string]int{}
@@ -97,7 +103,10 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			return
 		}
 		t := &tally{ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
-		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
+		if items[i].Kind == AgentStorage {
+			t.exclude = mask
+		}
+		t.weigh(pool, parents, nestedRoots, start, func() { issues[i] = t.issue; counts[i] = t.files; shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int
 	for i := len(items) - 1; i >= 0; i-- {
@@ -139,13 +148,14 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	// Assign hard links in stable item order, independent of worker scheduling.
 	seen := map[key]bool{}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
-	for i := range items {
+	for _, i := range order {
 		item := &items[i]
 		for k, n := range shared[i] {
 			// Content has one global owner. Reclaimability depends on this item's scope.
 			var content, estimate int64
 			if !seen[k] {
 				seen[k] = true
+				counts[i]++
 				content = n.content
 			}
 			if n.found == n.total {
@@ -171,6 +181,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			item.DefaultSelected = false
 		}
 	}
+	result.finishMeter(counts, issues)
 	result.Recount()
 }
 
@@ -179,19 +190,27 @@ func (result *Result) Recount() {
 	result.TotalBytes, result.ReclaimableBytes = 0, 0
 	items := result.Items
 	var parents []int
+	storage := map[string]bool{}
 	for n, v := range items {
-		if v.Kind == Worktree || v.Kind == AgentStorage || v.Kind.BuildLike() || v.Kind == Dependency {
+		if v.Kind == AgentStorage {
+			storage[v.Path] = true
+		}
+		if v.Kind == Worktree || v.Kind.BuildLike() || v.Kind == Dependency {
 			parents = append(parents, n)
 		}
 	}
 	for _, item := range items {
 		nested := false
+		if len(storage) > 0 && (item.Kind == AgentSession || item.Kind == AgentLog) {
+			for d := item.Path; d != filepath.Dir(d); d = filepath.Dir(d) {
+				if storage[d] {
+					nested = true
+					break
+				}
+			}
+		}
 		for _, n := range parents {
 			parent := &items[n]
-			if parent.Kind == AgentStorage && item.Kind != AgentStorage && IsRecord(item) && (parent.Path == item.Path || contains(parent.Path, item.Path)) {
-				nested = true
-				break
-			}
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind.BuildLike() || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
@@ -226,6 +245,9 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 	}
 	fp, err := check.Capture(item.Path)
 	if err != nil {
+		if os.IsPermission(err) {
+			t.issue = "denied"
+		}
 		item.Protected = "目录指纹未知"
 		item.Size.Status = "unknown"
 		end()
@@ -291,7 +313,10 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		if !active[j] {
+			parts[j].issue = "limit"
+		}
 	}
 	var next []func()
 	if any {
@@ -305,6 +330,9 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 		}
 		if err != nil {
 			for j := range parts {
+				if os.IsPermission(err) {
+					parts[j].issue = "denied"
+				}
 				parts[j].incomplete = true
 			}
 		}
@@ -317,6 +345,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 				for j, w := range walks {
 					if time.Now().After(w.t.deadline) {
 						active[j] = false
+						parts[j].issue = "limit"
 						parts[j].incomplete = true
 					}
 					any = any || active[j]
@@ -366,6 +395,10 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 }
 
 func (t *tally) merge(part *tally) {
+	if part.issue != "" && (t.issue == "" || part.issue < t.issue) {
+		t.issue = part.issue
+	}
+	t.files += part.files
 	t.item.Size.add(part.bytes)
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
@@ -384,6 +417,9 @@ func (t *tally) merge(part *tally) {
 // entry adds one file or folder and says whether to look inside it.
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
+	if depth > 0 && t.exclude[path] {
+		return false
+	}
 	if prefix := item.projectLogPrefix; prefix != "" && (depth == 1 || depth == 2) {
 		if !d.IsDir() || depth == 2 && !strings.HasPrefix(d.Name(), prefix) {
 			return false
@@ -405,11 +441,18 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		return false
 	}
 	if d.IsDir() && (check.Synced(d.Name()) || depth > 128) {
+		t.issue = "unsafe"
+		if depth > 128 {
+			t.issue = "limit"
+		}
 		t.incomplete = true
 		return false
 	}
 	info, err := d.Info()
 	if err != nil {
+		if os.IsPermission(err) {
+			t.issue = "denied"
+		}
 		t.incomplete = true
 		return false
 	}
@@ -436,6 +479,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			f.delta = m.privateSize() - f.content
 		}
 		if k == (key{}) {
+			t.files++
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {

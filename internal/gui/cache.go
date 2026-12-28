@@ -9,12 +9,22 @@ import (
 	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 )
 
+func snapshotFormat() int {
+	if runtime.GOOS == "darwin" {
+		return 3
+	}
+	return 2
+}
+
 type snapshot struct {
+	AgentTrend                []trend.AgentGrowth `json:",omitempty"`
+	Meter                     *scan.Meter         `json:",omitempty"`
 	Unread                    []string
 	Measurements              map[string]time.Time
 	Format                    int
@@ -45,7 +55,7 @@ func (a *api) restore() {
 		return
 	}
 	var s snapshot
-	if json.Unmarshal(b, &s) != nil || s.Format != 2 || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
+	if json.Unmarshal(b, &s) != nil || s.Format != snapshotFormat() || runtime.GOOS == "darwin" && s.Meter == nil || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
 		return
 	}
 	if _, e = time.Parse(time.RFC3339, s.ScannedAt); e != nil {
@@ -56,6 +66,9 @@ func (a *api) restore() {
 	a.scopeKey = s.Scope
 	a.scanID = "cached"
 	a.result = &s.Result
+	if s.Meter != nil {
+		a.result.Meter = *s.Meter
+	}
 	// Legacy npm rows included siblings that npm never removes.
 	before := len(a.result.Items)
 	a.result.Items = slices.DeleteFunc(a.result.Items, func(i scan.Item) bool {
@@ -74,7 +87,7 @@ func (a *api) restore() {
 	a.result.Unread = s.Unread
 	a.found = s.Found
 	a.protect(c)
-	a.trend = trend.Record(paths, *a.result, time.Now(), false)
+	a.trend = trend.Restore(paths, *a.result, time.Now(), s.AgentTrend)
 }
 func (a *api) protect(c appdir.Config) {
 
@@ -85,6 +98,10 @@ func (a *api) protect(c appdir.Config) {
 			r.Items[n].DefaultSelected = false
 			r.Items[n].DeleteMode = scan.ReportOnly
 		}
+		if v.Kind == scan.AgentCache && v.StorageKind == "blob" && a.stale {
+			r.Items[n].BlobState = "unknown"
+			r.Items[n].Protected = "上次扫描的临时文件需要重新扫描"
+		}
 		if scan.Protected(c.Protect, v) {
 			r.Items[n].Protected = "白名单"
 			r.Items[n].Holders = nil
@@ -92,6 +109,7 @@ func (a *api) protect(c appdir.Config) {
 		} else if v.Protected == "白名单" && a.stale {
 			r.Items[n].Protected = "等待复核"
 		}
+		r.Items[n].ProtectBlob()
 		if r.Items[n].DefaultSelected {
 			r.ReclaimableBytes += v.Size.Estimate()
 		}
@@ -112,7 +130,14 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 			times[i.Path] = i.MeasuredAt
 		}
 	}
-	e = json.NewEncoder(f).Encode(snapshot{a.result.Unread, times, 2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
+	s := snapshot{Unread: a.result.Unread, Measurements: times, Format: snapshotFormat(), Version: a.opts.Version, Scope: scope(c), ScannedAt: a.scannedAt, Result: *a.result, Roots: a.result.Roots, Found: a.found}
+	if runtime.GOOS == "darwin" {
+		s.Meter = &a.result.Meter
+		if a.trend != nil {
+			s.AgentTrend = a.trend.Agents
+		}
+	}
+	e = json.NewEncoder(f).Encode(s)
 	if e == nil {
 		e = f.Sync()
 	}

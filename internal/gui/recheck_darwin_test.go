@@ -394,7 +394,7 @@ func TestLooseReview(t *testing.T) {
 				mustV(t, os.MkdirAll(filepath.Dir(path), 0700))
 				mustV(t, os.WriteFile(path, []byte(body), 0600))
 			}
-			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/file", "api/main.py"} {
+			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/pkg/index.js", "api/main.py"} {
 				put(filepath.Join(d, n), "{}")
 			}
 			old := time.Now().Add(-720 * time.Hour)
@@ -446,7 +446,7 @@ func TestSessionContainer(t *testing.T) {
 			for j, n := range []string{"one", "two", "three"} {
 				d := filepath.Join(root, n)
 				put(filepath.Join(d, "package.json"), "{}")
-				put(filepath.Join(d, "node_modules/a"), "")
+				put(filepath.Join(d, "node_modules/.package-lock.json"), "")
 				mustV(t, os.Chtimes(filepath.Join(d, "node_modules"), old, old))
 				if j == 0 || mode != "single" {
 					put(filepath.Join(h, "sessions", fmt.Sprintf("group%d", j)), d)

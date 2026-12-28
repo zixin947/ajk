@@ -17,16 +17,19 @@
 
 ### macOS 夹带文件保护
 
-依赖和测试产物在统计大小的同一次目录遍历中检查，完成后才计算默认选择。只读相关元数据，不启动工具或运行项目代码。命中一项就保护整个候选目录，并阻止从外层工作区一并移除。选择 ID、手动选择、默认选择和自动清理都复用保护结果。执行时重新检查，依赖和测试产物改名暂存后再查一次，失败时尝试无覆盖地改回原名。工作区交给 Git 前还会重新核对发现的内部依赖和测试产物。
+依赖和测试产物在统计大小的同一次目录遍历中检查，完成后才计算默认选择。只核对相关元数据和激活脚本中的敏感变量导出标记，不启动工具或运行项目代码。命中一项就保护整个候选目录，并阻止从外层工作区一并移除。选择 ID、手动选择、默认选择和自动清理都复用保护结果。执行时重新检查，依赖和测试产物改名暂存后再查一次，失败时尝试无覆盖地改回原名。工作区交给 Git 前还会重新核对发现的内部依赖和测试产物。
 
 - 测试产物在各层识别数据库及旁文件。只对 [.mypy_cache 的固定格式](https://github.com/python/mypy/blob/master/misc/convert-cache.py) 例外，允许版本号目录直接包含 cache.db、cache.数字.db 及其 SQLite 旁文件。构建目录仍只查最外层数据库。不同构建系统可能自行生成数据库，尚无统一依据识别更深处的来源。
-- `.tox` 和 `.nox` 子环境有普通 pyvenv.cfg 时，其 bin、lib、lib64 使用下述虚拟环境规则。识别 [tox 的编号调用日志](https://tox.wiki/en/stable/reference/config.html)、[Playwright 的散列名附件](https://github.com/microsoft/playwright/blob/main/packages/playwright/src/util.ts)、[Allure 的 UUID 日志附件](https://allurereport.org/docs/how-it-works-test-result-file/)和[报告内 32 位十六进制名称的日志附件](https://github.com/allure-framework/allure3/issues/171)，位置与格式都要匹配。pytest 的 nodeids 和 .NET 的 .diag 正常通过。任意配置的日志路径、无明确归属的数据库仍保护。
+- `.tox` 和 `.nox` 子环境有普通 pyvenv.cfg 时，其 bin、lib、lib64 使用下述虚拟环境规则。识别 [tox 3 同名环境的编号日志](https://github.com/tox-dev/tox/blob/3.28.0/src/tox/action.py#L257-L259)、[tox 的编号调用日志](https://tox.wiki/en/stable/reference/config.html)、[Playwright 的散列名附件](https://github.com/microsoft/playwright/blob/main/packages/playwright/src/util.ts)、[Allure 的 UUID 日志附件](https://allurereport.org/docs/how-it-works-test-result-file/)和报告内的日志附件（[Allure 2](https://github.com/allure-framework/allure2/blob/2.35.1/allure-plugin-api/src/main/java/io/qameta/allure/context/RandomUidContext.java#L31-L41) 仅放行 13 至 16 位小写十六进制名，另保留[原有 32 位名](https://github.com/allure-framework/allure3/issues/171)），位置与格式都要匹配。pytest 的 nodeids 和 .NET 的 .diag 正常通过。任意配置的日志路径、无明确归属的数据库仍保护。
+- `node_modules` 根层普通文件只允许 npm 的 `.package-lock.json`、npminstall 的 `.package_versions.json`、pnpm 的 `.modules.yaml`、`.pnpm-workspace-state.json`、`.pnpm-workspace-state-v1.json`、[`.package-map.json`](https://github.com/pnpm/pnpm/blob/b5cc5461612fcf75c9e6cb286a670fa4fb19f0d8/pnpm/crates/deps-restorer/src/package_map.rs#L115-L142)、Yarn 的 `.yarn-integrity`、`.yarn-state.yml`、[Angular 编译器的 `__ngcc_entry_points__.json`](https://github.com/angular/angular/blob/13.3.11/packages/compiler-cli/ngcc/src/packages/entry_point_manifest.ts#L114-L155)以及访达的 `.DS_Store`、`.localized`。Bun 的 .bun 是目录。访达例外只限普通文件。包清单或 Git 跟踪的同名文件仍需通过原有完整性核对。
+- 虚拟环境、测试产物和依赖目录中的 `.env` 一律保护，只有已核实包名和版本的 Node 包根目录下的同名普通文件例外。有些依赖（如 bottleneck）发布时就带这个文件。这样也可能放过用户自己放在该包根目录的 `.env`。不读取其内容。最外层、示例目录、包内更深位置、清单缺失或不匹配时仍然保护。
+- 验证包名与版本后，允许包内 credentials 开头的 JS、TS 源码、类型和映射文件，以及包根的 .env.example、.env.sample。数据文件仍保护。工具缓存只对固定位置的 [webpack-dev-server/server.pem](https://github.com/webpack/webpack-dev-server/blob/v5.2.2/lib/Server.js#L1206)、[Nx 的 d/daemon.log](https://github.com/nrwl/nx/blob/14.8.6/packages/nx/src/daemon/tmp-dir.ts#L14-L22) 例外，分别位于 node_modules/.cache 下 webpack-dev-server、nx 或 nx-workspace-data 目录。
 - `node_modules` 检查各层的浏览器资料、会话、常见日志、登录状态、设置、环境文件、密钥和数据库。仅凭目录叫 test 或 fixtures 不放行。允许包内的测试/示例密钥、环境样本与示例库时，还要求所属包的普通 `package.json` 能读取、名称吻合且版本非空。有同样包清单依据时，包内通用 settings.json、history.json、session.json、config.toml、.log 不单凭名字拦截。顶层、无包依据的目录和已知个人资料路径仍保护。只有包清单、固定发布位置和 JSON 结构同时符合时，才把 token.json 或 tokens.json 识别为设计变量（CSS 变量表、组件变量表、变量定义的 JSON Schema）。login.json、auth.json 和 cookies.json 仍保护。浏览器、JSONL 会话和登录状态信号优先。解包、复制或同步都会改变时间，不能按时间差证明是谁放入的。包名、清单与示例位置只能提供线索，无法证明内容从未改过。
-- Python 虚拟环境在原有外层结构检查之外，核对 bin、lib、lib64 内的脚本、设置、日志、环境文件、密钥和数据库。解释器和常规激活文件按名称辨认。先用安装清单核对候选，再检查建环境工具的文件。pyvenv.cfg 有 uv 或 virtualenv 标记时，允许 bin/pydoc.bat 和标准 site-packages 直属的 _virtualenv.py、_virtualenv.pth。virtualenv 还识别 bin/activate.xsh 和 bin/deactivate.csh。用 [安装记录格式](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 读取 site-packages 下各 dist-info 的 RECORD。按路径和提供的大小核对，允许指到同一环境内的 bin。缺清单、未列出清单自身、无法解析、越出环境或候选文件归属不明时保护。单份限 8 MiB、不到 20 万行，合计限 64 MiB。清单可能无哈希，不将路径和大小核对当成内容完整性证明。
-- [可编辑安装](https://packaging.python.org/en/latest/specifications/direct-url-data-structure/) 检查 direct_url.json 的本地 URL，检查 .pth 的源码路径或与同一清单配套的 setuptools 加载器。旧式 .egg-link 按标记所在目录解析，配套的 easy-install.pth 只接受与已核实链接一致的纯路径。仅解析路径和目录元数据判断位置，不遍历、登记或显示源码目录，不执行加载器。源码在清理目录内、链接无法解析或位置不明时保护整个清理项。tox、nox 以整个待清目录为边界。Poetry 的绝对清单路径仅接受当前环境内部的规范路径，暂存后按原目录名复核。仍拒绝清单外的脚本，无法从元数据识别伪造的加载器或被篡改的清单。
-- 旧暂存目录按还原后的名称选择检查规则。新规则仅在 macOS 注册，Windows 和 Linux 保持原来的平台判断。
+- Python 虚拟环境在原有外层结构检查之外，核对 bin、lib、lib64 内的脚本、设置、日志、环境文件、密钥和数据库。解释器和常规激活文件按名称辨认。bin/activate 最多读取 512 KiB，无法核实或有以 KEY、TOKEN、SECRET、PASSWORD 结尾的变量导出赋值时保护，不显示或保存脚本内容。只检查 bin/activate。其他 shell 的激活脚本（如 activate.fish、activate.csh 和 Activate.ps1）不检查导出内容。先用安装清单核对候选，再检查建环境工具的文件。pyvenv.cfg 有 uv 或 virtualenv 标记时，允许 bin/pydoc.bat 和标准 site-packages 直属的 _virtualenv.py、_virtualenv.pth。virtualenv 还识别 bin/activate.xsh 和 bin/deactivate.csh。用 [安装记录格式](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 读取 site-packages 下各 dist-info 的 RECORD。按路径和提供的大小核对，允许指到同一环境内的 bin。缺清单、未列出清单自身、无法解析、越出环境或候选文件归属不明时保护。单份限 8 MiB、不到 20 万行，合计限 64 MiB。清单可能无哈希，不将路径和大小核对当成内容完整性证明。
+- [可编辑安装](https://packaging.python.org/en/latest/specifications/direct-url-data-structure/) 检查 direct_url.json 的本地 URL，检查 .pth 的源码路径或与同一清单配套的 setuptools 加载器。旧式 .egg-link 按标记所在目录解析，配套的 easy-install.pth 只接受与已核实链接一致的纯路径。仅解析路径和目录元数据判断位置，不遍历、登记或显示源码目录，不执行加载器。逐级比较源码目录祖先和待清目录的文件系统身份，避免 Unicode、大小写、软链接和系统卷别名绕过。源码在清理目录内、链接无法解析或位置不明时保护整个清理项。清单确认了配套加载器和 .pth 时，允许相同模块在对应 __pycache__ 目录中新生成的 CPython 字节码。tox、nox 以整个待清目录为边界。Poetry 的绝对清单路径仅接受当前环境内部的规范路径，暂存后按原目录名复核。仍拒绝清单外的脚本，无法从元数据识别伪造的加载器或被篡改的清单。
+- 旧暂存目录和改名后的复查都按原名和原类型检查，包括 coverage 内的源码、录像和认证目录。上次未删完的虚拟环境无法核实清单时仍保护，请先备份所需文件再手动处理。新规则仅在 macOS 注册，Windows 和 Linux 保持原来的平台判断。
 
-测试产物还检查常见录像、auth.json 与 storageState 等登录状态文件名。删除前复查识别证据和内容。无法识别任意改名或压缩包内的敏感文件。
+测试产物还检查常见录像、auth.json 与 storageState 等登录状态文件名。删除前复查识别证据和内容。认不出的情况包括任意改名或压缩包内的敏感文件、工具生成文件被同名替换、动态拼接导出命令，以及测试产物中的普通脚本。coverage 既有源码检查和 tox、nox 内的虚拟环境检查仍然生效。
 
 ## 回收站
 
@@ -68,3 +71,24 @@ macOS 扫描复用同一次 lsof 的路径和进程号，按目录边界匹配�
 在 Mac 上先用 `CGO_ENABLED=0 go build -tags nogui -o /tmp/ajk-check .` 构建，再运行 `python3 scripts/test-holders.py /tmp/ajk-check`。脚本只在临时 HOME 建项目和启动测试进程，检查正常退出、强制停止的前提、退出时新写入的密钥和独立的清理流程。
 
 macOS 忽略 /System/ 下系统进程以编号文件描述符只读打开的目录。Spotlight 索引进程只读打开的普通文件同样忽略。工作目录、可写打开和身份不明的进程仍按占用处理。
+
+## macOS 的 Cursor 桌面临时文件
+
+只处理当前用户固定的 `~/Library/Application Support/Cursor/blob_storage`。另两款桌面应用 Claude 和 Codex 的同名位置只显示。Cookie、IndexedDB、会话库和其他持久存储不在此范围。
+
+[Chromium 的初始化代码](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L105-L146)为当前进程生成小写 UUID v4 工作目录。非隐身且 I/O 就绪时异步[删除其他旧目录](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L49-L64)。重开 Cursor 通常也会清掉上次留下的临时文件。这个任务可能未执行完。
+
+这里的临时分页索引在进程内。上下文持有[按 UUID 索引的内存表](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_storage_registry.h#L52-L58)，[引用归零即移除条目](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_storage_context.cc#L394-L412)。分页使用[十进制编号](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L1059-L1065)，文件引用带[最终释放时删除](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L936-L955)标志。退出后下次初始化使用新目录，没有从旧分页文件恢复索引的步骤。该结论只适用于这个临时目录。
+
+按 [Cursor 的应用标识](https://forum.cursor.com/t/cursor-bundle-identifier/779/)核对 Cursor.app。读取 [Electron 框架的 CFBundleVersion](https://github.com/electron/electron/blob/v43.0.0/shell/common/resources/mac/Info.plist)及[构建时替换的版本值](https://github.com/electron/electron/blob/v43.0.0/BUILD.gn#L1190-L1195)，要求正式三段式数字版本。应用缺失、身份冲突、框架无法核实或主版本超出下表时只显示。抽查的是上游发布源码，不能证明每份下游二进制没有私有改动。
+
+| Electron 发布标签与依赖锁定 | Chromium 旧目录清理 | 分页器 |
+| --- | --- | --- |
+| [40.0.0](https://github.com/electron/electron/blob/v40.0.0/DEPS) | [144.0.7559.60](https://github.com/chromium/chromium/blob/144.0.7559.60/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/144.0.7559.60/storage/browser/blob/blob_memory_controller.cc#L1012) |
+| [41.0.0](https://github.com/electron/electron/blob/v41.0.0/DEPS) | [146.0.7680.65](https://github.com/chromium/chromium/blob/146.0.7680.65/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/146.0.7680.65/storage/browser/blob/blob_memory_controller.cc#L1010) |
+| [42.0.0](https://github.com/electron/electron/blob/v42.0.0/DEPS) | [148.0.7778.96](https://github.com/chromium/chromium/blob/148.0.7778.96/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/148.0.7778.96/storage/browser/blob/blob_memory_controller.cc#L1013) |
+| [43.0.0](https://github.com/electron/electron/blob/v43.0.0/DEPS) | [150.0.7871.46](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L1061) |
+
+扩大范围时从新主版本 DEPS 获取 Chromium 标签，重新检查初始化、进程内索引、引用释放、分页文件命名、Electron 补丁和框架版本字段。同步更新主版本边界与测试，保留下一主版本拒绝样本。
+
+只有核实过的缓存走手动直接删除，不默认选择，不进入安全清理、自动预告或自动执行。仅接受一层 UUID v4 目录及其直接子级的十进制普通文件。出现额外文件（包括 .DS_Store）、链接、跨设备、不可读或空目录无可确认文件时阻止操作。记录相对名称、设备、文件身份、大小和修改时间的摘要，不读内容。主进程和 Helper 必须全部退出，占用检查完整且没有占用。确认、删除前和原子暂存后复核。不再匹配时中止并尝试无覆盖恢复。未能恢复的暂存目录不会被当成下一轮的临时文件。恢复的历史快照只供查看，必须重新扫描。

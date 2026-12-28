@@ -16,7 +16,7 @@ func TestForeignData(t *testing.T) {
 		{"coverage/deep/state.DB3-waL", TestOutput, true},
 		{"test-results/a/app.sqlite3-journal", TestOutput, true},
 		{"node_modules/profile/Default/Login Data", Dependency, true},
-		{"node_modules/@scope/pkg/.env", Dependency, true},
+		{"node_modules/@scope/pkg/.env", Dependency, false},
 		{"node_modules/pkg/data/user.db", Dependency, true},
 		{"node_modules/loose/fixtures/test.pem", Dependency, true},
 		{"node_modules/pkg/user-data/test.sqlite", Dependency, true},

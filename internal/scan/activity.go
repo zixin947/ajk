@@ -13,10 +13,11 @@ import (
 )
 
 type activity struct {
-	visible     bool
-	latest      time.Time
-	bad         bool
-	unavailable bool
+	projectMarker bool
+	visible       bool
+	latest        time.Time
+	bad           bool
+	unavailable   bool
 }
 
 func (a *activity) add(t time.Time) {

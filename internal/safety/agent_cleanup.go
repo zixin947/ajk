@@ -15,7 +15,12 @@ import (
 var lockCodex func(string) (func(), error)
 var codexOccupied func(context.Context, string) bool
 
+var blobRunning = func(ctx context.Context) string { return desktopProcess(ctx, "Cursor") }
+
 func agentProcess(ctx context.Context, i scan.Item) string {
+	if i.StorageKind == "blob" && i.Kind == scan.AgentCache {
+		return blobRunning(ctx)
+	}
 	if i.Kind == scan.AgentVersion {
 		if i.Agent == "codex" && codexOccupied != nil {
 			if _, e := os.Lstat(i.Path); !os.IsNotExist(e) && codexOccupied(ctx, i.Path) {
@@ -43,6 +48,9 @@ func agentProcess(ctx context.Context, i scan.Item) string {
 	} else if strings.HasPrefix(i.Tool, "cargo-") {
 		label = "Cargo"
 	}
+	return desktopProcess(ctx, label)
+}
+func desktopProcess(ctx context.Context, label string) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, field := range []string{"comm=", "command="} {
@@ -108,6 +116,11 @@ func agentRecheck(ctx context.Context, home string, item scan.Item, stage string
 		if reason := agentProcess(ctx, original); reason != "" {
 			return errors.New(reason)
 		}
+		if original.StorageKind == "blob" {
+			if _, err := os.Lstat(original.Path); !os.IsNotExist(err) {
+				return errors.New("原位置已重新生成")
+			}
+		}
 		if !scan.AgentAllowed(home, original, stage) {
 			return errors.New("暂存期间程序版本或缓存位置变化")
 		}
@@ -133,4 +146,17 @@ func matchesProcess(line, label string) bool {
 		return name == "opencode" || name == "opencode.app" || strings.HasPrefix(name, "opencode-")
 	}
 	return name == label || strings.HasPrefix(name, label+" Helper") || strings.Contains(line, "/"+label+".app/Contents/")
+}
+
+// InspectBlobs is for read-only observations without a full plan inspector.
+func InspectBlobs(ctx context.Context, home string, r *scan.Result) {
+	for n := range r.Items {
+		i := &r.Items[n]
+		if i.Kind != scan.AgentCache || i.StorageKind != "blob" {
+			continue
+		}
+		inspector := NewInspector(ctx, Policy{Home: home})
+		i.Protected = inspector.Inspect(ctx, *i)
+		inspector.Attach(i)
+	}
 }

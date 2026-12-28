@@ -23,6 +23,10 @@ func occupied(paths map[string]bool, path string) bool {
 func (i *Inspector) Occupied(path string) bool { return occupied(i.paths, path) }
 func (i *Inspector) Attach(v *scan.Item) {
 	v.Holders = nil
+	if v.Kind == scan.AgentCache && v.StorageKind == "blob" {
+		v.ProtectBlob()
+		return
+	}
 	if v.WorkspaceState == "locked" {
 		v.Unlockable = false
 		v.ProgramState = "unknown"

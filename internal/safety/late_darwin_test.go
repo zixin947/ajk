@@ -33,7 +33,7 @@ func TestLateEvidence(t *testing.T) {
 					data = "invalid"
 				}
 				must(t, os.WriteFile(manifest, []byte(data), 0600))
-				must(t, os.WriteFile(filepath.Join(target, "x"), []byte("original"), 0600))
+				must(t, os.WriteFile(filepath.Join(target, ".package-lock.json"), []byte("original"), 0600))
 			}
 			r := scan.RunWithDiscovery(h, appdir.Config{}, []string{filepath.Dir(project)}, false)
 			if len(r.Items) != 1 {
@@ -115,7 +115,7 @@ func TestLateEvidence(t *testing.T) {
 				must(t, e)
 				return
 			}
-			data, e := os.ReadFile(filepath.Join(target, "x"))
+			data, e := os.ReadFile(filepath.Join(target, ".package-lock.json"))
 			must(t, e)
 			if string(data) != "original" {
 				t.Fatal("contents changed")

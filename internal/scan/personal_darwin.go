@@ -16,24 +16,11 @@ func init() { personalFiles = macPersonalFiles }
 // A recovered staging folder is discovered as Build, even when the original
 // was a dependency or test report. Its random name must not bypass the rules.
 func macPersonalFiles(i Item) PersonalFiles {
-	name := filepath.Base(i.Path)
-	for staged(name) {
-		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
-	}
-	if i.Kind == Build && name != filepath.Base(i.Path) {
-		switch name {
-		case "coverage", "htmlcov", "test-results", "TestResults", "playwright-report", "blob-report", "allure-results", "allure-report", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".nyc_output":
-			i.Kind = TestOutput
-		default:
-			if name == "node_modules" || environmentName(name) {
-				i.Kind = Dependency
-			}
-		}
-	}
-	if i.Kind == TestOutput {
+	name, kind := i.contentIdentity()
+	if kind == TestOutput {
 		return &testFiles{root: i.Path, name: name}
 	}
-	if i.Kind != Dependency {
+	if kind != Dependency {
 		return nil
 	}
 	if name == "node_modules" {
@@ -64,10 +51,21 @@ func userState(name string) string {
 
 type nodeFiles struct{ root string }
 
+// Only a regular .env directly inside a verified package can be shipped
+// data (e.g. bottleneck). Tests, fixtures and unowned folders remain blocked.
+func (n nodeFiles) packageEnv(path string) bool {
+	return nodePackageFile(n.root, strings.TrimPrefix(path, n.root+"/"), false) == ".env"
+}
 func (nodeFiles) Finish(context.Context) string { return "" }
 func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if inherited != "" {
 		return inherited
+	}
+	if d.Name() == ".DS_Store" || d.Name() == ".localized" {
+		if finderFile(d) {
+			return ""
+		}
+		return "访达元数据不是普通文件"
 	}
 	name := strings.ToLower(d.Name())
 	if d.IsDir() {
@@ -79,13 +77,36 @@ func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if !d.Type().IsRegular() {
 		return ""
 	}
+	rel := strings.TrimPrefix(path, n.root+"/")
+	if !strings.Contains(rel, "/") {
+		switch rel {
+		case ".package-lock.json", ".package_versions.json", ".modules.yaml",
+			".pnpm-workspace-state.json", ".pnpm-workspace-state-v1.json", ".package-map.json",
+			"__ngcc_entry_points__.json", ".yarn-integrity", ".yarn-state.yml":
+			return ""
+		}
+		if reason := userState(name); reason != "" {
+			return reason
+		}
+		if reason := check.Entry(name, true); reason != "" {
+			return reason
+		}
+		if check.DatabaseName(name) != "" {
+			return "依赖目录最外层含数据库或旁文件"
+		}
+		return "依赖目录最外层含非包管理器文件"
+	}
+	switch rel {
+	case ".cache/webpack-dev-server/server.pem", ".cache/nx/d/daemon.log", ".cache/nx-workspace-data/d/daemon.log":
+		return ""
+	}
 	if reason := userState(name); reason != "" {
 		// Archive timestamps don't establish when a file was added. Only
 		// ambiguous names can be package content. Login and browser data win.
 		switch name {
 		case "settings.json", "history.json", "session.json", "config.toml":
 		case "tokens.json", "token.json":
-			if designTokens(path, nodePackageFile(n.root, strings.TrimPrefix(path, n.root+"/"), false)) {
+			if designTokens(path, nodePackageFile(n.root, rel, false)) {
 				return ""
 			}
 			return reason
@@ -94,7 +115,7 @@ func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 				return reason
 			}
 		}
-		if nodePackageFile(n.root, strings.TrimPrefix(path, n.root+"/"), false) != "" {
+		if nodePackageFile(n.root, rel, false) != "" {
 			return ""
 		}
 		return reason
@@ -108,9 +129,19 @@ func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	}
 	// Package examples need both an actual package boundary and an example
 	// location. A package.json in an arbitrary user-data folder is not enough.
-	rel := strings.TrimPrefix(path, n.root+"/")
-	if !strings.Contains(rel, "/") {
+	if strings.HasPrefix(name, "credentials") {
+		switch filepath.Ext(name) {
+		case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map":
+			if nodePackageFile(n.root, rel, false) != "" {
+				return ""
+			}
+		}
 		return reason
+	}
+	if name == ".env.example" || name == ".env.sample" {
+		if nodePackageFile(n.root, rel, false) == name {
+			return ""
+		}
 	}
 	if nodePackageFile(n.root, rel, true) != "" {
 		return ""

@@ -118,7 +118,7 @@ func TestWorktree(t *testing.T) {
 				dep = filepath.Join(wt, "dist")
 			}
 			must(t, os.Mkdir(dep, 0700))
-			write(filepath.Join(dep, "lib"), "content")
+			write(filepath.Join(dep, ".package-lock.json"), "content")
 			profile := filepath.Join(dep, "user-data/Default/Login Data")
 			if tc.name == "profile" || tc.name == "lateProfile" || tc.name == "profileAtIntent" {
 				must(t, os.MkdirAll(filepath.Dir(profile), 0700))

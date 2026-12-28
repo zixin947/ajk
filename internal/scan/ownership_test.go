@@ -3,6 +3,7 @@ package scan
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -33,6 +34,9 @@ func TestBinEvidence(t *testing.T) {
 	write(t, filepath.Join(root, "obj/PublishOutputs.abc.txt"), filepath.Join(dir, "publish/App"))
 	test("")
 	write(t, filepath.Join(dir, "publish/.DS_Store"), "")
+	if runtime.GOOS == "darwin" {
+		write(t, filepath.Join(dir, "publish/.localized"), "")
+	}
 	test("")
 	if e := os.Symlink(deps, filepath.Join(dir, "alias")); e == nil {
 		test("alias")

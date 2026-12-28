@@ -24,7 +24,7 @@ type activityReport struct {
 func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *crew.Crew) func() {
 	anyProduct := false
 	for _, i := range s.result.Items {
-		if i.Kind.BuildLike() || i.Kind == Dependency {
+		if i.Kind.BuildLike() || i.Kind == Dependency || i.Kind == Worktree {
 			anyProduct = true
 			break
 		}
@@ -74,10 +74,12 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 			reports[j] = activityReport{seen, err}
 		})
 	}
-	return func() { s.restrictDefaults(remembered, discover, reports) }
+	return func() {
+		s.restrictDefaults(remembered, discover, reports, sources{Home: home, enabled: c.Preferences.PersonalFolders})
+	}
 }
 
-func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool, reports []activityReport) {
+func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool, reports []activityReport, scope sources) {
 	// Apply only after the normal activity and eligibility checks. In
 	// particular, an old database timestamp cannot fill in missing evidence.
 	defer s.result.Recount()
@@ -90,12 +92,15 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 	roots := map[string][]*Item{}
 	for j := range s.result.Items {
 		i := &s.result.Items[j]
-		if !i.Kind.BuildLike() && i.Kind != Dependency {
+		if !i.Kind.BuildLike() && i.Kind != Dependency && i.Kind != Worktree {
 			continue
 		}
 		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
 			i.NoRecord = true
 			i.DefaultSelected = false
+		}
+		if i.Kind == Worktree {
+			continue
 		}
 		if discover && i.ActivityRoot != "" {
 			k := strings.ToLower(i.ActivityRoot)
@@ -105,8 +110,8 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 	if len(roots) == 0 {
 		return
 	}
-	// Match only existing project roots. No stat or directory walks on paths
-	// supplied by a session. A container session can veto its children too.
+	// A container session can veto only its own children. An alias may
+	// veto a scanned project, never grant evidence or extend discovery.
 	containers := map[string][]*Item{}
 	for _, items := range roots {
 		for d := filepath.Dir(items[0].ActivityRoot); len(s.sessionContainers) > 0 && filepath.Dir(d) != d; d = filepath.Dir(d) {
@@ -116,13 +121,14 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			}
 		}
 	}
+	aliases := activityAliases{home: s.home, scope: scope, roots: roots, containers: containers}
 	for j, report := range reports {
 		if report.err != nil {
 			id := s.plugins[j].ID
 			s.warn(fmt.Errorf("%s 项目活动读取不完整，相关项目不自动勾选", id))
 			for _, items := range roots {
 				for _, i := range items {
-					if i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) || i.MadeBy != nil && i.MadeBy.Agent == id {
+					if i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) {
 						veto([]*Item{i}, time.Time{})
 					}
 				}
@@ -132,10 +138,16 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			if report.err != nil {
 				at = time.Time{}
 			}
-			path = strings.ToLower(filepath.Clean(path))
+			raw := filepath.Clean(path)
+			path = strings.ToLower(raw)
 			veto(containers[path], at)
 			for d := path; filepath.Dir(d) != d; d = filepath.Dir(d) {
 				veto(roots[d], at)
+			}
+			// A link below one project can point into another. Preserve the
+			// lexical veto and also protect the physical destination.
+			if len(roots[path]) == 0 && len(containers[path]) == 0 && !s.visited[raw] && s.ctx.Err() == nil {
+				aliases.veto(raw, at)
 			}
 		}
 	}

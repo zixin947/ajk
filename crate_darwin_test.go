@@ -101,6 +101,7 @@ func TestCrateIntegrity(t *testing.T) {
 				}
 			case "finder":
 				fixtureFile(t, filepath.Join(pkg, ".DS_Store"), "meta")
+				fixtureFile(t, filepath.Join(pkg, ".localized"), "meta")
 			case "absent":
 				if e := os.Remove(a); e != nil {
 					t.Fatal(e)

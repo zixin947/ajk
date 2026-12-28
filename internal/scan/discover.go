@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	usageOnly         bool
 	actions           []action
 	newSource         func(string) bool
 	sessionContainers map[string]bool
@@ -264,6 +265,10 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
 				a.visible = a.visible || !strings.HasPrefix(name, ".")
+				switch name {
+				case "package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "pubspec.yaml":
+					a.projectMarker = true
+				}
 				a.add(f.ModTime())
 			} else {
 				a.bad = true
@@ -371,12 +376,12 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(context.Background(), home, config, roots, discover, nil, nil, nil)
+	return newScanner().run(context.Background(), home, config, roots, discover, nil, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(context.Background(), home, config, nil, true, watch, nil, nil)
+	return newScanner().run(context.Background(), home, config, nil, true, watch, nil, nil)
 }
 
 // Selection contains identities only. Paths never become search roots.
@@ -390,19 +395,18 @@ type Selection struct {
 }
 
 func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
-	return run(ctx, home, config, nil, true, watch, sel, nil)
+	return newScanner().run(ctx, home, config, nil, true, watch, sel, nil)
 }
 
 // RunDisplay permits reuse only for an automatic UI refresh.
 func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
-	return run(ctx, home, config, nil, true, watch, nil, prior)
+	return newScanner().run(ctx, home, config, nil, true, watch, nil, prior)
 }
 
 var collectStorage func(*scanner)
 var allocatedSize func(string) (int64, error)
 
-func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
-	s := newScanner()
+func (s *scanner) run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s.ctx = ctx
 	s.times = map[string]activity{}
 	s.home = home
@@ -444,6 +448,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
 		s.records(false)
+		if s.usageOnly {
+			return s.measureUsage(config)
+		}
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.
@@ -509,6 +516,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		})
 		s.repos = slices.DeleteFunc(s.repos, func(repo string) bool { return !sel.Repos[repo] })
 	}
+	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
+		collectStorage(s)
+	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Project.Root != items[j].Project.Root {
@@ -526,6 +536,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.repos)
 	groups := make([][]Branch, len(s.repos))
 	gitItems := make(map[int]*Item)
+	ignored := make(map[int]map[string]Item)
 	jobs := crew.New()
 	for n, r := range s.repos {
 		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
@@ -533,7 +544,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	for n, v := range items {
 		if v.Kind == Worktree && v.WorkspaceState == "" {
 			gitItems[n] = &v
-			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
+			found := map[string]Item{}
+			ignored[n] = found
+			jobs.Add(func() { v.Protected = checkWorktree(ctx, home, &v, found) })
 		}
 	}
 	// Read supplemental activity alongside existing Git and size jobs, but
@@ -591,6 +604,19 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if restrict != nil {
 		restrict()
 	}
+	if len(ignored) > 0 {
+		measured := make(map[string]Item, len(items))
+		for _, child := range items {
+			if child.Kind == Dependency || child.Kind.BuildLike() {
+				measured[child.Path] = child
+			}
+		}
+		for n, roots := range ignored {
+			if reason := checkIgnoredContents(ctx, roots, measured, &s.result); reason != "" && gitItems[n].Protected == "" {
+				gitItems[n].Protected = reason
+			}
+		}
+	}
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -616,7 +642,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				item.DefaultSelected = false
 			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
-			if v.Protected != "" {
+			if v.Protected != "" && !strings.Contains(item.Protected, v.Protected) {
 				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")
 			}
 		}
@@ -628,9 +654,6 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 
 	if applyOrigins != nil && sel == nil && len(roots) == 0 && ctx.Err() == nil {
 		applyOrigins(s)
-	}
-	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
-		collectStorage(s)
 	}
 	if sel != nil {
 		s.result.Items = slices.DeleteFunc(items, IsRecord)

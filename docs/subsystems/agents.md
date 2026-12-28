@@ -81,7 +81,7 @@
 - Copilot 补读[启动事件](https://github.com/github/copilot-cli/issues/2000)的 `data.context.cwd`，与旧字段冲突则双方都不预选。WorkBuddy 另外检查两个已登记 projects 路径下子目录的 JSONL。
 - Gemini 只用 [项目标记](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/projectRegistry.ts) `.project_root` 关联同项目 chats 内会话的修改时间。没有标记的旧哈希不能反推目录。
 
-单份坏文件不阻断同来源的后续记录，可确定目录的异常时间只影响对应项目。超限、超时、目录不可读等来源级失败会提示并取消该来源已知项目及本次读到的相关项目的预选。仅凭其他来源记录的项目照常判断，无法归属的活动可能漏计。会话文件仍然只报告占用。
+单份坏文件不阻断同来源的后续记录，可确定目录的异常时间只影响对应项目。超限、超时、目录不可读等来源级失败会提示并取消该来源已知项目及本次读到的相关项目的预选。仅凭其他来源记录的项目照常判断，无法归属的活动可能漏计。macOS 对家目录内没有直接命中的路径补查目录身份，识别软链接、Unicode 写法和系统卷别名。家目录本身可以是链接。别名复核复用扫描来源的路径限制，先排除同步盘和关闭的个人目录（桌面、文稿、下载），再逐级查目录。读到链接时先判断下一跳，越出家目录、落入排除位置、无法解析或超过 40 步就停止。只用文件系统元数据比对已经扫描的项目及外层会话目录，不新增扫描根或安装者证据。别名只能取消预选或推进活动时间，无法解析的别名可能漏计。会话文件仍然只报告占用。
 
 ## Windows 项目来源
 
@@ -140,13 +140,18 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 
 ## macOS 的只读占用明细
 
-完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读条目不参加趋势、提醒或清理授权。
+完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读项可以参与 Agent 增长统计与提醒，不能授权清理。固定数据库还计同名 -shm、-journal，备份不通配旁文件。
 
 - Claude Code 的 [项目记录及子会话](https://code.claude.com/docs/en/sub-agents)、工具输出在 `~/.claude/projects` 一并统计，保留天数见 [cleanupPeriodDays](https://code.claude.com/docs/en/settings)。另列 `debug` 和 `file-history`，参见[更新记录](https://code.claude.com/docs/en/changelog)与[检查点说明](https://code.claude.com/docs/en/checkpointing)。Claude Desktop 的 [Cowork 虚拟机](https://support.claude.com/en/articles/17828685-run-your-endpoint-detection-and-response-edr-sensor-in-claude-cowork-on-claude-desktop) 路径依据[公开检测脚本](https://gist.github.com/nwlucas/3ad9447b57672c70107bf8d9d2569039)，仅统计 `~/Library/Application Support/Claude/vm_bundles` 中常规文件的 st_blocks × 512，不提供删除指引。
 - Codex 的 [会话和归档](https://github.com/openai/codex/tree/main/codex-rs/rollout) 以及 [SQLite 诊断库](https://github.com/openai/codex/blob/main/codex-rs/state/src/sqlite.rs) 分列，识别 `~/.codex/{sessions,archived_sessions,logs_1.sqlite,logs_2.sqlite}`。
 - OpenCode 的 [snapshot 源码](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/snapshot/index.ts) 和[数据库文档](https://opencode.ai/docs/troubleshooting/)对应 `~/.local/share/opencode/{snapshot,opencode.db}`。
 - Cursor 全局状态文件 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 的位置依据[公开脚本](https://gist.github.com/jameslk/a26297fc78205978858a035ada1a42e4)，不读取键值。
-- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
+- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，识别出的会话归 session，其余文件归 other。另计 `~/.gemini/history` 下的[快照](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/checkpointing.md)。
+
+- Codex 另计 `rollout-images`、`log/codex-tui.log`、`state_5.sqlite`。Cursor 另计 `User/globalStorage/state.vscdb.backup` 与 `User/workspaceStorage/<一级目录>/state.vscdb`。不扫描工作区存储的其他内容。
+- OpenCode 另计 `tool-output`、`log`。[Copilot](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) 计 `.copilot/session-store.db`、`logs` 以及 `session-state`，单列 events.jsonl 后其余算 other。
+- [Claude Code 2.1.332 的变更记录](https://code.claude.com/docs/en/changelog?v=2.1.332)说明插件下载失败可能留下临时目录。仅计 `.claude/plugins/cache/temp_*` 的直接匹配目录。
+- Claude、Codex、Cursor 桌面版另计 `~/Library/Application Support/<应用名>/blob_storage`。见[安全限制](safety.md)。
 
 Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
 
@@ -175,4 +180,4 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 
 - Cursor 安装脚本在解包、移动之后 touch 版本目录，官方 SHA-256 校验的是下载压缩包。新增文件也会改写父目录时间，安装后没有可据以核对整个目录的持久清单。旧版 Cursor CLI 只展示占用，指定 ID 或篡改删除方式也不能清理。此限制不影响 Cursor 的桌面缓存。
 - Codex 独立版核对 [0.133.0 安装器](https://github.com/openai/codex/blob/rust-v0.133.0/scripts/install/install.sh) 与[当前安装器](https://github.com/openai/codex/blob/main/scripts/install/install.sh)。解包并设置权限后才建立 codex → bin/codex，之后移动整个目录。因此只接受 bin、codex-path、codex-resources、codex-package.json 和该链接。逐项检查创建时间，普通文件再查修改时间及状态变更时间，不得晚于链接创建时间。目录时间可因访达或暂存改名变化，不作为文件修改依据。复制、迁移或元数据改变可能触发保护；时间检查依赖原始安装链接，不能验证被重新创建链接之前的内容或检测所有缺失文件。
-- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。Codex 与网页缓存均忽略访达生成的普通 .DS_Store。识别路径不等于验证文件内容。OpenCode 的 node_modules 保留现有依赖目录规则，普通自放文件可能随依赖一起删除。
+- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。Codex 与网页缓存均忽略访达生成的普通 .DS_Store 和 .localized。识别路径不等于验证文件内容。OpenCode 的 node_modules 保留现有依赖目录规则，普通自放文件可能随依赖一起删除。

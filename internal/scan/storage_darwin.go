@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
+
+	"github.com/zixin947/ajk/internal/agent"
 )
 
 func init() {
@@ -14,36 +17,20 @@ func init() {
 		if err != nil {
 			return
 		}
-		var rows Result
-		for _, p := range s.plugins {
-			for _, loc := range p.Storage {
-				suffixes := []string{""}
-				if loc.Kind == "database" {
-					suffixes = append(suffixes, "-wal")
-				}
-				for _, suffix := range suffixes {
-					path := filepath.Join(home, loc.Path) + suffix
-					if !realDir(filepath.Dir(path)) {
-						continue
-					}
-					st, e := os.Lstat(path)
-					if e != nil || !(st.IsDir() && loc.Kind != "database" || st.Mode().IsRegular() && loc.Kind == "database") {
-						continue
-					}
-					note := loc.Note
-					if suffix != "" {
-						note += "的预写日志"
-					}
-					rows.Items = append(rows.Items, Item{Kind: AgentStorage, projectLogPrefix: loc.ProjectLogPrefix, StorageKind: loc.Kind, Agent: p.ID, Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte("storage\x00"+path))), DeleteMode: ReportOnly, Protected: "仅显示占用", Notice: note})
-				}
+		s.result.Meter.Projects = append([]string{}, s.repos...)
+		for dir, a := range s.times {
+			if a.projectMarker {
+				s.result.Meter.Projects = append(s.result.Meter.Projects, dir)
 			}
 		}
-		if len(rows.Items) == 0 {
-			return
+		for _, p := range s.plugins {
+			for _, loc := range p.Storage {
+				if s.ctx.Err() != nil {
+					return
+				}
+				s.storage(home, p.ID, loc)
+			}
 		}
-		measureContext(s.ctx, &rows, func(int, int) {})
-		s.result.Items = append(s.result.Items, rows.Items...)
-		s.result.Recount()
 	}
 	allocatedSize = func(path string) (int64, error) {
 		info, e := os.Lstat(path)
@@ -51,5 +38,89 @@ func init() {
 			return 0, e
 		}
 		return info.Sys().(*syscall.Stat_t).Blocks * 512, nil
+	}
+}
+
+// Descend only through actual directories. A missing optional source is
+// different from an existing one that could not be safely measured.
+func (s *scanner) storage(home, id string, loc agent.Storage) {
+	path := filepath.Join(home, loc.Path)
+	if loc.Kind == "blob" {
+		cacheID := fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
+		if _, ok := s.result.Meter.Sources[cacheID]; ok {
+			return
+		}
+	}
+	gap := func(p string, e error) { s.result.Meter.gap(id, loc.Kind, p, e) }
+	base := filepath.Dir(path)
+	children := loc.ChildFile != "" || loc.ChildPrefix != ""
+	if children {
+		base = path
+	}
+	dir := home
+	rel, _ := filepath.Rel(home, base)
+	for _, name := range strings.Split(rel, string(filepath.Separator)) {
+		dir = filepath.Join(dir, name)
+		st, e := os.Lstat(dir)
+		if os.IsNotExist(e) {
+			return
+		}
+		if e != nil || !st.IsDir() {
+			gap(path, e)
+			return
+		}
+	}
+	add := func(path string) {
+		db := loc.Kind == "database"
+		suffixes := []string{""}
+		if db && !loc.PlainFile {
+			suffixes = append(suffixes, "-wal", "-shm", "-journal")
+		}
+		for _, suffix := range suffixes {
+			file := path + suffix
+			st, e := os.Lstat(file)
+			if os.IsNotExist(e) {
+				continue
+			}
+			if e != nil || (db || loc.PlainFile) && !st.Mode().IsRegular() || !(db || loc.PlainFile) && !st.IsDir() {
+				gap(file, e)
+				continue
+			}
+			note := loc.Note
+			if suffix != "" {
+				note += " 旁文件 " + suffix
+			}
+			i := Item{Kind: AgentStorage, projectLogPrefix: loc.ProjectLogPrefix, StorageKind: loc.Kind, Agent: id, Path: file, ID: fmt.Sprintf("%x", sha256.Sum256([]byte("storage\x00"+file))), DeleteMode: ReportOnly, Protected: "仅显示占用", Notice: note}
+			s.result.Meter.put(i.ID, Source{Location: file, File: st.Mode().IsRegular()})
+			s.result.Items = append(s.result.Items, i)
+		}
+	}
+	if !children {
+		add(path)
+		return
+	}
+	entries, e := os.ReadDir(path)
+	if e != nil {
+		gap(path, e)
+	}
+	for n, d := range entries {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if n >= 20000 {
+			s.result.Meter.limit(id, loc.Kind, path)
+			return
+		}
+		if !strings.HasPrefix(d.Name(), loc.ChildPrefix) {
+			continue
+		}
+		sub := filepath.Join(path, d.Name())
+		if d.Type()&os.ModeSymlink != 0 {
+			gap(sub, nil)
+			continue
+		}
+		if d.IsDir() {
+			add(filepath.Join(sub, loc.ChildFile))
+		}
 	}
 }

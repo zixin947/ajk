@@ -29,7 +29,7 @@ func fixture(t *testing.T) (*Plan, appdir.Paths, safety.Policy) {
 	root := filepath.Join(h, "code")
 	d := filepath.Join(root, "project")
 	checked(t, os.MkdirAll(filepath.Join(d, "node_modules"), 0700))
-	for _, n := range []string{"package.json", "package-lock.json", "node_modules/file"} {
+	for _, n := range []string{"package.json", "package-lock.json", "node_modules/.package-lock.json"} {
 		checked(t, os.WriteFile(filepath.Join(d, n), []byte("{}"), 0600))
 	}
 	r := scan.RunWithDiscovery(h, appdir.Config{}, []string{root}, false)

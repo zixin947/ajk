@@ -20,6 +20,10 @@ type Record struct {
 }
 type Storage struct {
 	Kind, Path, Note string
+	// PlainFile disables directory traversal and SQLite sidecars. ChildPrefix
+	// and ChildFile select real directories exactly one level below Path.
+	PlainFile              bool
+	ChildPrefix, ChildFile string
 	// When set, only include <project>/<prefix>* directories below Path.
 	ProjectLogPrefix string
 }

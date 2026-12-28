@@ -33,7 +33,7 @@ func selectionFile(t *testing.T, file, body string, old bool) {
 func selectionProject(t *testing.T, h, name string) string {
 	p := filepath.Join(h, name)
 	selectionFile(t, filepath.Join(p, "package.json"), "{}", true)
-	selectionFile(t, filepath.Join(p, "node_modules/sample"), "demo", true)
+	selectionFile(t, filepath.Join(p, "node_modules/.package-lock.json"), "demo", true)
 	old := time.Now().Add(-45 * 24 * time.Hour)
 	if err := os.Chtimes(filepath.Join(p, "node_modules"), old, old); err != nil {
 		t.Fatal(err)

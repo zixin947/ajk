@@ -17,6 +17,34 @@ import (
 
 const unknownInstall = "无法核实虚拟环境安装清单"
 
+var finderCache = regexp.MustCompile(`^(__editable___[A-Za-z0-9_]+_finder)\.cpython-[0-9]+(\.opt-[0-9]+)?\.pyc$`)
+var secretExport = regexp.MustCompile(`(?i)(^|[;&|]|\s)export[ \t]+([^;#\r\n]*[ \t]+)?[A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[ \t]*=`)
+
+// Activation scripts normally export PATH and VIRTUAL_ENV. Look only for
+// additional secret assignments. Never return the line or the variable.
+func activationReason(path string) string {
+	const unknown = "无法核实虚拟环境激活脚本"
+	const limit = 512 << 10
+	if !realDir(filepath.Dir(path)) {
+		return unknown
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return unknown
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(data) > limit {
+		return unknown
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") && secretExport.MatchString(line) {
+			return "虚拟环境激活脚本含密钥或密码设置"
+		}
+	}
+	return ""
+}
+
 var interpreter = regexp.MustCompile(`^bin/python([0-9]+(\.[0-9]+)?)?$`)
 
 // Collect candidates during the existing bulk walk. Read distribution and
@@ -58,7 +86,9 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	}
 	state := userState(name)
 	switch rel {
-	case "bin/activate", "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store":
+	case "bin/activate":
+		return activationReason(path)
+	case "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store", "bin/.localized":
 		return ""
 	}
 	if interpreter.MatchString(rel) {
@@ -94,7 +124,14 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	return ""
 }
 
-func (v *environmentFiles) Finish(ctx context.Context) string {
+func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
+	if staged(filepath.Base(v.outer())) {
+		defer func() {
+			if reason != "" {
+				reason = "这是上次没删完的目录，" + reason + "。请先检查并备份需要的文件，再手动处理该目录"
+			}
+		}()
+	}
 	budget := int64(64 << 20)
 	for _, dist := range v.distributions {
 		dir := filepath.Join(v.root, dist)
@@ -197,7 +234,22 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 	for n := 0; n < 200000; n++ {
 		row, err := r.Read()
 		if err == io.EOF {
-			return self && limit.N == 1 && links.valid()
+			if !(self && limit.N == 1 && links.valid()) {
+				return false
+			}
+			// uv omits the interpreter-created cache from RECORD. Only the
+			// matching finder and hook from this same validated install qualify.
+			if links.finder != "" {
+				dir := filepath.Join(site, "__pycache__")
+				for file := range v.candidates {
+					if filepath.Dir(file) == dir {
+						if m := finderCache.FindStringSubmatch(filepath.Base(file)); m != nil && m[1] == links.finder {
+							delete(v.candidates, file)
+						}
+					}
+				}
+			}
+			return true
 		}
 		if err != nil || ctx.Err() != nil || row[0] == "" || len(row[0]) > 4096 || strings.ContainsAny(row[0], "\x00\r\n") {
 			return false

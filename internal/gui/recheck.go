@@ -43,6 +43,8 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
+	case !old.NoRecord && i.NoRecord:
+		return "没有 Agent 使用记录了"
 	case i.Kind != scan.Dependency && i.Notice != "":
 		return i.Notice
 	case i.Kind == scan.Dependency && (old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none"):
@@ -134,6 +136,9 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 			v.Protected = "白名单"
 		}
 		if before, ok := previous[v.ID]; ok {
+			if before.StorageKind == "blob" && !before.SameBlob(v) {
+				return nil, "scan_expired"
+			}
 			if before.Path != v.Path || before.Kind != v.Kind {
 				return nil, "scan_expired"
 			}
@@ -146,6 +151,11 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 			valid[v.ID] = true
 		}
 		disk.Items[j] = v
+	}
+	for id, v := range previous {
+		if v.StorageKind == "blob" && !valid[id] {
+			return nil, "scan_expired"
+		}
 	}
 	if len(valid) > 0 && plan.Prepare(ctx, p, home, disk, maps.Clone(valid), false) != nil {
 		return nil, "id"
