@@ -45,6 +45,7 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	personal             PersonalFiles
 	ctx                  context.Context
 	mu                   sync.Mutex
 	item                 *Item
@@ -95,7 +96,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{ctx: ctx, item: &items[i], shared: links{}, left: 1}
+		t := &tally{ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
 		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int
@@ -243,6 +244,9 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		item.Size.Status = "complete"
 		if item.Protected == "" {
 			item.Protected = t.reason
+			if item.Protected == "" && t.personal != nil {
+				item.Protected = t.personal.Finish(t.ctx)
+			}
 		}
 		if t.incomplete {
 			item.Size.Status = "partial"
@@ -287,7 +291,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{item: w.t.item, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
 	}
 	var next []func()
 	if any {
@@ -389,6 +393,9 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		reason := item.EntryReasonAt(path, d.Name())
 		if depth == 1 && reason == "" {
 			reason = item.RootFileReason(d)
+		}
+		if depth > 0 && reason == "" && t.personal != nil {
+			reason = t.personal.Entry(path, d)
 		}
 		if depth > 0 && reason == "" && item.Kind == ToolCache {
 			reason = item.scanPackageEntry(path, d, depth)

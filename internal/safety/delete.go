@@ -128,12 +128,33 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(e)
 			}
 		}
+		// The journal callback and lock recovery can run after the first
+		// worktree check. An ignored child can change without touching the
+		// worktree root, so check its contents again before handing it to Git.
+		recheckChildren := func() error {
+			if runtime.GOOS == "darwin" {
+				for _, child := range current.Items {
+					if child.PersonalFiles() != nil {
+						if err := verify(child); err != nil {
+							return err
+						}
+						if err := inspectTree(ctx, child); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			return ctx.Err()
+		}
+		if err := recheckChildren(); err != nil {
+			return fail(err)
+		}
 		if err := scan.RemoveWorktree(ctx, p.Home, item, func() error {
 			ins := NewInspector(ctx, p)
 			if ins.Incomplete() || ins.Occupied(item.Path) {
 				return errors.New("工作区正在使用或占用状态未知")
 			}
-			return ctx.Err()
+			return recheckChildren()
 		}); err != nil {
 			return fail(err)
 		}
@@ -208,6 +229,12 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		if err != nil {
 			return err
+		}
+		if item.DeleteMode == scan.Trash && item.PersonalFiles() != nil {
+			if err := inspectTree(ctx, item); err != nil {
+				result.Skipped = true
+				return err
+			}
 		}
 		if item.ChecksRootFiles() {
 			if err := ctx.Err(); err != nil {
@@ -293,11 +320,17 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		if item.ChecksRootFiles() {
+		recheckTree := item.PersonalFiles() != nil
+		if item.ChecksRootFiles() || recheckTree {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}
-			reason := inspectRootFiles(ctx, staged)
+			var reason error
+			if recheckTree {
+				reason = inspectTree(ctx, staged)
+			} else {
+				reason = inspectRootFiles(ctx, staged)
+			}
 			if reason == nil && !item.RecoveryMatches(staged.Path) {
 				reason = errors.New(RecoveryChanged)
 			}

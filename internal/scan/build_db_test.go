@@ -3,6 +3,7 @@ package scan
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -51,7 +52,8 @@ func TestDatabaseScope(t *testing.T) {
 		}
 		r := Result{Items: []Item{i}}
 		measure(&r, func(int) {})
-		if i.Kind == TestOutput && r.Items[0].Protected != "" {
+		// macOS now protects databases in reports at every depth.
+		if i.Kind == TestOutput && (r.Items[0].Protected != "") != (runtime.GOOS == "darwin") {
 			t.Fatal(r.Items)
 		}
 		if i.Tool == "xcode-derived" && (i.EntryReason("build.db") != "" || i.EntryReason("user.db") == "") {

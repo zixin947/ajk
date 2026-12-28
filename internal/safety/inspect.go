@@ -258,7 +258,8 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		return e
 	}
 	checkRoot := item.ChecksRootFiles()
-	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
+	personal := item.PersonalFiles()
+	err := filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -272,6 +273,11 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 			info, e := d.Info()
 			if e != nil || time.Since(info.ModTime()) < 7*24*time.Hour {
 				return errors.New("Xcode 构建数据最近七天有变化")
+			}
+		}
+		if personal != nil && path != item.Path {
+			if reason := personal.Entry(path, d); reason != "" {
+				return errors.New(reason)
 			}
 		}
 		if checkRoot && filepath.Dir(path) == item.Path {
@@ -293,6 +299,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		return nil
 	})
+	if err == nil && personal != nil {
+		if reason := personal.Finish(ctx); reason != "" {
+			return errors.New(reason)
+		}
+	}
+	return err
 }
 
 func (p Policy) validateItem(i scan.Item) error {

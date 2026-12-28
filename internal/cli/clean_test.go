@@ -268,6 +268,9 @@ func TestDependencyPackageFixtures(t *testing.T) {
 		mustClean(t, os.MkdirAll(filepath.Dir(path), 0700))
 		mustClean(t, os.WriteFile(path, []byte("{}"), 0600))
 	}
+	for path, name := range map[string]string{"npm-pkg": "npm-pkg", "@scope/pkg": "@scope/pkg", ".pnpm/example@1.0.0/node_modules/example": "example"} {
+		mustClean(t, os.WriteFile(filepath.Join(dir, path, "package.json"), []byte(`{"name":"`+name+`","version":"1.0.0"}`), 0600))
+	}
 	if os.PathSeparator != '\\' {
 		mustClean(t, os.Symlink(".pnpm/example@1.0.0/node_modules/example", filepath.Join(dir, "example")))
 	}
