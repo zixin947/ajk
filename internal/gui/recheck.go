@@ -43,6 +43,8 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
+	case !old.NoRecord && i.NoRecord:
+		return "没有 Agent 使用记录了"
 	case i.Kind != scan.Dependency && i.Notice != "":
 		return i.Notice
 	case i.Kind == scan.Dependency && (old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none"):

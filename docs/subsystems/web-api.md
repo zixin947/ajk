@@ -84,7 +84,7 @@ state 和 progress 都含 `update`。网页、开发版、非 macOS 或应用包
 
 ### macOS 扫描位置
 
-settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目数）、denied（授权失败的目录名）。POST /api/settings 传 personalFolders 布尔值，修改后需重新扫描。默认关闭，不从新来源进入桌面、文稿、下载，旧的显式根及原有会话来源保留。items[].noRecord 仅在没有工作记录的新来源项目上为 true，与 notice、restore 独立。
+settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目数）、denied（授权失败的目录名）。POST /api/settings 传 personalFolders 布尔值，修改后需重新扫描。默认关闭，不从新来源进入桌面、文稿、下载，旧的显式根及原有会话来源保留。macOS 的 items[].noRecord 对所有来源生效。依赖、构建、测试产物和工作区找不到已启用 Agent 的项目记录、已有记忆或专属工作区依据时为 true。关闭发现时也作无记录处理。与 notice、restore 和清理权限独立。核对时从有记录变为无记录，changed[].reason 返回“没有 Agent 使用记录了”。
 
 在 macOS 上，扫描条目可带 `madeBy`。其中 `agent` 为插件 ID，`at` 为 RFC3339 时间，`how` 为 `command` 或 `worktree`，`what` 为 `install`、`build`、`test` 或 `venv`。缺少证据时省略。此字段不授权清理。
 
