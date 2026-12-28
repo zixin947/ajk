@@ -51,12 +51,15 @@ func (i *Item) checkLayout(ctx context.Context) error {
 			return errors.New("无法核实 Xcode 项目目录")
 		}
 		for _, d := range entries {
+			if finderFile(d) {
+				continue
+			}
 			switch d.Name() {
 			case "Build", "Logs", "Index.noindex", "SourcePackages", "Index", "SymbolCache", "TextIndex", "XCBuildData":
 				if d.IsDir() {
 					continue
 				}
-			case "info.plist", ".DS_Store", "OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist":
+			case "info.plist", "OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist":
 				if d.Type().IsRegular() {
 					continue
 				}
@@ -112,7 +115,7 @@ func (i *Item) checkLayout(ctx context.Context) error {
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return reason
 		}
-		if d.Name() == ".DS_Store" && d.Type().IsRegular() {
+		if finderFile(d) {
 			return nil
 		}
 		if desktop {

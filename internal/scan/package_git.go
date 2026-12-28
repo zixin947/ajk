@@ -106,6 +106,9 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 			return unknown
 		}
 		attrs := tracked[rel]
+		if attrs == "" && finderFile(d) {
+			return nil
+		}
 		if attrs == "" || strings.HasPrefix(attrs, "100755") != (st.Mode().Perm()&0100 != 0) {
 			return dirty
 		}
