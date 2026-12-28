@@ -122,6 +122,7 @@ test("a search looks for agents and kinds, and adds up what it found", async () 
     assert.match(await head(page).innerText(), /73\.4 MB$/);
     await unfold(page, head(page));
     assert.deepEqual(await names(box(page).locator(".items .group-head")), ["Codex"]);
+    assert.equal(await box(page).locator(".seg").count(), 0, "projects are not searched, so they are not offered");
     await search.fill("快照");
     await still(page);
     assert.deepEqual(await names(box(page).locator(".items .group-head")), ["Gemini CLI"]);
@@ -171,6 +172,9 @@ test("names from outside stay text", async () => {
     await unfold(page, head(page));
     await unfold(page, of(page, "codex"));
     assert.equal(await agent(page, "codex").locator(".name", { hasText: "其他" }).count(), 7, "a kind it does not know");
+    await press(page, page.locator('[data-keep="choose project"]'));
+    await still(page);
+    await unfold(page, box(page).locator(".items .group-head").first());
     assert.ok(await box(page).getByText(nasty).count() > 2);
     assert.equal(await page.locator("main img").count(), 0);
     assert.equal(await page.evaluate(() => window.hacked), undefined);

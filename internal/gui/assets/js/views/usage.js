@@ -1,24 +1,26 @@
-// What agents keep: how much each of them takes and where. All of it is only to
-// be seen, so nothing in this card can be ticked. What can be cleaned stands in a
-// card of its own.
-import { h, add, icon, toast } from "../dom.js";
+// What agents keep: how much each of them takes and where, or which sessions
+// belong to which project. All of it is only to be seen, so nothing in this card
+// can be ticked. What can be cleaned stands in a card of its own.
+import { h, add, icon, segmented, toast } from "../dom.js";
 import { t, agentName, blobNote, blobWhy, spot } from "../i18n.js";
-import { tilde } from "../format.js";
+import { size, ago, tilde } from "../format.js";
 import { store } from "../store.js";
 import { usage, onUsage, peek, want, drop, more, again, fresh, visible } from "../usage.js";
 import { grow } from "../motion.js";
 import { measured } from "../model.js";
-import { team } from "../logos.js";
+import { common, team } from "../logos.js";
 
-const KINDS = ["session", "log", "snapshot", "vm", "database", "blob"];
+const KINDS = ["session", "log", "snapshot", "vm", "database", "blob"], WINDOWS = ["7d", "30d", "all"];
 const kindName = (kind) => t("store." + (KINDS.includes(kind) ? kind : "other"));
 // What the backend only gives a code for. One it learns later still says something.
 const coded = (key, code, known, other = "other") => t(key + (known.includes(code) ? code : other));
 const issue = (code) => coded("usage.issue.", code, ["denied", "io", "limit", "unsafe"]);
+const nowhere = (code) => coded("usage.why.", code, ["no_project", "unsupported", "header_limit", "unreadable", "ambiguous"]);
 const failed = (code) => (["offline", "broken"].includes(code) ? t("err." + code) : coded("usage.err.", code, ["busy", "usage_expired"], "failed"));
 const line = (...parts) => parts.flat().filter(Boolean).flatMap((part, i) => (i ? [" · ", part] : [part]));
 const place = (path) => h("bdi", {}, tilde(path)); // a name from outside, whichever way it is written
 const files = (n) => t("records.files", { n });
+const touched = (time) => (time ? t("usage.touched", { ago: ago(time) }) : t("usage.untold"));
 
 // The agents that are shown. Someone may be looking for one, or for a kind.
 export function agentsFor(query) {
@@ -55,8 +57,9 @@ function trail(at) {
   return keys.filter(Boolean);
 }
 
-// What it is given is how the page folds lines, writes sizes and opens folders.
-export function usageCard({ query, folded, quietCard, said, reveal }) {
+// ui.view and ui.window are what was chosen, ui.open the lines that are open. The
+// rest is how the page folds lines, writes sizes and opens folders.
+export function usageCard({ ui, query, folded, quietCard, said, reveal }) {
   const all = usage(), agents = query ? agentsFor(query) : all.agents, panes = new Set();
   let lost = document.activeElement?.closest('.card[data-row="records"]') ? trail(document.activeElement) : []; // the card is made anew, and the keyboard may be on the old one
   onUsage((list) => { for (const p of [...panes]) if (p.list === list) p.draw(); });
@@ -172,13 +175,65 @@ export function usageCard({ query, folded, quietCard, said, reveal }) {
         h("p", { class: "say" }, blobWhy(it))]));
   }
 
+  // By project: whose sessions they are. What belongs to none, and what cannot be
+  // told apart by project, has a line of its own.
+  function fileRow(r) {
+    const cut = r.path.lastIndexOf("/");
+    return h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name", title: r.path }, h("bdi", {}, r.path.slice(cut + 1))), h("span", { class: "path whole" }, line(touched(r.modifiedAt), agentName(r.agent), r.reason && nowhere(r.reason), place(r.path.slice(0, cut))))), r.revealId && reveal({ id: r.revealId }), num(r));
+  }
+  const listing = (key, body, old) => [[`files ${key}`, "files", body], { row: fileRow, rest: "usage.moreFiles", none: t("usage.noFiles"), old }];
+  const projectRow = (p, old) => opening(`records in ${p.root}`, { lead: team(p.agents), title: h("bdi", {}, p.name), sub: h("span", { class: "path whole" }, line(place(p.root), files(p.files), touched(p.lastModifiedAt))), side: num(p) },
+    ...listing(`${ui.window} ${p.root}`, { group: "project", projectId: p.projectId, window: ui.window }, old));
+  const any = (of) => of.files > 0 || of.status !== "complete";
+  const others = ({ unassigned, shared }, old) => [
+    any(unassigned) && opening("records in", { lead: team([]), title: t("usage.unassigned"), sub: h("span", { class: "path whole" }, line(unassigned.reasons.map((r) => t("usage.counted", { why: nowhere(r.code), n: r.files })))), side: num(unassigned) },
+      ...listing(ui.window, { group: "unassigned", window: ui.window }, old)),
+    any(shared) && opening("records shared", { lead: common(), title: [t("usage.shared"), h("em", {}, t("usage.always"))], sub: h("span", { class: "path whole" }, line(t("usage.sharedWhy"), files(shared.files))), side: num(shared) },
+      ...listing("shared", { group: "shared", window: "all" }, old)),
+  ];
+
+  function fillCard(box) {
+    const sum = h("p", { role: "status" }), apart = h("p", { class: "say" }), told = h("div", { class: "item still told" }, h("div", { class: "what" }, sum, apart));
+    const source = () => [`projects ${ui.window}`, "projects", { window: ui.window }];
+    const head = (d, text) => {
+      const { bytes, status, files: n, undatedFiles } = d?.summary || {}, how = { complete: "takes", partial: "least", unknown: "blank" }[status];
+      sum.textContent = text || (status === "complete" && !n ? t("usage.no." + d.window) : line(t("usage.sum." + d.window, { takes: t("usage." + how, { size: size(bytes) }) }), n > 0 && files(n)).join(""));
+      apart.textContent = d?.from && undatedFiles > 0 ? t("usage.undated", { n: undatedFiles }) : "";
+      apart.hidden = !apart.textContent;
+      if (!told.isConnected) choose.after(told);
+    };
+    let main;
+    const choice = (options, value, onchange, label) => { const seg = segmented(options, value, onchange, label); for (const b of seg.children) if (b.dataset.key) b.dataset.keep = `choose ${b.dataset.key}`; return seg; };
+    const when = choice(WINDOWS.map((w) => [w, t("usage." + w)]), ui.window, (to) => {
+      ui.window = to;
+      // What is open belongs to the other choice. Shared databases are the same for every one.
+      for (const p of panes) if (p !== main && p.list.body.group !== "shared") p.shut();
+      for (const key of [...ui.open]) if (key.startsWith("records in")) ui.open.delete(key);
+      main.turn(source());
+    }, t("usage.when"));
+    const show = (view) => {
+      const rows = [...box.children].slice(1);
+      if (view === "project") { swap(box, () => choose.append(when)); main = pane(box, source(), { row: projectRow, last: others, head, rest: "usage.moreProjects", rows }); }
+      else swap(box, () => { when.remove(); for (const row of rows) row.remove(); add(box, agents.map(agentRow)); });
+    };
+    const choose = h("div", { class: "item still choose" }, choice([["agent", t("usage.agent")], ["project", t("usage.project")]], ui.view, (to) => {
+      ui.view = to;
+      for (const p of panes) p.shut();
+      panes.clear();
+      show(to);
+    }, t("usage.how")));
+    if (query) return add(box, agents.map(agentRow));
+    box.replaceChildren(choose);
+    show(ui.view);
+  }
+
   const sub = (text) => h("span", { class: "path whole" }, text);
   if (!agents.length && (query || all.status === "complete")) return query ? null : h("section", { class: "card", data: { row: "records" } }, h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box none", "aria-hidden": "true" }),
     h("div", { class: "group-head" }, h("span", { class: "team none", "aria-hidden": "true" }, icon("eye", 18)), h("span", { class: "what" }, h("span", { class: "name" }, t("store.title")), sub(t("usage.none")))))));
   const total = query ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
   let inside;
-  return quietCard("records", "eye", [t("store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; add(box, agents.map(agentRow)); }, null, {
+  return quietCard("records", "eye", [t("store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
     side: num(total),
-    onfold: (now) => { if (now) { inside.replaceChildren(); add(inside, agents.map(agentRow)); } else { for (const p of panes) p.shut(); panes.clear(); } },
+    onfold: (now) => { if (now) { inside.replaceChildren(); fillCard(inside); } else { for (const p of panes) p.shut(); panes.clear(); } },
   });
 }

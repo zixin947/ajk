@@ -119,8 +119,11 @@ export function segmented(options, value, onchange, label) {
   const place = () => {
     const on = buttons.find((b) => b.getAttribute("aria-checked") === "true");
     if (!on || !on.offsetWidth) return;
+    const first = !thumb.style.width; // it slides from one choice to the next, and not to where it starts
+    if (first) thumb.style.transition = "none";
     thumb.style.width = on.offsetWidth + "px";
     thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+    if (first && thumb.offsetWidth) thumb.style.transition = "";
   };
   el.set = (key) => {
     for (const b of buttons) {

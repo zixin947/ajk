@@ -228,6 +228,10 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .words bdi { -webkit-user-select: text; user-select: text; }
 .words .place { max-width: 640px; }
 .command { font-family: var(--mono); }
+/* Two ways to look at the same card, and then for which days. */
+.choose { flex-wrap: wrap; gap: 8px 10px; padding-block: 9px; }
+.choose .seg button[aria-checked="false"] { color: var(--ink-2); }
+.told { min-height: 40px; }
 /* A group in a group: its name stands where the rows' names do. */
 .items > .group { background: var(--well); }
 .items > .group > .group-row { padding-left: 58px; }
@@ -498,8 +502,8 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .group-row > .undo { position: static; align-self: flex-start; margin: 0 0 10px; }
   .nav button { padding: 0 8px; }
   .setting:has(.seg) .what { flex-basis: auto; } /* the name in full, and the choices below it when both do not fit */
-  :is(.setting, .listbar) .seg { max-width: 100%; }
-  :is(.setting, .listbar) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
+  :is(.setting, .listbar, .choose) .seg { max-width: 100%; }
+  :is(.setting, .listbar, .choose) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
 }
 @media (forced-colors: active) {
   .box { appearance: auto; -webkit-appearance: auto; }

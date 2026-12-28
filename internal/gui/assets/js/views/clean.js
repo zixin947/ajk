@@ -21,7 +21,7 @@ import { usageCard } from "./usage.js";
 const toolOf = new Map(); // which tool a cache belongs to, once it is out of the list
 // A newer backend says so in the result itself, also after the page was opened anew.
 const toolIn = (item) => item.tool || toolOf.get(item.id) || "";
-const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0 };
+const ui = { by: "project", sort: "size", query: "", kind: "", open: new Set(), scroll: 0, view: "agent", window: "all" };
 const known = (kind) => model.KINDS.includes(kind);
 const by = (agent, words = agentName(agent), title) => agent && h("em", { class: "by", title }, logo(agent, 11), words);
 // Who made it, and how AJK knows.
@@ -559,7 +559,7 @@ export function cleanView() {
   }
 
   // A newer backend on the Mac sums it up, and says more of it when asked.
-  const keepsCard = (query = ui.query) => (usage() ? usageCard({ query, folded, quietCard, said, reveal }) : null);
+  const keepsCard = (query = ui.query) => (usage() ? usageCard({ ui, query, folded, quietCard, said, reveal }) : null);
 
   // What agents keep for themselves. It is here to be seen: how much each of them
   // takes, what that is, and where. AJK never deletes any of it.
