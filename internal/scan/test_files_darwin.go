@@ -66,7 +66,7 @@ func (t *testFiles) environment(rel string) *environmentFiles {
 	root := filepath.Join(t.root, name)
 	var v *environmentFiles
 	if marker(root, "pyvenv.cfg") {
-		v = &environmentFiles{root: root}
+		v = &environmentFiles{root: root, container: t.root}
 	}
 	t.envs[name] = v
 	return v

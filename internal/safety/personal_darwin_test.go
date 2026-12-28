@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,8 @@ func TestLatePersonalFiles(t *testing.T) {
 		{".nox", "unit/bin/mine.py", "清单"},
 		{".mypy_cache", "3.12/local.db", "数据库"},
 		{".venv", "bin/mine.py", "清单"},
+		{".venv", "lib/python3.14/site-packages/demo-1.dist-info/direct_url.json", "源码"},
+		{"node_modules", "pkg/dist/json/tokens.json", "登录"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
 	} {
 		for _, when := range []string{"after-scan", "after-rename"} {
@@ -40,6 +43,20 @@ func TestLatePersonalFiles(t *testing.T) {
 					put(filepath.Join(project, "requirements.txt"), "")
 					put(filepath.Join(target, "pyvenv.cfg"), "uv = 0.7.6")
 					put(filepath.Join(target, "bin/pydoc.bat"), "uv")
+				}
+				changed := "keep"
+				switch filepath.Base(tc.file) {
+				case "direct_url.json":
+					meta := func(path string) string {
+						return `{"url":"` + (&url.URL{Scheme: "file", Path: path}).String() + `","dir_info":{"editable":true}}`
+					}
+					put(filepath.Join(target, tc.file), meta(project))
+					put(filepath.Join(target, filepath.Dir(tc.file), "RECORD"), "demo-1.dist-info/direct_url.json,,\ndemo-1.dist-info/RECORD,,\n")
+					changed = meta(filepath.Join(target, "lib"))
+				case "tokens.json":
+					put(filepath.Join(target, "pkg/package.json"), `{"name":"pkg","version":"1.0"}`)
+					put(filepath.Join(target, tc.file), `{"x":{"prop":"--space"},"y":{"prop":"--color"}}`)
+					changed = `{"access_token":"sample"}`
 				}
 				switch tc.name {
 				case ".tox":
@@ -66,7 +83,7 @@ func TestLatePersonalFiles(t *testing.T) {
 				}
 				b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
 				if when == "after-scan" {
-					put(filepath.Join(target, tc.file), "keep")
+					put(filepath.Join(target, tc.file), changed)
 					// Exercise the content check even when a writer restores the
 					// enclosing directory's timestamp.
 					must(t, os.Chtimes(target, i.Fingerprint.Modified, i.Fingerprint.Modified))
@@ -75,7 +92,7 @@ func TestLatePersonalFiles(t *testing.T) {
 				b.rename = func(root *os.Root, src, dst string) error {
 					renamed = true
 					must(t, root.Rename(src, dst))
-					put(filepath.Join(project, dst, tc.file), "keep")
+					put(filepath.Join(project, dst, tc.file), changed)
 					return nil
 				}
 				result := b.DeleteRecorded(t.Context(), i, func(Result) error { return nil })
@@ -84,7 +101,7 @@ func TestLatePersonalFiles(t *testing.T) {
 				}
 				data, e := os.ReadFile(filepath.Join(target, tc.file))
 				must(t, e)
-				if string(data) != "keep" {
+				if string(data) != changed {
 					t.Fatal("lost original")
 				}
 			})

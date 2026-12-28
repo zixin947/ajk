@@ -19,13 +19,14 @@ const unknownInstall = "无法核实虚拟环境安装清单"
 
 var interpreter = regexp.MustCompile(`^bin/python([0-9]+(\.[0-9]+)?)?$`)
 
-// Collect candidates during the existing bulk walk. Only distribution
-// metadata is opened. In particular never import a package or run pip.
+// Collect candidates during the existing bulk walk. Read distribution and
+// link metadata only. Never import a package or run pip.
 type environmentFiles struct {
-	root          string
-	mu            sync.Mutex
-	distributions []string
-	candidates    map[string]int64
+	root, container string
+	mu              sync.Mutex
+	distributions   []string
+	candidates      map[string]int64
+	eggSources      map[string]bool
 }
 
 func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) string {
@@ -42,8 +43,15 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 		}
 		return ""
 	}
-	if strings.HasSuffix(name, ".egg-link") || strings.HasPrefix(name, "__editable__") {
-		return "虚拟环境含可编辑安装"
+	if strings.HasSuffix(name, ".egg-link") {
+		if !d.Type().IsRegular() || !v.externalEgg(path) {
+			return unknownSource
+		}
+		return ""
+	}
+	marked := editableMarker(name)
+	if marked && (!d.Type().IsRegular() || (!strings.HasPrefix(rel, "lib/") && !strings.HasPrefix(rel, "lib64/"))) {
+		return unknownSource
 	}
 	if !d.Type().IsRegular() {
 		return ""
@@ -65,7 +73,7 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 		}
 		return state
 	}
-	candidate := state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || check.DatabaseName(name) != ""
+	candidate := marked || state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || check.DatabaseName(name) != ""
 	switch filepath.Ext(name) {
 	case ".py", ".pyw", ".sh", ".js", ".rb", ".pl", ".bash", ".zsh", ".ps1", ".ipynb", ".pth":
 		candidate = true
@@ -93,27 +101,33 @@ func (v *environmentFiles) Finish(ctx context.Context) string {
 		if ctx.Err() != nil || !realDir(dir) {
 			return unknownInstall
 		}
+		editable := false
 		meta := filepath.Join(dir, "direct_url.json")
 		if _, e := os.Lstat(meta); !os.IsNotExist(e) {
-			var url struct {
+			var metaData struct {
+				URL string `json:"url"`
 				Dir struct {
 					Editable bool `json:"editable"`
 				} `json:"dir_info"`
 			}
-			if !readMetadataJSON(meta, &url) {
+			if !readMetadataJSON(meta, &metaData) {
 				return unknownInstall
 			}
-			if url.Dir.Editable {
-				return "虚拟环境含可编辑安装"
+			editable = metaData.Dir.Editable
+			if editable && !v.externalURL(metaData.URL) {
+				return unknownSource
 			}
 		}
-		if !v.record(ctx, filepath.Join(dist, "RECORD"), &budget) {
+		if !v.record(ctx, filepath.Join(dist, "RECORD"), &budget, editable) {
 			return unknownInstall
 		}
 	}
 	if len(v.candidates) != 0 {
 		creator := environmentCreator(v.root)
 		for rel := range v.candidates {
+			if v.linkedPaths(rel) {
+				continue
+			}
 			if creator != "" && virtualenvBootstrap.MatchString(rel) {
 				continue
 			}
@@ -155,9 +169,9 @@ func environmentCreator(root string) string {
 	return ""
 }
 
-// RECORD paths are relative to site-packages. Script launchers can refer to
-// ../../../bin, but no entry can grant ownership beyond this environment.
-func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64) bool {
+// RECORD usually names files relative to site-packages. Editable Poetry
+// installs may use absolute paths. Both forms must stay in this environment.
+func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64, editable bool) bool {
 	path := filepath.Join(v.root, rel)
 	st, e := os.Lstat(path)
 	if e != nil || !st.Mode().IsRegular() || st.Size() > 8<<20 || st.Size() > *budget {
@@ -175,15 +189,28 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 	r.ReuseRecord = true
 	site := filepath.Dir(filepath.Dir(rel))
 	self := false
+	var links editableRecord
+	var original string
+	if editable {
+		original = filepath.Join(v.originalOuter(), strings.TrimPrefix(v.root, v.outer())) + "/"
+	}
 	for n := 0; n < 200000; n++ {
 		row, err := r.Read()
 		if err == io.EOF {
-			return self && limit.N == 1
+			return self && limit.N == 1 && links.valid()
 		}
-		if err != nil || ctx.Err() != nil || row[0] == "" || len(row[0]) > 4096 || filepath.IsAbs(row[0]) || strings.ContainsAny(row[0], "\x00\r\n") {
+		if err != nil || ctx.Err() != nil || row[0] == "" || len(row[0]) > 4096 || strings.ContainsAny(row[0], "\x00\r\n") {
 			return false
 		}
-		file := filepath.Join(site, row[0])
+		file := row[0]
+		if filepath.IsAbs(file) {
+			if !editable || !strings.HasPrefix(file, original) || filepath.Clean(file) != file {
+				return false
+			}
+			file = strings.TrimPrefix(file, original)
+		} else {
+			file = filepath.Join(site, file)
+		}
 		if !filepath.IsLocal(file) {
 			return false
 		}
@@ -191,6 +218,9 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 			self = true
 		}
 		if size, ok := v.candidates[file]; ok {
+			if !links.check(v, site, file, editable) {
+				return false
+			}
 			if row[2] != "" {
 				recorded, err := strconv.ParseInt(row[2], 10, 64)
 				if err != nil || recorded != size {
