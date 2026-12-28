@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"github.com/zixin947/ajk/internal/trend"
+
 	"io"
 	"maps"
 	"net/http"
@@ -26,6 +26,8 @@ import (
 	"github.com/zixin947/ajk/internal/reminder"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trend"
+	"github.com/zixin947/ajk/internal/usage"
 )
 
 type object = map[string]any
@@ -34,6 +36,8 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	index              *usage.Index
+	indexOf            *scan.Result
 	starClient         *starClient
 	starring           *starJob
 	onGrowth           func([]trend.AgentGrowth)
@@ -119,6 +123,11 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) handle(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/usage/") {
+		a.usagePage(w, r)
+		return
+	}
+	compact := runtime.GOOS == "darwin" && r.URL.Query().Get("usage") == "compact"
 	var q request
 	if r.Method == "POST" {
 		var body json.RawMessage
@@ -182,7 +191,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 405, "method", "请用 POST")
 			return
 		}
-		a.state(w, paths, cfg, home)
+		a.state(w, paths, cfg, home, compact)
 		return
 	}
 	if path == "/api/star" {
@@ -242,7 +251,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, status, "update", "当前无法更新")
 			return
 		}
-		a.state(w, paths, cfg, home)
+		a.state(w, paths, cfg, home, compact)
 		return
 	case "/api/auto-clean":
 		if q.Action != "cancel" || reminder.Cancel(paths) != nil {
@@ -357,7 +366,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 						case err != nil:
 							problem(w, 500, "reveal", "无法打开资源管理器")
 						default:
-							a.state(w, paths, cfg, home)
+							a.state(w, paths, cfg, home, compact)
 						}
 						return
 					}
@@ -370,7 +379,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					go cmd.Wait()
-					a.state(w, paths, cfg, home)
+					a.state(w, paths, cfg, home, compact)
 					return
 				}
 			}
@@ -395,7 +404,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.rev++
-	a.state(w, paths, cfg, home)
+	a.state(w, paths, cfg, home, compact)
 }
 
 // begin starts a scan unless something is already running. Call it locked.
@@ -506,7 +515,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.plan = nil
 	a.stale = false
 	r.Remember()
-	a.scannedAt = now()
+	a.scannedAt = time.Now().Format(time.RFC3339Nano)
 	a.scopeKey = scope(cfg)
 	a.result = &r
 	a.found = found
@@ -639,9 +648,10 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 	}
 	a.trend = nil
 	a.result = nil
+	a.index, a.indexOf = nil, nil
 	a.scan["status"] = "idle"
 }
-func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string) {
+func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string, compact bool) {
 	// A damaged history must not lock the user out of the app.
 	runs, e := history.Read(paths.HistoryFile())
 	historyError := ""
@@ -653,6 +663,13 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	var result object
 	if r := a.result; r != nil {
 		result = object{"branches": r.Branches, "stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
+		if compact {
+			if a.scopeKey != "" && a.scopeKey != scope(c) {
+				result = nil
+			} else {
+				a.compactResult(result)
+			}
+		}
 	}
 	roots := []object{}
 	agents := []object{}

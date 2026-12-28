@@ -10,16 +10,18 @@ import (
 // Meter contains only facts that the legacy item list cannot express. Source
 // bytes exclude separately listed files, even when a parent row includes them.
 type Meter struct {
-	Sources map[string]Source
-	Gaps    []Gap
+	Projects []string
+	Sources  map[string]Source
+	Gaps     []Gap
 }
 type Source struct {
-	Location  string
-	Reason    string `json:",omitempty"`
-	Files     int
-	Bytes     int64
-	File      bool
-	Duplicate bool `json:",omitempty"`
+	DisplayRoot string `json:",omitempty"`
+	Location    string
+	Reason      string `json:",omitempty"`
+	Files       int
+	Bytes       int64
+	File        bool
+	Duplicate   bool `json:",omitempty"`
 }
 type Gap struct{ Agent, Kind, Path, Code string }
 

@@ -17,6 +17,12 @@ func init() {
 		if err != nil {
 			return
 		}
+		s.result.Meter.Projects = append([]string{}, s.repos...)
+		for dir, a := range s.times {
+			if a.projectMarker {
+				s.result.Meter.Projects = append(s.result.Meter.Projects, dir)
+			}
+		}
 		for _, p := range s.plugins {
 			for _, loc := range p.Storage {
 				if s.ctx.Err() != nil {

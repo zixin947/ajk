@@ -89,3 +89,28 @@ func TestMeterGap(t *testing.T) {
 		t.Fatal(r.Meter)
 	}
 }
+
+func TestUsageHeaderConflict(t *testing.T) {
+	home, _ := filepath.EvalSymlinks(testenv.Home(t))
+	root := filepath.Join(home, ".copilot/session-state")
+	for name, line := range map[string]string{"a": `{"data":{"context":{"cwd":"/a"}}}`, "b": `{"cwd":"/b","data":{"context":{"cwd":"/a"}}}`} {
+		d := filepath.Join(root, name)
+		if os.MkdirAll(d, 0700) != nil || os.WriteFile(filepath.Join(d, "events.jsonl"), []byte(line), 0600) != nil {
+			t.Fatal(d)
+		}
+	}
+	r := scan.Run(home, appdir.Config{}, nil)
+	n := 0
+	for c := range r.Occupancy {
+		if c.Kind != "session" {
+			continue
+		}
+		n++
+		if filepath.Base(filepath.Dir(c.Item.Path)) == "b" && c.Reason != "ambiguous" {
+			t.Fatal(c)
+		}
+	}
+	if n != 2 {
+		t.Fatal(n)
+	}
+}

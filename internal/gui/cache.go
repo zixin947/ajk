@@ -9,12 +9,21 @@ import (
 	"github.com/zixin947/ajk/internal/trend"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 )
 
+func snapshotFormat() int {
+	if runtime.GOOS == "darwin" {
+		return 3
+	}
+	return 2
+}
+
 type snapshot struct {
+	Meter                     *scan.Meter `json:",omitempty"`
 	Unread                    []string
 	Measurements              map[string]time.Time
 	Format                    int
@@ -45,7 +54,7 @@ func (a *api) restore() {
 		return
 	}
 	var s snapshot
-	if json.Unmarshal(b, &s) != nil || s.Format != 2 || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
+	if json.Unmarshal(b, &s) != nil || s.Format != snapshotFormat() || runtime.GOOS == "darwin" && s.Meter == nil || s.Version != a.opts.Version || s.Scope != scope(c) || s.Result.Schema != 1 || s.Result.Items == nil {
 		return
 	}
 	if _, e = time.Parse(time.RFC3339, s.ScannedAt); e != nil {
@@ -56,6 +65,9 @@ func (a *api) restore() {
 	a.scopeKey = s.Scope
 	a.scanID = "cached"
 	a.result = &s.Result
+	if s.Meter != nil {
+		a.result.Meter = *s.Meter
+	}
 	// Legacy npm rows included siblings that npm never removes.
 	before := len(a.result.Items)
 	a.result.Items = slices.DeleteFunc(a.result.Items, func(i scan.Item) bool {
@@ -112,7 +124,11 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 			times[i.Path] = i.MeasuredAt
 		}
 	}
-	e = json.NewEncoder(f).Encode(snapshot{a.result.Unread, times, 2, a.opts.Version, scope(c), a.scannedAt, *a.result, a.result.Roots, a.found})
+	s := snapshot{Unread: a.result.Unread, Measurements: times, Format: snapshotFormat(), Version: a.opts.Version, Scope: scope(c), ScannedAt: a.scannedAt, Result: *a.result, Roots: a.result.Roots, Found: a.found}
+	if runtime.GOOS == "darwin" {
+		s.Meter = &a.result.Meter
+	}
+	e = json.NewEncoder(f).Encode(s)
 	if e == nil {
 		e = f.Sync()
 	}

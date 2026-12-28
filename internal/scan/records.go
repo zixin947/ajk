@@ -3,6 +3,7 @@ package scan
 import (
 	"bufio"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -31,7 +32,7 @@ func RecordReader(f *os.File) (io.Reader, func(), error) {
 	}
 	return d, d.Close, nil
 }
-func recordProject(path string, r agent.Record) (string, string) {
+func recordProject(path string, r agent.Record, copilot bool, display *string) (string, string) {
 	if r.Cwd == nil {
 		return "", "unsupported"
 	}
@@ -50,7 +51,21 @@ func recordProject(path string, r agent.Record) (string, string) {
 	s.Buffer(nil, 1<<20)
 	n := 0
 	for ; n < 64 && s.Scan(); n++ {
-		if cwd, e := r.Cwd(s.Bytes()); e == nil && filepath.IsAbs(cwd) {
+		cwd, err := r.Cwd(s.Bytes())
+		// Reuse the same bounded header as the activity veto. Supplemental
+		// evidence must never be passed back to discovery or project attribution.
+		if copilot && *display == "" {
+			var event struct {
+				Data struct{ Context struct{ Cwd string } }
+			}
+			if json.Unmarshal(s.Bytes(), &event) == nil && filepath.IsAbs(event.Data.Context.Cwd) {
+				*display = filepath.Clean(event.Data.Context.Cwd)
+			}
+		}
+		if err == nil && filepath.IsAbs(cwd) {
+			if *display != "" && *display != filepath.Clean(cwd) {
+				return filepath.Clean(cwd), "ambiguous"
+			}
 			return filepath.Clean(cwd), ""
 		}
 	}
@@ -119,9 +134,13 @@ func (s *scanner) records(catalog bool) {
 				if e != nil || !pattern.MatchString(filepath.ToSlash(rel)) {
 					return nil
 				}
+				var display string
 				cwd, reason := "", "header_limit"
 				if !catalog || headers > 0 {
-					cwd, reason = recordProject(path, r)
+					cwd, reason = recordProject(path, r, p.ID == "copilot" && runtime.GOOS == "darwin", &display)
+					if display != "" && reason != "ambiguous" {
+						reason = ""
+					}
 					if r.Cwd != nil {
 						headers--
 					}
@@ -136,7 +155,7 @@ func (s *scanner) records(catalog bool) {
 					if category == "database" {
 						loc = path
 					}
-					s.result.Meter.put(item.ID, Source{File: true, Location: loc, Reason: reason})
+					s.result.Meter.put(item.ID, Source{File: true, Location: loc, Reason: reason, DisplayRoot: display})
 				}
 				s.result.Items = append(s.result.Items, item)
 				return nil

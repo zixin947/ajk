@@ -1,0 +1,323 @@
+// Package usage builds immutable, metadata-only views of a completed scan.
+// Nothing here opens files, changes selections or persists a sample.
+package usage
+
+import (
+	"cmp"
+	"crypto/rand"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/zixin947/ajk/internal/scan"
+)
+
+type Size struct {
+	Bytes  int64  `json:"bytes"`
+	Status string `json:"status"`
+}
+type Total struct {
+	Size
+	Files int `json:"files"`
+}
+
+func (t *Total) add(v Total) {
+	t.Bytes += v.Bytes
+	t.Files += v.Files
+	if t.Status == "" {
+		t.Status = v.Status
+	} else if t.Status != v.Status {
+		t.Status = "partial"
+	}
+}
+func (t *Total) finish() {
+	if t.Status == "" {
+		t.Status = "complete"
+	}
+}
+
+type Kind struct {
+	Size
+	Kind string `json:"kind"`
+}
+type Agent struct {
+	Size
+	Agent        string `json:"agent"`
+	Locations    int    `json:"locations"`
+	SessionFiles int    `json:"sessionFiles"`
+	Kinds        []Kind `json:"kinds"`
+}
+type Issue struct {
+	Agent string `json:"agent"`
+	Code  string `json:"code"`
+}
+type Summary struct {
+	Size
+	Version      int     `json:"version"`
+	UsageID      string  `json:"usageId"`
+	SessionFiles int     `json:"sessionFiles"`
+	Agents       []Agent `json:"agents"`
+	Issues       []Issue `json:"issues"`
+}
+type Location struct {
+	Total
+	Kind        string  `json:"kind"`
+	Path        string  `json:"path"`
+	RevealID    *string `json:"revealId"`
+	Notice      string  `json:"notice"`
+	CacheItemID *string `json:"cacheItemId"`
+	BlobState   *string `json:"blobState"`
+}
+type File struct {
+	Size
+	Agent      string     `json:"agent"`
+	Path       string     `json:"path"`
+	ModifiedAt *time.Time `json:"modifiedAt"`
+	Reason     *string    `json:"reason"`
+	RevealID   *string    `json:"revealId"`
+}
+type Project struct {
+	Total
+	ID             string     `json:"projectId"`
+	Root           string     `json:"root"`
+	Name           string     `json:"name"`
+	Agents         []string   `json:"agents"`
+	LastModifiedAt *time.Time `json:"lastModifiedAt"`
+}
+type Reason struct {
+	Code  string `json:"code"`
+	Files int    `json:"files"`
+}
+type Sessions struct {
+	Total
+	UndatedFiles int `json:"undatedFiles"`
+}
+type Unassigned struct {
+	Total
+	Reasons []Reason `json:"reasons"`
+}
+type window struct {
+	from     *time.Time
+	summary  Sessions
+	unknown  Unassigned
+	projects []Project
+	files    map[string][]*File
+}
+type Index struct {
+	Summary    Summary
+	scanID     string
+	asOf       time.Time
+	locations  map[string][]Location
+	windows    map[string]*window
+	shared     Total
+	databases  []*File
+	projectIDs map[string]string
+}
+
+func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
+	x := &Index{
+		Summary: Summary{Version: 1, UsageID: rand.Text(), Agents: []Agent{}, Issues: []Issue{}},
+		scanID:  scanID, asOf: at, locations: map[string][]Location{}, projectIDs: map[string]string{}, windows: map[string]*window{},
+	}
+	for name, days := range map[string]int{"all": 0, "7d": 7, "30d": 30} {
+		w := &window{files: map[string][]*File{}, projects: []Project{}, unknown: Unassigned{Reasons: []Reason{}}}
+		if days > 0 {
+			start := at.Add(-time.Duration(days) * 24 * time.Hour)
+			w.from = &start
+		}
+		x.windows[name] = w
+	}
+	roots := map[string]bool{}
+	for _, p := range r.Meter.Projects {
+		roots[p] = true
+	}
+	for j := range r.Items {
+		i := &r.Items[j]
+		if i.Kind == scan.Worktree || i.Kind == scan.Dependency || i.Kind.BuildLike() {
+			roots[i.Project.Root] = true
+		}
+	}
+	type key struct{ agent, kind, path string }
+	rows := map[key]*Location{}
+	issues := map[Issue]bool{}
+	for c := range r.Occupancy {
+		if c.Code != "" {
+			issues[Issue{c.Agent, c.Code}] = true
+		}
+		k := key{c.Agent, c.Kind, c.Location}
+		l := rows[k]
+		if l == nil {
+			l = &Location{Kind: c.Kind, Path: c.Location}
+			rows[k] = l
+		}
+		v := Total{Size{c.Bytes, c.Status}, c.Files}
+		l.add(v)
+		i := c.Item
+		if c.Kind == "blob" && l.BlobState == nil {
+			state := "unverified"
+			l.BlobState = &state
+		}
+		if i == nil {
+			switch c.Kind {
+			case "database":
+				x.shared.add(v)
+			case "session":
+				for _, w := range x.windows {
+					w.summary.add(v)
+					w.unknown.add(v)
+				}
+			}
+			continue
+		}
+		f := &File{Size: v.Size, Agent: i.Agent, Path: i.Path}
+		if !i.LastActivity.IsZero() {
+			ts := i.LastActivity
+			f.ModifiedAt = &ts
+		}
+		if links && i.ID != "" {
+			id := i.ID
+			f.RevealID = &id
+		}
+		if i.Path == c.Location {
+			l.RevealID = f.RevealID
+			l.Notice = i.Notice
+		}
+		switch c.Kind {
+		case "database":
+			x.shared.add(v)
+			x.databases = append(x.databases, f)
+		case "session":
+			root := cmp.Or(i.Project.Root, r.Meter.Sources[i.ID].DisplayRoot)
+			if !filepath.IsAbs(root) || c.Reason == "ambiguous" {
+				root = ""
+				why := cmp.Or(c.Reason, "no_project")
+				f.Reason = &why
+			} else {
+				for d := root; d != filepath.Dir(d); d = filepath.Dir(d) {
+					if roots[d] {
+						root = d
+						break
+					}
+				}
+			}
+			x.addSession(root, f, v)
+		}
+	}
+	for issue := range issues {
+		x.Summary.Issues = append(x.Summary.Issues, issue)
+	}
+	slices.SortFunc(x.Summary.Issues, func(a, b Issue) int { return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Code, b.Code)) })
+	for k, l := range rows {
+		x.locations[k.agent] = append(x.locations[k.agent], *l)
+	}
+	x.summarize()
+	x.shared.finish()
+	sortFiles(x.databases)
+	for _, w := range x.windows {
+		w.finish(x.projectIDs)
+	}
+	return x
+}
+
+func (x *Index) summarize() {
+	var total Total
+	for id, locs := range x.locations {
+		slices.SortFunc(locs, func(a, b Location) int {
+			return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Path, b.Path))
+		})
+		a := Agent{Agent: id, Locations: len(locs)}
+		kinds := map[string]Total{}
+		var all Total
+		for _, l := range locs {
+			all.add(l.Total)
+			v := kinds[l.Kind]
+			v.add(l.Total)
+			kinds[l.Kind] = v
+		}
+		total.add(all)
+		a.Size = all.Size
+		a.SessionFiles = kinds["session"].Files
+		x.Summary.SessionFiles += a.SessionFiles
+		for k, v := range kinds {
+			a.Kinds = append(a.Kinds, Kind{v.Size, k})
+		}
+		slices.SortFunc(a.Kinds, func(a, b Kind) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Kind, b.Kind)) })
+		x.Summary.Agents = append(x.Summary.Agents, a)
+	}
+	total.finish()
+	x.Summary.Size = total.Size
+	slices.SortFunc(x.Summary.Agents, func(a, b Agent) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Agent, b.Agent)) })
+}
+
+func (x *Index) addSession(root string, f *File, v Total) {
+	id := "unassigned"
+	if root != "" {
+		if x.projectIDs[root] == "" {
+			x.projectIDs[root] = rand.Text()
+		}
+		id = x.projectIDs[root]
+	}
+	undated := f.ModifiedAt == nil || f.ModifiedAt.After(x.asOf)
+	for _, w := range x.windows {
+		if undated {
+			w.summary.UndatedFiles++
+		}
+		if w.from != nil && (undated || f.ModifiedAt.Before(*w.from)) {
+			continue
+		}
+		w.summary.add(v)
+		if root == "" {
+			w.unknown.add(v)
+		}
+		w.files[id] = append(w.files[id], f)
+	}
+}
+
+func sortFiles(files []*File) {
+	slices.SortFunc(files, func(a, b *File) int {
+		if a.ModifiedAt == nil && b.ModifiedAt != nil {
+			return 1
+		}
+		if a.ModifiedAt != nil && b.ModifiedAt == nil {
+			return -1
+		}
+		if a.ModifiedAt != nil {
+			if n := b.ModifiedAt.Compare(*a.ModifiedAt); n != 0 {
+				return n
+			}
+		}
+		return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Path, b.Path))
+	})
+}
+
+func (w *window) finish(ids map[string]string) {
+	w.summary.finish()
+	w.unknown.finish()
+	for _, files := range w.files {
+		sortFiles(files)
+	}
+	counts := map[string]int{}
+	for _, f := range w.files["unassigned"] {
+		counts[*f.Reason]++
+	}
+	for code, n := range counts {
+		w.unknown.Reasons = append(w.unknown.Reasons, Reason{code, n})
+	}
+	slices.SortFunc(w.unknown.Reasons, func(a, b Reason) int { return cmp.Or(cmp.Compare(b.Files, a.Files), cmp.Compare(a.Code, b.Code)) })
+	for root, id := range ids {
+		files := w.files[id]
+		if len(files) == 0 {
+			continue
+		}
+		p := Project{Root: root, Name: filepath.Base(root), ID: id, LastModifiedAt: files[0].ModifiedAt}
+		for _, f := range files {
+			p.add(Total{f.Size, 1})
+			if !slices.Contains(p.Agents, f.Agent) {
+				p.Agents = append(p.Agents, f.Agent)
+			}
+		}
+		slices.Sort(p.Agents)
+		w.projects = append(w.projects, p)
+	}
+	slices.SortFunc(w.projects, func(a, b Project) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Root, b.Root)) })
+}

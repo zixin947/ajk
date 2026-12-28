@@ -264,6 +264,10 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
 				a.visible = a.visible || !strings.HasPrefix(name, ".")
+				switch name {
+				case "package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "pubspec.yaml":
+					a.projectMarker = true
+				}
 				a.add(f.ModTime())
 			} else {
 				a.bad = true

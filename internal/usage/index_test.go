@@ -1,0 +1,88 @@
+package usage
+
+import (
+	"encoding/json"
+	"fmt"
+	"github.com/zixin947/ajk/internal/scan"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestSnapshotGroups(t *testing.T) {
+	base := t.TempDir()
+	at := time.Now()
+	root := filepath.Join(base, "b", "app")
+	r := scan.Result{Meter: scan.Meter{Projects: []string{base, root}}}
+	for _, id := range []string{"pi", "codex"} {
+		r.Items = append(r.Items, scan.Item{ID: id, Agent: id, Kind: scan.AgentSession, Path: filepath.Join(base, id), Project: scan.Project{Root: filepath.Join(root, "src")}, Size: scan.Size{Bytes: 3, Status: "complete"}, LastActivity: at})
+	}
+	r.Items = append(r.Items, scan.Item{Agent: "cursor", Kind: scan.AgentStorage, StorageKind: "database", Path: "db", Size: scan.Size{Bytes: 5, Status: "complete"}}, scan.Item{Agent: "pi", Kind: scan.AgentSession, Path: "unknown", Size: scan.Size{Status: "unknown"}})
+	x := New(&r, "s", at, true)
+	if x.Summary.Bytes != 11 || x.Summary.Status != "partial" || len(x.Summary.Issues) != 1 {
+		t.Fatal(x.Summary)
+	}
+	w := x.windows["all"]
+	if len(w.projects) != 1 || w.projects[0].Root != root || w.projects[0].Agents[0] != "codex" || w.summary.Bytes != 6 || w.unknown.Status != "unknown" || w.unknown.Reasons[0].Files != 1 {
+		t.Fatal(w)
+	}
+	if x.shared.Bytes != 5 || x.shared.Files != 1 || w.files[w.projects[0].ID][0].Agent != "codex" {
+		t.Fatal(x.shared)
+	}
+	if x.windows["7d"].projects[0].ID != w.projects[0].ID {
+		t.Fatal("unstable id")
+	}
+	if v := New(&scan.Result{}, "s", at, false); v.Summary.Status != "complete" || v.Summary.Agents == nil || v.windows["7d"].unknown.Reasons == nil {
+		t.Fatal(v)
+	}
+}
+func TestStablePages(t *testing.T) {
+	r := scan.Result{}
+	now := time.Now()
+	for j := 101; j >= 0; j-- {
+		key := fmt.Sprintf("%03d", j)
+		root := filepath.Join(t.TempDir(), strings.Repeat("名", 1000), key, "app")
+		r.Items = append(r.Items, scan.Item{Agent: "pi", Kind: scan.AgentSession, Path: key, Project: scan.Project{Root: root}, Size: scan.Size{Bytes: 1, Status: "complete"}, LastActivity: now})
+	}
+	x := New(&r, "scan", now, false)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			q := Query{Window: "all", Limit: 50}
+			previous := ""
+			for {
+				p, e := x.Local(q, "")
+				if e != "" {
+					t.Error(e)
+					return
+				}
+				v := p.(Projects)
+				raw, _ := json.Marshal(v)
+				if v.Total != 102 || len(raw) > 128<<10 || v.Summary.Bytes != 102 {
+					t.Error(len(raw))
+				}
+				for _, row := range v.Rows {
+					if row.Root <= previous {
+						t.Error("order")
+					}
+					previous = row.Root
+				}
+				if v.NextOffset == nil {
+					if q.Offset+len(v.Rows) != 102 {
+						t.Error("missing rows")
+					}
+					break
+				}
+				q.Offset = *v.NextOffset
+			}
+			q.Offset = 999
+			p, _ := x.Local(q, "")
+			if len(p.(Projects).Rows) != 0 {
+				t.Error("offset")
+			}
+		})
+	}
+	wg.Wait()
+}
