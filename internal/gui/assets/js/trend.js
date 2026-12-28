@@ -5,6 +5,7 @@ import { t, agentName, storeName } from "./i18n.js";
 import { size, sizeParts, day, clock, tilde } from "./format.js";
 import { ticks } from "./model.js";
 import { common, team } from "./logos.js";
+import { usage } from "./usage.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const NOISE = 50e6;
@@ -71,7 +72,7 @@ function agentGrowth(agents) {
       // The same as before is no growth of 0, and neither is nothing to compare with.
       (more || net < 0) && h("span", { class: "num" + (more && spike ? " care" : "") }, t(more ? "grow.up" : "grow.down", { n: Math.max(1, days || 0), size: size(Math.abs(net)) })));
   };
-  return h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("store.title")), h("p", {}, t("grow.agentsSub"))), h("div", { class: "card agents" }, agents.map(row)));
+  return h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("store.title")), h("p", {}, t(usage() ? "grow.usageSub" : "grow.agentsSub"))), h("div", { class: "card agents" }, agents.map(row)));
 }
 
 // Projects are compared by the day, agents already within one. So there may be
