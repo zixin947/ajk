@@ -51,6 +51,10 @@ export function lapse(overrides, was, now) {
   const free = new Set(now.filter(selectable).map((i) => i.id));
   for (const item of was) if (!lasting(item) && overrides.get(item.id) && !free.has(item.id)) overrides.delete(item.id);
 }
+// Whose databases of late could not be read. Nobody can tell then which projects
+// are in use, so none of them is ticked by itself.
+export const unread = ({ warnings, items }) => (items.some((i) => ["dependency", "build", "test-output"].includes(i.kind) && selectable(i) && !i.defaultSelected)
+  ? [...new Set((warnings || []).map((said) => /^(\S+) 近期的 SQLite WAL 无法读取/.exec(said)?.[1]).filter(Boolean))] : []);
 // What could go if only its app were quit, where nothing else can.
 export const waiting = (items) => (items.some(selectable) ? [] : items.filter((i) => blob(i) && i.blobState === "running" && takes(i) > 0));
 

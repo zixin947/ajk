@@ -14,7 +14,7 @@ const KINDS = ["session", "log", "snapshot", "vm", "database", "blob"], WINDOWS 
 const kindName = (kind) => t("store." + (KINDS.includes(kind) ? kind : "other"));
 // What the backend only gives a code for. One it learns later still says something.
 const coded = (key, code, known, other = "other") => t(key + (known.includes(code) ? code : other));
-const issue = (code) => coded("usage.issue.", code, ["denied", "io", "limit", "unsafe"]);
+const issue = (code) => coded("usage.issue.", code, ["denied", "io", "limit", "unsafe", "symlink"]);
 const nowhere = (code) => coded("usage.why.", code, ["no_project", "unsupported", "header_limit", "unreadable", "ambiguous"]);
 const failed = (code) => (["offline", "broken"].includes(code) ? t("err." + code) : coded("usage.err.", code, ["busy", "usage_expired"], "failed"));
 const line = (...parts) => parts.flat().filter(Boolean).flatMap((part, i) => (i ? [" · ", part] : [part]));
@@ -175,7 +175,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
   function spotRow(r, agent) {
     const [name, why] = spot(r, agent), item = r.cacheItemId && store.state.result?.items.find((i) => i.id === r.cacheItemId), it = item || { ...r, agent };
     return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path whole" }, line(place(r.path), r.files > 1 && files(r.files)))), r.revealId && reveal({ id: r.revealId, name: nameOf(r.path) }), num(r),
-      h("div", { class: "words" }, r.kind !== "blob" ? h("p", { class: "say" }, why) : [h("p", { class: "say" }, blobNote(it)),
+      h("div", { class: "words" }, why ? h("p", { class: "say" }, why) : [h("p", { class: "say" }, blobNote(it)),
         h("p", { class: "say" }, blobWhy(it), item && [" ", h("button", { type: "button", class: "more", data: { keep: `seek ${item.id}` }, onclick: () => seek(item) }, t(it.blobState === "ready" ? "usage.toTick" : "usage.toRow"))])]));
   }
 

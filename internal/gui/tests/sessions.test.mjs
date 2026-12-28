@@ -70,11 +70,11 @@ test("a project opens to its files, and nothing that was said in them", async ()
     const atlas = row(page, project("atlas"));
     await show(page, atlas);
     assert.deepEqual(asks(server, "files"), [{ scanId: "scan-1", usageId: "usage-1", group: "project", projectId: "p-1", window: "all", offset: 0, limit: 25 }]);
-    assert.deepEqual(await atlas.locator(".item .name").allInnerTexts(), ["00000000-0000-4000-8000-000000000001.jsonl", "demo.jsonl", "events.jsonl", "rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl"]);
+    assert.deepEqual(await atlas.locator(".item .name").allInnerTexts(), ["00000000-0000-4000-8000-000000000001.jsonl", "rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl", "events.jsonl", "demo.jsonl"], "the largest first, as the backend has them");
     assert.match(await atlas.locator(".item").nth(2).innerText(), /动过 · Copilot CLI · ~\/\.copilot\/session-state\/00000000-0000-4000-8000-000000000006\s*6\.3 MB$/);
     await press(page, atlas.locator(".tool").nth(1));
     await page.waitForTimeout(200);
-    assert.deepEqual(server.calls.at(-1), { name: "reveal", body: { id: "10".padStart(64, "0") } });
+    assert.deepEqual(server.calls.at(-1), { name: "reveal", body: { id: "4".padStart(64, "0") } });
     await show(page, row(page, "in"));
     assert.match(await row(page, "in").locator(".item").nth(1).innerText(), /Gemini CLI · 这种记录里不写项目 · ~\/\.gemini\/tmp\/xyz\/chats/);
     await show(page, row(page, "shared"));
@@ -204,7 +204,7 @@ test("a new result replaces the old one where it stands", async () => {
       assert.deepEqual(asked.map((c) => [c.name, c.body.usageId, c.body.scanId, c.body.projectId]), [["usage/projects", usageId, scanId, undefined], ["usage/files", usageId, scanId, "p-1~1"]], "each once, by the ids of the new result");
       assert.equal(await told(page).innerText(), "最近 30 天动过的会话，共占 82.8 MB · 7 个文件" + AT);
       assert.equal(await atlas.locator(".group-head .num").innerText(), "58.7 MB");
-      assert.deepEqual(await atlas.locator(".item > .num").allInnerTexts(), ["42.9 MB", "2.0 MB", "7.3 MB", "9.4 MB"]);
+      assert.deepEqual(await atlas.locator(".item > .num").allInnerTexts(), ["42.9 MB", "9.4 MB", "7.3 MB", "2.0 MB"]);
       assert.equal(await page.locator("main").evaluate((e) => e.scrollTop), top, "the page stays where it is");
       assert.equal(await page.evaluate(() => document.activeElement.dataset.keep), `reveal ${"1".padStart(64, "0")}`, "and so does the keyboard");
       const tops = frames.map((f) => f.top), heights = frames.map((f) => f.height);

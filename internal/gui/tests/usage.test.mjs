@@ -53,8 +53,9 @@ test("every place says what it is and why it stays, in plain words", async () =>
         assert.match(said, /blob_storage$/.test(path) ? /可以手动清|by hand/ : /所以 AJK 不删|so AJK leaves/, path);
       }
       assert.equal(await box(page).locator("input").count(), 0, "nothing to tick");
-      // Not every place can be shown: some stand for files that lie all over.
-      assert.equal(await agent(page, "codex").locator(".tool").count(), 5);
+      // Each can be shown where it is, the folders of sessions too.
+      assert.equal(await agent(page, "codex").locator(".tool").count(), 7);
+      assert.equal(await agent(page, "codex").getByRole("button", { name: lang === "zh" ? "在文件夹中显示 archived_sessions" : "Show archived_sessions in folder", exact: true }).count(), 1);
       const button = agent(page, "codex").locator(".tool").first(), was = server.calls.length;
       await press(page, button);
       await page.waitForTimeout(200);
@@ -62,6 +63,84 @@ test("every place says what it is and why it stays, in plain words", async () =>
       assert.equal(await button.evaluate((e) => e === document.activeElement), true, "the keyboard stays where it was");
     } finally { await done(); }
   }
+});
+
+test("what a clean-up of Cursor left behind says what to do about it", async () => {
+  const path = "/Users/demo/Library/Application Support/Cursor/.blob_storage.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ", id = "a".repeat(64);
+  const change = (name, body, reply) => { if (name === "locations" && body.agent === "cursor") { reply.rows.push({ kind: "blob", path, bytes: 41e6, files: 3, status: "complete", revealId: id, notice: "上次没有清完的 Cursor 临时文件，仅显示占用", cacheItemId: null, blobState: "unverified" }); reply.total++; } return reply; };
+  for (const [lang, name, words] of [
+    ["zh", "上次没清完的临时文件", /^上次清到一半停下了，剩下的都在这里，AJK 不会再动它。确认 Cursor 已经退出后，可以在访达里自己删掉。看不到的话，按 ⇧⌘\. 显示隐藏的文件$/],
+    ["en", "Temporary files left from a clean-up", /^The last clean-up stopped half-way\. This is what is left, and AJK will not touch it again\. After you quit Cursor, you can delete it yourself in Finder\. If you cannot see it there, press ⇧⌘\. to show hidden files$/],
+  ]) {
+    const { page, server, done } = await visit({ usage: sample("normal"), ask: { change }, lang });
+    try {
+      await unfold(page, head(page));
+      await unfold(page, of(page, "cursor"));
+      const row = agent(page, "cursor").locator(".item.tell").filter({ hasText: "ajk-deleting" });
+      assert.equal(await row.locator(".name").innerText(), name);
+      assert.match(await row.locator(".say").innerText(), words);
+      assert.equal(await row.locator("input, .more").count(), 0, "nothing to tick, and no row to go to");
+      await row.locator(".tool").click();
+      await page.waitForTimeout(200);
+      assert.deepEqual(server.calls.at(-1), { name: "reveal", body: { id } });
+      // The ones that are in use now are still what they were.
+      assert.match(await agent(page, "cursor").locator(".item.tell").first().innerText(), /blob_storage/);
+    } finally { await done(); }
+  }
+});
+
+test("a folder that is only a link is said not to be counted", async () => {
+  for (const [lang, words] of [["zh", "有的文件夹其实放在别处，这里只有一个链接。AJK 没有跟过去，所以那边的没算进来"], ["en", "Some folders are only links to somewhere else. AJK did not follow them, so what is there is not counted"]]) {
+    const data = sample("normal");
+    data.state.result.usage.issues = [{ agent: "gemini", code: "symlink" }];
+    const { page, done } = await visit({ usage: data, lang });
+    try {
+      await unfold(page, head(page));
+      await unfold(page, of(page, "gemini"));
+      assert.equal(await agent(page, "gemini").locator(".item .why").first().innerText(), words);
+      await unfold(page, of(page, "pi"));
+      assert.equal(await agent(page, "pi").getByText(words).count(), 0, "it belongs to the one agent");
+    } finally { await done(); }
+  }
+});
+
+// Nothing of a project is ticked by itself. The first screen says why, and not
+// that they have changed, or that there is nothing.
+test("the first screen says why no project is ticked", async () => {
+  const wal = (id) => `${id} 近期的 SQLite WAL 无法读取，无法确认哪些项目用过，所有项目均不自动勾选`;
+  const idle = (n, more = {}) => ({ ...fixture().find((i) => i.kind === "dependency" && !i.protected), id: `idle-${n}`, path: `/Users/demo/code/idle-${n}/node_modules`, project: { root: `/Users/demo/code/idle-${n}`, name: `idle-${n}`, agents: [] }, lastActivity: "2026-10-01T04:00:00Z", defaultSelected: false, ...more });
+  const none = /^暂时没有默认要清理的/, records = "没找到 Agent 的使用记录，或者最近有改动，所以没有替你勾。想清的可以在下面自己勾。";
+  const cases = [
+    ["one agent", [idle(1), idle(2)], [wal("opencode")], none, "没读出 OpenCode 最近用过哪些项目，所以没有替你勾。想清的可以在下面自己勾。"],
+    ["two of them, once each", [idle(1, { noRecord: true })], [wal("opencode"), wal("zcode"), "opencode: 近期 SQLite WAL 无法核实", wal("zcode")], none, "没读出 OpenCode、ZCode 最近用过哪些项目，所以没有替你勾。想清的可以在下面自己勾。"],
+    ["something else is ticked", [idle(1), { ...idle(2), kind: "worktree", branch: "codex/one", defaultSelected: true }], [wal("opencode")], /^可以放心清理/, "1 项能重新生成，所在的项目也有 7 天没动过 · 没读出 OpenCode 最近用过哪些项目，所以别的项目没有替你勾"],
+    ["no project was left out", [{ ...idle(1), kind: "worktree", branch: "codex/one", defaultSelected: true }, caches("/Users/demo")[0]], [wal("opencode")], /^可以放心清理/, "1 项能重新生成，所在的项目也有 7 天没动过"],
+    ["no record of any", [idle(1, { noRecord: true }), idle(2, { noRecord: true })], [], none, records],
+    ["no record of one", [idle(1, { noRecord: true }), idle(2)], ["codex 部分记录不可读，已跳过"], none, records],
+    ["changed lately", [idle(1)], [], none, "找到的项目最近都有改动，需要的话可以在下面手动勾选。"],
+    ["no project is there", caches("/Users/demo").slice(0, 1), [wal("opencode")], none, "找到的是缓存这类东西，清不清由你定，需要的话可以在下面手动勾选。"],
+  ];
+  await Promise.all(cases.map(async ([name, items, warnings, first, why]) => {
+    const data = sample("empty");
+    Object.assign(data.state.result, { items, warnings });
+    const { page, done } = await visit({ usage: data });
+    try {
+      await still(page);
+      const said = await hero(page).innerText();
+      assert.match(said, first, name);
+      assert.equal(await hero(page).locator(".sub").innerText(), why, name);
+      assert.doesNotMatch(said, /没有可以清理|WAL|SQLite/, name);
+      if (name !== "one agent") return;
+      // Picked by hand it is as always.
+      await page.locator('[data-row="project /Users/demo/code/idle-1"] input').first().check();
+      await still(page);
+      assert.equal(await hero(page).locator(".sub").innerText(), "已选 1 项");
+    } finally { await done(); }
+  }));
+  const data = sample("empty");
+  Object.assign(data.state.result, { items: [idle(1)], warnings: [wal("opencode")] });
+  const { page, done } = await visit({ usage: data, lang: "en" });
+  try { assert.equal(await hero(page).locator(".sub").innerText(), "AJK could not read which projects OpenCode used lately, so none of them is ticked for you. You can pick them below."); } finally { await done(); }
 });
 
 test("what could not be read in full is never a 0", async () => {

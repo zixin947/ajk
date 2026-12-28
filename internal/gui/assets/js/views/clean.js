@@ -326,7 +326,9 @@ export function cleanView() {
         countFigure(number, unit, bytes, was ? { from: 0, ms: 220 } : handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
       }
       handoff = undefined;
-      why.textContent = quiet ? t(usage() && cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : "sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      // Why the projects are left to the user, where a newer backend on the Mac says so.
+      const unread = usage() && pristine ? listing(model.unread({ warnings: result.warnings, items }).map((id) => agentName(id))) : "";
+      why.textContent = quiet ? t(!usage() ? "sum.recentOnlyWhy" : cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : unread ? "sum.unread" : cleanable.some((i) => i.noRecord) ? "sum.recordsWhy" : "sum.recentOnlyWhy", { names: unread }) : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : [t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count }), unread && t("sum.unreadElse", { names: unread })].filter(Boolean).join(" · ");
       why.textContent = renewing() || why.textContent;
       bar.update();
     };

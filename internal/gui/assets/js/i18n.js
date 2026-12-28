@@ -7,6 +7,7 @@ const zh = {
   "sum.found": "共找到 {size}", "sum.scanned": "{ago}扫描",
   "disk.left": "磁盘剩余 {size}", "disk.free": "剩余", "disk.drive": "{name} 剩余从 {a} 到 {b}", "disk.total": "共 {total}", "disk.change": "磁盘剩余从 {a} 到 {b}", "disk.note": "共 {total}。访达显示的会多一些，因为它把系统随时能腾出的部分也算进去了。",
   "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到 Agent 留下的垃圾。",
+  "sum.unread": "没读出 {names} 最近用过哪些项目，所以没有替你勾。想清的可以在下面自己勾。", "sum.unreadElse": "没读出 {names} 最近用过哪些项目，所以别的项目没有替你勾", "sum.recordsWhy": "没找到 Agent 的使用记录，或者最近有改动，所以没有替你勾。想清的可以在下面自己勾。",
   "sum.twigs": "已选 {n} 个分支", "sum.quit": "暂时没有能清理的东西", "sum.quitWhy": "退出 {app} 再重新扫描，可以清掉 {size} 临时文件。",
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。", "sum.byHand": "找到的是缓存这类东西，清不清由你定，需要的话可以在下面手动勾选。",
   "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.records": "正在读取 Agent 的记录，{done} / {total}", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
@@ -75,7 +76,7 @@ const zh = {
   "usage.unassigned": "对不上项目的会话", "usage.counted": "{why}（{n} 个）", "usage.shared": "共用的数据库", "usage.always": "不受时间影响", "usage.sharedWhy": "各个项目的内容混在里面，没法按项目分开算",
   "usage.why.no_project": "没写明在哪个项目里", "usage.why.unsupported": "这种记录里不写项目", "usage.why.header_limit": "开头太长，没读到项目", "usage.why.unreadable": "开头读不出来", "usage.why.ambiguous": "写了不止一个项目，分不清算谁的", "usage.why.other": "看不出是哪个项目的",
   "usage.gone": "它已经不在这次的结果里了", "usage.err.busy": "正在清理，清完就能看", "usage.err.usage_expired": "结果刚刚更新了，请再试一次", "usage.err.failed": "没读出来。上面的总数不受影响",
-  "usage.issue.denied": "有些地方 AJK 没有权限读，所以大小不全", "usage.issue.io": "有些文件读不出来，所以大小不全", "usage.issue.limit": "文件太多，没有数完，所以大小不全", "usage.issue.unsafe": "有些位置是指向别处的链接，AJK 没有跟过去，所以大小不全", "usage.issue.other": "有些地方没读全，所以大小不全",
+  "usage.issue.denied": "有些地方 AJK 没有权限读，所以大小不全", "usage.issue.io": "有些文件读不出来，所以大小不全", "usage.issue.limit": "文件太多，没有数完，所以大小不全", "usage.issue.unsafe": "有些位置不是普通的文件夹，或者在同步盘里，AJK 没有读，所以大小不全", "usage.issue.symlink": "有的文件夹其实放在别处，这里只有一个链接。AJK 没有跟过去，所以那边的没算进来", "usage.issue.other": "有些地方没读全，所以大小不全",
   "usage.toTick": "去勾选", "usage.toRow": "去看那一项",
   "keep.session": "以前的对话。接着聊、回头查都要用到，所以 AJK 不删", "keep.log": "运行时记下的细节。出问题时要靠它查原因，所以 AJK 不删", "keep.snapshot": "改文件之前留的副本。退回以前的样子要靠它，所以 AJK 不删", "keep.vm": "它干活用的虚拟电脑，里面可能有别处没有的文件，所以 AJK 不删", "keep.database": "它保存自己数据的地方，删了可能找不回来，所以 AJK 不删", "keep.other": "它留着自己用的数据。看不出删了会丢什么，所以 AJK 不删",
   "blob.note": "{app} 显示图片时存下的临时文件", "blob.noteReopen": "{app} 显示图片时存下的临时文件。重开 {app} 通常也会自己清掉", "blob.care": "直接删除，不能撤销。先退出 {app} 才能清",
@@ -169,6 +170,7 @@ const en = {
   "sum.found": "{size} found", "sum.scanned": "Scanned {ago}",
   "disk.left": "{size} free on disk", "disk.free": "Free", "disk.drive": "{name} went from {a} to {b} free", "disk.total": "Of {total}", "disk.change": "Free space went from {a} to {b}", "disk.note": "Of {total}. Finder shows a little more, because it also counts what the system can clear when needed.",
   "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No agent leftovers were found in the folders AJK scans.",
+  "sum.unread": "AJK could not read which projects {names} used lately, so none of them is ticked for you. You can pick them below.", "sum.unreadElse": "AJK could not read which projects {names} used lately, so the other projects are not ticked for you", "sum.recordsWhy": "No record of an agent using them was found, or they changed recently, so nothing is ticked for you. You can pick them below.",
   "sum.twigs": "{n} branches selected", "sum.quit": "Nothing can be cleaned right now", "sum.quitWhy": "Quit {app}, then scan again to clean {size} of temporary files.",
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.", "sum.byHand": "Only caches and the like were found. They are up to you: you can pick them below.",
   "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.records": "Reading agent records, {done} of {total}", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
@@ -237,7 +239,7 @@ const en = {
   "usage.unassigned": "Sessions of no known project", "usage.counted": "{why} ({n})", "usage.shared": "Shared databases", "usage.always": "same for every period", "usage.sharedWhy": "They hold all projects together, so they cannot be split by project",
   "usage.why.no_project": "names no project", "usage.why.unsupported": "this kind of record names no project", "usage.why.header_limit": "its beginning is too long to find the project", "usage.why.unreadable": "its beginning could not be read", "usage.why.ambiguous": "names more than one project", "usage.why.other": "no telling which project",
   "usage.gone": "It is no longer in this result", "usage.err.busy": "A clean-up is running. You can look once it is done", "usage.err.usage_expired": "The result has just changed. Please try again", "usage.err.failed": "Could not be read. The total above still holds",
-  "usage.issue.denied": "AJK is not allowed to read some of it, so the size is incomplete", "usage.issue.io": "Some files could not be read, so the size is incomplete", "usage.issue.limit": "There are too many files to count them all, so the size is incomplete", "usage.issue.unsafe": "Some places are links to elsewhere, which AJK did not follow, so the size is incomplete", "usage.issue.other": "Some of it could not be read, so the size is incomplete",
+  "usage.issue.denied": "AJK is not allowed to read some of it, so the size is incomplete", "usage.issue.io": "Some files could not be read, so the size is incomplete", "usage.issue.limit": "There are too many files to count them all, so the size is incomplete", "usage.issue.unsafe": "Some places are not ordinary folders, or are in a cloud-synced one. AJK did not read them, so the size is incomplete", "usage.issue.symlink": "Some folders are only links to somewhere else. AJK did not follow them, so what is there is not counted", "usage.issue.other": "Some of it could not be read, so the size is incomplete",
   "usage.toTick": "Go and tick it", "usage.toRow": "Go to it",
   "keep.session": "Past conversations. You need them to pick one up again or look something up, so AJK leaves them alone", "keep.log": "Details written down while it ran. You need them to find out what went wrong, so AJK leaves them alone", "keep.snapshot": "Copies kept before files were changed. You need them to go back, so AJK leaves them alone", "keep.vm": "The virtual computer it works in. It may hold files that are nowhere else, so AJK leaves it alone", "keep.database": "Where it keeps its own data. Once deleted it may be lost for good, so AJK leaves it alone", "keep.other": "Data it keeps for itself. No telling what would be lost with it, so AJK leaves it alone",
   "blob.note": "Temporary files {app} stored while showing pictures", "blob.noteReopen": "Temporary files {app} stored while showing pictures. Opening {app} again usually clears them too", "blob.care": "Deleted for good, this cannot be undone. {app} has to be quit first",
@@ -428,6 +430,11 @@ const plain = [
   [/^包含仅报告文件$/, "里面有 Agent 自己写的文件，可能是它的成果，所以不清理", "It holds files an agent wrote itself, which may be what you asked it for, so it is left alone"],
   [/^依赖目录最外层含非包管理器文件$/, "最外层有不是包管理器放的文件，可能是你自己的，所以不清理", "Its top level holds files no package manager put there. They may be yours, so it is left alone"],
   [/^依赖目录(最外层)?含数据库或旁文件$/, "依赖里有数据库，可能是你自己的数据，所以不清理", "There is a database among the dependencies. It may hold data of yours, so it is left alone"],
+  [/^含数据库或旁文件$/, "里面有数据库，可能是你自己的数据，所以不清理", "There is a database in it. It may hold data of yours, so it is left alone"],
+  [/^含可能由你保存的影音、照片或文档$/, "里面有录音、视频、照片或文档，可能是你自己存的，所以不清理", "It holds recordings, videos, pictures or documents. You may have saved them there, so it is left alone"],
+  [/^含源码文件或脚本$/, "里面有源代码或脚本，可能是你自己写的，所以不清理", "It holds source code or scripts. You may have written them, so it is left alone"],
+  [/^依赖目录含没有有效包清单的文件夹$/, "依赖里有个文件夹不像是装包装进来的，可能是你自己放的，所以不清理", "A folder among the dependencies does not look like an installed package. You may have put it there, so it is left alone"],
+  [/^依赖目录含无法核实的启动脚本$/, "依赖的 .bin 文件夹里有个脚本，看不出是哪个包带来的，可能是你自己写的，所以不清理", "AJK could not tell which package a script in the .bin folder of the dependencies came with. You may have written it, so it is left alone"],
   [/^测试产物含数据库或旁文件$/, "测试留下的文件里有数据库，可能是你自己的数据，所以不清理", "There is a database in the test output. It may hold data of yours, so it is left alone"],
   [/^无法核实虚拟环境激活脚本$/, "虚拟环境的激活脚本（activate）读不出来，看不出里面有没有写密钥，所以不清理", "The activate script of the virtual environment could not be read, so AJK cannot tell whether it holds a key, and it is left alone"],
   [/^虚拟环境激活脚本含密钥或密码设置$/, "虚拟环境的激活脚本（activate）里写了密钥或密码，可能只有这一份，所以不清理", "The activate script of the virtual environment sets a key or a password, which may be nowhere else, so it is left alone"],
@@ -486,6 +493,8 @@ const around = [
   [/^([^]*)，暂存目录无法改回原名：[^]*$/, (why) => t("prot.renamed", { why })],
   [/^([^]*)，可能已部分删除，主仓库 "([^]*)"，工作树 "[^]*"，分支 "([^]*)"，HEAD ([^]*)$/, (why, main, branch, commit) => t("prot.partly", { why, main, branch, commit })],
 ];
+// What a clean-up of the temporary files of Cursor could not take. The folder is a hidden one.
+const unfinished = ["上次清到一半停下了，剩下的都在这里，AJK 不会再动它。确认 Cursor 已经退出后，可以在访达里自己删掉。看不到的话，按 ⇧⌘. 显示隐藏的文件", "The last clean-up stopped half-way. This is what is left, and AJK will not touch it again. After you quit Cursor, you can delete it yourself in Finder. If you cannot see it there, press ⇧⌘. to show hidden files"];
 // What the backend says about a place an agent keeps things in. The same goes
 // for these: known words are said plainly, in both languages.
 const places = [
@@ -493,13 +502,15 @@ const places = [
   [/的预写日志$/, "同名数据库还没收进去的部分，程序会自己处理", "What the database of the same name has not taken in yet. The program does that by itself"],
   [/已归档会话$/, "你归档过的对话", "Conversations you archived"],
   [/诊断日志数据库$/, "运行时记下的细节，出问题时用来查原因", "Details written down while it ran, for finding out what went wrong"],
+  [/^上次没有清完的 Cursor 临时文件/, ...unfinished],
+  [/ 旁文件 -(wal|shm|journal)$/, "同名数据库的一部分，程序会自己处理", "Part of the database of the same name. The program deals with it by itself"],
   [/^OpenCode 本地数据库$/, "它保存自己数据的地方，对话也在里面", "Where it keeps its own data, conversations included"],
   [/桌面版虚拟机/, "Claude 桌面版干活用的虚拟电脑，里面可能有别处没有的文件。这里写的是实际占用", "The virtual computer Claude Desktop works in. It may hold files that are nowhere else. This is the space it really takes"],
   [/^Gemini CLI 项目临时数据/, "每个项目的临时文件，对话也在里面", "Temporary files for each project, conversations included"],
 ];
 // The kind of data in the middle of a sentence.
 export const storeName = (kind) => { const known = ["session", "log", "snapshot", "vm", "database", "blob"].includes(kind); return known ? (current === "zh" ? t("store." + kind) : t("store." + kind).toLowerCase()) : t("store.rest"); };
-const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库)$/; // says no more than its heading
+const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库|(Codex 本地|T3 项目|Agent 项目)数据库)$/; // says no more than its heading
 export function storeNote(kind, notice = "") {
   const known = places.find(([pattern]) => pattern.test(notice));
   if (known) return known[current === "zh" ? 1 : 2];
@@ -516,6 +527,7 @@ const spots = [
   ["codex", /\/codex-tui\.log$/, "log", ["终端版的日志", "在终端里用 Codex 时记下的细节。出问题时要靠它查原因，所以 AJK 不删"], ["Log of the terminal version", "Details written down while Codex ran in a terminal. You need them to find out what went wrong, so AJK leaves them alone"]],
   ["codex", /\/state_\d+\.sqlite$/, "database", ["会话目录数据库", "Codex 靠它记住有哪些对话。删了，以前的对话可能就找不到了，所以 AJK 不删"], ["Database of sessions", "This is how Codex knows which conversations there are. Without it, past ones may not be found, so AJK leaves it alone"]],
   ["codex", /\/logs_\d+\.sqlite$/, "database", ["诊断日志数据库", "运行时记下的细节。出问题时要靠它查原因，所以 AJK 不删"], ["Database of diagnostic logs", "Details written down while it ran. You need them to find out what went wrong, so AJK leaves them alone"]],
+  ["cursor", /\/\.blob_storage\.ajk-deleting-[^/]+$/, "blob", ["上次没清完的临时文件", unfinished[0]], ["Temporary files left from a clean-up", unfinished[1]]],
   ["cursor", /\/globalStorage\/state\.vscdb$/, "database", ["聊天和设置数据库", "Cursor 的聊天记录和设置都在里面，所以 AJK 不删"], ["Database of chats and settings", "Cursor keeps its chats and settings in it, so AJK leaves it alone"]],
   ["cursor", /\/state\.vscdb\.backup$/, "database", ["数据库的备份", "Cursor 自己留的备份。原来那份坏了要靠它恢复，所以 AJK 不删"], ["Backup of the database", "Kept by Cursor itself. If the other one breaks, this is what is left, so AJK leaves it alone"]],
   ["cursor", /\/workspaceStorage\/[^/]+\/state\.vscdb$/, "database", ["一个工作区的数据库", "Cursor 给每个打开过的文件夹各留一份，里面可能有聊天记录，所以 AJK 不删"], ["Database of one workspace", "Cursor keeps one for each folder you opened. It may hold chats, so AJK leaves it alone"]],

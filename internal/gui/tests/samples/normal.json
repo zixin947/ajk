@@ -361,7 +361,7 @@
             "bytes": 57671680,
             "files": 3,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000501",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -428,7 +428,7 @@
             "bytes": 16777216,
             "files": 1,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000502",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -450,7 +450,7 @@
             "bytes": 8388608,
             "files": 1,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000503",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -629,7 +629,7 @@
             "bytes": 10485760,
             "files": 2,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000015fa2",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -696,7 +696,7 @@
             "bytes": 7340032,
             "files": 1,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000505",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -741,7 +741,7 @@
             "bytes": 1048576,
             "files": 1,
             "status": "complete",
-            "revealId": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000506",
             "notice": "",
             "cacheItemId": null,
             "blobState": null
@@ -862,13 +862,13 @@
             "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
           },
           {
-            "agent": "pi",
-            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
-            "bytes": 1048576,
+            "agent": "codex",
+            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
+            "bytes": 8388608,
             "status": "complete",
-            "modifiedAt": "2026-12-25T04:00:00Z",
+            "modifiedAt": "2026-12-02T04:00:00Z",
             "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
           },
           {
             "agent": "copilot",
@@ -880,13 +880,13 @@
             "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
           },
           {
-            "agent": "codex",
-            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
-            "bytes": 8388608,
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
             "status": "complete",
-            "modifiedAt": "2026-12-02T04:00:00Z",
+            "modifiedAt": "2026-12-25T04:00:00Z",
             "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
           }
         ]
       }
@@ -917,15 +917,6 @@
         "nextOffset": null,
         "rows": [
           {
-            "agent": "claudecode",
-            "path": "/Users/demo/.claude/projects/-Users-demo-code-studio/00000000-0000-4000-8000-000000000002.jsonl",
-            "bytes": 12582912,
-            "status": "complete",
-            "modifiedAt": "2026-12-09T04:00:00Z",
-            "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000002"
-          },
-          {
             "agent": "codex",
             "path": "/Users/demo/.codex/archived_sessions/rollout-2026-10-27T03-42-12-00000000-0000-4000-8000-000000000005.jsonl.zst",
             "bytes": 16777216,
@@ -933,6 +924,15 @@
             "modifiedAt": "2026-10-27T04:00:00Z",
             "reason": null,
             "revealId": "0000000000000000000000000000000000000000000000000000000000000005"
+          },
+          {
+            "agent": "claudecode",
+            "path": "/Users/demo/.claude/projects/-Users-demo-code-studio/00000000-0000-4000-8000-000000000002.jsonl",
+            "bytes": 12582912,
+            "status": "complete",
+            "modifiedAt": "2026-12-09T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000002"
           }
         ]
       }
@@ -1085,15 +1085,6 @@
             "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
           },
           {
-            "agent": "pi",
-            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
-            "bytes": 1048576,
-            "status": "complete",
-            "modifiedAt": "2026-12-25T04:00:00Z",
-            "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
-          },
-          {
             "agent": "copilot",
             "path": "/Users/demo/.copilot/session-state/00000000-0000-4000-8000-000000000006/events.jsonl",
             "bytes": 6291456,
@@ -1101,6 +1092,15 @@
             "modifiedAt": "2026-12-21T04:00:00Z",
             "reason": null,
             "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
+          },
+          {
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
+            "status": "complete",
+            "modifiedAt": "2026-12-25T04:00:00Z",
+            "reason": null,
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
           }
         ]
       }
@@ -1252,13 +1252,13 @@
             "revealId": "0000000000000000000000000000000000000000000000000000000000000001"
           },
           {
-            "agent": "pi",
-            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
-            "bytes": 1048576,
+            "agent": "codex",
+            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
+            "bytes": 8388608,
             "status": "complete",
-            "modifiedAt": "2026-12-25T04:00:00Z",
+            "modifiedAt": "2026-12-02T04:00:00Z",
             "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
           },
           {
             "agent": "copilot",
@@ -1270,13 +1270,13 @@
             "revealId": "000000000000000000000000000000000000000000000000000000000000000c"
           },
           {
-            "agent": "codex",
-            "path": "/Users/demo/.codex/sessions/2026/12/02/rollout-2026-12-02T03-42-12-00000000-0000-4000-8000-000000000004.jsonl",
-            "bytes": 8388608,
+            "agent": "pi",
+            "path": "/Users/demo/.pi/agent/sessions/app/demo.jsonl",
+            "bytes": 1048576,
             "status": "complete",
-            "modifiedAt": "2026-12-02T04:00:00Z",
+            "modifiedAt": "2026-12-25T04:00:00Z",
             "reason": null,
-            "revealId": "0000000000000000000000000000000000000000000000000000000000000004"
+            "revealId": "0000000000000000000000000000000000000000000000000000000000000010"
           }
         ]
       }

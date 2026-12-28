@@ -26,14 +26,14 @@ function many({ scanId, scannedAt: asOf, usage }) {
     const list = Array.from({ length: first ? 58 : 4 }, (_, k) => ({
       agent: "claudecode", path: `${home}/.claude/projects/-Users-demo-code-${name}/${uuid(i * 100 + k + 1)}.jsonl`, bytes: first ? 4 * MIB : MIB, status: "complete",
       modifiedAt: at(days + (first ? k % 6 : k)), reason: null, revealId: hex(++seen),
-    })).sort((a, b) => (a.modifiedAt === b.modifiedAt ? (a.path < b.path ? -1 : 1) : a.modifiedAt < b.modifiedAt ? 1 : -1));
+    })).sort((a, b) => b.bytes - a.bytes || (a.modifiedAt === b.modifiedAt ? (a.path < b.path ? -1 : 1) : a.modifiedAt < b.modifiedAt ? 1 : -1));
     return { days, files: list, row: { projectId: `p-${i + 1}`, root: `${home}/code/${name}`, name, agents: ["claudecode"], bytes: list.reduce((n, f) => n + f.bytes, 0), status: "complete", files: list.length, lastModifiedAt: list[0].modifiedAt } };
   });
   const lone = { agent: "codex", path: `${home}/.codex/sessions/2026/12/27/rollout-2026-12-27T03-42-12-${uuid(93001)}.jsonl`, bytes: MIB, status: "complete", modifiedAt: at(1), reason: "no_project", revealId: hex(++seen) };
   const base = { agent: "codex", path: `${home}/.codex/state_5.sqlite`, bytes: 12 * MIB, status: "complete", modifiedAt: at(1), reason: null, revealId: hex(++seen) };
   const spot = (kind, path, bytes, files, revealId) => ({ kind, path, bytes, files, status: "complete", revealId, notice: "", cacheItemId: null, blobState: null });
-  put("locations", { agent: "claudecode" }, [spot("session", `${home}/.claude/projects`, usage.agents[0].bytes, 1334, null)]);
-  put("locations", { agent: "codex" }, [spot("database", base.path, base.bytes, 1, base.revealId), spot("session", `${home}/.codex/sessions`, MIB, 1, null)]);
+  put("locations", { agent: "claudecode" }, [spot("session", `${home}/.claude/projects`, usage.agents[0].bytes, 1334, hex(90001))]);
+  put("locations", { agent: "codex" }, [spot("database", base.path, base.bytes, 1, base.revealId), spot("session", `${home}/.codex/sessions`, MIB, 1, hex(90002))]);
   for (const [window, days] of [["all", Infinity], ["7d", 7], ["30d", 30]]) {
     const in_ = projects.filter((p) => p.days <= days), from = days === Infinity ? null : at(days), sum = (of) => in_.reduce((n, p) => n + p.row[of], 0);
     put("projects", { window }, in_.map((p) => p.row), {

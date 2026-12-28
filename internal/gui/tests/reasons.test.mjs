@@ -39,7 +39,7 @@ const elsewhere = new Set([
   "旧版程序，删除后无法撤销", "没有可核实的安装完成时间或本地文件清单", "OpenCode 会按需重新下载依赖，离线时可能无法使用", "X 桌面版网页缓存，退出应用后可清理", "重开 Cursor 通常也会清掉上次留下的临时文件。",
   "Cargo 需要重新下载或解包，离线时可能无法构建", "共享缓存或浏览器安装，无法安全预估移除范围", "Xcode 会重新生成构建数据和索引", "项目已不在，原路径未找到工作区", "Go 模块缓存清理后需重新下载，离线构建可能失败",
   "清理 Bun 全局存储后可能需要重新安装依赖", "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量", "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内", "确认后先解除 Claude Code 遗留的锁，再移除工作区",
-  " 旁文件 X",
+  " 旁文件 X", "上次没有清完的 Cursor 临时文件，仅显示占用",
   // Progress, and errors that are answered with another reason or a code.
   "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
   // Said by the command line, and by the history when something is put back.
@@ -68,10 +68,13 @@ test("each reason the backend can give is said on the page, in both languages", 
 
 test("what the backend tells about a place an agent keeps data in has English words", () => {
   setLang("en");
-  const notes = strings(sources("plugins")).filter(({ line }) => /Kind: "\w+".*Note: "/.test(line));
+  const notes = strings([...sources("plugins"), "internal/scan/storage_darwin.go"]).filter(({ line }) => /Kind: "\w+".*Note: "/.test(line));
   assert.ok(notes.length > 20, `the sources were read: ${notes.length}`);
   for (const { text, line, at } of notes) assert.doesNotMatch(storeNote(/Kind: "(\w+)"/.exec(line)[1], text), han, at);
+  assert.match(storeNote("blob", "上次没有清完的 Cursor 临时文件，仅显示占用"), /After you quit Cursor, you can delete it yourself in Finder/);
   setLang("zh");
+  for (const note of ["Codex 本地数据库", "T3 项目数据库", "Agent 项目数据库"]) assert.equal(storeNote("database", note), t("store.note.database"));
+  for (const end of ["wal", "shm", "journal"]) assert.doesNotMatch(storeNote("database", `Codex 本地数据库 旁文件 -${end}`), /旁文件/);
 });
 
 // Those of this round, and whether their words say the same thing.
@@ -89,6 +92,11 @@ const fresh = {
   "Git 操作进行中 rebase-merge": [/没做完的 Git 操作/, /not finished/],
   "rebase-merge 状态未知": [/看不出/, /could not tell/],
   "包含仅报告文件": [/Agent 自己写的文件/, /files an agent wrote/],
+  "依赖目录含没有有效包清单的文件夹": [/不像是装包装进来的/, /does not look like an installed package/],
+  "依赖目录含无法核实的启动脚本": [/看不出是哪个包带来的/, /could not tell which package/],
+  "含可能由你保存的影音、照片或文档": [/视频、照片或文档/, /videos, pictures or documents/],
+  "含数据库或旁文件": [/有数据库/, /database/],
+  "含源码文件或脚本": [/源代码或脚本/, /source code or scripts/],
   "暂存失败，可能被占用: rename /a /b: resource busy": [/在用/, /using it/],
 };
 test("a reason says what is wrong, plainly", () => {
@@ -98,7 +106,7 @@ test("a reason says what is wrong, plainly", () => {
       const [said, ...more] = reason(why);
       assert.deepEqual(more, [], why);
       assert.match(said, says[n]);
-      assert.doesNotMatch(said, lang === "en" ? han : /未知|旁文件|产物|指纹|暂存|工作树|rename|HEAD|rebase/, why);
+      assert.doesNotMatch(said, lang === "en" ? han : /未知|旁文件|包清单|核实|产物|指纹|暂存|工作树|rename|HEAD|rebase/, why);
     }
   }
   setLang("zh");
