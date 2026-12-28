@@ -70,3 +70,17 @@ func TestLargestSessionFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptySessionFolder(t *testing.T) {
+	h := testenv.Home(t)
+	r := scan.Result{Items: []scan.Item{{ID: "folder", Agent: "codex", Path: h, Kind: scan.AgentStorage, StorageKind: "session", Size: scan.Size{Status: "complete"}}},
+		Meter: scan.Meter{Sources: map[string]scan.Source{"folder": {Location: h}}}}
+	x := New(&r, "scan", time.Now(), true)
+	if len(x.Summary.Agents) != 0 || len(x.locations["codex"]) != 0 {
+		t.Fatal("empty session folder generated a location")
+	}
+	r.Items[0].Size.Status = "partial"
+	if incomplete := New(&r, "scan", time.Now(), true); len(incomplete.locations["codex"]) != 1 || incomplete.Summary.Status != "partial" {
+		t.Fatal("lost incomplete location")
+	}
+}
