@@ -314,6 +314,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .programs .num { color: var(--ink-3); font-size: 12px; }
 .more { color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 .more:hover { color: var(--ink); }
+.more[aria-disabled="true"] { text-decoration: none; cursor: default; }
 .note { display: flex; gap: 8px; padding: 10px 0; }
 .note.bad { color: var(--danger); }
 

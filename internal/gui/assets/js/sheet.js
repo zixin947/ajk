@@ -1,4 +1,4 @@
-import { active, blob, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
+import { active, blob, branchFree, direct, downloads, estimate, kindOf, lasting, later, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, appOf, fullName, listing, reason, reopens, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -8,8 +8,19 @@ import { appear, fade, grow } from "./motion.js";
 
 // The one place a clean-up starts. It always shows the result of a fresh
 // check, and only that exact plan can be confirmed. The list may be from an
-// earlier day: pick says what is ticked in it now.
+// earlier day: pick says what is ticked in it now. What was ticked when the
+// button was pressed is all there is to clean. A newer list can take from it,
+// and never adds to it.
 export function confirmClean(pick, from) {
+  const first = pick(), found = () => [store.state.result?.items || [], store.state.result?.branches || []], [things, twigs] = found();
+  if (!first.ids.length && !first.branches.length) return;
+  const wanted = [...things.filter((i) => first.ids.includes(i.id)), ...twigs.filter((b) => first.branches.includes(b.id)).map((b) => ({ id: b.id, kind: "branch", branch: b.name, path: b.repo, size: { bytes: 0 } }))];
+  // What is left of it in the list there is now, and why the rest is not.
+  function rest() {
+    const now = pick(), ids = now.ids.filter((id) => first.ids.includes(id)), branches = now.branches.filter((id) => first.branches.includes(id)), [items, others] = found();
+    const why = ({ id, kind }) => { const it = (kind === "branch" ? others : items).find((x) => x.id === id); return !it ? "已经不在了" : it.protected || (kind === "branch" && !branchFree(it) ? "未确认合并" : "扫描后有改动"); };
+    return { scanId: now.scanId, ids, branches, lost: wanted.filter((i) => !ids.includes(i.id) && !branches.includes(i.id)).map((i) => ({ ...i, reason: undefined, protected: why(i) })) };
+  }
   let gone = false, waiting = false;
   const asked = new AbortController(), release = hold();
   const { title, body, foot, close, dialog } = sheet(async () => {
@@ -21,7 +32,8 @@ export function confirmClean(pick, from) {
   }, from);
 
   const check = async (note, again) => {
-    const { scanId, ids, branches } = pick();
+    const { scanId, ids, branches, lost } = rest();
+    if (!ids.length && !branches.length) return none(lost);
     const fill = h("i"), count = h("span", { class: "num" }), bar = h("div", { class: "measure", vars: { visibility: "hidden" } }, h("div", { class: "progress" }, fill), count);
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
     const sources = (store.state.result?.items || []).some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
@@ -41,30 +53,36 @@ export function confirmClean(pick, from) {
       const plan = await answer;
       waiting = false;
       // What has changed starts over: ticked only if the user ticks it again.
-      for (const item of plan.changed || []) store.overrides.delete(item.id);
+      for (const item of [...(plan.changed || []), ...(plan.protected || []).filter((i) => !lasting(i))]) store.overrides.delete(item.id);
       if (!gone) load();
-      if (!gone) { grow(dialog, () => show(plan), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
+      if (!gone) { grow(dialog, () => show(plan, lost), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
     } catch (error) {
       if (gone) return;
       waiting = false;
       // The list was replaced between the last look and the click.
-      if (error.code === "scan_expired" && !again) { await load(); if (!gone && pick().scanId) return check(note, true); }
+      const expired = error.code === "scan_expired";
+      if (expired && !again) { await load(); if (!gone && pick().scanId) return check(note || t("sheet.renewed"), true); }
       if (gone) return;
+      if (expired) { for (const i of wanted) if (!lasting(i)) store.overrides.delete(i.id); load(); }
       title.textContent = t("err.http");
-      body.replaceChildren(h("p", { class: "note bad" }, icon("warn"), h("span", {}, explain(error))));
-      foot.replaceChildren(button(t("act.close"), close), button(t("act.retry"), () => check(), { kind: "ink" }));
+      body.replaceChildren(h("p", { class: "note bad" }, icon("warn"), h("span", {}, expired ? t("sheet.moved") : explain(error))));
+      foot.replaceChildren(button(t("act.close"), close), ...(expired ? [] : [button(t("act.retry"), () => check(), { kind: "ink" })]));
+      foot.firstElementChild.focus();
     }
   };
 
-  const show = (plan) => {
-    const dropped = [...(plan.changed || []), ...(plan.protected || [])], twigs = plan.branches || [], items = plan.items || [];
-    if (!items.length && !twigs.length) {
-      title.textContent = t("sheet.empty");
-      body.replaceChildren();
-      add(body, [dropped.length > 0 && droppedList(dropped)]);
-      foot.replaceChildren(button(t("act.close"), close));
-      return;
-    }
+  // Nothing of it can go. There is nothing to ask the backend for either.
+  function none(dropped) {
+    title.textContent = t("sheet.empty");
+    body.replaceChildren();
+    add(body, [dropped.length > 0 && droppedList(dropped)]);
+    foot.replaceChildren(button(t("act.close"), close));
+    foot.firstElementChild.focus();
+  }
+
+  const show = (plan, lost) => {
+    const dropped = [...lost, ...(plan.changed || []), ...(plan.protected || [])], twigs = plan.branches || [], items = plan.items || [];
+    if (!items.length && !twigs.length) return none(dropped);
     // How much these free is only known once they are done. No sum speaks for them.
     const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
     title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(!open.length ? "sheet.title" : plan.plannedBytes ? "sheet.titleAlso" : "sheet.titleLater", { n, size: size(plan.plannedBytes), names });

@@ -1,6 +1,7 @@
 // The backend says in Chinese why something is left alone. Here its sources are
 // read, so that a new reason without words on the page is noticed: add them to
-// `plain` in i18n.js. What never gets to the page is listed below.
+// `plain` in i18n.js. What never gets to the page is listed below. What only
+// Windows says is not looked at here: it is worked on by itself.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -11,7 +12,7 @@ import { sample } from "./usage.mjs";
 
 globalThis.document ??= { documentElement: {} };
 const root = fileURLToPath(new URL("../../../", import.meta.url)), han = /[\u4e00-\u9fff]/;
-const sources = (dir) => readdirSync(join(root, dir), { recursive: true }).filter((f) => f.endsWith(".go") && !f.endsWith("_test.go")).map((f) => join(dir, f));
+const sources = (dir) => readdirSync(join(root, dir), { recursive: true }).filter((f) => f.endsWith(".go") && !/_(test|windows)\.go$/.test(f)).map((f) => join(dir, f));
 
 // A Go string, with the names it is put together with. A name becomes a value
 // that it may have, and so does what fmt fills in.
@@ -40,9 +41,9 @@ const elsewhere = new Set([
   "清理 Bun 全局存储后可能需要重新安装依赖", "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量", "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内", "确认后先解除 Claude Code 遗留的锁，再移除工作区",
   " 旁文件 X",
   // Progress, and errors that are answered with another reason or a code.
-  "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "重解析点", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
+  "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
   // Said by the command line, and by the history when something is put back.
-  "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"", "分支记录无效", "回收站来源异常", "回收站文件不可用", "原路径异常", "原目录不存在或已改变", "无法还原，不覆盖已有文件: X", "文件已恢复，但回收站元数据未清除: X", "请在 Windows 回收站手动还原",
+  "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"", "分支记录无效", "回收站来源异常", "回收站文件不可用", "原路径异常", "原目录不存在或已改变", "无法还原，不覆盖已有文件: X", "文件已恢复，但回收站元数据未清除: X",
 ]);
 const main = [...["internal/scan", "internal/safety", "internal/clean", "internal/trash"].flatMap(sources), ..."api cache recheck".split(" ").map((f) => `internal/gui/${f}.go`)];
 // Warnings of a scan are not drawn. Of the page's own server only what it says
@@ -50,6 +51,7 @@ const main = [...["internal/scan", "internal/safety", "internal/clean", "interna
 const drawn = ({ line, at }) => !/\bwarn\(|\b[wW]arning = /.test(line) && (!at.startsWith("internal/gui/") || /Protected = "|return "|change\{|reason = "/.test(line));
 
 test("each reason the backend can give is said on the page, in both languages", () => {
+  assert.deepEqual(main.filter((file) => /_windows\.go$/.test(file)), []);
   const all = strings(main).filter(drawn), missing = [];
   assert.ok(all.length > 150, `the sources were read: ${all.length}`);
   for (const { text, at } of all) {
@@ -119,9 +121,9 @@ test("what a clean-up left half done keeps its reason and what to do about it, i
     assert.deepEqual(reason("内部产物：" + half), [t("prot.inside", { why: said })]);
     assert.deepEqual(reason("占用状态未知；内部产物：" + half).length, 2);
     assert.deepEqual(reason("含登录状态，暂存目录无法改回原名：rename a b: file exists"), [t("prot.renamed", { why: reason("含登录状态")[0] })]);
-    const partly = reason('git 没有删干净，可能已部分删除，主仓库 "/Users/demo/code/atlas"，工作树 "/Users/demo/trees/atlas"，分支 "fix/月报"，HEAD 0123abc');
+    const partly = reason('工作树身份未知，可能已部分删除，主仓库 "/Users/demo/code/atlas"，工作树 "/Users/demo/trees/atlas"，分支 "fix/月报"，HEAD 0123abc');
     assert.equal(partly.length, 1);
-    for (const part of ["/Users/demo/code/atlas", "fix/月报", "0123abc", reason("git 没有删干净")[0]]) assert.ok(partly[0].includes(part), part);
+    for (const part of ["/Users/demo/code/atlas", "fix/月报", "0123abc", reason("工作树身份未知")[0]]) assert.ok(partly[0].includes(part), part);
     assert.doesNotMatch(partly[0].replace("fix/月报", ""), lang === "en" ? han : /HEAD|工作树/);
   }
   setLang("zh");

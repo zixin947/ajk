@@ -3,10 +3,10 @@
 // can be ticked. What can be cleaned stands in a card of its own.
 import { h, add, icon, segmented, toast } from "../dom.js";
 import { t, agentName, blobNote, blobWhy, spot } from "../i18n.js";
-import { size, ago, tilde } from "../format.js";
+import { size, ago, clock, tilde } from "../format.js";
 import { store } from "../store.js";
-import { usage, onUsage, peek, want, drop, more, again, fresh, visible } from "../usage.js";
-import { grow } from "../motion.js";
+import { usage, onUsage, peek, want, drop, more, again, fresh, visible, cleaning, stuck, empty } from "../usage.js";
+import { calm, grow } from "../motion.js";
 import { measured } from "../model.js";
 import { common, team } from "../logos.js";
 
@@ -20,6 +20,7 @@ const failed = (code) => (["offline", "broken"].includes(code) ? t("err." + code
 const line = (...parts) => parts.flat().filter(Boolean).flatMap((part, i) => (i ? [" · ", part] : [part]));
 const place = (path) => h("bdi", {}, tilde(path)); // a name from outside, whichever way it is written
 const files = (n) => t("records.files", { n });
+const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 const touched = (time) => (time ? t("usage.touched", { ago: ago(time) }) : t("usage.untold"));
 
 // The agents that are shown. Someone may be looking for one, or for a kind.
@@ -62,7 +63,7 @@ function trail(at) {
 export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) {
   const all = usage(), agents = query ? agentsFor(query) : all.agents, panes = new Set();
   let lost = document.activeElement?.closest('.card[data-row="records"]') ? trail(document.activeElement) : []; // the card is made anew, and the keyboard may be on the old one
-  onUsage((list) => { for (const p of [...panes]) if (p.list === list) p.draw(); });
+  onUsage((list) => { for (const p of [...panes]) if (p.list === list && p.box.isConnected) p.draw(); });
   const num = (of) => h("span", { class: "num" }, said(of));
 
   // A list that is read a page at a time. Its rows stand right in the box, after
@@ -76,7 +77,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     const tail = h("div", { class: "item still tail", hidden: true }, say, go);
     let list, ends = [], from = "";
     const mine = () => [...rows, tail, ...ends], mark = () => source[0] + list.of;
-    const end = (text, label = "") => { say.textContent = text; say.hidden = !text; go.textContent = label; go.hidden = !label; tail.hidden = !text && !label; };
+    const end = (text, label = "", still = false) => { say.textContent = text; say.hidden = !text; go.textContent = label; go.hidden = !label; go.ariaDisabled = still ? "true" : null; tail.hidden = !text && !label; };
     const room = (height) => { list.room = height; box.style.minHeight = height ? height + "px" : ""; };
 
     // Nothing of an earlier answer can be pressed.
@@ -118,7 +119,8 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
       tail.before(...next);
       rows.push(...next);
       go.dataset.keep = "more " + source[0];
-      end(list.error ? failed(list.error) : n || left ? "" : none, list.error ? t("act.retry") : left > 0 ? (list.late ? t("usage.reading") : t(rest, { n: left })) : "");
+      const still = left > 0 && stuck(list); // the button stays, or the keyboard would be lost
+      end(list.error ? failed(list.error) : n || left ? "" : none, list.error && !still ? t("act.retry") : left > 0 ? (list.late ? t("usage.reading") : t(rest, { n: left })) : "", still);
       if (stale) return hush(true);
       wake();
       if (!on || !next.length) return;
@@ -136,7 +138,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     function draw() {
       if (fresh(list)) return mark() === from && visible(list) === rows.length && !list.room ? fill() : swap(box, () => fill());
       if (list.error === "usage_not_found" && box.closest(".fold").parentElement.dataset.row) { toast(t("usage.gone"), "bad"); return box.closest(".group").querySelector(".group-head").click(); }
-      if (list.error) return swap(box, () => { room(0); tell(failed(list.error), list.error === "busy" ? "" : t("act.retry")); wake(); });
+      if (list.error) return swap(box, () => { room(0); tell(failed(list.error), cleaning() ? "" : t("act.retry")); wake(); });
       if (list.late) return swap(box, () => { if (rows.length || list.room) room(list.room || box.offsetHeight); tell(t("usage.reading")); });
       if (!rows.length && list.head) return fill(true);
       hush(true);
@@ -145,7 +147,9 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     const p = {
       box, draw,
       get list() { return list; },
-      turn(to = source) { drop(list); source = to; list = want(...to); if (rows.length && !fresh(list)) room(box.offsetHeight); draw(); },
+      // For another choice the rows are made anew, even if the same ones are back
+      // before others came: what was open in them is folded, and asks for nothing.
+      turn(to) { drop(list); if (to) { source = to; from = ""; } list = want(...source); if (rows.length && !fresh(list)) room(box.offsetHeight); draw(); },
       shut() { box.style.minHeight = ""; drop(list); },
     };
     box.append(tail);
@@ -169,8 +173,8 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
       { row: (r) => spotRow(r, a.agent), rest: "usage.morePlaces", none: t("usage.noFiles"), first: all.issues.filter((i) => i.agent === a.agent).map((i) => h("div", { class: "item still" }, h("p", { class: "why" }, issue(i.code)))) });
   }
   function spotRow(r, agent) {
-    const [name, why] = spot(r, agent), item = r.cacheItemId && store.state.result.items.find((i) => i.id === r.cacheItemId), it = item || { ...r, agent };
-    return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path whole" }, line(place(r.path), r.files > 1 && files(r.files)))), r.revealId && reveal({ id: r.revealId }), num(r),
+    const [name, why] = spot(r, agent), item = r.cacheItemId && store.state.result?.items.find((i) => i.id === r.cacheItemId), it = item || { ...r, agent };
+    return h("div", { class: "item still tell" }, h("div", { class: "what" }, h("span", { class: "name" }, name), h("span", { class: "path whole" }, line(place(r.path), r.files > 1 && files(r.files)))), r.revealId && reveal({ id: r.revealId, name: nameOf(r.path) }), num(r),
       h("div", { class: "words" }, r.kind !== "blob" ? h("p", { class: "say" }, why) : [h("p", { class: "say" }, blobNote(it)),
         h("p", { class: "say" }, blobWhy(it), item && [" ", h("button", { type: "button", class: "more", data: { keep: `seek ${item.id}` }, onclick: () => seek(item) }, t(it.blobState === "ready" ? "usage.toTick" : "usage.toRow"))])]));
   }
@@ -178,15 +182,15 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
   // By project: whose sessions they are. What belongs to none, and what cannot be
   // told apart by project, has a line of its own.
   function fileRow(r) {
-    const cut = r.path.lastIndexOf("/");
-    return h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name", title: r.path }, h("bdi", {}, r.path.slice(cut + 1))), h("span", { class: "path whole" }, line(touched(r.modifiedAt), agentName(r.agent), r.reason && nowhere(r.reason), place(r.path.slice(0, cut))))), r.revealId && reveal({ id: r.revealId }), num(r));
+    const name = nameOf(r.path);
+    return h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name", title: r.path }, h("bdi", {}, name)), h("span", { class: "path whole" }, line(touched(r.modifiedAt), agentName(r.agent), r.reason && nowhere(r.reason), place(r.path.slice(0, -name.length - 1))))), r.revealId && reveal({ id: r.revealId, name }), num(r));
   }
   const listing = (key, body, old) => [[`files ${key}`, "files", body], { row: fileRow, rest: "usage.moreFiles", none: t("usage.noFiles"), old }];
   const projectRow = (p, old) => opening(`records in ${p.root}`, { lead: team(p.agents), title: h("bdi", {}, p.name), sub: h("span", { class: "path whole" }, line(place(p.root), files(p.files), touched(p.lastModifiedAt))), side: num(p) },
     ...listing(`${ui.window} ${p.root}`, { group: "project", projectId: p.projectId, window: ui.window }, old));
   const any = (of) => of.files > 0 || of.status !== "complete";
   const others = ({ unassigned, shared }, old) => [
-    any(unassigned) && opening("records in", { lead: team([]), title: t("usage.unassigned"), sub: h("span", { class: "path whole" }, line(unassigned.reasons.map((r) => t("usage.counted", { why: nowhere(r.code), n: r.files })))), side: num(unassigned) },
+    any(unassigned) && opening("records in", { lead: team([]), title: t("usage.unassigned"), sub: h("span", { class: "path whole" }, line((unassigned.reasons || []).map((r) => t("usage.counted", { why: nowhere(r.code), n: r.files })))), side: num(unassigned) },
       ...listing(ui.window, { group: "unassigned", window: ui.window }, old)),
     any(shared) && opening("records shared", { lead: common(), title: [t("usage.shared"), h("em", {}, t("usage.always"))], sub: h("span", { class: "path whole" }, line(t("usage.sharedWhy"), files(shared.files))), side: num(shared) },
       ...listing("shared", { group: "shared", window: "all" }, old)),
@@ -196,14 +200,18 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     const sum = h("p", { role: "status" }), apart = h("p", { class: "say" }), told = h("div", { class: "item still told" }, h("div", { class: "what" }, sum, apart));
     const source = () => [`projects ${ui.window}`, "projects", { window: ui.window }];
     const head = (d, text) => {
-      const { bytes, status, files: n, undatedFiles } = d?.summary || {}, how = { complete: "takes", partial: "least", unknown: "blank" }[status];
-      sum.textContent = text || (status === "complete" && !n ? t("usage.no." + d.window) : line(t("usage.sum." + d.window, { takes: t("usage." + how, { size: size(bytes) }) }), n > 0 && files(n)).join(""));
+      const { bytes, status, files: n, undatedFiles } = d?.summary || {}, how = status === "complete" ? "takes" : bytes > 0 ? "least" : "blank";
+      // The days are counted back from the scan, which can be a while ago. So it
+      // says until when, and never calls it what there is now.
+      const until = d && t(store.state.scan?.status === "running" ? "usage.renewing" : "usage.until", { when: clock(d.asOf) });
+      sum.textContent = text || line(status === "complete" && !n ? t("usage.no." + d.window) : t("usage.sum." + d.window, { takes: t("usage." + how, { size: size(bytes) }) }), n > 0 && files(n), until).join("");
       apart.textContent = d?.from && undatedFiles > 0 ? t("usage.undated", { n: undatedFiles }) : "";
       apart.hidden = !apart.textContent;
       if (!told.isConnected) choose.after(told);
     };
     let main;
-    const choice = (options, value, onchange, label) => { const seg = segmented(options, value, onchange, label); for (const b of seg.children) if (b.dataset.key) b.dataset.keep = `choose ${b.dataset.key}`; return seg; };
+    // Pressing the one that is on already is no choice.
+    const choice = (options, value, onchange, label) => { let on = value; const seg = segmented(options, value, (to) => { if (to !== on) { on = to; onchange(to); } }, label); for (const b of seg.children) if (b.dataset.key) b.dataset.keep = `choose ${b.dataset.key}`; return seg; };
     const when = choice(WINDOWS.map((w) => [w, t("usage." + w)]), ui.window, (to) => {
       ui.window = to;
       // What is open belongs to the other choice. Shared databases are the same for every one.
@@ -231,9 +239,17 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
   if (!agents.length && (query || all.status === "complete")) return query ? null : h("section", { class: "card", data: { row: "records" } }, h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box none", "aria-hidden": "true" }),
     h("div", { class: "group-head" }, h("span", { class: "team none", "aria-hidden": "true" }, icon("eye", 18)), h("span", { class: "what" }, h("span", { class: "name" }, t("store.title")), sub(t("usage.none")))))));
   const total = query ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
-  let inside;
+  let inside, folding = 0;
   return quietCard("records", "eye", [t("store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
     side: num(total),
-    onfold: (now) => { if (now) { inside.replaceChildren(); fillCard(inside); } else { for (const p of panes) p.shut(); panes.clear(); } },
+    // Thousands of rows may have been opened. They are let go once it is shut, and read anew the next time.
+    onfold: (now) => {
+      clearTimeout(folding);
+      if (now) { inside.replaceChildren(); return fillCard(inside); }
+      for (const p of panes) p.shut();
+      panes.clear();
+      empty();
+      folding = setTimeout(() => inside.replaceChildren(), calm() ? 0 : 260);
+    },
   });
 }

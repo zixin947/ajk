@@ -181,7 +181,7 @@ test("93 GB that cannot go now are seen, and nobody is told that they can", asyn
   const { page, done } = await visit({ usage: sample("cursor-running") });
   try {
     assert.match(await head(box(page)).innerText(), /93\.0 GB$/);
-    assert.match(await hero(page).innerText(), /^暂时没有能清理的东西\s*退出 Cursor 再重新扫描，可以清掉 93\.0 GB 临时文件。\s*重新扫描$/);
+    assert.match(await hero(page).innerText(), /^暂时没有能清理的东西\s*退出 Cursor 再重新扫描，可以清掉 93\.0 GB 临时文件。\s*[^\n]+前扫描\s*重新扫描$/);
     assert.equal(await clean(page).count(), 0, "with nothing to clean there is no button for it");
     await see(page);
     assert.match(await head(own(page)).innerText(), /都不能清理，展开看原因|不能清理/);
@@ -208,7 +208,7 @@ test("to quit the app first is only said while it runs and nothing else can go",
     } finally { await done(); }
   }));
   const { page, done } = await visit({ usage: sample("cursor-running"), lang: "en" });
-  try { assert.match(await hero(page).innerText(), /^Nothing can be cleaned right now\s*Quit Cursor, then scan again to clean 93\.0 GB of temporary files\.\s*Scan again$/); } finally { await done(); }
+  try { assert.match(await hero(page).innerText(), /^Nothing can be cleaned right now\s*Quit Cursor, then scan again to clean 93\.0 GB of temporary files\.\s*Scanned [^\n]+ ago\s*Scan again$/); } finally { await done(); }
 });
 
 test("the first screen reads well in both languages and themes, at every width", async () => {

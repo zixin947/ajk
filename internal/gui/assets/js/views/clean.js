@@ -2,7 +2,7 @@ import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, appOf, blobWhy, cacheNote, fullName, itemName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
-import { store, rescan, send, busy } from "../store.js";
+import { store, rescan, send, busy, explain } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, outdated, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
@@ -15,7 +15,7 @@ import { deepCard, check } from "./deep.js";
 import { left as rest, asUsual, choose, reset as restore, units, seek, retry, seeking } from "../left.js";
 import { leftCard, leftPart, matching, confirmLeft, free, goTo, picked, ready as settled, amount as weight } from "./left.js";
 import { calm, scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
-import { usage, sync } from "../usage.js";
+import { usage, pause } from "../usage.js";
 import { usageCard } from "./usage.js";
 
 const toolOf = new Map(); // which tool a cache belongs to, once it is out of the list
@@ -38,7 +38,9 @@ const taken = ({ bytes, status }) => h("span", { class: "num" }, status !== "com
 // Always there, unlike the buttons of a row that can be cleaned: going to look
 // is all there is to do here. keep brings the keyboard back to it.
 const seeWord = () => t(here() ? "act.explorer" : "act.reveal"); // as its entry in the menu there
-const reveal = (item) => h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": seeWord(), data: { keep: `reveal ${item.id}` }, onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15));
+// On the Mac the page has words of its own for when it cannot be shown.
+const see = (id) => { const own = store.state.platform === "darwin"; return send("reveal", { id }, { quiet: own }).catch((error) => { if (own) toast(["offline", "broken", "busy"].includes(error.code) ? explain(error) : t("act.revealFailed"), "bad"); }); };
+const reveal = (item) => h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": item.name ? t("act.revealNamed", { name: item.name }) : seeWord(), data: { keep: `reveal ${item.id}` }, onclick: () => see(item.id) }, icon("open", 15));
 
 // The menu of a row, on Windows. guard: how to put it under Never clean.
 const other = (item, guard) => here() && onOther(item.path, (e) => [...goTo(item.path, e.currentTarget, () => send("reveal", { id: item.id }).catch(() => {})), guard && { icon: "shield", text: t("act.protect"), run: guard }]);
@@ -68,6 +70,7 @@ export function cleanView() {
     const result = store.state.result;
     if (result?.scanId !== store.scanId) store.scanId = result?.scanId || "";
     items = result?.items || [];
+    for (const i of items) if (model.blob(i)) i.defaultSelected = false; // only the user picks one, whatever it says
     branches = result?.branches || [];
     idx = model.index(items);
     chosen = model.selection(items, store.overrides);
@@ -182,6 +185,11 @@ export function cleanView() {
     const held = model.waiting(items);
     return held.length ? [t("sum.quit"), t("sum.quitWhy", { app: appOf(held[0]), size: size(held.reduce((sum, i) => sum + model.takes(i), 0)) })] : [t("sum.nothing"), t("sum.nothingWhy")];
   }
+  // The last list stands there while a new one is on its way.
+  function renewing() {
+    const { result, scan: p } = store.state;
+    return result.stale || p.status === "running" ? t("scan.refresh") + (p.total && p.phase !== "records" ? " · " + p.done + " / " + p.total : "") : "";
+  }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
   const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error])));
@@ -286,7 +294,18 @@ export function cleanView() {
       top.classList.add("first");
       const [head, sub] = barren().map((words, n) => h("p", { class: n ? "sub" : "headline" }, words));
       if (here()) idle = { head, sub };
-      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), head, sub, ...(here() ? [hint] : []), button(t("act.rescan"), rescan));
+      // With a newer backend on the Mac there is more to see below, and that is as
+      // old as the scan. Branches take no room, but they can be cleaned.
+      const age = usage() && h("p", { class: "path whole" });
+      top.replaceChildren(h("div", { class: "face nap" }, mark(56)), head, sub, ...(age ? [age] : []), ...(here() ? [hint] : []), button(t("act.rescan"), rescan));
+      if (!age) return;
+      live = () => {
+        const n = twigs().length, [first, why] = barren();
+        head.textContent = n ? t("sum.twigs", { n }) : first;
+        sub.textContent = n && !model.waiting(items).length ? t("sheet.branchesWhy") : why;
+        age.textContent = renewing() || t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) });
+      };
+      live();
       return;
     }
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
@@ -296,7 +315,7 @@ export function cleanView() {
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
-      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === model.byDefault(i)) && (!bin.length || asUsual());
+      const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
       const quiet = pristine && now.count + bin.length === 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(!pristine ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
       const { classList } = number.parentElement;
@@ -307,11 +326,8 @@ export function cleanView() {
         countFigure(number, unit, bytes, was ? { from: 0, ms: 220 } : handoff === undefined ? { ms: 220 } : { from: handoff, ms: 650 });
       }
       handoff = undefined;
-      why.textContent = quiet ? t(cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : "sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
-      if (result.stale || store.state.scan.status === "running") {
-        const p = store.state.scan;
-        why.textContent = t("scan.refresh") + (p.total && p.phase !== "records" ? " · " + p.done + " / " + p.total : "");
-      }
+      why.textContent = quiet ? t(usage() && cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : "sum.recentOnlyWhy") : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : t(pristine ? "sum.why" : "sum.whyPicked", { n: now.count });
+      why.textContent = renewing() || why.textContent;
       bar.update();
     };
     live();
@@ -339,7 +355,7 @@ export function cleanView() {
       can ? box : h("span", { class: "box none", "aria-hidden": "true" }), h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
       h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), both, temporary, !can && !temporary && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
       h("div", { class: "tools" },
-        h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": seeWord(), onclick: () => send("reveal", { id: item.id }).catch(() => {}) }, icon("open", 15)),
+        h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": seeWord(), onclick: () => see(item.id) }, icon("open", 15)),
         can && h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: guard }, icon("shield", 15))),
       h("span", { class: "age" }, ago(item.lastActivity)),
       taken({ bytes: model.takes(item), status: item.size.status }));
@@ -611,7 +627,6 @@ export function cleanView() {
     rows = []; homes = [];
     placed = outline();
     places = new Map();
-    sync();
     const scanning = !store.state.result && store.state.scan?.status === "running";
     list.classList.toggle("scanning", scanning);
     tools.inert = scanning || store.state.run?.status === "running";
@@ -702,7 +717,7 @@ export function cleanView() {
     later.textContent = !now.unknown.length ? "" : now.chosen || bin.length ? t("later.also", { names: names(now.unknown) }) : t("later.only");
     go.disabled = now.count + extra === 0; // what is picked is checked again first, however old the list is
     none.disabled = now.count + extra + bin.length === 0;
-    reset.disabled = !extra && (!settled() || asUsual()) && items.every((i) => !model.selectable(i) || chosen.has(i.id) === model.byDefault(i));
+    reset.disabled = !extra && (!settled() || asUsual()) && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }
 
   // Plays what the last answer says was cleaned, once each.
@@ -756,7 +771,7 @@ export function cleanView() {
     el,
     update(change) { if (change.deep) whole?.draw(); else if (change.left) drawLeft(); else if (change.progress) live?.(); else if (store.state !== seen) draw(); seek(); },
     shown() { redraw(); el.scrollTop = ui.scroll; if (here()) look(); seek(); },
-    left: ask.left,
+    left() { ask.left(); pause(); },
     find() { search.focus(); search.select(); },
   };
 }

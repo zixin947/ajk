@@ -34,7 +34,11 @@ export function day(time) {
   return new Intl.DateTimeFormat(lang() === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" }).format(new Date(time));
 }
 
-// Show a home folder as ~, on every platform's spelling of it.
+// Show a home folder as ~, on every platform's spelling of it. Where it is known
+// whose is the user's own, only that one: two homes may hold a project of the same name.
+let own = "";
+export const setHome = (path) => { own = path; };
 export function tilde(path) {
+  if (own) return path === own || path.startsWith(own + "/") ? "~" + path.slice(own.length) : path;
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
 }

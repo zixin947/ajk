@@ -43,6 +43,14 @@ export const reportOnly = (item) => item.deleteMode === "report-only" || item.ki
 export const blob = (item) => item.storageKind === "blob";
 export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
 export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item);
+// An agent's old programs and caches go for good. Once one of them cannot go, or
+// is not there, its tick is over: it is not back before the user picks it again.
+// was, now: the items of the last result and of this one.
+export const lasting = (item) => kindOf(item) !== "agent";
+export function lapse(overrides, was, now) {
+  const free = new Set(now.filter(selectable).map((i) => i.id));
+  for (const item of was) if (!lasting(item) && overrides.get(item.id) && !free.has(item.id)) overrides.delete(item.id);
+}
 // What could go if only its app were quit, where nothing else can.
 export const waiting = (items) => (items.some(selectable) ? [] : items.filter((i) => blob(i) && i.blobState === "running" && takes(i) > 0));
 
