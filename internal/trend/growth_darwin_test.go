@@ -81,3 +81,31 @@ func TestAgentScopeReset(t *testing.T) {
 		t.Fatal("reappeared")
 	}
 }
+
+func TestAllAgentObservations(t *testing.T) {
+	h := testenv.Home(t)
+	p := appdir.Paths{State: h, Config: h}
+	at := time.Now()
+	run := func(n int64, bad bool, missing bool) []AgentGrowth {
+		r := scan.Result{Items: []scan.Item{{Kind: scan.AgentCache, StorageKind: "blob", Agent: "cursor", Path: "/blob", Size: scan.Size{Bytes: n, Status: "complete"}}}}
+		if !missing {
+			r.Items = append(r.Items, scan.Item{Kind: scan.AgentSession, Path: "/one", Agent: "pi", Size: scan.Size{Bytes: n, Status: "complete"}})
+		}
+		if bad {
+			r.Items = append(r.Items, scan.Item{Kind: scan.AgentLog, Path: "/missing", Agent: "pi", Size: scan.Size{Status: "unknown"}})
+		}
+		at = at.Add(time.Hour)
+		return agentChanges(p, r, at, true)
+	}
+	if a := run(1, false, false); len(a) != 0 {
+		t.Fatal(a)
+	}
+	if a := run(93_000_000_001, false, false); len(a) != 2 || a[0].StorageKind != "blob" || !a[0].Spike || a[1].StorageKind != "session" || !a[1].Spike {
+		t.Fatal(a)
+	}
+	for _, v := range [][2]bool{{true, false}, {false, false}, {false, true}, {false, false}} {
+		if a := run(2, v[0], v[1]); len(a) != 1 || a[0].Agent != "cursor" {
+			t.Fatal(a)
+		}
+	}
+}

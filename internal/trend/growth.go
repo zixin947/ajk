@@ -61,19 +61,16 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 // A missing or incomplete observation breaks that agent's chain.
 func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []AgentGrowth {
 	row := observation{At: now, Agents: map[string]usage{}}
-	for _, item := range r.Items {
-		if item.Kind != scan.AgentStorage || item.Agent == "" {
-			continue
-		}
+	for item := range r.Occupancy {
 		a := row.Agents[item.Agent]
 		if a.Kinds == nil {
 			a.Kinds = map[string]int64{}
 		}
-		if item.Size.Status != "complete" || item.Size.Bytes < 0 {
+		if item.Status != "complete" {
 			a.Incomplete = true
 		}
-		a.Bytes += item.Size.Bytes
-		a.Kinds[item.StorageKind] += item.Size.Bytes
+		a.Bytes += item.Bytes
+		a.Kinds[item.Kind] += item.Bytes
 		row.Agents[item.Agent] = a
 	}
 	file := filepath.Join(p.State, "agent-usage.json")
@@ -86,7 +83,7 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 	if err != nil {
 		return nil
 	}
-	key, _ := json.Marshal([]any{1, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
+	key, _ := json.Marshal([]any{2, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
 	scope := fmt.Sprintf("%x", sha256.Sum256(key))
 	if save {
 		release, e := clean.UsageLock(p)

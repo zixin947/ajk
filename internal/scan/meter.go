@@ -152,3 +152,47 @@ func (r *Result) finishMeter(count []int) {
 		}
 	}
 }
+
+// Contribution is one exclusive observation. A gap has no Item, never an
+// invented zero measurement. This stream is shared by growth and all views.
+type Contribution struct {
+	Item                                *Item
+	Agent, Kind, Location, Status, Code string
+	Bytes                               int64
+	Files                               int
+	Reason                              string
+}
+
+func (r *Result) Occupancy(yield func(Contribution) bool) {
+	for j := range r.Items {
+		i := &r.Items[j]
+		k := i.UsageKind()
+		if k == "" || i.Agent == "" || i.Path == "" && i.Kind != AgentStorage {
+			continue
+		}
+		src, ok := r.Meter.Sources[i.ID]
+		if src.Duplicate {
+			continue
+		}
+		if !ok {
+			src = Source{Location: i.Path, Bytes: i.Size.Bytes, Files: 1}
+		}
+		status := i.Size.Status
+		if src.Bytes < 0 || status != "partial" && status != "complete" {
+			status = "unknown"
+			src.Bytes = 0
+		}
+		code := ""
+		if status != "complete" {
+			code = "io"
+		}
+		if !yield(Contribution{i, i.Agent, k, src.Location, status, code, src.Bytes, src.Files, src.Reason}) {
+			return
+		}
+	}
+	for _, g := range r.Meter.Gaps {
+		if !yield(Contribution{Agent: g.Agent, Kind: g.Kind, Location: g.Path, Status: "unknown", Code: g.Code}) {
+			return
+		}
+	}
+}
