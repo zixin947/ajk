@@ -88,7 +88,7 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	switch rel {
 	case "bin/activate":
 		return activationReason(path)
-	case "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store":
+	case "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store", "bin/.localized":
 		return ""
 	}
 	if interpreter.MatchString(rel) {

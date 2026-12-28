@@ -74,10 +74,12 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 			reports[j] = activityReport{seen, err}
 		})
 	}
-	return func() { s.restrictDefaults(remembered, discover, reports) }
+	return func() {
+		s.restrictDefaults(remembered, discover, reports, sources{Home: home, enabled: c.Preferences.PersonalFolders})
+	}
 }
 
-func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool, reports []activityReport) {
+func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool, reports []activityReport, scope sources) {
 	// Apply only after the normal activity and eligibility checks. In
 	// particular, an old database timestamp cannot fill in missing evidence.
 	defer s.result.Recount()
@@ -119,7 +121,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			}
 		}
 	}
-	aliases := activityAliases{home: s.home, roots: roots, containers: containers}
+	aliases := activityAliases{home: s.home, scope: scope, roots: roots, containers: containers}
 	for j, report := range reports {
 		if report.err != nil {
 			id := s.plugins[j].ID

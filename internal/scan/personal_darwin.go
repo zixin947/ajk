@@ -51,10 +51,21 @@ func userState(name string) string {
 
 type nodeFiles struct{ root string }
 
+// Only a regular .env directly inside a verified package can be shipped
+// data (e.g. bottleneck). Tests, fixtures and unowned folders remain blocked.
+func (n nodeFiles) packageEnv(path string) bool {
+	return nodePackageFile(n.root, strings.TrimPrefix(path, n.root+"/"), false) == ".env"
+}
 func (nodeFiles) Finish(context.Context) string { return "" }
 func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if inherited != "" {
 		return inherited
+	}
+	if d.Name() == ".DS_Store" || d.Name() == ".localized" {
+		if finderFile(d) {
+			return ""
+		}
+		return "访达元数据不是普通文件"
 	}
 	name := strings.ToLower(d.Name())
 	if d.IsDir() {
@@ -69,7 +80,9 @@ func (n nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	rel := strings.TrimPrefix(path, n.root+"/")
 	if !strings.Contains(rel, "/") {
 		switch rel {
-		case ".package-lock.json", ".modules.yaml", ".pnpm-workspace-state-v1.json", ".yarn-integrity", ".yarn-state.yml":
+		case ".package-lock.json", ".package_versions.json", ".modules.yaml",
+			".pnpm-workspace-state.json", ".pnpm-workspace-state-v1.json", ".package-map.json",
+			"__ngcc_entry_points__.json", ".yarn-integrity", ".yarn-state.yml":
 			return ""
 		}
 		if reason := userState(name); reason != "" {

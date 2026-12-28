@@ -100,7 +100,7 @@ func TestScopeVeto(t *testing.T) {
 				item.DefaultSelected = false
 			}
 			s := scanner{home: h, ctx: t.Context(), plugins: []agent.Plugin{{ID: "opencode"}}, sessionContainers: map[string]bool{parent: true}, result: Result{Items: []Item{item}}}
-			s.restrictDefaults(nil, true, []activityReport{{seen: map[string]time.Time{target: time.Now()}}})
+			s.restrictDefaults(nil, true, []activityReport{{seen: map[string]time.Time{target: time.Now()}}}, sources{Home: h})
 			i := s.result.Items[0]
 			if i.DefaultSelected != (mode == "moved") || i.NoRecord != (mode == "noRecord") {
 				t.Errorf("selected=%v noRecord=%v", i.DefaultSelected, i.NoRecord)
@@ -122,7 +122,7 @@ func TestAliasInsideOtherProject(t *testing.T) {
 	for _, root := range []string{a, b} {
 		s.result.Items = append(s.result.Items, Item{Kind: Dependency, ActivityRoot: root, Project: Project{Root: root, Agents: []string{"pi"}}, ProjectActivity: time.Now().Add(-40 * 24 * time.Hour).Format(time.RFC3339), DefaultSelected: true})
 	}
-	s.restrictDefaults(nil, true, []activityReport{{seen: map[string]time.Time{alias: time.Now()}}})
+	s.restrictDefaults(nil, true, []activityReport{{seen: map[string]time.Time{alias: time.Now()}}}, sources{Home: h})
 	for _, i := range s.result.Items {
 		if i.DefaultSelected {
 			t.Error("missed active project", i.ActivityRoot)

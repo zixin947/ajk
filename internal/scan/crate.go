@@ -161,7 +161,7 @@ func verifyCrate(ctx context.Context, root, pkg string, dev uint64) error {
 			}
 			return nil
 		}
-		if rel == ".cargo-ok" || d.Name() == ".DS_Store" && files[rel] == ([32]byte{}) {
+		if rel == ".cargo-ok" || finderFile(d) && files[rel] == ([32]byte{}) {
 			return nil
 		}
 		want, ok := files[rel]

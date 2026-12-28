@@ -35,7 +35,7 @@ func init() {
 				if entry.IsDir() || entry.Name() == "lib64" && entry.Type()&os.ModeSymlink != 0 {
 					continue
 				}
-			case "pyvenv.cfg", ".gitignore", ".lock", "CACHEDIR.TAG", ".Python", ".DS_Store":
+			case "pyvenv.cfg", ".gitignore", ".lock", "CACHEDIR.TAG", ".Python", ".DS_Store", ".localized":
 				if entry.Type().IsRegular() {
 					continue
 				}
