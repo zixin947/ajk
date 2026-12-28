@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/crew"
+	"github.com/zixin947/ajk/internal/sqlite"
 )
 
 type activityReport struct {
@@ -125,10 +127,15 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 	for j, report := range reports {
 		if report.err != nil {
 			id := s.plugins[j].ID
-			s.warn(fmt.Errorf("%s 项目活动读取不完整，相关项目不自动勾选", id))
+			all := errors.Is(report.err, sqlite.ErrRecentWAL)
+			if all {
+				s.warn(fmt.Errorf("%s 近期的 SQLite WAL 无法读取，无法确认哪些项目用过，所有项目均不自动勾选", id))
+			} else {
+				s.warn(fmt.Errorf("%s 项目活动读取不完整，相关项目不自动勾选", id))
+			}
 			for _, items := range roots {
 				for _, i := range items {
-					if i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) {
+					if all || i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) {
 						veto([]*Item{i}, time.Time{})
 					}
 				}

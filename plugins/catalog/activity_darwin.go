@@ -7,9 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -28,80 +26,6 @@ func note(m map[string]time.Time, dir string, at time.Time) error {
 		m[dir] = at
 	}
 	return nil
-}
-
-// This second, read-only query must not change which projects the original
-// discovery query returns. Keep the oldest invalid value as a veto, even if
-// another session in the same directory has a plausible timestamp.
-func openCodeActivity(ctx context.Context, home string) (map[string]time.Time, error) {
-	path := filepath.Join(home, ".local/share/opencode/opencode.db")
-	real, e := filepath.EvalSymlinks(path)
-	if os.IsNotExist(e) {
-		return nil, nil
-	}
-	if e != nil || real != path {
-		return nil, unknownActivity
-	}
-	st, e := os.Lstat(path)
-	if e != nil || !st.Mode().IsRegular() {
-		return nil, unknownActivity
-	}
-	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1"}
-	// immutable never opens a live WAL or creates shared memory. A recent
-	// journal may hide newer rows, so keep the main database's directories
-	// but report them as uncertain. Check on both sides of the query.
-	dirty := func() bool {
-		for _, suffix := range []string{"-wal", "-journal"} {
-			f, err := os.Lstat(path + suffix)
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil || !f.Mode().IsRegular() || f.Size() != 0 && (suffix == "-journal" || time.Since(f.ModTime()) <= 7*24*time.Hour) {
-				return true
-			}
-		}
-		return false
-	}
-	uncertain := dirty()
-	type row struct {
-		Root string
-		Used int64
-	}
-	query := func(used string) ([]row, error) {
-		sql := "SELECT directory AS root, " + used + " AS used FROM session GROUP BY directory LIMIT 2049"
-		cmd := exec.CommandContext(ctx, "/usr/bin/sqlite3", "-readonly", "-safe", "-init", os.DevNull, "-json", u.String(), sql)
-		pipe, err := cmd.StdoutPipe()
-		if err != nil || cmd.Start() != nil {
-			return nil, unknownActivity
-		}
-		data, err := io.ReadAll(io.LimitReader(pipe, 1<<20))
-		pipe.Close()
-		var rows []row
-		if cmd.Wait() != nil || err != nil || len(data) >= 1<<20 || len(data) > 0 && json.Unmarshal(data, &rows) != nil {
-			return nil, unknownActivity
-		}
-		return rows, nil
-	}
-	rows, e := query("CASE WHEN min(typeof(time_updated) = 'integer' AND time_updated BETWEEN 946684800000 AND 9999999999999) THEN max(time_updated) ELSE 0 END")
-	if e != nil { // Older schemas may have directory but no usable time column.
-		rows, e = query("0")
-		if e != nil {
-			return nil, e
-		}
-	}
-	seen := map[string]time.Time{}
-	uncertain = uncertain || dirty() || len(rows) > 2048
-	for _, r := range rows {
-		var at time.Time
-		if !uncertain && r.Used > 0 {
-			at = time.UnixMilli(r.Used)
-		}
-		_ = note(seen, r.Root, at)
-	}
-	if uncertain {
-		return seen, unknownActivity
-	}
-	return seen, nil
 }
 
 func copilotActivity(ctx context.Context, home string) (map[string]time.Time, error) {
