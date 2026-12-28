@@ -330,6 +330,7 @@ func (p *Plan) CheckSelectedPackages(ctx context.Context) {
 			c.Protected = "包内容核对超时，无法确认安全"
 		}
 		c.DeleteMode = scan.ReportOnly
+		c.ProtectBlob()
 		c.DefaultSelected = false
 		p.Protected = append(p.Protected, c.Item)
 		return true

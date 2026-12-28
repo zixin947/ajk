@@ -182,6 +182,11 @@ func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 			l.RevealID = f.RevealID
 			l.Notice = i.Notice
 		}
+		if c.Kind == "blob" && i.Kind == scan.AgentCache {
+			state := i.BlobState
+			l.BlobState = &state
+			l.CacheItemID = f.RevealID
+		}
 		switch c.Kind {
 		case "database":
 			x.shared.add(v)

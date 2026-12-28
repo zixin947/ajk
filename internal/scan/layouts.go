@@ -44,7 +44,22 @@ func chromiumPath(cache, rel string, dir bool) bool {
 	return rel == "index-dir/the-real-index" || rel == "index-dir/temp-index" || chromiumEntry.MatchString(rel)
 }
 
+var checkBlob func(context.Context, string) (string, error)
+
 func (i *Item) checkLayout(ctx context.Context) error {
+	if i.StorageKind == "blob" {
+		if checkBlob == nil || i.Kind != AgentCache || i.blobProof == "" {
+			return errors.New("临时文件未经核实")
+		}
+		proof, err := checkBlob(ctx, i.Path)
+		if err != nil {
+			return err
+		}
+		if proof != i.blobProof {
+			return errors.New("临时文件在扫描后有变化")
+		}
+		return nil
+	}
 	if i.Kind == ToolCache && i.Tool == "xcode-derived" {
 		entries, e := os.ReadDir(i.Path)
 		if e != nil {

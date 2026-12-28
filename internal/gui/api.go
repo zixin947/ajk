@@ -549,6 +549,17 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "tool": c.Tool, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
+	var remaining *scan.Result
+	for _, choice := range p.Items {
+		if choice.Selected && choice.StorageKind == "blob" {
+			cfg, _ := paths.ReadConfig()
+			ctx := context.Background()
+			r := scan.CursorRemainder(ctx, policy.Home, cfg)
+			safety.InspectBlobs(ctx, policy.Home, &r)
+			remaining = &r
+			break
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.run["status"] = "done"
@@ -559,7 +570,17 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	}
 	a.forget(p)
 	if a.result != nil {
-		a.trend = trend.Record(paths, *a.result, time.Now(), false)
+		if remaining != nil {
+			a.replaceCursorBlob(*remaining)
+		}
+		var prior []trend.AgentGrowth
+		if a.trend != nil {
+			prior = slices.Clone(a.trend.Agents)
+		}
+		if remaining != nil {
+			prior = slices.DeleteFunc(prior, func(g trend.AgentGrowth) bool { return g.Agent == "cursor" })
+		}
+		a.trend = trend.Restore(paths, *a.result, time.Now(), prior)
 	}
 	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
 		a.save(paths, cfg)
@@ -638,6 +659,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 				next.Items[n].Holders = nil
 				next.Items[n].Protected = "白名单"
 				next.Items[n].DefaultSelected = false
+				next.Items[n].ProtectBlob()
 			}
 			if next.Items[n].DefaultSelected {
 				next.ReclaimableBytes += i.Size.Estimate()

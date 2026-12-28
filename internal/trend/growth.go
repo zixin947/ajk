@@ -46,7 +46,16 @@ func Record(p appdir.Paths, r scan.Result, now time.Time, save bool) *Trend {
 	if runtime.GOOS != "darwin" {
 		return result
 	}
-	agents := agentChanges(p, r, now, save)
+	return withAgents(result, agentChanges(p, r, now, save))
+}
+
+// Restore recomputes only project trends. Comparing a cached or partially
+// refreshed view against its own latest sample would invent zero growth.
+func Restore(p appdir.Paths, r scan.Result, now time.Time, agents []AgentGrowth) *Trend {
+	return withAgents(projectTrend(p, r, now, false), agents)
+}
+
+func withAgents(result *Trend, agents []AgentGrowth) *Trend {
 	if len(agents) == 0 {
 		return result
 	}

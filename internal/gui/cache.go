@@ -23,7 +23,8 @@ func snapshotFormat() int {
 }
 
 type snapshot struct {
-	Meter                     *scan.Meter `json:",omitempty"`
+	AgentTrend                []trend.AgentGrowth `json:",omitempty"`
+	Meter                     *scan.Meter         `json:",omitempty"`
 	Unread                    []string
 	Measurements              map[string]time.Time
 	Format                    int
@@ -86,7 +87,7 @@ func (a *api) restore() {
 	a.result.Unread = s.Unread
 	a.found = s.Found
 	a.protect(c)
-	a.trend = trend.Record(paths, *a.result, time.Now(), false)
+	a.trend = trend.Restore(paths, *a.result, time.Now(), s.AgentTrend)
 }
 func (a *api) protect(c appdir.Config) {
 
@@ -97,6 +98,10 @@ func (a *api) protect(c appdir.Config) {
 			r.Items[n].DefaultSelected = false
 			r.Items[n].DeleteMode = scan.ReportOnly
 		}
+		if v.Kind == scan.AgentCache && v.StorageKind == "blob" && a.stale {
+			r.Items[n].BlobState = "unknown"
+			r.Items[n].Protected = "上次扫描的临时文件需要重新扫描"
+		}
 		if scan.Protected(c.Protect, v) {
 			r.Items[n].Protected = "白名单"
 			r.Items[n].Holders = nil
@@ -104,6 +109,7 @@ func (a *api) protect(c appdir.Config) {
 		} else if v.Protected == "白名单" && a.stale {
 			r.Items[n].Protected = "等待复核"
 		}
+		r.Items[n].ProtectBlob()
 		if r.Items[n].DefaultSelected {
 			r.ReclaimableBytes += v.Size.Estimate()
 		}
@@ -127,6 +133,9 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 	s := snapshot{Unread: a.result.Unread, Measurements: times, Format: snapshotFormat(), Version: a.opts.Version, Scope: scope(c), ScannedAt: a.scannedAt, Result: *a.result, Roots: a.result.Roots, Found: a.found}
 	if runtime.GOOS == "darwin" {
 		s.Meter = &a.result.Meter
+		if a.trend != nil {
+			s.AgentTrend = a.trend.Agents
+		}
 	}
 	e = json.NewEncoder(f).Encode(s)
 	if e == nil {

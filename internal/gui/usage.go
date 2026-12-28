@@ -2,8 +2,10 @@ package gui
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -105,4 +107,21 @@ func (a *api) usagePage(w http.ResponseWriter, r *http.Request) {
 			problem(w, 400, usage.Args, "查询选项无效。")
 		}
 	}
+}
+
+// Called after the filesystem work finishes, under a.mu. Never mutate the
+// meter backing a published result (queries can still be encoding pages).
+func (a *api) replaceCursorBlob(r scan.Result) {
+	next := *a.result
+	next.Items = slices.DeleteFunc(slices.Clone(next.Items), func(i scan.Item) bool { return i.Agent == "cursor" && i.StorageKind == "blob" })
+	next.Items = append(next.Items, r.Items...)
+	next.Meter.Gaps = slices.DeleteFunc(slices.Clone(next.Meter.Gaps), func(g scan.Gap) bool { return g.Agent == "cursor" && g.Kind == "blob" })
+	next.Meter.Gaps = append(next.Meter.Gaps, r.Meter.Gaps...)
+	next.Meter.Sources = maps.Clone(next.Meter.Sources)
+	if next.Meter.Sources == nil {
+		next.Meter.Sources = map[string]scan.Source{}
+	}
+	maps.Copy(next.Meter.Sources, r.Meter.Sources)
+	next.Recount()
+	a.result = &next
 }

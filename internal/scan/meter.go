@@ -2,9 +2,12 @@ package scan
 
 import (
 	"cmp"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/zixin947/ajk/internal/appdir"
 )
 
 // Meter contains only facts that the legacy item list cannot express. Source
@@ -15,6 +18,7 @@ type Meter struct {
 	Gaps     []Gap
 }
 type Source struct {
+	Issue       string `json:",omitempty"`
 	DisplayRoot string `json:",omitempty"`
 	Location    string
 	Reason      string `json:",omitempty"`
@@ -105,7 +109,7 @@ func (r *Result) meterOrder() ([]int, map[string]bool) {
 
 // Preserve inclusive legacy directory sizes by adding measured children,
 // never by subtracting independently measured totals.
-func (r *Result) finishMeter(count []int) {
+func (r *Result) finishMeter(count []int, issues []string) {
 	if len(r.Meter.Sources) == 0 {
 		return
 	}
@@ -122,6 +126,7 @@ func (r *Result) finishMeter(count []int) {
 			continue
 		}
 		src.Files = count[n]
+		src.Issue = issues[n]
 		if src.File && src.Files == 0 {
 			if i.Size.Status == "complete" {
 				src.Duplicate = true
@@ -131,6 +136,10 @@ func (r *Result) finishMeter(count []int) {
 		}
 		src.Bytes = i.Size.Bytes
 		r.Meter.Sources[i.ID] = src
+	}
+	// Store all exclusive sizes before adding any children. CLI discovery
+	// and the full scan can publish the same files in different orders.
+	for _, i := range r.Items {
 		if i.Kind != AgentSession && i.Kind != AgentLog {
 			continue
 		}
@@ -186,7 +195,7 @@ func (r *Result) Occupancy(yield func(Contribution) bool) {
 		}
 		code := ""
 		if status != "complete" {
-			code = "io"
+			code = cmp.Or(src.Issue, "io")
 		}
 		if !yield(Contribution{i, i.Agent, k, src.Location, status, code, src.Bytes, src.Files, src.Reason}) {
 			return
@@ -197,4 +206,32 @@ func (r *Result) Occupancy(yield func(Contribution) bool) {
 			return
 		}
 	}
+}
+
+// RunUsage shares normal project discovery and bounded record headers. Exit
+// before action indexing, write attribution, cleanup tooling or history.
+func RunUsage(home string, c appdir.Config) Result {
+	s := newScanner()
+	s.usageOnly = true
+	return s.run(context.Background(), home, c, nil, true, nil, nil, nil)
+}
+func (s *scanner) measureUsage(c appdir.Config) Result {
+	s.groupLoose()
+	s.result.persist = nil
+	if !disabled(c, "cursor") && cursorBlob != nil {
+		if home, e := filepath.EvalSymlinks(s.home); e == nil {
+			s.addCursorBlob(home, c)
+		}
+	}
+	if collectStorage != nil {
+		collectStorage(s)
+	}
+	s.result.Items = slices.DeleteFunc(s.result.Items, func(i Item) bool {
+		if i.Kind == Worktree || i.Kind == Dependency || i.Kind.BuildLike() {
+			s.result.Meter.Projects = append(s.result.Meter.Projects, i.Project.Root)
+		}
+		return i.UsageKind() == ""
+	})
+	measureContext(s.ctx, &s.result, func(int, int) {})
+	return s.result
 }

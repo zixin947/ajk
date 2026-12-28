@@ -45,6 +45,12 @@ func init() {
 // different from an existing one that could not be safely measured.
 func (s *scanner) storage(home, id string, loc agent.Storage) {
 	path := filepath.Join(home, loc.Path)
+	if loc.Kind == "blob" {
+		cacheID := fmt.Sprintf("%x", sha256.Sum256([]byte(path)))
+		if _, ok := s.result.Meter.Sources[cacheID]; ok {
+			return
+		}
+	}
 	gap := func(p string, e error) { s.result.Meter.gap(id, loc.Kind, p, e) }
 	base := filepath.Dir(path)
 	children := loc.ChildFile != "" || loc.ChildPrefix != ""

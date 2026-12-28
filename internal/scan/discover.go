@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	usageOnly         bool
 	actions           []action
 	newSource         func(string) bool
 	sessionContainers map[string]bool
@@ -375,12 +376,12 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(context.Background(), home, config, roots, discover, nil, nil, nil)
+	return newScanner().run(context.Background(), home, config, roots, discover, nil, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(context.Background(), home, config, nil, true, watch, nil, nil)
+	return newScanner().run(context.Background(), home, config, nil, true, watch, nil, nil)
 }
 
 // Selection contains identities only. Paths never become search roots.
@@ -394,19 +395,18 @@ type Selection struct {
 }
 
 func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
-	return run(ctx, home, config, nil, true, watch, sel, nil)
+	return newScanner().run(ctx, home, config, nil, true, watch, sel, nil)
 }
 
 // RunDisplay permits reuse only for an automatic UI refresh.
 func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
-	return run(ctx, home, config, nil, true, watch, nil, prior)
+	return newScanner().run(ctx, home, config, nil, true, watch, nil, prior)
 }
 
 var collectStorage func(*scanner)
 var allocatedSize func(string) (int64, error)
 
-func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
-	s := newScanner()
+func (s *scanner) run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s.ctx = ctx
 	s.times = map[string]activity{}
 	s.home = home
@@ -448,6 +448,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.result.Warnings)
 	if len(roots) == 0 {
 		s.records(false)
+		if s.usageOnly {
+			return s.measureUsage(config)
+		}
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.

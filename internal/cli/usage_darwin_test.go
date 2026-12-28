@@ -14,6 +14,12 @@ import (
 )
 
 func init() {
+	agent.Register(agent.Plugin{ID: "claudecode", Records: []agent.Record{{Dir: ".claude/projects", Pattern: `^[^/]+/[^/]+\.jsonl$`, Cwd: func(b []byte) (string, error) {
+		var v struct{ Cwd string }
+		e := json.Unmarshal(b, &v)
+		return v.Cwd, e
+	}}}})
+
 	agent.Register(agent.Plugin{ID: "pagefixture", DiscoverRecords: true, Records: []agent.Record{{Dir: ".usage-sessions", Pattern: `^[^/]+\.jsonl$`, Session: true}}})
 }
 func TestUsageAndSessions(t *testing.T) {
@@ -56,6 +62,26 @@ func TestUsageAndSessions(t *testing.T) {
 	for _, f := range []string{p.LastScan(), p.HistoryFile(), filepath.Join(p.State, "agent-usage.json"), filepath.Join(p.State, "usage.json")} {
 		if _, e := os.Stat(f); !os.IsNotExist(e) {
 			t.Fatal(f)
+		}
+	}
+}
+
+func TestUsageSkipsActionCache(t *testing.T) {
+	h := testenv.Home(t)
+	p, _ := appdir.Resolve()
+	d := filepath.Join(h, ".claude/projects/a")
+	mustClean(t, os.MkdirAll(d, 0700))
+	header, _ := json.Marshal(map[string]string{"cwd": h})
+	mustClean(t, os.WriteFile(filepath.Join(d, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.jsonl"), append(header, []byte("\n{\"text\":\"SYNTH-PRIVATE-BODY\"}\n")...), 0600))
+	for _, name := range []string{"usage", "sessions"} {
+		var b bytes.Buffer
+		if run("test", []string{name, "--json"}, &b, &b) != 0 || bytes.Contains(b.Bytes(), []byte("SYNTH-PRIVATE-BODY")) {
+			t.Fatal(name)
+		}
+		for _, file := range []string{filepath.Join(p.Cache, "agent-writes.json"), filepath.Join(p.State, "projects.json"), p.LastScan()} {
+			if _, e := os.Stat(file); !os.IsNotExist(e) {
+				t.Fatal("wrote", filepath.Base(file))
+			}
 		}
 	}
 }

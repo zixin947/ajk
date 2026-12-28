@@ -125,3 +125,5 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 - `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。按 modifiedAt 降序，未知排最后，再按 agent、path 升序。只返回文件元数据。
 
 清理中返回 409 busy，换快照、改范围或复核后旧 ID 返回 409 usage_expired。选项错误返回 400 usage_args，格式错误返回 400 json。无该 Agent 或项目返回 404 usage_not_found。已知空组返回 200 和空数组。读不全仍返回 200 和状态，索引不可用返回 500 usage。
+
+位置行的 blobState 在普通位置为 null。未经核实的临时位置为 unverified，cacheItemId 为 null。已核实的 Cursor 缓存仅保留一条 agent-cache 行，storageKind 为 blob，不重复加总。状态依保护优先级为 protected、invalid、unknown、running、busy 或 ready。只有 ready 可手动加入现有确认计划。核对或执行改动后重取精简 state，新旧 usageId 不可混用。详见[临时文件安全检查](safety.md#macos-的-cursor-桌面临时文件)。

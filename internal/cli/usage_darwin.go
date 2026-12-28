@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/usage"
 )
@@ -86,7 +88,10 @@ func runUsage(name string, args []string, out, errs io.Writer) int {
 	}
 	// Use the identical bounded scan. In particular do not Remember or
 	// record a growth sample, even when navigating successive pages.
-	r := scan.Run(home, c, nil)
+	r := scan.RunUsage(home, c)
+	if name == "usage" && q.Agent == "cursor" {
+		safety.InspectBlobs(context.Background(), home, &r)
+	}
 	x := usage.New(&r, rand.Text(), time.Now(), false)
 	var v any = x.Summary
 	if name == "sessions" || q.Agent != "" {

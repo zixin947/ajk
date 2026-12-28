@@ -5,6 +5,7 @@ import (
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"github.com/zixin947/ajk/internal/trend"
 	"maps"
 	"net/http/httptest"
 	"os"
@@ -143,5 +144,70 @@ func TestUsageWindows(t *testing.T) {
 		if files["total"] != float64(n) || files["nextOffset"] != float64(1) {
 			t.Fatal(files)
 		}
+	}
+}
+
+func TestBlobStaleCannotAuthorize(t *testing.T) {
+	home := testenv.Home(t)
+	p, _ := appdir.Resolve()
+	cfg, _ := p.ReadConfig()
+	a := scanned(home)
+	a.result.Schema = 1
+	a.scannedAt = now()
+	a.result.Items = []scan.Item{{ID: "x", Kind: scan.AgentCache, Agent: "cursor", StorageKind: "blob", BlobState: "ready", Path: home + "/example", DeleteMode: scan.Permanent, Rebuildable: true, Size: scan.Size{Status: "complete", Bytes: 1}}}
+	a.save(p, cfg)
+	_, b := newHandler(a.opts)
+	i := b.result.Items[0]
+	if i.DeleteMode != scan.ReportOnly || i.BlobState != "unknown" || i.Rebuildable {
+		t.Fatal("cached authority")
+	}
+	if status, _ := post(t, b, "/api/plan", object{"scanId": "cached", "ids": []string{"x"}}); status == 200 {
+		t.Fatal("authorized")
+	}
+	a.settled("/api/protect", request{Action: "add"}, appdir.Config{Protect: appdir.Protection{Paths: []string{home}}})
+	if i := a.result.Items[0]; i.BlobState != "protected" || i.DeleteMode != scan.ReportOnly {
+		t.Fatal(i)
+	}
+}
+
+func TestBlobRemaining(t *testing.T) {
+	a := scanned(testenv.Home(t))
+	a.scannedAt = now()
+	old := scan.Item{Kind: scan.AgentCache, Agent: "cursor", StorageKind: "blob", ID: "id", Path: "/root/blob_storage", BlobState: "ready", Size: scan.Size{Status: "complete", Bytes: 20}}
+	a.result.Items = []scan.Item{old}
+	u := compact(t, a)
+	if u["bytes"] != float64(20) {
+		t.Fatal(u)
+	}
+	var remaining scan.Result
+	old.Size.Bytes = 11
+	remaining.Items = []scan.Item{old}
+	a.replaceCursorBlob(remaining)
+	after := compact(t, a)
+	if after["usageId"] == u["usageId"] || after["bytes"] != float64(11) || a.result.TotalBytes != 11 {
+		t.Fatal(after)
+	}
+	a.replaceCursorBlob(scan.Result{})
+	if compact(t, a)["bytes"] != float64(0) || a.result.TotalBytes != 0 {
+		t.Fatal("double debit")
+	}
+}
+
+func TestUsageCachedBaselineIsNotNewGrowth(t *testing.T) {
+	home := testenv.Home(t)
+	paths, e := appdir.Resolve()
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg, _ := paths.ReadConfig()
+	a := scanned(home)
+	a.scannedAt = now()
+	a.result.Schema = 1
+	a.result.Items = []scan.Item{{Kind: scan.AgentSession, ID: "s", Path: home + "/file", Agent: "pi", Size: scan.Size{Bytes: 5, Status: "complete"}}}
+	a.trend = trend.Record(paths, *a.result, time.Now().Add(-time.Hour), true)
+	a.save(paths, cfg)
+	_, b := newHandler(a.opts)
+	if b.trend != nil && len(b.trend.Agents) != 0 {
+		t.Fatal("invented growth", b.trend.Agents)
 	}
 }

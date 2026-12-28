@@ -76,6 +76,8 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	BlobState              string `json:"blobState,omitempty"`
+	blobProof, blobVersion string
 	Version                string `json:"version,omitempty"`
 	Unlockable             bool   `json:"unlockable,omitempty"`
 	lockPath               string
