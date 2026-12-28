@@ -126,6 +126,7 @@ func (r Result) Remember() {
 }
 
 type Result struct {
+	Meter Meter `json:"-"`
 	// Extra ignored artifacts verified for worktree removal. Never offered as
 	// separate cleanup targets or persisted in cached results.
 	WorktreeArtifacts []Item `json:"-"`

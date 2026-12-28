@@ -44,12 +44,15 @@ func init() {
 		case "gemini":
 			p.Activity = geminiActivity
 			p.Storage = []agent.Storage{
+				{Kind: "snapshot", Path: ".gemini/history", Note: "Gemini CLI 检查点"},
 				{Kind: "other", Path: ".gemini/tmp", Note: "Gemini CLI 项目临时数据，包含会话记录"},
 			}
 		case "opencode":
 			p.Activity = openCodeActivity
 			p.Private = append(p.Private, ".cache/opencode")
 			p.Storage = []agent.Storage{
+				{Kind: "other", Path: ".local/share/opencode/tool-output", Note: "OpenCode 工具输出"},
+				{Kind: "log", Path: ".local/share/opencode/log", Note: "OpenCode 日志"},
 				{Kind: "snapshot", Path: ".local/share/opencode/snapshot", Note: "OpenCode 文件快照"},
 				{Kind: "database", Path: ".local/share/opencode/opencode.db", Note: "OpenCode 本地数据库"},
 			}
@@ -59,6 +62,11 @@ func init() {
 			p.Private = append(p.Private, ".devin")
 		case "copilot":
 			p.Activity = copilotActivity
+			p.Storage = []agent.Storage{
+				{Kind: "database", Path: ".copilot/session-store.db", Note: "Copilot 会话索引"},
+				{Kind: "other", Path: ".copilot/session-state", Note: "Copilot 会话附件和其他状态"},
+				{Kind: "log", Path: ".copilot/logs", Note: "Copilot 日志"},
+			}
 		case "workbuddy":
 			p.Activity = workBuddyActivity
 			p.Private = append(p.Private, ".workbuddy-ai")

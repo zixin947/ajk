@@ -75,13 +75,6 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	p.Warnings = append([]string{}, result.Warnings...)
 	policy := safety.Policy{Home: home, Roots: result.Roots}
 
-	inspector := safety.NewInspector(ctx, policy)
-	inspector.Items = result.Items
-	p.warn(inspector.Warning)
-	p.OccupancyIncomplete = inspector.Incomplete()
-	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
-		p.warn("工作树删除时再检测占用")
-	}
 	explicit := len(ids) > 0
 	wanted := []scan.Item{}
 	for _, item := range result.Items {
@@ -95,6 +88,13 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 			wanted = append(wanted, item)
 			delete(ids, item.ID)
 		}
+	}
+	inspector := safety.NewInspector(ctx, policy)
+	inspector.Items = result.Items
+	p.warn(inspector.Warning)
+	p.OccupancyIncomplete = inspector.Incomplete()
+	if runtime.GOOS == "windows" && slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
+		p.warn("工作树删除时再检测占用")
 	}
 	reasons := inspector.InspectAll(ctx, wanted)
 	for n, item := range wanted {

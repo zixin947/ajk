@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
@@ -30,28 +31,36 @@ func RecordReader(f *os.File) (io.Reader, func(), error) {
 	}
 	return d, d.Close, nil
 }
-func recordProject(path string, r agent.Record) string {
+func recordProject(path string, r agent.Record) (string, string) {
 	if r.Cwd == nil {
-		return ""
+		return "", "unsupported"
 	}
 	f, e := os.Open(path)
 	if e != nil {
-		return ""
+		return "", "unreadable"
 	}
 	defer f.Close()
 	reader, close, e := RecordReader(f)
 	if e != nil {
-		return ""
+		return "", "unreadable"
 	}
 	defer close()
-	s := bufio.NewScanner(io.LimitReader(reader, 1<<20))
+	lr := &io.LimitedReader{R: reader, N: 1 << 20}
+	s := bufio.NewScanner(lr)
 	s.Buffer(nil, 1<<20)
-	for n := 0; n < 64 && s.Scan(); n++ {
+	n := 0
+	for ; n < 64 && s.Scan(); n++ {
 		if cwd, e := r.Cwd(s.Bytes()); e == nil && filepath.IsAbs(cwd) {
-			return filepath.Clean(cwd)
+			return filepath.Clean(cwd), ""
 		}
 	}
-	return ""
+	if lr.N == 0 || n == 64 {
+		return "", "header_limit"
+	}
+	if s.Err() != nil {
+		return "", "unreadable"
+	}
+	return "", "no_project"
 }
 func (s *scanner) records(catalog bool) {
 	home, e := filepath.EvalSymlinks(s.home)
@@ -67,11 +76,17 @@ func (s *scanner) records(catalog bool) {
 		headers := 2048
 		for _, r := range p.Records {
 			root := filepath.Join(home, r.Dir)
+			kind := AgentLog
+			if r.Cwd != nil || r.Session {
+				kind = AgentSession
+			}
+			category := (Item{Kind: kind, Agent: p.ID}).UsageKind()
 			real, e := filepath.EvalSymlinks(root)
 			if os.IsNotExist(e) {
 				continue
 			}
 			if e != nil || real != root {
+				s.result.Meter.gap(p.ID, category, root, e)
 				s.warn(fmt.Errorf("%s 日志目录不可用", p.ID))
 				continue
 			}
@@ -82,6 +97,7 @@ func (s *scanner) records(catalog bool) {
 					left--
 					if left < 0 {
 						if left == -1 {
+							s.result.Meter.limit(p.ID, category, root)
 							s.warn(fmt.Errorf("%s 记录数量超过上限", p.ID))
 						}
 						return fs.SkipAll
@@ -103,13 +119,9 @@ func (s *scanner) records(catalog bool) {
 				if e != nil || !pattern.MatchString(filepath.ToSlash(rel)) {
 					return nil
 				}
-				kind := AgentLog
-				if r.Cwd != nil || r.Session {
-					kind = AgentSession
-				}
-				cwd := ""
+				cwd, reason := "", "header_limit"
 				if !catalog || headers > 0 {
-					cwd = recordProject(path, r)
+					cwd, reason = recordProject(path, r)
 					if r.Cwd != nil {
 						headers--
 					}
@@ -119,10 +131,18 @@ func (s *scanner) records(catalog bool) {
 					name = filepath.Base(cwd)
 				}
 				item := Item{ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Path: path, Kind: kind, Agent: p.ID, DeleteMode: ReportOnly, Project: Project{Root: cwd, Name: name}}
+				if runtime.GOOS == "darwin" {
+					loc := root
+					if category == "database" {
+						loc = path
+					}
+					s.result.Meter.put(item.ID, Source{File: true, Location: loc, Reason: reason})
+				}
 				s.result.Items = append(s.result.Items, item)
 				return nil
 			})
 			if err != nil {
+				s.result.Meter.gap(p.ID, category, root, err)
 				s.warn(err)
 			}
 		}

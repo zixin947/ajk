@@ -45,6 +45,8 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	exclude              map[string]bool
+	files                int
 	personal             PersonalFiles
 	ctx                  context.Context
 	mu                   sync.Mutex
@@ -73,6 +75,8 @@ func measureLive(result *Result, done func(int, int)) {
 func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	items := result.Items
 	shared := make([]links, len(items))
+	order, mask := result.meterOrder()
+	counts := make([]int, len(items))
 	pool := crew.New()
 	var finished atomic.Int64
 	nestedRoots := map[string]int{}
@@ -97,7 +101,10 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			return
 		}
 		t := &tally{ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
-		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
+		if items[i].Kind == AgentStorage {
+			t.exclude = mask
+		}
+		t.weigh(pool, parents, nestedRoots, start, func() { counts[i] = t.files; shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int
 	for i := len(items) - 1; i >= 0; i-- {
@@ -139,13 +146,14 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	// Assign hard links in stable item order, independent of worker scheduling.
 	seen := map[key]bool{}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
-	for i := range items {
+	for _, i := range order {
 		item := &items[i]
 		for k, n := range shared[i] {
 			// Content has one global owner. Reclaimability depends on this item's scope.
 			var content, estimate int64
 			if !seen[k] {
 				seen[k] = true
+				counts[i]++
 				content = n.content
 			}
 			if n.found == n.total {
@@ -171,6 +179,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			item.DefaultSelected = false
 		}
 	}
+	result.finishMeter(counts)
 	result.Recount()
 }
 
@@ -291,7 +300,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
 	}
 	var next []func()
 	if any {
@@ -366,6 +375,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 }
 
 func (t *tally) merge(part *tally) {
+	t.files += part.files
 	t.item.Size.add(part.bytes)
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
@@ -384,6 +394,9 @@ func (t *tally) merge(part *tally) {
 // entry adds one file or folder and says whether to look inside it.
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
+	if depth > 0 && t.exclude[path] {
+		return false
+	}
 	if prefix := item.projectLogPrefix; prefix != "" && (depth == 1 || depth == 2) {
 		if !d.IsDir() || depth == 2 && !strings.HasPrefix(d.Name(), prefix) {
 			return false
@@ -436,6 +449,7 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 			f.delta = m.privateSize() - f.content
 		}
 		if k == (key{}) {
+			t.files++
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {

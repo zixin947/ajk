@@ -509,6 +509,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		})
 		s.repos = slices.DeleteFunc(s.repos, func(repo string) bool { return !sel.Repos[repo] })
 	}
+	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
+		collectStorage(s)
+	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Project.Root != items[j].Project.Root {
@@ -644,9 +647,6 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 
 	if applyOrigins != nil && sel == nil && len(roots) == 0 && ctx.Err() == nil {
 		applyOrigins(s)
-	}
-	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
-		collectStorage(s)
 	}
 	if sel != nil {
 		s.result.Items = slices.DeleteFunc(items, IsRecord)

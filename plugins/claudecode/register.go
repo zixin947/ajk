@@ -8,6 +8,8 @@ import (
 
 func init() {
 	agent.Register(agent.Plugin{Storage: []agent.Storage{
+		{Kind: "other", Path: ".claude/plugins/cache", ChildPrefix: "temp_", Note: "Claude Code 插件下载临时目录"},
+		{Kind: "blob", Path: "Library/Application Support/Claude/blob_storage", Note: "Claude 桌面版临时文件"},
 		{Kind: "session", Path: ".claude/projects", Note: "项目会话、子 Agent 记录和工具输出。会话保留天数可在 Claude Code 中用 cleanupPeriodDays 设置。"},
 		{Kind: "log", Path: ".claude/debug", Note: "Claude Code 调试日志"},
 		{Kind: "log", Path: "Library/Caches/claude-cli-nodejs", ProjectLogPrefix: "mcp-logs-", Note: "Claude Code 各项目的 MCP 日志"},
