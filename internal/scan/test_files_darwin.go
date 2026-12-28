@@ -12,6 +12,7 @@ import (
 )
 
 type testFiles struct {
+	copies     *retainedFiles
 	root, name string
 	mu         sync.Mutex
 	envs       map[string]*environmentFiles
@@ -24,7 +25,7 @@ var (
 	allureLog           = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.log$`)
 	allureReportLog     = regexp.MustCompile(`^data/attachments/([a-f0-9]{13,16}|[a-f0-9]{32})\.log$`)
 	playwrightLog       = regexp.MustCompile(`^[^/]+/attachments/[^/]+-[a-f0-9]{40}\.log$`)
-	playwrightReportLog = regexp.MustCompile(`^data/[a-f0-9]{40}\.log$`)
+	playwrightReportLog = regexp.MustCompile(`^data/[a-f0-9]{40}\.(log|webm|mp4|mov|png|jpe?g|gif|webp|wav|mp3)$`)
 )
 
 // Only fixed tool layouts are exceptions. An arbitrary user-specified
@@ -68,7 +69,7 @@ func (t *testFiles) environment(rel string) *environmentFiles {
 	root := filepath.Join(t.root, name)
 	var v *environmentFiles
 	if marker(root, "pyvenv.cfg") {
-		v = &environmentFiles{root: root, container: t.root}
+		v = &environmentFiles{root: root, container: t.root, copies: t.copies}
 	}
 	t.envs[name] = v
 	return v
@@ -79,20 +80,25 @@ func (t *testFiles) Entry(path string, d os.DirEntry, reason string) string {
 	if t.name == ".tox" || t.name == ".nox" {
 		// A bundled certificate can be accounted for by RECORD. Directory,
 		// link, recording and authentication protections remain unconditional.
-		packageFile := reason != "" && d.Type().IsRegular() && check.Entry(d.Name(), false) == "" && reason == check.Entry(d.Name(), true)
+		packageFile := !strings.EqualFold(d.Name(), ".env") && reason != "" && d.Type().IsRegular() && check.Entry(d.Name(), false) == "" && reason == check.Entry(d.Name(), true)
 		if reason == "" || packageFile {
 			if v := t.environment(rel); v != nil {
 				return v.Entry(path, d, "")
 			}
 		}
 	}
-	if reason != "" || !d.Type().IsRegular() {
+	if !d.Type().IsRegular() {
 		return reason
 	}
-	if check.DatabaseName(d.Name()) != "" {
-		reason = "测试产物含数据库或旁文件"
-	} else {
-		reason = userState(strings.ToLower(d.Name()))
+	name := strings.ToLower(d.Name())
+	if reason == "" {
+		reason = personalKind(name)
+		if reason == databaseFile {
+			reason = "测试产物含数据库或旁文件"
+		}
+		if reason == sourceCode && (t.name == "test-results" || javascript(name) && (t.name == "coverage" || t.name == "htmlcov" || t.name == "playwright-report" || t.name == "allure-report")) {
+			return ""
+		}
 	}
 	if reason != "" && t.generated(rel) {
 		return ""

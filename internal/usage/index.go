@@ -104,14 +104,15 @@ type window struct {
 	files    map[string][]*File
 }
 type Index struct {
-	Summary    Summary
-	scanID     string
-	asOf       time.Time
-	locations  map[string][]Location
-	windows    map[string]*window
-	shared     Total
-	databases  []*File
-	projectIDs map[string]string
+	Summary       Summary
+	scanID        string
+	asOf          time.Time
+	locations     map[string][]Location
+	windows       map[string]*window
+	shared        Total
+	databases     []*File
+	projectIDs    map[string]string
+	revealFolders map[string]string
 }
 
 func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
@@ -128,11 +129,17 @@ func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 		x.windows[name] = w
 	}
 	roots := map[string]bool{}
+	type folder struct{ agent, path string }
+	parents := map[folder]*scan.Item{}
+	x.revealFolders = map[string]string{}
 	for _, p := range r.Meter.Projects {
 		roots[p] = true
 	}
 	for j := range r.Items {
 		i := &r.Items[j]
+		if i.Kind == scan.AgentStorage && !r.Meter.Sources[i.ID].File {
+			parents[folder{i.Agent, i.Path}] = i
+		}
 		if i.Kind == scan.Worktree || i.Kind == scan.Dependency || i.Kind.BuildLike() {
 			roots[i.Project.Root] = true
 		}
@@ -213,11 +220,28 @@ func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 	}
 	slices.SortFunc(x.Summary.Issues, func(a, b Issue) int { return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Code, b.Code)) })
 	for k, l := range rows {
+		parent := parents[folder{k.agent, k.path}]
+		if k.kind == "other" && l.Files == 0 && l.Bytes == 0 && l.Status == "complete" {
+			sessions := rows[key{k.agent, "session", k.path}]
+			if sessions != nil && sessions.Status == "complete" || sessions == nil && parent != nil && parent.StorageKind == "session" {
+				continue
+			}
+		}
+		if links && k.kind == "session" && l.Files > 0 && l.RevealID == nil && filepath.IsAbs(k.path) {
+			// Reuse only the directory ID, never the ID of a file within it.
+			// Sources without a separate directory item get a snapshot-local ID.
+			id := rand.Text()
+			if parent != nil && parent.ID != "" {
+				id = parent.ID
+			}
+			l.RevealID = &id
+			x.revealFolders[id] = k.path
+		}
 		x.locations[k.agent] = append(x.locations[k.agent], *l)
 	}
 	x.summarize()
 	x.shared.finish()
-	sortFiles(x.databases)
+	sortFiles(x.databases, false)
 	for _, w := range x.windows {
 		w.finish(x.projectIDs)
 	}
@@ -278,8 +302,11 @@ func (x *Index) addSession(root string, f *File, v Total) {
 	}
 }
 
-func sortFiles(files []*File) {
+func sortFiles(files []*File, bySize bool) {
 	slices.SortFunc(files, func(a, b *File) int {
+		if bySize && a.Bytes != b.Bytes {
+			return cmp.Compare(b.Bytes, a.Bytes)
+		}
 		if a.ModifiedAt == nil && b.ModifiedAt != nil {
 			return 1
 		}
@@ -298,8 +325,8 @@ func sortFiles(files []*File) {
 func (w *window) finish(ids map[string]string) {
 	w.summary.finish()
 	w.unknown.finish()
-	for _, files := range w.files {
-		sortFiles(files)
+	for group, files := range w.files {
+		sortFiles(files, group != "unassigned")
 	}
 	counts := map[string]int{}
 	for _, f := range w.files["unassigned"] {
@@ -314,9 +341,12 @@ func (w *window) finish(ids map[string]string) {
 		if len(files) == 0 {
 			continue
 		}
-		p := Project{Root: root, Name: filepath.Base(root), ID: id, LastModifiedAt: files[0].ModifiedAt}
+		p := Project{Root: root, Name: filepath.Base(root), ID: id}
 		for _, f := range files {
 			p.add(Total{f.Size, 1})
+			if f.ModifiedAt != nil && (p.LastModifiedAt == nil || f.ModifiedAt.After(*p.LastModifiedAt)) {
+				p.LastModifiedAt = f.ModifiedAt
+			}
 			if !slices.Contains(p.Agents, f.Agent) {
 				p.Agents = append(p.Agents, f.Agent)
 			}
@@ -326,3 +356,7 @@ func (w *window) finish(ids map[string]string) {
 	}
 	slices.SortFunc(w.projects, func(a, b Project) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Root, b.Root)) })
 }
+
+// RevealFolder serves only the current usage snapshot. The ID cannot be
+// consumed by plan construction or deletion.
+func (x *Index) RevealFolder(id string) string { return x.revealFolders[id] }

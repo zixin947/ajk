@@ -1,3 +1,5 @@
+//go:build !darwin
+
 package t3
 
 import (
@@ -10,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Query project metadata only. Immutable mode avoids journal and lock writes.
@@ -54,3 +57,5 @@ func projects(ctx context.Context, home string) ([]string, error) {
 	}
 	return paths, nil
 }
+
+var projectActivity func(context.Context, string) (map[string]time.Time, error)

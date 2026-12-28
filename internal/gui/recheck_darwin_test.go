@@ -45,6 +45,7 @@ func cachedV(t *testing.T) (*api, string, object) {
 		mustV(t, os.MkdirAll(filepath.Dir(p), 0700))
 		mustV(t, os.WriteFile(p, []byte("{}"), 0600))
 	}
+	mustV(t, os.WriteFile(filepath.Join(d, "node_modules/a/package.json"), []byte(`{"name":"a","version":"1"}`), 0600))
 	mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
 		if e != nil {
 			return e
@@ -397,6 +398,7 @@ func TestLooseReview(t *testing.T) {
 			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/pkg/index.js", "api/main.py"} {
 				put(filepath.Join(d, n), "{}")
 			}
+			put(filepath.Join(d, "web/node_modules/pkg/package.json"), `{"name":"pkg","version":"1"}`)
 			old := time.Now().Add(-720 * time.Hour)
 			mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
 				if e != nil {

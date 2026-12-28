@@ -36,6 +36,9 @@ func TestReviewedNodeFiles(t *testing.T) {
 		t.Run(tc.path, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "node_modules")
 			for _, name := range []string{"demo", "bad"} {
+				if name == "bad" && !strings.HasPrefix(tc.path, "bad/") {
+					continue
+				}
 				write(t, filepath.Join(root, name, "package.json"), `{"name":"demo","version":"1.0"}`)
 			}
 			write(t, filepath.Join(root, tc.path), "sample")

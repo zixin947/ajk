@@ -143,7 +143,7 @@ Dependencies, build output, test output, old agent versions and caches, Cargo ca
 - **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
-AJK recognises common file names and may miss sensitive files. In build folders it checks all levels for keys and `.env` files, but only the top level for databases and their sidecars. SwiftPM’s own `.build/build.db` and its sidecars are exempt. In dependency folders both checks cover only regular files at the top level. They skip packages and other subfolders. Review the list and keep important files outside these folders.
+On macOS, AJK checks dependencies, builds and test outputs at every depth. It keeps the whole folder when it finds unaccounted databases, sign-in data, keys, recordings, photos, documents or scripts, unless an identical copy will remain in the project. Replaced tool files, archive contents and ordinary scripts in Playwright’s default output folder can still go unnoticed. Other systems check only the top level for sensitive dependency files and build databases. Review the list and keep important files outside output folders.
 
 ## Questions
 

@@ -8,10 +8,9 @@ import (
 )
 
 func TestBuildDatabase(t *testing.T) {
-	h := sandbox(t)
 	for _, dir := range []string{".next", ".turbo", "dist", "build", "target", ".gradle", ".dart_tool", "__pycache__", "storybook-static", ".svelte-kit", ".nuxt", ".output", ".parcel-cache", ".angular/cache", "out", "bin", "obj", "cmake-build-debug", ".build", "..build.ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA"} {
 		t.Run(dir, func(t *testing.T) {
-			root := filepath.Join(h, dir)
+			root := filepath.Join(sandbox(t), dir)
 			mkdir(t, filepath.Join(root, "inner"))
 			write(t, filepath.Join(root, "inner", "asset.db"), "data")
 			if e := os.Symlink(filepath.Join(root, "inner", "asset.db"), filepath.Join(root, "alias.sqlite")); e != nil && os.PathSeparator != '\\' {
@@ -24,6 +23,10 @@ func TestBuildDatabase(t *testing.T) {
 				if i := r.Items[0]; (i.Protected != "") != want || want && i.DefaultSelected {
 					t.Fatalf("%s: %+v", dir, i)
 				}
+			}
+			check(runtime.GOOS == "darwin")
+			if e := os.Remove(filepath.Join(root, "inner", "asset.db")); e != nil {
+				t.Fatal(e)
 			}
 			check(false)
 			for _, name := range []string{"store.sqlite", "user.DB", "a.SQLite3-Wal", "a.db3-shm", "test.DB-journal", "inner/.env", "inner/private.key"} {

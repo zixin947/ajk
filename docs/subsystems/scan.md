@@ -77,7 +77,7 @@ Windows 启动 git 较慢。从目录向上到盘符，按给定路径和解析�
 | [.NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build) | bin、obj 同级有项目文件。bin 要求 Debug 或 Release 下框架目录有 deps.json，且逐文件核对编译清单，obj 要求 project.assets.json |
 | [SwiftPM](https://docs.swift.org/main/documentation/packagemanagerdocs/usingbuildconfigurations/) | .build 同级有 Package.swift，内部有 build.db 或 workspace-state.json |
 
-coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置和永久删除规则。macOS 会额外保护各层数据库和旁文件，详见[夹带文件保护](safety.md#macos-夹带文件保护)。
+coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置和永久删除规则。macOS 会在依赖、构建与测试产物各层核对包清单、工具生成位置和可能保留的同内容文件，保护来源不明的数据库、凭据、影音文档与脚本，详见[夹带文件保护](safety.md#macos-夹带文件保护)。
 
 ## 自行放入的文件
 

@@ -278,7 +278,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
-		if checkRoot && filepath.Dir(path) == item.Path {
+		if checkRoot && personal == nil && filepath.Dir(path) == item.Path {
 			if reason := item.RootFileReason(d); reason != "" {
 				return errors.New(reason)
 			}
