@@ -17,7 +17,7 @@ func TestEvidenceChoice(t *testing.T) {
 	for _, mode := range []string{"none", "symlink", "large", "unreadable", "changed"} {
 		t.Run(mode, func(t *testing.T) {
 			f := setupClean(t)
-			target := f.add("node_modules", "file", true)
+			target := f.add("node_modules", ".package-lock.json", true)
 			manifest := filepath.Join(f.root, "package.json")
 			lock := filepath.Join(f.root, "package-lock.json")
 			switch mode {

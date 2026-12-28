@@ -76,7 +76,7 @@ func (f fixture) exists(path string, want bool) {
 func TestCleanSafe(t *testing.T) {
 	f := setupClean(t)
 	old := f.add(".turbo", "app", true)
-	recent := f.add("node_modules", "app", false)
+	recent := f.add("node_modules", ".package-lock.json", false)
 	key := f.add("build", ".env", true)
 	kept := f.add(".next", "app", true)
 	var buf bytes.Buffer
@@ -262,7 +262,7 @@ func TestDependencyPackageFixtures(t *testing.T) {
 	for _, file := range []string{
 		".package-lock.json", "npm-pkg/package.json", "npm-pkg/test/private.key",
 		".modules.yaml", ".pnpm/example@1.0.0/node_modules/example/package.json", ".pnpm/example@1.0.0/node_modules/example/test.sqlite",
-		".yarn-integrity", ".yarn-state.yml", "@scope/pkg/package.json", "@scope/pkg/fixtures/.env",
+		".yarn-integrity", ".yarn-state.yml", "@scope/pkg/package.json", "@scope/pkg/fixtures/.env.example",
 	} {
 		path := filepath.Join(dir, file)
 		mustClean(t, os.MkdirAll(filepath.Dir(path), 0700))

@@ -526,6 +526,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.repos)
 	groups := make([][]Branch, len(s.repos))
 	gitItems := make(map[int]*Item)
+	ignored := make(map[int]map[string]Item)
 	jobs := crew.New()
 	for n, r := range s.repos {
 		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
@@ -533,7 +534,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	for n, v := range items {
 		if v.Kind == Worktree && v.WorkspaceState == "" {
 			gitItems[n] = &v
-			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
+			found := map[string]Item{}
+			ignored[n] = found
+			jobs.Add(func() { v.Protected = checkWorktree(ctx, home, &v, found) })
 		}
 	}
 	// Read supplemental activity alongside existing Git and size jobs, but
@@ -591,6 +594,19 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if restrict != nil {
 		restrict()
 	}
+	if len(ignored) > 0 {
+		measured := make(map[string]Item, len(items))
+		for _, child := range items {
+			if child.Kind == Dependency || child.Kind.BuildLike() {
+				measured[child.Path] = child
+			}
+		}
+		for n, roots := range ignored {
+			if reason := checkIgnoredContents(ctx, roots, measured, &s.result); reason != "" && gitItems[n].Protected == "" {
+				gitItems[n].Protected = reason
+			}
+		}
+	}
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -616,7 +632,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				item.DefaultSelected = false
 			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
-			if v.Protected != "" {
+			if v.Protected != "" && !strings.Contains(item.Protected, v.Protected) {
 				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")
 			}
 		}

@@ -3,6 +3,7 @@ package scan
 import (
 	"context"
 	"os"
+	"strings"
 )
 
 // PersonalFiles is scoped to one fresh traversal. Entry may run concurrently;
@@ -27,6 +28,9 @@ func (i Item) PersonalFiles() PersonalFiles {
 func (i *Item) ContentReason(path string, d os.DirEntry, personal PersonalFiles) string {
 	reason := i.EntryReasonAt(path, d.Name())
 	if personal != nil && path != i.Path {
+		if strings.EqualFold(d.Name(), ".env") {
+			return "密钥或环境文件"
+		}
 		return personal.Entry(path, d, reason)
 	}
 	return reason

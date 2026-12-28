@@ -15,10 +15,8 @@ const unknownSource = "可编辑安装的源码在清理目录内或位置未知
 // changes only the outer directory, never the names recorded by Poetry.
 func (v *environmentFiles) originalOuter() string {
 	outer := v.outer()
-	name := filepath.Base(outer)
-	for staged(name) {
-		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
-	}
+	i := Item{Path: outer}
+	name, _ := i.contentIdentity()
 	return filepath.Join(filepath.Dir(outer), name)
 }
 
@@ -42,6 +40,26 @@ func (v *environmentFiles) outside(source string) bool {
 	st, err := os.Stat(real)
 	if err != nil || !st.IsDir() {
 		return false
+	}
+	// Names can differ even after EvalSymlinks (APFS normalization and
+	// the macOS Data volume). Compare the entire ancestor chain by identity.
+	target, err := os.Stat(v.outer())
+	if err != nil || !target.IsDir() {
+		return false
+	}
+	for path := real; ; {
+		if os.SameFile(st, target) {
+			return false
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			break
+		}
+		path = parent
+		st, err = os.Stat(path)
+		if err != nil {
+			return false
+		}
 	}
 	for _, root := range []string{v.outer(), v.originalOuter()} {
 		outer := strings.ToLower(root)

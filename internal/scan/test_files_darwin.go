@@ -19,9 +19,10 @@ type testFiles struct {
 
 var (
 	mypyDB              = regexp.MustCompile(`^[0-9]+\.[0-9]+/cache(\.[0-9]+)?\.db(-wal|-shm|-journal)?$`)
+	tox3Log             = regexp.MustCompile(`^([A-Za-z0-9_.-]+)/log/([A-Za-z0-9_.-]+)-[0-9]+\.log$`)
 	toxLog              = regexp.MustCompile(`^[^/]+/log/[0-9]+-[A-Za-z0-9_.-]+(\[[0-9]+\])?\.log$`)
 	allureLog           = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.log$`)
-	allureReportLog     = regexp.MustCompile(`^data/attachments/[a-f0-9]{32}\.log$`)
+	allureReportLog     = regexp.MustCompile(`^data/attachments/([a-f0-9]{13,16}|[a-f0-9]{32})\.log$`)
 	playwrightLog       = regexp.MustCompile(`^[^/]+/attachments/[^/]+-[a-f0-9]{40}\.log$`)
 	playwrightReportLog = regexp.MustCompile(`^data/[a-f0-9]{40}\.log$`)
 )
@@ -33,7 +34,8 @@ func (t *testFiles) generated(rel string) bool {
 	case ".mypy_cache":
 		return mypyDB.MatchString(rel)
 	case ".tox":
-		return toxLog.MatchString(rel)
+		m := tox3Log.FindStringSubmatch(rel)
+		return toxLog.MatchString(rel) || m != nil && m[1] == m[2]
 	case "allure-results":
 		return allureLog.MatchString(rel)
 	case "allure-report":

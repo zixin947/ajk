@@ -14,7 +14,7 @@ func TestEditableSource(t *testing.T) {
 		mode  string
 		block bool
 	}{
-		{"uv", false}, {"poetry", false}, {"pip", false}, {"finder", false}, {"finder-cache", false}, {"finder-unowned", true}, {"finder-mismatch", true}, {"finder-orphan", true}, {"staged-poetry", false}, {"outside-sibling", false},
+		{"uv", false}, {"poetry", false}, {"pip", false}, {"finder", false}, {"finder-cache", false}, {"finder-unowned", false}, {"finder-foreign-cache", true}, {"finder-mismatch", true}, {"finder-orphan", true}, {"staged-poetry", false}, {"outside-sibling", false},
 		{"internal", true}, {"same", true}, {"missing", true}, {"empty", true}, {"remote", true}, {"relative-url", true},
 		{"alias-in", true}, {"encoded-in", true}, {"unlisted", true}, {"missing-record", true}, {"added-script", true},
 		{"conflict", true}, {"unknown-hook", true}, {"other-dist", true}, {"poetry-absolute-in", true},
@@ -121,7 +121,7 @@ func TestEditableSource(t *testing.T) {
 					write(t, filepath.Join(dir, "bin/mine.py"), "keep")
 				case "unknown-hook":
 					content = "import unknown"
-				case "finder", "finder-cache", "finder-unowned", "finder-mismatch", "finder-orphan":
+				case "finder", "finder-cache", "finder-unowned", "finder-foreign-cache", "finder-mismatch", "finder-orphan":
 					content = "import __editable___demo_1_finder; __editable___demo_1_finder.install()"
 					write(t, filepath.Join(site, "__editable___demo_1_finder.py"), "finder")
 					if tc.mode != "finder-orphan" {
@@ -129,11 +129,11 @@ func TestEditableSource(t *testing.T) {
 					}
 					if strings.HasPrefix(tc.mode, "finder-") {
 						cache := "__pycache__/__editable___demo_1_finder.cpython-314.pyc"
-						if tc.mode == "finder-mismatch" {
+						if tc.mode == "finder-mismatch" || tc.mode == "finder-foreign-cache" {
 							cache = strings.Replace(cache, "demo_1", "demo_2", 1)
 						}
 						write(t, filepath.Join(site, cache), "cache")
-						if tc.mode != "finder-unowned" {
+						if tc.mode != "finder-unowned" && tc.mode != "finder-foreign-cache" {
 							record += cache + ",,\n"
 						}
 					}

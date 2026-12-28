@@ -3,6 +3,7 @@ package safety
 import (
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ func TestLatePersonalFiles(t *testing.T) {
 	for _, tc := range []struct{ name, file, reason string }{
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
 		{"node_modules", "settings.json", "设置"},
+		{"coverage", "sub/merge.py", "源码"},
 		{".tox", "py312/lib/mine.sqlite", "清单"},
 		{".nox", "unit/bin/mine.py", "清单"},
 		{".mypy_cache", "3.12/local.db", "数据库"},
@@ -59,6 +61,10 @@ func TestLatePersonalFiles(t *testing.T) {
 					changed = `{"access_token":"sample"}`
 				}
 				switch tc.name {
+				case "coverage":
+					must(t, exec.Command("git", "init", "-q", project).Run())
+					put(filepath.Join(project, ".gitignore"), "coverage/\n")
+					put(filepath.Join(target, "lcov.info"), "test")
 				case ".tox":
 					put(filepath.Join(project, "tox.ini"), "[tox]")
 					put(filepath.Join(target, "py312/pyvenv.cfg"), "virtualenv = 20")
