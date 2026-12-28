@@ -17,7 +17,7 @@ import (
 
 func snapshotFormat() int {
 	if runtime.GOOS == "darwin" {
-		return 3
+		return 4
 	}
 	return 2
 }

@@ -37,6 +37,9 @@ func init() {
 		p := agent.Plugin{ID: id, Private: []string{dir}, Records: records, DiscoverRecords: true}
 		if db != nil {
 			p.ProjectRoots, p.Activity = db.Projects, db.Activity
+			for _, file := range db.Paths {
+				p.Storage = append(p.Storage, agent.Storage{Kind: "database", Path: file, Note: "Agent 项目数据库"})
+			}
 		}
 		switch id {
 		case "gemini":
@@ -53,6 +56,7 @@ func init() {
 				{Kind: "log", Path: ".local/share/opencode/log", Note: "OpenCode 日志"},
 				{Kind: "snapshot", Path: ".local/share/opencode/snapshot", Note: "OpenCode 文件快照"},
 				{Kind: "database", Path: ".local/share/opencode/opencode.db", Note: "OpenCode 本地数据库"},
+				{Kind: "database", Path: ".local/share/opencode/opencode-next.db", Note: "OpenCode 本地数据库"},
 			}
 		case "orca":
 			p.HomeRelative = "orca/workspaces"
@@ -91,7 +95,7 @@ func init() {
 	add("cline", ".cline", nil, sessions(".cline/data/sessions", `^[^/]+/[^/]+\.json$`))
 	add("omp", ".omp", nil, sessions(".omp/agent/sessions", lines))
 	add("zcode", ".zcode", database("directory", "time_updated", "session", ".zcode/cli/db/db.sqlite"), bytesOnly(".zcode/cli/db", `^db\.sqlite$`))
-	add("workbuddy", ".workbuddy", nil, sessions(".workbuddy/projects", `^.+\.jsonl$`), sessions(".workbuddy-ai/projects", `^.+\.jsonl$`))
+	add("workbuddy", ".workbuddy", nil, sessions(".workbuddy/projects", `^([^/]+/)*[^/]+\.jsonl$`), sessions(".workbuddy-ai/projects", `^([^/]+/)*[^/]+\.jsonl$`))
 	add("minimax", ".minimax", database("workspace_dir", "updated_at_ms", "local_runtime_sessions", ".minimax/v2/sqlite/runtime-state.sqlite"), bytesOnly(".minimax/v2/sessions", `^.*/messages\.jsonl$`))
 	add("stepcode", ".stepcode", nil, sessions(".stepcode/agent/sessions", lines))
 	add("catpaw", ".sankuai/CatPawAI", database("workspace_id", "update_time", "t_conversations", ".sankuai/CatPawAI/sqliteDB/globalCache.sqlite"), bytesOnly(".sankuai/CatPawAI/sqliteDB", `^globalCache\.sqlite$`))

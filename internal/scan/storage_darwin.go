@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 func init() {
@@ -29,6 +30,9 @@ func init() {
 					return
 				}
 				s.storage(home, p.ID, loc)
+				if p.ID == "cursor" && loc.Kind == "blob" {
+					s.interruptedBlobs(home, loc)
+				}
 			}
 		}
 	}
@@ -53,7 +57,7 @@ func (s *scanner) storage(home, id string, loc agent.Storage) {
 	}
 	gap := func(p string, e error) { s.result.Meter.gap(id, loc.Kind, p, e) }
 	base := filepath.Dir(path)
-	children := loc.ChildFile != "" || loc.ChildPrefix != ""
+	children := loc.ChildFile != "" || loc.ChildPrefix != "" || loc.SQLiteDir
 	if children {
 		base = path
 	}
@@ -63,6 +67,10 @@ func (s *scanner) storage(home, id string, loc agent.Storage) {
 		dir = filepath.Join(dir, name)
 		st, e := os.Lstat(dir)
 		if os.IsNotExist(e) {
+			return
+		}
+		if e == nil && st.Mode()&os.ModeSymlink != 0 {
+			s.result.Meter.link(id, loc.Kind, path)
 			return
 		}
 		if e != nil || !st.IsDir() {
@@ -80,6 +88,10 @@ func (s *scanner) storage(home, id string, loc agent.Storage) {
 			file := path + suffix
 			st, e := os.Lstat(file)
 			if os.IsNotExist(e) {
+				continue
+			}
+			if e == nil && st.Mode()&os.ModeSymlink != 0 {
+				s.result.Meter.link(id, loc.Kind, file)
 				continue
 			}
 			if e != nil || (db || loc.PlainFile) && !st.Mode().IsRegular() || !(db || loc.PlainFile) && !st.IsDir() {
@@ -103,6 +115,7 @@ func (s *scanner) storage(home, id string, loc agent.Storage) {
 	if e != nil {
 		gap(path, e)
 	}
+	seen := map[string]bool{}
 	for n, d := range entries {
 		if s.ctx.Err() != nil {
 			return
@@ -111,16 +124,48 @@ func (s *scanner) storage(home, id string, loc agent.Storage) {
 			s.result.Meter.limit(id, loc.Kind, path)
 			return
 		}
+		if loc.SQLiteDir {
+			base := check.DatabaseName(d.Name())
+			if base != "" && !seen[base] {
+				seen[base] = true
+				add(filepath.Join(path, base))
+			}
+			continue
+		}
 		if !strings.HasPrefix(d.Name(), loc.ChildPrefix) {
 			continue
 		}
 		sub := filepath.Join(path, d.Name())
 		if d.Type()&os.ModeSymlink != 0 {
-			gap(sub, nil)
+			s.result.Meter.link(id, loc.Kind, sub)
 			continue
 		}
 		if d.IsDir() {
 			add(filepath.Join(sub, loc.ChildFile))
 		}
+	}
+}
+
+// Interrupted Cursor deletions are visible alongside the live cache. Their
+// storage IDs never become agent-cleanup IDs, even during a partial refresh.
+func (s *scanner) interruptedBlobs(home string, loc agent.Storage) {
+	base := filepath.Dir(loc.Path)
+	parent := filepath.Join(home, base)
+	if !realDir(parent) {
+		return
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		s.result.Meter.gap("cursor", "blob", parent, err)
+		return
+	}
+	for _, d := range entries {
+		if s.ctx.Err() != nil {
+			return
+		}
+		if !strings.HasPrefix(d.Name(), ".blob_storage.ajk-deleting-") || !staged(d.Name()) {
+			continue
+		}
+		s.storage(home, "cursor", agent.Storage{Kind: "blob", Path: filepath.Join(base, d.Name()), Note: "上次没有清完的 Cursor 临时文件，仅显示占用"})
 	}
 }

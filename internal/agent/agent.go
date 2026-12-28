@@ -20,6 +20,8 @@ type Record struct {
 }
 type Storage struct {
 	Kind, Path, Note string
+	// SQLiteDir matches databases and their sidecars in this directory only.
+	SQLiteDir bool
 	// PlainFile disables directory traversal and SQLite sidecars. ChildPrefix
 	// and ChildFile select real directories exactly one level below Path.
 	PlainFile              bool

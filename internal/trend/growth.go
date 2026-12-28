@@ -31,6 +31,7 @@ type usage struct {
 	Bytes      int64
 	Kinds      map[string]int64
 	Incomplete bool
+	Excluded   []string `json:",omitempty"`
 }
 type observation struct {
 	At     time.Time
@@ -75,12 +76,28 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 		if a.Kinds == nil {
 			a.Kinds = map[string]int64{}
 		}
+		if item.Code == "symlink" {
+			// A persistent exclusion permits comparison, a change of scope does
+			// not. Keep no session directory names in the growth history.
+			key := fmt.Sprintf("%x", sha256.Sum256([]byte(item.Kind+"\x00"+item.Location)))
+			a.Excluded = append(a.Excluded, key)
+			row.Agents[item.Agent] = a
+			continue
+		}
 		if item.Status != "complete" {
 			a.Incomplete = true
 		}
 		a.Bytes += item.Bytes
 		a.Kinds[item.Kind] += item.Bytes
 		row.Agents[item.Agent] = a
+	}
+	for id, a := range row.Agents {
+		slices.Sort(a.Excluded)
+		a.Excluded = slices.Compact(a.Excluded)
+		if len(a.Kinds) == 0 {
+			a.Incomplete = true
+		}
+		row.Agents[id] = a
 	}
 	file := filepath.Join(p.State, "agent-usage.json")
 	if len(row.Agents) == 0 {
@@ -92,7 +109,7 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 	if err != nil {
 		return nil
 	}
-	key, _ := json.Marshal([]any{2, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
+	key, _ := json.Marshal([]any{3, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
 	scope := fmt.Sprintf("%x", sha256.Sum256(key))
 	if save {
 		release, e := clean.UsageLock(p)
@@ -122,7 +139,7 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 		for j := len(rows) - 1; j >= 0; j-- {
 			prev, ok := rows[j].Agents[id]
 			dt := now.Sub(rows[j].At)
-			if !ok || prev.Incomplete || dt <= 0 || dt > 24*time.Hour && chosen.Agent != "" {
+			if !ok || prev.Incomplete || !slices.Equal(prev.Excluded, current.Excluded) || dt <= 0 || dt > 24*time.Hour && chosen.Agent != "" {
 				break
 			}
 			delta := current.Bytes - prev.Bytes

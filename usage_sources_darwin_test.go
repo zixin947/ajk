@@ -85,7 +85,7 @@ func TestMeterGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := scan.Run(home, appdir.Config{}, nil)
-	if len(r.Meter.Gaps) != 1 || r.Meter.Gaps[0].Code != "unsafe" || r.TotalBytes != 0 {
+	if len(r.Meter.Gaps) != 1 || r.Meter.Gaps[0].Code != "symlink" || r.TotalBytes != 0 {
 		t.Fatal(r.Meter)
 	}
 }

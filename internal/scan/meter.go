@@ -44,6 +44,9 @@ func (m *Meter) gap(agent, kind, path string, e error) {
 	}
 	m.Gaps = append(m.Gaps, Gap{agent, kind, path, code})
 }
+func (m *Meter) link(agent, kind, path string) {
+	m.Gaps = append(m.Gaps, Gap{agent, kind, path, "symlink"})
+}
 func (m *Meter) limit(agent, kind, path string) {
 	m.Gaps = append(m.Gaps, Gap{agent, kind, path, "limit"})
 }
@@ -54,7 +57,7 @@ func (i Item) UsageKind() string {
 		// These catalog entries describe one multi-project database, not
 		// individual sessions like Cursor's per-chat store.db.
 		switch i.Agent {
-		case "opencode", "devin", "hermes", "zcode":
+		case "opencode", "devin", "hermes", "zcode", "catpaw":
 			return "database"
 		}
 		return "session"

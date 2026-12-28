@@ -1,10 +1,14 @@
 package trend
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -107,5 +111,51 @@ func TestAllAgentObservations(t *testing.T) {
 		if a := run(2, v[0], v[1]); len(a) != 1 || a[0].Agent != "cursor" {
 			t.Fatal(a)
 		}
+	}
+}
+func TestLinkAndFailureBoundaries(t *testing.T) {
+	h := testenv.Home(t)
+	p := appdir.Paths{State: h, Config: h}
+	now := time.Now()
+	sample := func(gap, location string, n int64, show bool) {
+		t.Helper()
+		r := scan.Result{Items: []scan.Item{{Kind: scan.AgentStorage, Agent: "codex", StorageKind: "database", Size: scan.Size{Bytes: n << 30, Status: "complete"}}}}
+		if gap != "" {
+			r.Meter.Gaps = []scan.Gap{{Agent: "codex", Kind: "session", Path: location, Code: gap}}
+		}
+		now = now.Add(time.Hour)
+		got := agentChanges(p, r, now, true)
+		if (len(got) > 0) != show || show && !got[0].Spike {
+			t.Errorf("step %d: %+v", n, got)
+		}
+	}
+	sample("symlink", "a", 1, false)
+	sample("symlink", "a", 7, true)
+	sample("symlink", "b", 13, false)
+	sample("symlink", "b", 19, true)
+	sample("denied", "b", 25, false)
+	sample("", "", 31, false)
+	sample("", "", 37, true)
+	sample("unsafe", "x", 43, false)
+	sample("", "", 49, false)
+}
+
+func TestMeterScopeMigration(t *testing.T) {
+	h := testenv.Home(t)
+	p := appdir.Paths{State: h, Config: h}
+	c, e := p.ReadConfig()
+	if e != nil {
+		t.Fatal(e)
+	}
+	at := time.Now()
+	key, _ := json.Marshal([]any{2, AppVersion, c.Roots, c.Preferences.Agents, c.Preferences.PersonalFolders})
+	old := agentSeries{Scope: fmt.Sprintf("%x", sha256.Sum256(key)), Rows: []observation{{At: at, Agents: map[string]usage{"workbuddy": {Bytes: 1}}}}}
+	b, _ := json.Marshal(old)
+	if e := os.WriteFile(filepath.Join(h, "agent-usage.json"), b, 0600); e != nil {
+		t.Fatal(e)
+	}
+	r := scan.Result{Items: []scan.Item{{Kind: scan.AgentStorage, Agent: "workbuddy", StorageKind: "session", Size: scan.Size{Bytes: 8 << 30, Status: "complete"}}}}
+	if len(agentChanges(p, r, at.Add(time.Hour), true)) != 0 {
+		t.Fatal("reused incompatible baseline")
 	}
 }
