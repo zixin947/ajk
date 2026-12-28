@@ -43,6 +43,8 @@ export const reportOnly = (item) => item.deleteMode === "report-only" || item.ki
 export const blob = (item) => item.storageKind === "blob";
 export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
 export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item);
+// What could go if only its app were quit, where nothing else can.
+export const waiting = (items) => (items.some(selectable) ? [] : items.filter((i) => blob(i) && i.blobState === "running" && takes(i) > 0));
 
 // Caches AJK deletes by itself. The others are cleared by their own tool.
 export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";

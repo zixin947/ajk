@@ -7,6 +7,7 @@ const zh = {
   "sum.found": "共找到 {size}", "sum.scanned": "{ago}扫描",
   "disk.left": "磁盘剩余 {size}", "disk.free": "剩余", "disk.drive": "{name} 剩余从 {a} 到 {b}", "disk.total": "共 {total}", "disk.change": "磁盘剩余从 {a} 到 {b}", "disk.note": "共 {total}。访达显示的会多一些，因为它把系统随时能腾出的部分也算进去了。",
   "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到 Agent 留下的垃圾。",
+  "sum.quit": "暂时没有能清理的东西", "sum.quitWhy": "退出 {app} 再重新扫描，可以清掉 {size} 临时文件。",
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。", "sum.byHand": "找到的是缓存这类东西，清不清由你定，需要的话可以在下面手动勾选。",
   "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.records": "正在读取 Agent 的记录，{done} / {total}", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
@@ -42,7 +43,7 @@ const zh = {
   "list.selectGroup": "选择 {name} 的全部项", "list.selectItem": "选择 {name}",
   "list.included": "随工作区一起删除", "list.estimate": "共 {content}，其余与别处共用，删了不腾空间", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
   "made.install": "{agent} 安装的", "made.build": "{agent} 构建的", "made.test": "{agent} 测试时留下的", "made.venv": "{agent} 建的", "made.proof": "它出现的时候，{agent} 正在这个项目里运行对应的命令（{when}）", "made.place": "它在 {agent} 的临时工作区里", "made.unsure": "来源未知",
-  "list.noRecord": "没有 Agent 来过的记录，所以没有替你勾选",
+  "list.noRecord": "没有找到 Agent 的使用记录，所以没有替你勾选",
   "find.title": "没找到你的项目？", "find.sub": "把它所在的文件夹加进来，AJK 就会去看。", "find.personal": "最近打开过的文件夹里，有 {n} 个在桌面、文稿或下载里，AJK 默认不看那里。", "find.add": "添加文件夹…", "find.look": "也看看这些地方", "find.added": "已添加，正在扫描",
   "list.active": "还在开发", "list.activeWhy": "这个项目最近 7 天有改动，清理后要马上重新安装或构建", "list.restore": "恢复用 {cmd}", "list.restoreIn": "恢复用 {cmd}，在 {dir} 里运行", "list.noRestore": "没有依赖清单，删了可能装不回一样的", "list.merged": "已合并到 {into}",
   "branch.title": "Agent 留下的旧分支", "branch.sub": "{n} 个，其中 {m} 个已经合并", "branch.subNone": "{n} 个，都还没合并，仅供查看", "branch.unmerged": "还没合并，仅供查看", "branch.unknown": "看不出是否合并，仅供查看", "branch.all": "选择全部已合并的分支", "branch.picked": "{n} 个分支",
@@ -55,7 +56,7 @@ const zh = {
   "stop.failed": "{names} 停不下来", "stop.failedSub": "重启电脑后再试一次。", "stop.taken": "停止后，又有程序占用了它，可能是自动重启的。", "stop.changed": "占用它的程序刚刚有变化，请再看一遍。",
   "stop.yours": "这个要你自己关", "stop.again": "再看一次", "stop.unknown": "看不出是哪个程序", "stop.unknownSub": "这个文件夹还在被使用，但系统没有说是谁。过一会儿再看一次，或者重启电脑。", "stop.kept": "没有程序占用了，但它还不能清理", "stop.done": "已选中，可以清理了，约 {size}", "stop.doneLater": "已选中，可以清理了",
   "stop.why.system": "这是系统程序，通常过一会儿就会用完。", "stop.why.self": "AJK 自己正在用它。", "stop.why.terminal": "有个终端窗口停在这个文件夹里。请关掉那个窗口。", "stop.why.editor": "请在 {name} 里关掉这个项目。", "stop.why.agent": "{name} 正在这里工作。请等它做完，或者结束那个会话。", "stop.why.other_user": "这是电脑上另一个用户的程序。", "stop.why.unknown": "看不出这是什么程序，AJK 不会停止它。", "stop.why.other": "关掉其他程序后，AJK 可以停止它。",
-  "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因", "prot.inside": "里面有东西不能清理：{why}",
+  "prot.title": "受保护，不会清理", "prot.sub": "{n} 项，展开看原因", "prot.inside": "里面有东西不能清理：{why}", "prot.halfway": "上次没删完，还剩这些。{why}。请先检查一遍，备份要用的文件，再自己动手处理这个文件夹", "prot.renamed": "{why}。检查时给文件夹改了名，没能改回来", "prot.partly": "没有删完，可能已经少了一部分：{why}。主仓库 {main}，分支 {branch}，提交 {commit}",
   "state.missing-main": "在原来的位置找不到它的主仓库了，可能删了，也可能挪走了。这里可能有唯一一份没提交的代码，先打开看看，把要留的复制出来。",
   "state.registration-only": "文件夹已经不在了，只剩 Git 里的一条登记，几乎不占空间，留着也没关系。", "state.prune": "想清掉它，就在 {dir} 里运行下面的命令。这个仓库里同样的登记会一起清掉：",
   "state.locked": "被锁住了，Git 不让移除它。", "state.lockReason": "锁的原因：", "state.lockNone": "加锁时没有写原因。",
@@ -168,6 +169,7 @@ const en = {
   "sum.found": "{size} found", "sum.scanned": "Scanned {ago}",
   "disk.left": "{size} free on disk", "disk.free": "Free", "disk.drive": "{name} went from {a} to {b} free", "disk.total": "Of {total}", "disk.change": "Free space went from {a} to {b}", "disk.note": "Of {total}. Finder shows a little more, because it also counts what the system can clear when needed.",
   "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No agent leftovers were found in the folders AJK scans.",
+  "sum.quit": "Nothing can be cleaned right now", "sum.quitWhy": "Quit {app}, then scan again to clean {size} of temporary files.",
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.", "sum.byHand": "Only caches and the like were found. They are up to you: you can pick them below.",
   "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.records": "Reading agent records, {done} of {total}", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
@@ -203,7 +205,7 @@ const en = {
   "list.selectGroup": "Select everything in {name}", "list.selectItem": "Select {name}",
   "list.included": "Removed with its worktree", "list.estimate": "{content} in total. The rest is shared with other copies and frees nothing.", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
   "made.install": "installed by {agent}", "made.build": "built by {agent}", "made.test": "from tests {agent} ran", "made.venv": "made by {agent}", "made.proof": "It appeared while {agent} was running a matching command in this project ({when})", "made.place": "It is in a worktree of {agent}", "made.unsure": "unknown source",
-  "list.noRecord": "No record of an agent here, so nothing is ticked for you",
+  "list.noRecord": "No record of an agent using it was found, so it is not ticked for you",
   "find.title": "Is a project missing?", "find.sub": "Add the folder it is in, and AJK will look there.", "find.personal": "{n} folders you opened recently are in Desktop, Documents or Downloads, where AJK does not look by default.", "find.add": "Add folder…", "find.look": "Look there too", "find.added": "Added. Scanning now",
   "list.active": "in progress", "list.activeWhy": "This project changed in the last 7 days. You will need to install or build again right away.", "list.restore": "restore with {cmd}", "list.restoreIn": "restore with {cmd} in {dir}", "list.noRestore": "No list of dependencies. You may not get the same versions back.", "list.merged": "merged into {into}",
   "branch.title": "Old branches left by agents", "branch.sub": "{n} branches, {m} already merged", "branch.subNone": "{n} branches, none merged. For your information.", "branch.unmerged": "Not merged. For your information.", "branch.unknown": "Could not tell whether it is merged. For your information.", "branch.all": "Select every merged branch", "branch.picked": "{n} branches",
@@ -216,7 +218,7 @@ const en = {
   "stop.failed": "{names} could not be stopped", "stop.failedSub": "Restart your Mac and try again.", "stop.taken": "A program is using it again. It may have restarted by itself.", "stop.changed": "The programs using it have just changed. Please look again.",
   "stop.yours": "You need to close this yourself", "stop.again": "Look again", "stop.unknown": "Could not tell which program it is", "stop.unknownSub": "This folder is still in use, but the system does not say by what. Look again later, or restart your Mac.", "stop.kept": "Nothing is using it now, but it still cannot be cleaned", "stop.done": "Ticked and ready to clean, about {size}", "stop.doneLater": "Ticked and ready to clean",
   "stop.why.system": "This is part of macOS and is usually done after a while.", "stop.why.self": "AJK itself is using it.", "stop.why.terminal": "A terminal window is open in this folder. Close that window.", "stop.why.editor": "Close this project in {name}.", "stop.why.agent": "{name} is working here. Wait until it is done, or end that session.", "stop.why.other_user": "This program belongs to another user of this Mac.", "stop.why.unknown": "AJK cannot tell what this program is, so it leaves it alone.", "stop.why.other": "AJK can stop this one once the others are closed.",
-  "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.", "prot.inside": "Something inside cannot be cleaned: {why}",
+  "prot.title": "Protected, never cleaned", "prot.sub": "{n} items. Open to see why.", "prot.inside": "Something inside cannot be cleaned: {why}", "prot.halfway": "Left over from a clean-up that did not finish. {why}. Look through it and back up the files you need, then deal with the folder yourself", "prot.renamed": "{why}. Its folder was renamed for a check and could not be named back", "prot.partly": "Not all of it was deleted, and some may be gone already: {why}. Main repository {main}, branch {branch}, commit {commit}",
   "state.missing-main": "Its main repository is not where it was. It may have been deleted or moved. This folder may hold the only copy of code that was never committed, so open it and copy out what you want to keep.",
   "state.registration-only": "The folder is gone. Only an entry in Git is left. It takes next to no space and does no harm.", "state.prune": "To clear it, run this in {dir}. Other entries like it in that repository are cleared too:",
   "state.left": "Claude Code left this lock and has quit. It is unlocked first, then removed", "state.locked": "It is locked, so Git will not remove it.", "state.lockReason": "Reason given: ", "state.lockNone": "No reason was given.",
@@ -377,19 +379,19 @@ const plain = [
   [/^uv 正在运行或占用状态未知$/, "uv 正在运行，或者看不出它有没有在运行。等它结束后再清理", "uv is running, or AJK could not tell whether it is. Clean it once uv is done"],
   [/^npx 副本正在使用或占用状态未知$/, "有程序正在用这些副本，比如还开着的 MCP 服务，或者看不出有没有在用。等它结束后再清理", "Something is using these copies, such as an MCP server that is still running, or AJK could not tell. Clean them once it is done"],
   [/^不支持 npx 清理命令$|^npm 不可用或不支持清理 npx 副本$/, "没有找到 npm，或者它的版本不能单独清理这些副本", "npm was not found, or this version of it cannot clear these copies on their own"],
-  [/^找不到所属工具$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
+  [/^找不到所属工具$|^工具不可用$/, "没有找到这个工具，没法用它自己的命令清理", "This tool was not found, so its own command cannot be used"],
   [/^(Claude|Codex|Cursor|OpenCode) 正在运行$/, "$1 正在运行。先退出它，再重新扫描", "$1 is running. Quit it, then scan again"],
   [/^(Claude|Codex|Cursor|OpenCode|Cargo|Xcode) 运行状态未知$/, "看不出 $1 有没有在运行，所以先不清理。过一会儿重新扫描再看", "AJK could not tell whether $1 is running, so it was left alone. Scan again in a while"],
   [/^Cargo 正在运行$/, "Cargo 正在运行，编辑器里的 rust-analyzer 也算。等它结束后，再重新扫描", "Cargo is running, or rust-analyzer in your editor. Once it is done, scan again"],
   [/^Xcode 正在运行$/, "Xcode 正在运行。先退出它，再重新扫描", "Xcode is running. Quit it, then scan again"],
-  [/^仅显示占用$|^仅报告项不可删除$/, "只显示占用，AJK 不清理它", "Shown for its size only. AJK does not clean it"],
+  [/^仅显示( Homebrew 缓存)?占用$|^仅报告项不可删除$|^会话和日志只显示占用$/, "只显示占用，AJK 不清理它", "Shown for its size only. AJK does not clean it"],
   [/^无法核实 Xcode 工作区路径$/, "核实不了它属于哪个项目，所以不清理", "AJK could not verify which project this belongs to, so it is left alone"],
   [/^最近七天仍有使用或时间未知$/, "最近 7 天还用过，或者看不出上次什么时候用的，所以不清理", "Used in the last 7 days, or AJK could not tell when it was last used, so it is left alone"],
   [/^Xcode 构建数据最近七天有变化$/, "最近 7 天有变化，可能还在用，所以没有清理", "It changed in the last 7 days and may still be in use, so it was left alone"],
   [/^缓存目录跨设备$/, "它放在另一块磁盘上，所以不清理", "It is on another disk, so it is left alone"],
   [/^嵌套 Git 仓库$/, "里面还有别的 Git 仓库，那里的改动可能只有这一份，所以不清理", "It holds another Git repository, whose changes may be nowhere else, so it is left alone"],
   [/^同步盘$/, "它在同步盘里，清掉会连别的设备上的一起没了，所以不清理", "It is in a cloud-synced folder. Cleaning it would remove it from your other devices too, so it is left alone"],
-  [/^不是普通目录$/, "它不是普通的文件夹，AJK 不认得，所以不清理", "It is not an ordinary folder, so it is left alone"],
+  [/^不是普通目录$|^不是目录$|^拒绝符号链接或非目录$/, "它不是普通的文件夹，AJK 不认得，所以不清理", "It is not an ordinary folder, so it is left alone"],
   [/^(lstat|stat|open|readdirent|fdopendir) [^]+: (permission denied|operation not permitted)$/, "AJK 没有权限读里面的东西，所以不清理", "AJK is not allowed to read what is in it, so it is left alone"],
   [/^Cargo (缓存外层含未知文件或目录|包目录外有额外文件|下载缓存含非 crate 文件)$/, "里面有不是 Cargo 放的文件，可能是你自己的，所以不清理", "It holds files Cargo did not put there. They may be yours, so it is left alone"],
   [/^无法核实 Cargo (Git 检出标记|包解包标记或清单)$/, "里面有些依赖包不完整，核实不了，所以不清理", "Some of the packages in it are not complete and could not be verified, so it is left alone"],
@@ -406,7 +408,7 @@ const plain = [
   [/^程序版本、入口或缓存目录已变化$|^暂存期间程序版本或缓存位置变化$/, "扫描之后，程序的版本或文件夹变了，所以没有清理。重新扫描再看", "The program's version or folder has changed since the scan, so it was left alone. Scan again"],
   [/^Agent 已停用$/, "你在设置里关掉了这个 Agent，所以没有清理", "This agent is turned off in Settings, so it was left alone"],
   [/^原位置已重新生成$/, "清理时，原来的位置又有了新文件，所以停下了", "Something new appeared in its place during the clean-up, so AJK stopped"],
-  [/^暂存项被占用或占用未知$/, "有程序在用它，或者看不出有没有在用", "Something is using it, or AJK could not tell"],
+  [/^暂存项被占用或占用未知$|^暂存失败，可能被占用: [^]*|^可能被占用: [^]*/, "有程序在用它，或者看不出有没有在用", "Something is using it, or AJK could not tell"],
   [/^含可能的用户数据$|^未知发行包内容$/, "里面有认不出的文件，可能是你自己的，所以不清理", "It holds files AJK does not recognise. They may be yours, so it is left alone"],
   [/^网页缓存含不认识的文件、目录或链接$/, "里面有不属于这份缓存的东西，可能是你自己放的或改过的，所以不清理", "It holds something that is not part of this cache. You may have put it there or changed it, so it is left alone"],
   [/^Codex 发行目录含不认识的文件、目录或链接$/, "里面有不属于 Codex 的东西，可能是你自己放的或改过的，所以不清理", "It holds something that did not come with Codex. You may have put it there or changed it, so it is left alone"],
@@ -420,6 +422,73 @@ const plain = [
   [/^Cargo 包 ([^]+)：核对超时或被取消$/, "检查 $1 花的时间太长，或者中途停了，没有查完，所以不清理。可以稍后再试", "Checking $1 took too long or was stopped, so it is left alone. You can try again later"],
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
+  // Folders of dependencies, virtual environments and test output.
+  [/^Agent 写入证据，仅报告$/, "Agent 自己写的文件，只显示，AJK 不清理它", "An agent wrote this file. It is only shown, never cleaned"],
+  [/^包含仅报告文件$/, "里面有 Agent 自己写的文件，可能是它的成果，所以不清理", "It holds files an agent wrote itself, which may be what you asked it for, so it is left alone"],
+  [/^依赖目录最外层含非包管理器文件$/, "最外层有不是包管理器放的文件，可能是你自己的，所以不清理", "Its top level holds files no package manager put there. They may be yours, so it is left alone"],
+  [/^依赖目录(最外层)?含数据库或旁文件$/, "依赖里有数据库，可能是你自己的数据，所以不清理", "There is a database among the dependencies. It may hold data of yours, so it is left alone"],
+  [/^测试产物含数据库或旁文件$/, "测试留下的文件里有数据库，可能是你自己的数据，所以不清理", "There is a database in the test output. It may hold data of yours, so it is left alone"],
+  [/^无法核实虚拟环境激活脚本$/, "虚拟环境的激活脚本（activate）读不出来，看不出里面有没有写密钥，所以不清理", "The activate script of the virtual environment could not be read, so AJK cannot tell whether it holds a key, and it is left alone"],
+  [/^虚拟环境激活脚本含密钥或密码设置$/, "虚拟环境的激活脚本（activate）里写了密钥或密码，可能只有这一份，所以不清理", "The activate script of the virtual environment sets a key or a password, which may be nowhere else, so it is left alone"],
+  [/^无法核实虚拟环境安装清单$/, "虚拟环境里的安装清单读不出来，看不出有没有你自己放的文件，所以不清理", "The list of what is installed in the virtual environment could not be read, so AJK cannot tell whether it holds files of yours, and it is left alone"],
+  [/^可编辑安装的源码在清理目录内或位置未知$/, "有个包是直接用源码装的，源码就在这里面，或者看不出在哪，所以不清理", "A package in it runs straight from its source. That source is in here or could not be found, so it is left alone"],
+  [/^虚拟环境含额外数据库$/, "虚拟环境里有数据库，可能是你自己的数据，所以不清理", "There is a database in the virtual environment. It may hold data of yours, so it is left alone"],
+  [/^虚拟环境含清单外的脚本、密钥或数据库$/, "虚拟环境里有些脚本、密钥或数据库不是装包带来的，可能是你自己放的，所以不清理", "The virtual environment holds scripts, keys or databases that came with no package. They may be yours, so it is left alone"],
+  [/^虚拟环境里有不属于已安装包的文件 "([^]*)"$/, "虚拟环境里的 $1 不是装包带来的，可能是你自己放的，所以不清理", "$1 in the virtual environment came with no package. It may be yours, so it is left alone"],
+  [/^含项目里没有同样内容的文件 "([^]*)"$/, "$1 在项目里找不到一样的，可能是唯一的一份，所以不清理", "$1 has no copy in the project and may be the only one, so it is left alone"],
+  [/^含浏览器个人资料$/, "里面有浏览器的个人资料，比如登录信息和历史，所以不清理", "It holds a browser profile, such as sign-ins and history, so it is left alone"],
+  [/^含浏览器个人资料或登录状态$/, "里面有浏览器的个人资料或登录信息，所以不清理", "It holds a browser profile or a saved sign-in, so it is left alone"],
+  [/^含登录状态、会话或个人设置$/, "里面有登录信息、对话或个人设置，所以不清理", "It holds sign-ins, conversations or personal settings, so it is left alone"],
+  [/^含登录状态$/, "里面存着登录信息，所以不清理", "It holds a saved sign-in, so it is left alone"],
+  [/^含会话或日志$/, "里面有对话记录或日志，所以不清理", "It holds conversations or logs, so it is left alone"],
+  [/^访达元数据不是普通文件$/, "里面有个 .DS_Store 这样的东西，却不是普通文件，看不出是什么，所以不清理", "Something in it is named like .DS_Store but is not an ordinary file, so it is left alone"],
+  [/^无法核对恢复依据：上级目录不可读或已变化$/, "上一级文件夹读不出来，或者刚变过，不确定删了能不能装回来", "The folder above it could not be read or has just changed, so it may not be possible to install it again"],
+  [/^无法核对恢复依据：文件或上级目录在读取期间发生变化$/, "检查时，项目里的文件还在变，不确定删了能不能装回来。等它停下来，再重新扫描", "Files of the project kept changing during the check, so it may not be possible to install it again. Once that is over, scan again"],
+  // Worktrees and branches.
+  [/^内部产物统计不完整$/, "里面有些文件夹没量完，看不全都有什么，所以不清理", "Some folders in it could not be read in full, so AJK cannot tell all that is in there, and it is left alone"],
+  [/^内部产物路径已变化$/, "里面有文件夹在检查时变了，或者不见了，所以不清理。重新扫描再看", "A folder in it changed or went away during the check, so it is left alone. Scan again"],
+  [/^工作树身份未知$/, "看不出这个工作区是哪个仓库的，所以不清理", "AJK could not tell which repository this worktree belongs to, so it is left alone"],
+  [/^HEAD 未知$/, "看不出它停在哪次提交上，所以不清理", "AJK could not tell which commit it is on, so it is left alone"],
+  [/^扫描后 HEAD 或分支变化$/, "扫描之后，它换了分支或者有了新提交，所以不清理。重新扫描再看", "It has a new commit or another branch since the scan, so it is left alone. Scan again"],
+  [/^Git 操作进行中 [^]*/, "里面有没做完的 Git 操作，比如合并或变基，所以不清理", "A Git operation in it is not finished, such as a merge or a rebase, so it is left alone"],
+  [/^(locked|MERGE_HEAD|rebase-apply|rebase-merge|CHERRY_PICK_HEAD|BISECT_START|sequencer|REVERT_HEAD) 状态未知$/, "看不出它有没有锁上，或者有没有没做完的 Git 操作，所以不清理", "AJK could not tell whether it is locked or a Git operation in it is not finished, so it is left alone"],
+  [/^隐藏文件状态未知$/, "看不出里面有没有对 Git 隐藏的改动，所以不清理", "AJK could not tell whether it has changes hidden from Git, so it is left alone"],
+  [/^子模块状态未知$/, "看不出里面有没有子模块，所以不清理", "AJK could not tell whether it holds submodules, so it is left alone"],
+  [/^工作树复查不完整$/, "删之前没能把它再检查一遍，所以没有删。重新扫描再试", "It could not be checked once more before it was deleted, so it was left alone. Scan again"],
+  [/^工作树里有目录联接 "([^]*)"$/, "里面有个文件夹其实在别处：$1，所以没有删", "A folder in it is really somewhere else: $1, so it was left alone"],
+  [/^无法移除联接 "([^]*)": [^]*/, "里面指向别处的 $1 去不掉，所以没有删", "$1 in it leads somewhere else and could not be taken away, so it was left alone"],
+  [/^git 没有删干净$/, "Git 没有把它删干净", "Git did not delete all of it"],
+  [/^未确认合并$/, "看不出它有没有合并过，所以不删", "AJK could not tell whether it was merged, so it is left alone"],
+  [/^分支已变化或受保护$/, "扫描之后，这个分支变了，或者被保护了，所以没有删", "The branch has changed since the scan or is protected now, so it was left alone"],
+  [/^分支不在计划中$/, "它不在你确认过的清单里，所以没有删", "It was not on the list you confirmed, so it was left alone"],
+  [/^没有 Agent 使用记录了$/, "这次没有找到 Agent 的使用记录，所以不再替你勾选", "No record of an agent using it was found this time, so it is no longer ticked for you"],
+  // The temporary files of a desktop app.
+  [/^临时文件目录含未识别的文件、目录或链接$/, "里面有不像临时文件的东西，可能是你自己放的，所以不清", "It holds something that does not look like a temporary file. You may have put it there, so it is left alone"],
+  [/^没有可核实的临时文件$/, "里面没有临时文件，没什么可清的", "There are no temporary files in it, so there is nothing to clean"],
+  [/^无法核实临时文件目录$|^临时文件未经核实$|^无法确认临时文件状态$/, "没能把里面的东西检查完，所以先不清。过一会儿重新扫描再看", "What is in it could not be checked in full, so it is left alone for now. Scan again in a while"],
+  [/^临时文件在扫描后有变化$/, "扫描之后，里面的文件又变了，所以没有清。重新扫描再看", "The files in it have changed since the scan, so it was left alone. Scan again"],
+  [/^上次扫描的临时文件需要重新扫描$/, "这是上次扫描的结果，重新扫描以后才能清", "This is from the last scan. Scan again before you clean it"],
+  // What stops a clean-up on its way.
+  [/^目录指纹未知$/, "它的信息读不出来，清理时没法确认还是不是它，所以不清理", "Its details could not be read, so AJK could not make sure later that it is still the same folder, and it is left alone"],
+  [/^拒绝跨设备目录$/, "里面有文件夹在另一块磁盘上，所以不清理", "A folder in it is on another disk, so it is left alone"],
+  [/^路径未知$/, "看不出它到底在哪，所以不清理", "AJK could not tell where it really is, so it is left alone"],
+  [/^路径受保护或不在允许的根目录内$/, "它在受保护的位置，或者不在 AJK 扫描的文件夹里，所以不清理", "It is in a protected place or outside the folders AJK scans, so it is left alone"],
+  [/^根目录未知: [^]*/, "它所在的扫描文件夹打不开，所以不清理", "The scanned folder it is in could not be opened, so it is left alone"],
+  [/^AJK 配置或历史$/, "AJK 自己的设置或历史在里面，所以不清理", "AJK keeps its own settings or history in it, so it is left alone"],
+  [/^缓存(路径|位置)异常$/, "这份缓存不在那个工具平时放的地方，所以不清理", "This cache is not where the tool usually keeps it, so it is left alone"],
+  [/^清理后缓存大小未知$/, "清理的命令跑完了，但量不出还剩多少", "The command to clean it is done, but what is left could not be measured"],
+  [/^禁止直接删除$|^不允许移入回收站$|^不支持的清理方式$/, "AJK 不能这样清理它，所以没有动", "AJK may not clean it this way, so it was left alone"],
+  [/^自动清理条件已变化$/, "自动清理的条件变了，所以停下了", "What automatic clean-up may take has changed, so it stopped"],
+  [/^暂存位置无法核实[^]*/, "清理到一半，这个文件夹找不到了。看看项目是不是被移走了", "The folder could not be found any more during the clean-up. Check whether the project was moved"],
+  [/^暂存目录身份已变化$/, "清理到一半，这个文件夹被换掉了，所以停下了", "The folder was replaced during the clean-up, so AJK stopped"],
+  [/^正在扫描或清理$/, "另一个 AJK 正在扫描或清理。等它完成再试", "Another AJK is scanning or cleaning. Try again once it is done"],
+];
+// Some reasons stand inside a longer one: the first group is said on its own.
+const around = [
+  [/^内部产物：([^]*)$/, (why) => t("prot.inside", { why })],
+  [/^这是上次没删完的目录，([^]*)。请先检查并备份需要的文件，再手动处理该目录$/, (why) => t("prot.halfway", { why })],
+  [/^([^]*)，暂存目录无法改回原名：[^]*$/, (why) => t("prot.renamed", { why })],
+  [/^([^]*)，可能已部分删除，主仓库 "([^]*)"，工作树 "[^]*"，分支 "([^]*)"，HEAD ([^]*)$/, (why, main, branch, commit) => t("prot.partly", { why, main, branch, commit })],
 ];
 // What the backend says about a place an agent keeps things in. The same goes
 // for these: known words are said plainly, in both languages.
@@ -472,9 +541,14 @@ export function spot({ kind, path }, agent) {
   const like = KEPT.includes(kind) ? kind : "other";
   return [t("store." + like), t("keep." + like)];
 }
-// What stands behind this keeps something inside a worktree, not the worktree itself.
-const INSIDE = "内部产物：";
-const plainly = (part) => { if (part.startsWith(INSIDE)) return t("prot.inside", { why: reason(part.slice(INSIDE.length)).join(" ") }); const known = plain.find(([pattern]) => pattern.test(part)); return known && part.replace(known[0], known[current === "zh" ? 1 : 2]); };
+function plainly(part) {
+  for (const [pattern, say] of around) {
+    const [, why, ...rest] = pattern.exec(part) || [];
+    if (why) return say(reason(why).join(" "), ...rest);
+  }
+  const known = plain.find(([pattern]) => pattern.test(part));
+  return known && part.replace(known[0], known[current === "zh" ? 1 : 2]);
+}
 
 // These say what happened, and then why.
 const heads = [["没有移入回收站: ", "Not moved to the recycle bin: "], ["清理中途停止: ", "Cleaning stopped early: "], ["不能检查这个文件夹: ", "This folder cannot be checked: "], ["读不出这个文件夹: ", "This folder cannot be read: "], ["历史记录写不进去: ", "The history could not be written: "], ["Git 没有给出答案，这个仓库里的文件都没有列出: ", "Git gave no answer, so nothing in this repository is listed: "],

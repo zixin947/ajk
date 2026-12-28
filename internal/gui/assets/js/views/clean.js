@@ -173,8 +173,14 @@ export function cleanView() {
     hint.hidden = !bytes && !(news && !(idle && wait));
     hint.textContent = [bytes && (idle ? t("left.see") : t(on ? "left.morePicked" : "left.more", said)), !(idle && wait) && news].filter(Boolean).join(" · ");
     if (!idle) return;
-    idle.head.textContent = bytes ? t("left.only", said) : wait ? news : t("sum.nothing");
-    idle.sub.textContent = bytes ? t(on ? "left.onlyPicked" : "left.onlyWhy", said) : wait ? t("left.lookingWhy") : t("sum.nothingWhy");
+    const [head, sub] = barren();
+    idle.head.textContent = bytes ? t("left.only", said) : wait ? news : head;
+    idle.sub.textContent = bytes ? t(on ? "left.onlyPicked" : "left.onlyWhy", said) : wait ? t("left.lookingWhy") : sub;
+  }
+  // Nothing can be cleaned: nothing was found, or an app has to be quit first.
+  function barren() {
+    const held = model.waiting(items);
+    return held.length ? [t("sum.quit"), t("sum.quitWhy", { app: appOf(held[0]), size: size(held.reduce((sum, i) => sum + model.takes(i), 0)) })] : [t("sum.nothing"), t("sum.nothingWhy")];
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
@@ -259,7 +265,7 @@ export function cleanView() {
       add(top, [h("div", { class: "lead" },
         !nothing && h("p", { class: "label good" }, onlyBranches ? "" : t("run.done")),
         nothing ? h("p", { class: "headline" }, failures.length ? t("run.failedCount", { n: failures.length }) : passed ? t("run.skippedAll", { n: skips.length }) : t("run.failedAll")) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
-        h("p", { class: "sub" }, run.status === "error" ? `${t("run.stopped")} ${run.error || ""}` : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && freed, !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
+        h("p", { class: "sub" }, run.status === "error" ? reason(run.error || "").join(" ") || t("run.stopped") : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && freed, !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, !nothing && h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, where(f), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
@@ -272,13 +278,13 @@ export function cleanView() {
       top.classList.add("first");
       const failed = s?.status === "error";
       top.replaceChildren(h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t(failed ? "scan.failed" : "scan.first")),
-        h("p", { class: "sub" }, failed ? s.error : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), rescan, { kind: "ink" }));
+        h("p", { class: "sub" }, failed ? reason(s.error || "").join(" ") : t("scan.note")), button(t(failed ? "act.retry" : "act.scan"), rescan, { kind: "ink" }));
       return;
     }
     const cleanable = items.filter((i) => !model.reportOnly(i));
-    if (!cleanable.length) {
+    if (!cleanable.length || model.waiting(items).length) {
       top.classList.add("first");
-      const head = h("p", { class: "headline" }, t("sum.nothing")), sub = h("p", { class: "sub" }, t("sum.nothingWhy"));
+      const [head, sub] = barren().map((words, n) => h("p", { class: n ? "sub" : "headline" }, words));
       if (here()) idle = { head, sub };
       top.replaceChildren(h("div", { class: "face nap" }, mark(56)), head, sub, ...(here() ? [hint] : []), button(t("act.rescan"), rescan));
       return;

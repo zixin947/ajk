@@ -3,11 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { card, dock, everywhere, press, sheet, still, unfold, visit } from "./browser.mjs";
+import { fixture } from "./mock.mjs";
 import { sample } from "./usage.mjs";
 
 const own = (page) => card(page, "own"), box = (page) => card(page, "records"), head = (of) => of.locator(".group-head").first();
 const blobs = (page) => page.locator('.item[data-row^="bbbb"]'), clean = (page) => dock(page).getByRole("button", { name: /^(清理|Clean)/ });
 const item = (data) => data.state.result.items[0];
+const hero = (page) => page.locator(".summary");
 const spot = (page) => box(page).locator(".item.tell", { hasText: "blob_storage" });
 const places = async (page) => { await unfold(page, head(box(page))); await unfold(page, box(page).locator('[data-row="records cursor"] .group-head')); await spot(page).waitFor(); await still(page); };
 const see = async (page) => { await unfold(page, head(own(page))); await unfold(page, own(page).locator(".items .group-head").first()); };
@@ -179,11 +181,38 @@ test("93 GB that cannot go now are seen, and nobody is told that they can", asyn
   const { page, done } = await visit({ usage: sample("cursor-running") });
   try {
     assert.match(await head(box(page)).innerText(), /93\.0 GB$/);
+    assert.match(await hero(page).innerText(), /^暂时没有能清理的东西\s*退出 Cursor 再重新扫描，可以清掉 93\.0 GB 临时文件。\s*重新扫描$/);
     assert.equal(await clean(page).count(), 0, "with nothing to clean there is no button for it");
     await see(page);
     assert.match(await head(own(page)).innerText(), /都不能清理，展开看原因|不能清理/);
     assert.match(await blobs(page).innerText(), /Cursor 正在运行，所以现在不能清。先退出它，再重新扫描|Cursor 正在运行。先退出它，再重新扫描/);
   } finally { await done(); }
+});
+
+test("to quit the app first is only said while it runs and nothing else can go", async () => {
+  const other = fixture().find((i) => i.kind === "dependency" && !i.protected), quit = /退出 Cursor 再重新扫描/, none = /^没有可以清理的东西\s*扫描范围里没有找到/;
+  const add = (data, ...more) => { data.state.result.items.push(...more); return data; };
+  const cases = [
+    ...["busy", "unknown", "invalid", "protected"].map((state) => [state, as(state), none]),
+    ["with nothing to gain, as every file is shared", as("running", { size: { bytes: 83_900_000, freeable: 0, status: "complete" } }), none],
+    ["with something else to tick", add(as("running"), { ...other, defaultSelected: false }), /^暂时没有默认要清理的/],
+    ["with something else already ticked", add(as("running"), { ...other, defaultSelected: true }), /^可以放心清理/],
+    ["with something that is kept anyway", add(as("running"), { ...other, defaultSelected: false, protected: "白名单" }), quit],
+  ];
+  await Promise.all(cases.map(async ([name, usage, words]) => {
+    const { page, done } = await visit({ usage });
+    try {
+      const said = await hero(page).innerText();
+      assert.match(said, words, name);
+      if (words !== quit) assert.doesNotMatch(said, /退出/, name);
+    } finally { await done(); }
+  }));
+  const { page, done } = await visit({ usage: sample("cursor-running"), lang: "en" });
+  try { assert.match(await hero(page).innerText(), /^Nothing can be cleaned right now\s*Quit Cursor, then scan again to clean 93\.0 GB of temporary files\.\s*Scan again$/); } finally { await done(); }
+});
+
+test("the first screen reads well in both languages and themes, at every width", async () => {
+  await everywhere({ usage: sample("cursor-running") }, async (page) => hero(page));
 });
 
 for (const name of ["normal", "cursor-running"]) test(`it reads well in both languages and themes, at every width: ${name}`, async () => {
