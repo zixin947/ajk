@@ -1,11 +1,14 @@
 package scan
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 )
 
 // Operations on history-derived paths are observable independently of normal
@@ -21,6 +24,9 @@ type activityAliases struct {
 	roots, containers map[string][]*Item
 	projects, parents map[key][]*Item
 	seen              map[string][]*Item
+	normalized        map[string]string
+	spellings         map[string]string
+	conversions       int
 }
 
 // Resolve one component at a time. Restart from the trusted home on each
@@ -39,7 +45,10 @@ func (a *activityAliases) chain(path string) []key {
 			path = home + path[len(a.home):]
 		}
 		if !a.scope.permits(path) {
-			return nil
+			path = a.scannedPath(path)
+			if path == "" {
+				return nil
+			}
 		}
 		rel, _ := filepath.Rel(home, path)
 		parts := strings.Split(rel, "/")
@@ -124,4 +133,70 @@ func (a *activityAliases) veto(path string, at time.Time) {
 	}
 	a.seen[path] = matched
 	veto(matched, at)
+}
+
+// A user-selected project may itself be in a folder omitted from automatic
+// discovery. Only reuse a root we actually surveyed. An alias inside it must
+// pass the same check again after each hop, even when pointing to a sibling.
+func (a *activityAliases) scannedPath(path string) string {
+	if excluded(path) || !strings.HasPrefix(path, a.scope.Home+"/") {
+		return ""
+	}
+	for dir := path; dir != a.scope.Home; dir = filepath.Dir(dir) {
+		if items := a.roots[strings.ToLower(dir)]; len(items) > 0 {
+			return items[0].ActivityRoot + path[len(dir):]
+		}
+	}
+	if !nonASCII(path) {
+		return ""
+	}
+	if a.spellings == nil {
+		a.spellings = map[string]string{}
+		for _, items := range a.roots {
+			root := items[0].ActivityRoot
+			if nonASCII(root) && !a.scope.permits(root) {
+				if key := a.decomposed(root); key != "" {
+					a.spellings[key] = root
+				}
+			}
+		}
+	}
+	if len(a.spellings) > 0 {
+		for dir := path; dir != a.scope.Home && nonASCII(dir); dir = filepath.Dir(dir) {
+			if root := a.spellings[a.decomposed(dir)]; root != "" {
+				return root + path[len(dir):]
+			}
+		}
+	}
+	return ""
+}
+
+func nonASCII(path string) bool {
+	return strings.IndexFunc(path, func(r rune) bool { return r >= utf8.RuneSelf }) >= 0
+}
+
+// macOS compares canonically equivalent spellings. Normalize in memory via
+// the system converter's standard input, never probe a guessed sibling.
+// Bound the uncommon fallback independently of untrusted history size.
+func (a *activityAliases) decomposed(path string) string {
+	if v, ok := a.normalized[path]; ok {
+		return v
+	}
+	if a.conversions >= 64 || len(path) > 4096 || !utf8.ValidString(path) {
+		return ""
+	}
+	a.conversions++
+	if a.normalized == nil {
+		a.normalized = map[string]string{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/bin/iconv", "-f", "UTF-8", "-t", "UTF-8-MAC")
+	cmd.Stdin = strings.NewReader(path)
+	b, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	a.normalized[path] = strings.ToLower(string(b))
+	return a.normalized[path]
 }
