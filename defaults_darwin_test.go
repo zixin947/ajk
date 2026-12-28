@@ -129,7 +129,7 @@ func TestRecentVeto(t *testing.T) {
 				if i := selectedProject(t, r, p); i.DefaultSelected || i.Protected != "" {
 					t.Errorf("recent or unknown still selected or blocked: %s %v", mode, roots)
 				}
-				if mode != "overlimit" && mode != "conflict" && !selectedProject(t, r, other).DefaultSelected {
+				if mode != "conflict" && !selectedProject(t, r, other).DefaultSelected {
 					t.Errorf("unrelated project blocked %s %v", mode, roots)
 				}
 			}

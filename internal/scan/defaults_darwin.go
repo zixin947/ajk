@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,8 +19,8 @@ type activityReport struct {
 	err  error
 }
 
-// Run after grouping and discovery. New activity cannot contribute a project,
-// an agent attribution, a remembered path, or a positive selection.
+// Run after grouping and discovery. History can substantiate use of an
+// existing project, but cannot add roots, attributions or memory entries.
 func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *crew.Crew) func() {
 	anyProduct := false
 	for _, i := range s.result.Items {
@@ -32,7 +33,7 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 		return nil
 	}
 
-	remembered := map[string]bool{}
+	remembered := map[string][]string{}
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		discover = false
@@ -48,7 +49,7 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 				}
 				for _, p := range s.plugins {
 					if p.ID == row.Source {
-						remembered[row.Path] = true
+						remembered[row.Path] = addSource(remembered[row.Path], row.Source)
 					}
 				}
 			}
@@ -56,13 +57,17 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 	}
 	reports := make([]activityReport, len(s.plugins))
 	for j, p := range s.plugins {
-		if !discover || p.Activity == nil {
+		read := p.Activity
+		if p.ID == "claudecode" {
+			read = claudeHistory
+		}
+		if !discover || read == nil {
 			continue
 		}
 		jobs.Add(func() {
 			ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
 			defer cancel()
-			seen, err := p.Activity(ctx, home)
+			seen, err := read(ctx, home)
 			if err == nil {
 				err = ctx.Err()
 			}
@@ -72,17 +77,23 @@ func macDefaults(s *scanner, c appdir.Config, discover, explicit bool, jobs *cre
 	return func() { s.restrictDefaults(remembered, discover, reports) }
 }
 
-func (s *scanner) restrictDefaults(remembered map[string]bool, discover bool, reports []activityReport) {
+func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool, reports []activityReport) {
 	// Apply only after the normal activity and eligibility checks. In
 	// particular, an old database timestamp cannot fill in missing evidence.
 	defer s.result.Recount()
+	var history map[string]time.Time
+	for j, report := range reports {
+		if s.plugins[j].ID == "claudecode" && report.err == nil {
+			history = report.seen
+		}
+	}
 	roots := map[string][]*Item{}
 	for j := range s.result.Items {
 		i := &s.result.Items[j]
 		if !i.Kind.BuildLike() && i.Kind != Dependency {
 			continue
 		}
-		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && !remembered[i.Project.Root] {
+		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
 			i.NoRecord = true
 			i.DefaultSelected = false
 		}
@@ -107,14 +118,20 @@ func (s *scanner) restrictDefaults(remembered map[string]bool, discover bool, re
 	}
 	for j, report := range reports {
 		if report.err != nil {
-			// Unattributable truncation cannot prove any candidate idle.
-			s.warn(fmt.Errorf("%s 项目活动读取不完整，未自动勾选", s.plugins[j].ID))
+			id := s.plugins[j].ID
+			s.warn(fmt.Errorf("%s 项目活动读取不完整，相关项目不自动勾选", id))
 			for _, items := range roots {
-				veto(items, time.Time{})
+				for _, i := range items {
+					if i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) || i.MadeBy != nil && i.MadeBy.Agent == id {
+						veto([]*Item{i}, time.Time{})
+					}
+				}
 			}
-			return
 		}
 		for path, at := range report.seen {
+			if report.err != nil {
+				at = time.Time{}
+			}
 			path = strings.ToLower(filepath.Clean(path))
 			veto(containers[path], at)
 			for d := path; filepath.Dir(d) != d; d = filepath.Dir(d) {

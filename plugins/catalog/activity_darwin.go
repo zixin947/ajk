@@ -47,13 +47,22 @@ func openCodeActivity(ctx context.Context, home string) (map[string]time.Time, e
 		return nil, unknownActivity
 	}
 	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro&immutable=1"}
-	// Do not open WAL files, create a shared memory file or take locks.
-	// A live WAL can contain entirely new project rows.
-	for _, suffix := range []string{"-wal", "-journal"} {
-		if f, err := os.Lstat(path + suffix); !os.IsNotExist(err) && (err != nil || !f.Mode().IsRegular() || f.Size() != 0) {
-			return nil, unknownActivity
+	// immutable never opens a live WAL or creates shared memory. A recent
+	// journal may hide newer rows, so keep the main database's directories
+	// but report them as uncertain. Check on both sides of the query.
+	dirty := func() bool {
+		for _, suffix := range []string{"-wal", "-journal"} {
+			f, err := os.Lstat(path + suffix)
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil || !f.Mode().IsRegular() || f.Size() != 0 && (suffix == "-journal" || time.Since(f.ModTime()) <= 7*24*time.Hour) {
+				return true
+			}
 		}
+		return false
 	}
+	uncertain := dirty()
 	type row struct {
 		Root string
 		Used int64
@@ -68,7 +77,7 @@ func openCodeActivity(ctx context.Context, home string) (map[string]time.Time, e
 		data, err := io.ReadAll(io.LimitReader(pipe, 1<<20))
 		pipe.Close()
 		var rows []row
-		if cmd.Wait() != nil || err != nil || len(data) >= 1<<20 || len(data) > 0 && json.Unmarshal(data, &rows) != nil || len(rows) > 2048 {
+		if cmd.Wait() != nil || err != nil || len(data) >= 1<<20 || len(data) > 0 && json.Unmarshal(data, &rows) != nil {
 			return nil, unknownActivity
 		}
 		return rows, nil
@@ -81,14 +90,16 @@ func openCodeActivity(ctx context.Context, home string) (map[string]time.Time, e
 		}
 	}
 	seen := map[string]time.Time{}
+	uncertain = uncertain || dirty() || len(rows) > 2048
 	for _, r := range rows {
 		var at time.Time
-		if r.Used > 0 {
+		if !uncertain && r.Used > 0 {
 			at = time.UnixMilli(r.Used)
 		}
-		if e := note(seen, r.Root, at); e != nil {
-			return nil, e
-		}
+		_ = note(seen, r.Root, at)
+	}
+	if uncertain {
+		return seen, unknownActivity
 	}
 	return seen, nil
 }
@@ -106,6 +117,7 @@ func workBuddyActivity(ctx context.Context, home string) (map[string]time.Time, 
 func sessionActivity(ctx context.Context, home, id string, dirs ...string) (map[string]time.Time, error) {
 	seen := map[string]time.Time{}
 	entries, headers := 20000, 2048
+	var incomplete error
 	for _, dir := range dirs {
 		root := filepath.Join(home, dir)
 		real, e := filepath.EvalSymlinks(root)
@@ -113,12 +125,19 @@ func sessionActivity(ctx context.Context, home, id string, dirs ...string) (map[
 			continue
 		}
 		if e != nil || real != root {
-			return nil, unknownActivity
+			incomplete = unknownActivity
+			continue
 		}
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			entries--
-			if err != nil || entries < 0 || ctx.Err() != nil {
+			if entries < 0 || ctx.Err() != nil {
 				return unknownActivity
+			}
+			if err != nil {
+				if path == root || d != nil && d.IsDir() {
+					incomplete = unknownActivity
+				}
+				return nil
 			}
 			if path == root {
 				if !d.IsDir() {
@@ -133,7 +152,8 @@ func sessionActivity(ctx context.Context, home, id string, dirs ...string) (map[
 					return fs.SkipDir
 				}
 				if depth > 16 {
-					return unknownActivity
+					incomplete = unknownActivity
+					return fs.SkipDir
 				}
 				return nil
 			}
@@ -152,57 +172,66 @@ func sessionActivity(ctx context.Context, home, id string, dirs ...string) (map[
 				}
 			}
 			headers--
-			if headers < 0 || !d.Type().IsRegular() {
+			if headers < 0 {
 				return unknownActivity
 			}
-			st, err := d.Info()
-			if err != nil {
-				return unknownActivity
+			var at time.Time
+			if d.Type().IsRegular() {
+				if st, e := d.Info(); e == nil {
+					at = st.ModTime()
+				}
 			}
+			// A broken file is not an outage for the entire agent. Keep scanning
+			// siblings and veto only directories that can be linked to that file.
 			if id == "gemini" {
-				marker := filepath.Join(filepath.Dir(filepath.Dir(path)), ".project_root")
-				f, e := os.Lstat(marker)
-				// Older releases use a hash without a path marker.
-				if os.IsNotExist(e) {
-					return nil
-				}
-				if e != nil || !f.Mode().IsRegular() || f.Size() > 4096 {
-					return unknownActivity
-				}
-				file, e := os.Open(marker)
-				if e != nil {
-					return unknownActivity
-				}
-				b, e := io.ReadAll(io.LimitReader(file, 4097))
-				file.Close()
-				if len(b) > 4096 {
-					return unknownActivity
-				}
-				if e != nil {
-					return unknownActivity
-				}
-				return note(seen, strings.TrimSpace(string(b)), st.ModTime())
+				_ = note(seen, geminiRoot(path), at)
+			} else if d.Type().IsRegular() {
+				sessionHeader(path, id, at, seen)
 			}
-			return sessionHeader(path, id, st.ModTime(), seen)
+			return nil
 		})
 		if err != nil {
-			return nil, err
+			incomplete = err
 		}
 	}
-	return seen, nil
+	return seen, incomplete
 }
-func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) error {
+
+func geminiRoot(path string) string {
+	marker := filepath.Join(filepath.Dir(filepath.Dir(path)), ".project_root")
+	st, err := os.Lstat(marker)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 4096 {
+		return ""
+	}
+	file, err := os.Open(marker)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil || len(b) > 4096 {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) {
 	f, e := os.Open(path)
 	if e != nil {
-		return unknownActivity
+		return
 	}
 	defer f.Close()
 	limit := &io.LimitedReader{R: f, N: (1 << 20) + 1}
 	s := bufio.NewScanner(limit)
 	s.Buffer(nil, 1<<20)
 	for n := 0; s.Scan(); n++ {
-		if n >= 64 || limit.N == 0 {
-			return unknownActivity
+		// One lookahead row may identify the project at the limit, but
+		// may never establish a usable time.
+		if n > 64 {
+			return
+		}
+		if n == 64 || limit.N == 0 {
+			at = time.Time{}
 		}
 		legacy, _ := cwd(s.Bytes())
 		var event struct {
@@ -219,15 +248,10 @@ func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) err
 			continue
 		}
 		if legacy != "" && filepath.Clean(dir) != filepath.Clean(legacy) {
-			if note(seen, legacy, time.Time{}) != nil {
-				return unknownActivity
-			}
+			_ = note(seen, legacy, time.Time{})
 			at = time.Time{}
 		}
-		return note(seen, dir, at)
+		_ = note(seen, dir, at)
+		return
 	}
-	if s.Err() != nil || limit.N == 0 {
-		return unknownActivity
-	}
-	return nil
 }
