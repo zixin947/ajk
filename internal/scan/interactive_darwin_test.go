@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -68,8 +69,8 @@ func TestPreservedCopyAge(t *testing.T) {
 	}
 	future := time.Now().Add(31 * 24 * time.Hour)
 	write(t, filepath.Join(d, ".DS_Store"), "finder")
-	if oldLocalProject(i, future) {
-		t.Fatal("directory or Finder data counted")
+	if oldLocalProject(i, time.Now()) || !oldLocalProject(i, future) {
+		t.Fatal("root without ordinary files must use the target’s own dates")
 	}
 	marker := filepath.Join(d, "package.json")
 	write(t, marker, "{}")
@@ -78,5 +79,26 @@ func TestPreservedCopyAge(t *testing.T) {
 	}
 	if oldLocalProject(i, time.Now()) || !oldLocalProject(i, time.Now().Add(31*24*time.Hour)) {
 		t.Fatal("preserved directory dates")
+	}
+}
+
+func TestEmptyRootDirectoryAge(t *testing.T) {
+	cutoff := time.Unix(100, 0)
+	old, recent, missing := syscall.Timespec{Sec: 99}, syscall.Timespec{Sec: 101}, syscall.Timespec{}
+	if !oldDirectory(old, old, cutoff) || oldDirectory(old, recent, cutoff) || oldDirectory(recent, old, cutoff) ||
+		oldDirectory(missing, old, cutoff) || oldDirectory(old, missing, cutoff) {
+		t.Fatal("both creation and status change must be known and older than the cutoff")
+	}
+	d := t.TempDir()
+	i := Item{ActivityRoot: d, Path: filepath.Join(d, "node_modules")}
+	future := time.Now().Add(31 * 24 * time.Hour)
+	if oldLocalProject(i, future) {
+		t.Fatal("missing target counted as idle")
+	}
+	if err := os.Symlink(t.TempDir(), i.Path); err != nil {
+		t.Fatal(err)
+	}
+	if oldLocalProject(i, future) {
+		t.Fatal("symlink counted as idle")
 	}
 }

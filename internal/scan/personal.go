@@ -15,6 +15,7 @@ type PersonalFiles interface {
 }
 
 var personalFiles func(Item, *string) PersonalFiles
+var publicCertificate func(path, rel string) bool
 var goModuleReason func(string, string, os.DirEntry) string
 
 func (i Item) PersonalFiles() PersonalFiles {

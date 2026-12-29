@@ -196,14 +196,18 @@ func (p *nodePackage) shipsEnv(path string) bool {
 
 var astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
 
-// Only certificate and key formats can use the package clock. In
-// particular, the shared "密钥或环境文件" reason also covers .env and logins.
+// The shared "密钥或环境文件" reason also covers .env and credentials.
 func nodeCertificate(name string) bool {
 	switch filepath.Ext(name) {
 	case ".pem", ".key", ".crt", ".cer", ".der", ".p12", ".pfx", ".p8", ".ppk", ".jks", ".jceks", ".keystore":
 		return true
 	}
 	return false
+}
+
+func sensitiveCertificateName(name string) bool {
+	stem := strings.TrimSuffix(name, filepath.Ext(name))
+	return strings.HasPrefix(name, ".env.") || strings.HasPrefix(name, "credentials") || strings.HasPrefix(name, "id_") || userState(stem) != ""
 }
 
 func (*nodeFiles) Finish(context.Context) string { return "" }
@@ -240,8 +244,7 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if cert {
 		// Even a familiar name outside a package is not installation evidence.
 		reason = "密钥或环境文件"
-		stem := strings.TrimSuffix(name, filepath.Ext(name))
-		if strings.HasPrefix(name, ".env.") || strings.HasPrefix(name, "credentials") || strings.HasPrefix(name, "id_") || userState(stem) != "" {
+		if sensitiveCertificateName(name) {
 			return reason
 		}
 	}
@@ -273,21 +276,8 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if personalLocation(file) {
 		return reason
 	}
-	if cert || reason == databaseFile {
+	if cert || reason == databaseFile || reason == loginFile {
 		return ""
-	}
-	// An empty configuration placeholder shipped with a package cannot
-	// contain credentials. Keep the stricter check for .env above.
-	if reason == loginFile && strings.HasPrefix(name, ".") {
-		if st, err := d.Info(); err == nil && st.Size() == 0 {
-			return ""
-		}
-	}
-	if name == "token.json" || name == "tokens.json" {
-		if designTokens(path, file) {
-			return ""
-		}
-		return reason
 	}
 	if userState(name) != "" || strings.HasPrefix(name, "credentials") {
 		return reason

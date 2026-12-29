@@ -80,6 +80,7 @@ func TestRetainedCopies(t *testing.T) {
 		{"target/debug/resources/IMG_4321.png", "resources/IMG_4321.png", "same", true},
 		{"target/debug/resources/data.sqlite", "resources/seed.bin", "same", true},
 		{"target/audio.opus", "media/sound.opus", "same", true},
+		{"target/audio.opus", "vendor/sound.opus", "same", false},
 		{"node_modules/unknown/report.docx", "reports/report.docx", "same", true},
 		{".venv/lib/session.wav", "original/session.wav", "same", true},
 		{"test-results/rec.m4a", "original/rec.m4a", "same", true},
@@ -253,5 +254,41 @@ func TestOpenCodeBundledFiles(t *testing.T) {
 		write(t, filepath.Join(root, "personal/demo.webm"), "keep")
 		write(t, filepath.Join(h, "unrelated/demo.webm"), "keep")
 		check(true)
+	}
+}
+
+func TestTauriRepositoryCopy(t *testing.T) {
+	for _, tc := range []struct {
+		other, data string
+		allow       bool
+	}{
+		{"vendor/player/assets/theme.mp3", "same", true},
+		{"vendor/player/assets/theme.mp3", "diff", false},
+		{"public/theme.mp3", "same", true},
+		{"node_modules/player/assets/theme.mp3", "same", false},
+		{"other/dist/theme.mp3", "same", false},
+		{"nested/vendor/player/assets/theme.mp3", "same", false},
+		{"../vendor/player/assets/theme.mp3", "same", false},
+	} {
+		t.Run(tc.other, func(t *testing.T) {
+			repo := filepath.Join(sandbox(t), "repo")
+			project := filepath.Join(repo, "src-tauri")
+			target := filepath.Join(project, "target")
+			write(t, filepath.Join(project, "Cargo.toml"), "[package]")
+			write(t, filepath.Join(target, "release/assets/theme.mp3"), "same")
+			write(t, filepath.Join(repo, tc.other), tc.data)
+			mkdir(t, filepath.Join(repo, "nested/.git"))
+			if protectionFor(t, target, Build) == "" {
+				t.Fatal("used a copy outside a non-Git project")
+			}
+			mkdir(t, filepath.Join(repo, ".git"))
+			if got := protectionFor(t, target, Build); (got == "") != tc.allow {
+				t.Fatalf("allow=%t reason=%q", tc.allow, got)
+			}
+			mkdir(t, filepath.Join(project, ".git"))
+			if protectionFor(t, target, Build) == "" {
+				t.Fatal("crossed the nearest repository boundary")
+			}
+		})
 	}
 }

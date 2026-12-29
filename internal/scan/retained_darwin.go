@@ -59,12 +59,19 @@ func (r *retainedFiles) check(ctx context.Context) string {
 	if base == "/" || !realDir(base) || excluded(base) {
 		return reason()
 	}
+	inRepo := false
 	// Tracked files in a linked checkout survive a standalone cleanup.
 	// The same evidence must never authorize deleting the checkout itself.
 	var tracked map[string]bool
 	for dir := filepath.Dir(r.root); ; dir = filepath.Dir(dir) {
 		st, e := os.Lstat(filepath.Join(dir, ".git"))
 		if e == nil {
+			// A subproject may bundle assets from anywhere in its own repository.
+			if dir == "/" || excluded(dir) {
+				return reason()
+			}
+			inRepo = true
+			base = dir
 			if !st.IsDir() {
 				if r.treeReason == nil || !st.Mode().IsRegular() {
 					return reason()
@@ -73,7 +80,6 @@ func (r *retainedFiles) check(ctx context.Context) string {
 				if err != nil {
 					return reason()
 				}
-				base = dir
 				tracked = make(map[string]bool)
 				for _, file := range strings.Split(files, "\x00") {
 					if filepath.IsLocal(file) {
@@ -122,7 +128,8 @@ func (r *retainedFiles) check(ctx context.Context) string {
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if path == r.root || strings.HasPrefix(name, ".") || excluded(name) {
+			// A vendor tree is never a cleanup target and may hold original assets.
+			if path == r.root || strings.HasPrefix(name, ".") || excluded(name) && !(inRepo && name == "vendor") {
 				return fs.SkipDir
 			}
 			if _, ok := lookupRule(name); ok {

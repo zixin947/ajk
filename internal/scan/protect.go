@@ -116,6 +116,10 @@ func (i *Item) RootFileReason(d os.DirEntry) string {
 	name, kind := i.contentIdentity()
 	if kind == Dependency {
 		if reason := check.Entry(d.Name(), true); reason != "" {
+			// The final root-only check must agree with the full tree walk.
+			if publicCertificate != nil && strings.EqualFold(filepath.Ext(d.Name()), ".pem") && publicCertificate(filepath.Join(i.Path, d.Name()), d.Name()) {
+				return ""
+			}
 			return reason
 		}
 	}

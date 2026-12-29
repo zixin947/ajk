@@ -33,6 +33,7 @@ func TestLatePersonalFiles(t *testing.T) {
 		{"node_modules", "pkg/docs/draft.pdf", "影音"},
 		{"node_modules", "pkg/private/custom.key", "密钥"},
 		{"dist", "data/app.db-20261201", "数据库"},
+		{"dist", "App.app/Contents/Resources/roots.pem", "密钥"},
 		{"node_modules", "pkg/dist/json/tokens.json", "登录"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
 	} {
@@ -57,13 +58,7 @@ func TestLatePersonalFiles(t *testing.T) {
 					put(filepath.Join(target, "bin/pydoc.bat"), "uv")
 				}
 				changed := "keep"
-				switch filepath.Base(tc.file) {
-				case "tokens.json":
-					put(filepath.Join(target, "pkg/package.json"), `{"name":"pkg","version":"1.0"}`)
-					put(filepath.Join(target, tc.file), `{"x":{"prop":"--space"},"y":{"prop":"--color"}}`)
-					changed = `{"access_token":"sample"}`
-				}
-				if tc.file == "pkg/docs/draft.pdf" || tc.file == "pkg/private/custom.key" {
+				if strings.HasPrefix(tc.file, "pkg/") {
 					manifest := filepath.Join(target, "pkg/package.json")
 					put(manifest, `{"name":"alias","version":"1.0"}`)
 					when := time.Now().Add(-time.Hour)
@@ -164,5 +159,42 @@ func TestRetainedCopyDisappears(t *testing.T) {
 	must(t, err)
 	if string(got) != "same" {
 		t.Fatal("only remaining copy lost")
+	}
+}
+
+func TestTauriAssetRechecked(t *testing.T) {
+	h := testenv.Home(t)
+	repo := filepath.Join(h, "code", "app")
+	project := filepath.Join(repo, "src-tauri")
+	asset := filepath.Join(repo, "vendor", "player", "assets", "sound.mp3")
+	bundle := filepath.Join(project, "target", "release", "assets", "sound.mp3")
+	for path, content := range map[string]string{
+		filepath.Join(project, "Cargo.toml"): "[package]",
+		asset:                                "sound",
+		bundle:                               "sound",
+	} {
+		must(t, os.MkdirAll(filepath.Dir(path), 0700))
+		must(t, os.WriteFile(path, []byte(content), 0600))
+	}
+	must(t, exec.Command("git", "init", "-q", repo).Run())
+	r := scan.Run(h, appdir.Config{}, []string{project})
+	if len(r.Items) != 1 || r.Items[0].Protected != "" {
+		t.Fatalf("bundled copy not recognized: %+v", r.Items)
+	}
+	b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
+	renamed := false
+	b.rename = func(parent *os.Root, src, dst string) error {
+		must(t, parent.Rename(src, dst))
+		renamed = true
+		return os.WriteFile(asset, []byte("other"), 0600)
+	}
+	result := b.DeleteRecorded(t.Context(), r.Items[0], func(Result) error { return nil })
+	if !renamed || result.Bytes != 0 || !strings.Contains(result.Error, "影音") || result.StagingPath != "" {
+		t.Fatal(result)
+	}
+	got, err := os.ReadFile(bundle)
+	must(t, err)
+	if string(got) != "sound" {
+		t.Fatal("original changed and the only copy was lost")
 	}
 }

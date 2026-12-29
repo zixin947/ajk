@@ -61,7 +61,11 @@ func TestPackageAge(t *testing.T) {
 		{"alias/credentials.pem", 0, true},
 		{"alias/.env.key", 0, true},
 		{"alias/id_rsa.pem", 0, true},
-		{"alias/login.json", 0, true},
+		{"alias/login.json", 0, false},
+		{"alias/login.json", 3*time.Minute + time.Second, true},
+		{"alias/.netrc", 3*time.Minute + time.Second, true},
+		{"alias/json/token.json", -3*time.Minute - time.Second, true},
+		{"alias/json/token.json", 3*time.Minute + time.Second, true},
 		{"alias/node_modules/broken/tls.key", 0, true},
 		{"alias/node_modules/inner/certs/late.key", time.Hour, true},
 		{"root.crt", 0, true},
@@ -220,6 +224,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	node := filepath.Join(root, "lib/node_modules/tool")
 	write(t, filepath.Join(node, "package.json"), `{"name":"tool","version":"1"}`)
 	write(t, filepath.Join(node, ".npmrc"), "")
+	write(t, filepath.Join(node, ".netrc"), "shipped")
 	write(t, filepath.Join(node, "examples/basic.png"), "asset")
 	write(t, filepath.Join(node, "certs/root.crt"), "certificate")
 	write(t, filepath.Join(site, "demo/seed.csv"), "abc")
@@ -231,7 +236,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	if got := protectionFor(t, root, Dependency); got != "" {
 		t.Fatal(got)
 	}
-	for _, rel := range []string{"share/jupyter/kernels/mykernel/cover.png", "lib/data.csv", "bin/private.key", "lib/node_modules/tool/.netrc", "lib/node_modules/other/basic.png", "lib/node_modules/other/root.crt", "share/jupyter/kernels/other/logo-64x64.png"} {
+	for _, rel := range []string{"share/jupyter/kernels/mykernel/cover.png", "lib/data.csv", "bin/private.key", "lib/node_modules/tool/profile/.netrc", "lib/node_modules/other/basic.png", "lib/node_modules/other/root.crt", "share/jupyter/kernels/other/logo-64x64.png"} {
 		p := filepath.Join(root, rel)
 		write(t, p, "added")
 		if got := protectionFor(t, root, Dependency); got == "" {

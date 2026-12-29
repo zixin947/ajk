@@ -225,7 +225,7 @@ func priorProjects(paths appdir.Paths) []remembered {
 // only for the 30-day interactive fallback without an agent record.
 func oldLocalProject(i Item, now time.Time) bool {
 	cutoff := now.Add(-30 * 24 * time.Hour)
-	old := false
+	old, hasFiles := false, false
 	entries, err := os.ReadDir(i.ActivityRoot)
 	if err != nil {
 		return false
@@ -238,10 +238,26 @@ func oldLocalProject(i Item, now time.Time) bool {
 		if !info.Mode().IsRegular() || e.Name() == ".DS_Store" {
 			continue
 		}
+		hasFiles = true
 		s := info.Sys().(*syscall.Stat_t)
 		if s.Ctimespec.Sec > 0 && !time.Unix(s.Ctimespec.Sec, s.Ctimespec.Nsec).After(cutoff) {
 			old = true
 		}
 	}
-	return old
+	if hasFiles {
+		return old
+	}
+	// With no root file to date the project, check this target alone.
+	info, err := os.Lstat(i.Path)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	s := info.Sys().(*syscall.Stat_t)
+	return oldDirectory(s.Birthtimespec, s.Ctimespec, cutoff)
+}
+
+func oldDirectory(birth, change syscall.Timespec, cutoff time.Time) bool {
+	return birth.Sec > 0 && change.Sec > 0 &&
+		time.Unix(birth.Sec, birth.Nsec).Before(cutoff) &&
+		time.Unix(change.Sec, change.Nsec).Before(cutoff)
 }

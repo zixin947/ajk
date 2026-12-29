@@ -55,6 +55,12 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 	if a.bin {
 		return check.Entry(d.Name(), false)
 	}
+	switch strings.ToLower(filepath.Ext(d.Name())) {
+	case ".pem", ".cer", ".crt":
+		if (reason == "" || reason == "密钥或环境文件") && publicCertificate(path, strings.TrimPrefix(path, a.copies.root+"/")) {
+			return ""
+		}
+	}
 	if a.files != nil {
 		reason = a.files.Entry(path, d, reason)
 	} else {
@@ -146,7 +152,7 @@ func personalKind(name string) string {
 		return loginFile
 	}
 	switch filepath.Ext(name) {
-	case ".kdbx", ".kdb", ".ppk", ".gpg", ".asc", ".p8", ".jceks", ".der", ".mobileprovision", ".ovpn", ".env", ".keychain", ".keychain-db":
+	case ".crt", ".cer", ".kdbx", ".kdb", ".ppk", ".gpg", ".asc", ".p8", ".jceks", ".der", ".mobileprovision", ".ovpn", ".env", ".keychain", ".keychain-db":
 		return "密钥或环境文件"
 	case ".mp3", ".m4a", ".ogg", ".oga", ".aac", ".wav", ".flac", ".opus", ".wma", ".aiff", ".aif", ".amr", ".caf", ".m4b",
 		".avi", ".mp4", ".webm", ".mkv", ".m4v", ".mov", ".mpg", ".mpeg", ".3gp", ".flv", ".wmv", ".m2ts",
