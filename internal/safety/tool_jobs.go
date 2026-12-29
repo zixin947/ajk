@@ -68,7 +68,15 @@ func building(tool, line string) bool {
 	}
 	switch family {
 	case "go":
-		return slices.Contains([]string{"build", "test", "install", "run", "get", "generate", "mod", "work", "vet", "list", "clean"}, a[0])
+		if a[0] == "mod" || a[0] == "work" {
+			return len(a) > 1 && slices.Contains([]string{"download", "tidy", "vendor", "sync", "verify"}, a[1])
+		}
+		return slices.Contains([]string{"build", "test", "install", "run", "get", "generate", "vet", "clean"}, a[0])
+	case "uv":
+		if a[0] == "pip" || a[0] == "tool" || a[0] == "python" {
+			a = a[1:]
+		}
+		return len(a) > 0 && slices.Contains([]string{"sync", "build", "install", "lock", "add", "remove", "upgrade", "compile", "uninstall"}, a[0])
 	case "pip":
 		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
 	case "npm", "pnpm", "bun", "yarn":

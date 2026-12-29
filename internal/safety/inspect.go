@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"strings"
 	"time"
@@ -200,6 +201,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		if err := toolJob(ctx, item); err != nil {
 			return err.Error()
+		}
+		if runtime.GOOS == "darwin" && item.Tool == "uv" && uvBusy(ctx) {
+			return errUVBusy.Error()
 		}
 		if !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
