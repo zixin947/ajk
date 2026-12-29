@@ -358,7 +358,8 @@ export function cleanView() {
           if (pristine && !now.unknown.length && items.some(i => i.noRecord && chosen.has(i.id))) why.textContent = t("sum.old",{n:now.count});
           else if (cachePicked && !now.unknown.length) why.textContent = t("sum.shared",{n:now.count});
         }
-        if (quiet && !unread && cleanable.some(i=>i.noRecord)) why.textContent = t("sum.noRecent");
+        if (quiet && !unread && cleanable.some((i) => i.noRecord)) why.textContent = t("sum.noRecent");
+        if (quiet && !unread && items.length && !items.some(model.selectable) && !branches.length) why.textContent = t("sum.protectedOnly");
         for (const [reason,key] of [["只核对了最近","sum.limit"],["数据库格式无法识别","sum.schema"]]) {
           const agents = (result.warnings || []).filter(w=>w.includes(reason)).map(w=>agentName(w.split(" ")[0]));
           if (agents.length) notes.push(t(key,{names:listing([...new Set(agents)])}));
