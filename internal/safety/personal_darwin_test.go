@@ -31,6 +31,7 @@ func TestLatePersonalFiles(t *testing.T) {
 		{".venv", "bin/mine.csv", "数据表"},
 		{".venv", "share/draft.pdf", "影音"},
 		{"node_modules", "pkg/docs/draft.pdf", "影音"},
+		{"node_modules", "pkg/private/custom.key", "密钥"},
 		{"dist", "data/app.db-20261201", "数据库"},
 		{"node_modules", "pkg/dist/json/tokens.json", "登录"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
@@ -62,7 +63,7 @@ func TestLatePersonalFiles(t *testing.T) {
 					put(filepath.Join(target, tc.file), `{"x":{"prop":"--space"},"y":{"prop":"--color"}}`)
 					changed = `{"access_token":"sample"}`
 				}
-				if tc.file == "pkg/docs/draft.pdf" {
+				if tc.file == "pkg/docs/draft.pdf" || tc.file == "pkg/private/custom.key" {
 					manifest := filepath.Join(target, "pkg/package.json")
 					put(manifest, `{"name":"alias","version":"1.0"}`)
 					when := time.Now().Add(-time.Hour)

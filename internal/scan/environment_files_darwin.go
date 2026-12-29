@@ -71,16 +71,20 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, reason string) stri
 		return activationReason(path)
 	}
 	reason = dependencyKind(name)
-	if reason == "" || name == ".env" {
+	cert := nodeCertificate(name)
+	if name == ".env" || reason == "" && !cert {
 		return reason
 	}
-	// An environment can also contain a Node installation. Its files
-	// belong to npm packages, not to any Python distribution's RECORD.
+	// Only the owning npm package can explain a certificate inside
+	// node_modules. A Python RECORD must not override a failed clock check.
 	if dir, _, ok := strings.Cut(rel, "/node_modules/"); ok {
 		n := nodeFiles{root: v.root + "/" + dir + "/node_modules"}
-		if n.Entry(path, d, "") == "" {
-			return ""
+		if why := n.Entry(path, d, ""); why == "" || cert {
+			return why
 		}
+	}
+	if reason == "" {
+		return ""
 	}
 	st, err := d.Info()
 	if err != nil {

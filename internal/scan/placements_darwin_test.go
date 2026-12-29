@@ -24,6 +24,37 @@ func TestPackageAge(t *testing.T) {
 		{"alias/test/customers.sqlite", time.Hour, true},
 		{"alias/lib/catalog.db", -2 * time.Second, false},
 		{"alias/lib/catalog.db", time.Hour, true},
+		{"alias/private/server.key", 3 * time.Minute, false},
+		{"alias/private/server.key.pem", 0, false},
+		{"alias/private/client.cer", 0, false},
+		{"alias/private/root.der", 0, false},
+		{"alias/private/test.jks", 0, false},
+		{"alias/private/sample.keystore", 0, false},
+		{"alias/private/signing.p8", 0, false},
+		{"alias/private/example.ppk", 0, false},
+		{"alias/private/keys.jceks", 0, false},
+		{"alias/private/login.json.key", 0, true},
+		{"alias/private/server.key", 3*time.Minute + time.Second, true},
+		{"alias/private/dhparam.pem", -3 * time.Minute, false},
+		{"alias/private/dhparam.pem", -3*time.Minute - time.Second, true},
+		{"alias/private/site.CRT", 0, false},
+		{"alias/private/site.CRT", time.Hour, true},
+		{"alias/private/signing.p12", -time.Hour, true},
+		{"alias/node_modules/inner/signing.p12", 0, false},
+		{".deno/slot/node_modules/@n/pkg/signing.pfx", 0, false},
+		{".pnpm/slot/node_modules/pkg/certs/server.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/certs/server.key", 0, false},
+		{"alias/profiles/tls.key", 0, true},
+		{"alias/credentials.pem", 0, true},
+		{"alias/.env.key", 0, true},
+		{"alias/id_rsa.pem", 0, true},
+		{"alias/login.json", 0, true},
+		{"alias/node_modules/broken/tls.key", 0, true},
+		{"alias/node_modules/inner/certs/late.key", time.Hour, true},
+		{"root.crt", 0, true},
+		{"root.pem", 0, true},
+		{"unowned/certs/root.crt", 0, true},
+		{"unowned/certs/root.key", 0, true},
 		{"alias/lib/catalog.db", -time.Hour, true},
 		{"alias/lib/logo.png", -time.Hour, true},
 		{".pnpm/slot/node_modules/pkg/logo.png", -time.Hour, false},
@@ -165,6 +196,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	write(t, filepath.Join(node, "package.json"), `{"name":"tool","version":"1"}`)
 	write(t, filepath.Join(node, ".npmrc"), "")
 	write(t, filepath.Join(node, "examples/basic.png"), "asset")
+	write(t, filepath.Join(node, "certs/root.crt"), "certificate")
 	write(t, filepath.Join(site, "demo/seed.csv"), "abc")
 	write(t, filepath.Join(site, "demo-1.dist-info/RECORD"), "demo/seed.csv,,3\ndemo-1.dist-info/RECORD,,\n")
 	write(t, filepath.Join(site, "demo/__pycache__/credentials.cpython-314.pyc"), "compiled")
@@ -174,7 +206,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	if got := protectionFor(t, root, Dependency); got != "" {
 		t.Fatal(got)
 	}
-	for _, rel := range []string{"share/jupyter/kernels/mykernel/cover.png", "lib/data.csv", "bin/private.key", "lib/node_modules/tool/.netrc", "lib/node_modules/other/basic.png", "share/jupyter/kernels/other/logo-64x64.png"} {
+	for _, rel := range []string{"share/jupyter/kernels/mykernel/cover.png", "lib/data.csv", "bin/private.key", "lib/node_modules/tool/.netrc", "lib/node_modules/other/basic.png", "lib/node_modules/other/root.crt", "share/jupyter/kernels/other/logo-64x64.png"} {
 		p := filepath.Join(root, rel)
 		write(t, p, "added")
 		if got := protectionFor(t, root, Dependency); got == "" {

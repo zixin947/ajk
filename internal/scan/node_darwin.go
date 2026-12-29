@@ -198,6 +198,16 @@ func (p *nodePackage) shipsEnv(path string) bool {
 
 var astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
 
+// Only certificate and key formats can use the package clock. In
+// particular, the shared "密钥或环境文件" reason also covers .env and logins.
+func nodeCertificate(name string) bool {
+	switch filepath.Ext(name) {
+	case ".pem", ".key", ".crt", ".cer", ".der", ".p12", ".pfx", ".p8", ".ppk", ".jks", ".jceks", ".keystore":
+		return true
+	}
+	return false
+}
+
 func (*nodeFiles) Finish(context.Context) string { return "" }
 
 func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
@@ -212,7 +222,11 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		return inherited
 	}
 	rel := strings.TrimPrefix(path, n.root+"/")
+	cert := nodeCertificate(name)
 	if !strings.Contains(rel, "/") {
+		if cert {
+			return "密钥或环境文件"
+		}
 		if reason := looseFile(name); reason != "" {
 			return reason
 		}
@@ -222,7 +236,15 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		return personalKind(name)
 	}
 	reason := dependencyKind(name)
-	if reason == "" || rel == ".cache/webpack-dev-server/server.pem" || reason == media && astroAsset.MatchString(rel) {
+	if cert {
+		// Even a familiar name outside a package is not installation evidence.
+		reason = "密钥或环境文件"
+		stem := strings.TrimSuffix(name, filepath.Ext(name))
+		if strings.HasPrefix(name, ".env.") || strings.HasPrefix(name, "credentials") || strings.HasPrefix(name, "id_") || userState(stem) != "" {
+			return reason
+		}
+	}
+	if reason == "" || reason == media && astroAsset.MatchString(rel) {
 		return ""
 	}
 	pkg, file := n.owner(rel)
@@ -247,7 +269,7 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if personalLocation(file) {
 		return reason
 	}
-	if reason == databaseFile {
+	if cert || reason == databaseFile {
 		return ""
 	}
 	// An empty configuration placeholder shipped with a package cannot
