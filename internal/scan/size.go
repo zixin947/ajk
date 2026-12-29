@@ -71,7 +71,7 @@ type tally struct {
 	newest               time.Time
 }
 
-var allocatedBlocks func(os.FileInfo) int64
+var allocatedBlocks func(string, os.FileInfo) (int64, error)
 var readFolder = os.ReadDir
 var cancellableRead func(context.Context, string) ([]os.DirEntry, error)
 
@@ -509,7 +509,11 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		}
 		var allocated int64
 		if t.trackUsage {
-			allocated = allocatedBlocks(info)
+			allocated, err = allocatedBlocks(path, info)
+			if err != nil {
+				t.incomplete = true
+				t.issue = "io"
+			}
 		}
 		if k == (key{}) {
 			t.allocated += allocated

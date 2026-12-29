@@ -19,11 +19,11 @@ func TestUsageAcrossSiblingFolders(t *testing.T) {
 		if err := os.WriteFile(p, make([]byte, n), 0600); err != nil {
 			t.Fatal(err)
 		}
-		s, err := os.Stat(p)
+		nblocks, err := allocatedSize(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		blocks += allocatedBlocks(s)
+		blocks += nblocks
 		bytes += int64(n)
 	}
 	r := Result{Items: []Item{{Path: root, Kind: AgentStorage, StorageKind: "output", Agent: "opencode"}}}

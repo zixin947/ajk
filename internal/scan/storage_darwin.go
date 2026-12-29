@@ -13,7 +13,22 @@ import (
 )
 
 func init() {
-	allocatedBlocks = func(st os.FileInfo) int64 { return st.Sys().(*syscall.Stat_t).Blocks * 512 }
+	allocatedBlocks = func(path string, st os.FileInfo) (int64, error) {
+		stat := st.Sys().(*syscall.Stat_t)
+		// Bulk directory metadata has length but no allocated block count.
+		// Only meter sources need a fresh stat, never ordinary build trees.
+		if _, bulk := st.(*metadata); bulk {
+			var current syscall.Stat_t
+			if err := syscall.Lstat(path, &current); err != nil {
+				return 0, err
+			}
+			if current.Dev != stat.Dev || current.Ino != stat.Ino || current.Size != stat.Size {
+				return 0, os.ErrInvalid
+			}
+			stat = &current
+		}
+		return stat.Blocks * 512, nil
+	}
 	collectStorage = func(s *scanner) {
 		home, err := filepath.EvalSymlinks(s.home)
 		if err != nil {
