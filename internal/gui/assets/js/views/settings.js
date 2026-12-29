@@ -82,7 +82,7 @@ export function settingsView() {
     kept.after(parts([
       store.state.platform === "darwin" && s.manualTools?.length > 0 && section(t("set.manualTools"),t("set.manualHint"),
         s.manualTools.map(tool=>row(toolName(tool),"",button(t("tool.restore"), async () => {
-          await send("settings",{manualTool:{tool,manual:false}});
+          try { await send("settings",{manualTool:{tool,manual:false}}); } catch { return; }
           for (const i of store.state.result?.items || []) if(i.tool===tool) store.overrides.delete(i.id);
         },{kind:"quiet"})))) ,
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),

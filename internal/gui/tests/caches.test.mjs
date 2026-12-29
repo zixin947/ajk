@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { card, dock, everywhere, press, sheet, still, unfold, visit } from "./browser.mjs";
+import { sample } from "./usage.mjs";
 import { caches, fixture } from "./mock.mjs";
 
 const all = () => [...fixture(), ...caches()], NONE = /(^|[^\d.])0 ?B/, UV = "cache-uv";
@@ -231,7 +232,10 @@ test("the confirmation for uv fits a very narrow window, alone and with others",
 test("macOS cache defaults survive reset and respect an opt-out across scans", async () => {
   for (const lang of ["zh", "en"]) {
     const items = [{ ...caches()[0], defaultSelected: true }];
-    const { page, done } = await visit({ items, lang, platform: "darwin", scanMs: 300 });
+    const usage = sample("empty");
+    usage.state.result.items = items;
+    usage.state.result.usage.projectSearch = true;
+    const { page, done } = await visit({ usage, lang, platform: "darwin", scanMs: 300 });
     try {
       await still(page);
       const lead = page.locator(".lead");
@@ -261,11 +265,15 @@ test("macOS cache defaults survive reset and respect an opt-out across scans", a
 
 test("a default uv selection has no up-front estimate", async () => {
   for (const lang of ["zh", "en"]) {
-    const { page, done } = await visit({ items: [{ ...caches()[1], defaultSelected: true }], lang });
+    const usage = sample("empty");
+    usage.state.result.items = [{ ...caches()[1], defaultSelected: true }];
+    usage.state.result.usage.projectSearch = true;
+    const { page, done } = await visit({ usage, lang });
     try {
       await still(page);
       const text = await page.locator(".lead").innerText();
       assert.match(text, /清完才知道|once it is done/);
+      assert.match(await page.locator(".facts").innerText(), /3\.2 GB/);
       assert.doesNotMatch(text, /3\.2|7 天|7 days|没有默认|Nothing selected/);
     } finally { await done(); }
   }

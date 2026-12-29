@@ -81,8 +81,25 @@ export function cleanView() {
   // ticking a row visibly moves it.
   let bar;
   const point = (kind) => { for (const part of list.querySelectorAll(".meter i")) part.classList.toggle("dim", Boolean(kind) && part.dataset.kind !== kind); };
+  // The legend describes occupancy. Unknown savings must not show as
+  // zero-sized folders or inflate the separate selected estimate.
+  const inventory = () => {
+    if (!usage()?.projectSearch) return model.totals(items, chosen, idx);
+    const byKind = new Map();
+    let all = 0;
+    for (const item of items.filter(model.selectable)) {
+      const kind = model.kindOf(item);
+      const sum = byKind.get(kind) || {all:0, chosen:0};
+      const bytes = model.takes(item, idx.own.get(item.id));
+      all += bytes;
+      sum.all += bytes;
+      if (chosen.has(item.id) || model.included(item, chosen, idx)) sum.chosen += bytes;
+      byKind.set(kind, sum);
+    }
+    return {all, byKind};
+  };
   function spaceBar() {
-    const sums = model.totals(items, chosen, idx);
+    const sums = inventory();
     const kinds = [...model.KINDS, ...[...sums.byKind.keys()].filter((k) => !known(k))].filter((k) => sums.byKind.get(k)?.all > 0);
     const parts = new Map();
     const track = h("div", { class: "bar", role: "group", "aria-label": t("group.kind") });
@@ -104,7 +121,7 @@ export function cleanView() {
       parts.set(kind, { segment, fill, key, amount });
     }
     const update = () => {
-      const now = model.totals(items, chosen, idx);
+      const now = inventory();
       for (const [kind, p] of parts) {
         const sum = now.byKind.get(kind);
         p.segment.style.flexGrow = Math.max(sum.all, now.all * 0.006);
@@ -313,13 +330,13 @@ export function cleanView() {
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
     const { disk, disks, trend } = store.state, tight = model.strain(disk?.strain);
-    const facts = h("p", { class: "facts" }, space(), h("span", {}, t(usage()?.projectSearch ? "sum.total" : "sum.found", { size: size(model.totals(items, chosen, idx).all) })), here() && hint, trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const facts = h("p", { class: "facts" }, space(), h("span", {}, t(usage()?.projectSearch ? "sum.total" : "sum.found", { size: size(inventory().all) })), here() && hint, trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
       const extended = usage()?.projectSearch;
-      const cachePicked = store.state.platform === "darwin" && items.some((i) => (i.kind === "tool-cache" || (extended && model.kindOf(i)==="agent")) && chosen.has(i.id));
+      const cachePicked = usage() && items.some((i) => (i.kind === "tool-cache" || (extended && model.kindOf(i)==="agent")) && chosen.has(i.id));
       const quiet = pristine && now.count + bin.length === 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(!pristine || cachePicked ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
       const { classList } = number.parentElement;
@@ -338,7 +355,7 @@ export function cleanView() {
         if (!quiet && now.count) {
           label.textContent = t("sum.estimate");
           if (cachePicked) notes.push(t("sheet.cost"));
-          if (pristine && items.some(i => i.noRecord && chosen.has(i.id))) why.textContent = t("sum.old",{n:now.count});
+          if (pristine && !now.unknown.length && items.some(i => i.noRecord && chosen.has(i.id))) why.textContent = t("sum.old",{n:now.count});
           else if (cachePicked && !now.unknown.length) why.textContent = t("sum.shared",{n:now.count});
         }
         if (quiet && !unread && cleanable.some(i=>i.noRecord)) why.textContent = t("sum.noRecent");
@@ -375,7 +392,7 @@ export function cleanView() {
     const optedOut = manual?.includes(item.tool);
     const remember = can && usage()?.projectSearch && manual && kind === "cache" && (item.defaultSelected || optedOut) &&
       h("button", {type:"button",class:"more",onclick:async () => {
-        await send("settings", {manualTool:{tool:item.tool,manual:!optedOut}});
+        try { await send("settings", {manualTool:{tool:item.tool,manual:!optedOut}}); } catch { return; }
         for (const row of items) if (row.tool === item.tool) store.overrides.delete(row.id);
         draw();
       }}, t(optedOut ? "tool.restore" : "tool.manual"));
