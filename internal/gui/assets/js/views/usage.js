@@ -10,7 +10,7 @@ import { calm, grow } from "../motion.js";
 import { measured } from "../model.js";
 import { common, team } from "../logos.js";
 
-const KINDS = ["session", "log", "snapshot", "vm", "database", "blob"], WINDOWS = ["7d", "30d", "all"];
+const KINDS = ["session", "log", "snapshot", "vm", "database", "blob", "images", "downloads", "output"], WINDOWS = ["7d", "30d", "all"];
 const kindName = (kind) => t("store." + (KINDS.includes(kind) ? kind : "other"));
 // What the backend only gives a code for. One it learns later still says something.
 const coded = (key, code, known, other = "other") => t(key + (known.includes(code) ? code : other));
@@ -21,7 +21,7 @@ const line = (...parts) => parts.flat().filter(Boolean).flatMap((part, i) => (i 
 const place = (path) => h("bdi", {}, tilde(path)); // a name from outside, whichever way it is written
 const files = (n) => t("records.files", { n });
 const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
-const touched = (time) => (time ? t("usage.touched", { ago: ago(time) }) : t("usage.untold"));
+const touched = (time, invalid) => (invalid ? t("usage.badTime") : time ? t("usage.touched", { ago: ago(time) }) : t("usage.untold"));
 
 // The agents that are shown. Someone may be looking for one, or for a kind.
 export function agentsFor(query) {
@@ -62,6 +62,7 @@ function trail(at) {
 // rest is how the page folds lines, writes sizes, opens folders and leads to a row.
 export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) {
   const all = usage(), agents = query ? agentsFor(query) : all.agents, panes = new Set();
+  const filtering = Boolean(query && all.projectSearch && (ui.view === "project" || !agents.length));
   let lost = document.activeElement?.closest('.card[data-row="records"]') ? trail(document.activeElement) : []; // the card is made anew, and the keyboard may be on the old one
   onUsage((list) => { for (const p of [...panes]) if (p.list === list && p.box.isConnected) p.draw(); });
   const num = (of) => h("span", { class: "num" }, said(of));
@@ -183,10 +184,10 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
   // told apart by project, has a line of its own.
   function fileRow(r) {
     const name = nameOf(r.path);
-    return h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name", title: r.path }, h("bdi", {}, name)), h("span", { class: "path whole" }, line(touched(r.modifiedAt), agentName(r.agent), r.reason && nowhere(r.reason), place(r.path.slice(0, -name.length - 1))))), r.revealId && reveal({ id: r.revealId, name }), num(r));
+    return h("div", { class: "item still" }, h("div", { class: "what" }, h("span", { class: "name", title: r.path }, h("bdi", {}, name)), h("span", { class: "path whole" }, line(touched(r.modifiedAt, r.invalidTime), agentName(r.agent), r.reason && nowhere(r.reason), place(r.path.slice(0, -name.length - 1))))), r.revealId && reveal({ id: r.revealId, name }), num(r));
   }
   const listing = (key, body, old) => [[`files ${key}`, "files", body], { row: fileRow, rest: "usage.moreFiles", none: t("usage.noFiles"), old }];
-  const projectRow = (p, old) => opening(`records in ${p.root}`, { lead: team(p.agents), title: h("bdi", {}, p.name), sub: h("span", { class: "path whole" }, line(place(p.root), files(p.files), touched(p.lastModifiedAt))), side: num(p) },
+  const projectRow = (p, old) => opening(`records in ${p.root}`, { lead: team(p.agents), title: h("bdi", {}, p.name), sub: h("span", { class: "path whole" }, line(place(p.root), files(p.files), touched(p.lastModifiedAt, p.invalidTime))), side: num(p) },
     ...listing(`${ui.window} ${p.root}`, { group: "project", projectId: p.projectId, window: ui.window }, old));
   const any = (of) => of.files > 0 || of.status !== "complete";
   const others = ({ unassigned, shared }, old) => [
@@ -198,13 +199,13 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
 
   function fillCard(box) {
     const sum = h("p", { role: "status" }), apart = h("p", { class: "say" }), told = h("div", { class: "item still told" }, h("div", { class: "what" }, sum, apart));
-    const source = () => [`projects ${ui.window}`, "projects", { window: ui.window }];
+    const source = () => [`projects ${ui.window}${filtering ? " " + query : ""}`, "projects", { window: ui.window, ...(filtering && {search:query}) }];
     const head = (d, text) => {
       const { bytes, status, files: n, undatedFiles } = d?.summary || {}, how = status === "complete" ? "takes" : bytes > 0 ? "least" : "blank";
       // The days are counted back from the scan, which can be a while ago. So it
       // says until when, and never calls it what there is now.
       const until = d && t(store.state.scan?.status === "running" ? "usage.renewing" : "usage.until", { when: clock(d.asOf) });
-      sum.textContent = text || line(status === "complete" && !n ? t("usage.no." + d.window) : t("usage.sum." + d.window, { takes: t("usage." + how, { size: size(bytes) }) }), n > 0 && files(n), until).join("");
+      sum.textContent = text || (filtering && !n ? t("usage.noMatches") : line(filtering && t("usage.filtered"), status === "complete" && !n ? t("usage.no." + d.window) : t("usage.sum." + d.window, { takes: t("usage." + how, { size: size(bytes) }) }), n > 0 && files(n), until).join(""));
       apart.textContent = d?.from && undatedFiles > 0 ? t("usage.undated", { n: undatedFiles }) : "";
       apart.hidden = !apart.textContent;
       if (!told.isConnected) choose.after(told);
@@ -230,18 +231,19 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
       panes.clear();
       show(to);
     }, t("usage.how")));
-    if (query) return add(box, agents.map(agentRow));
+    if (filtering) { choose.replaceChildren(); box.replaceChildren(choose); return show("project"); }
+    if (query && !all.projectSearch) return add(box, agents.map(agentRow));
     box.replaceChildren(choose);
     show(ui.view);
   }
 
   const sub = (text) => h("span", { class: "path whole" }, text);
-  if (!agents.length && (query || all.status === "complete")) return query ? null : h("section", { class: "card", data: { row: "records" } }, h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box none", "aria-hidden": "true" }),
+  if (!filtering && !agents.length && (query || all.status === "complete")) return query ? null : h("section", { class: "card", data: { row: "records" } }, h("div", { class: "group" }, h("div", { class: "group-row" }, h("span", { class: "box none", "aria-hidden": "true" }),
     h("div", { class: "group-head" }, h("span", { class: "team none", "aria-hidden": "true" }, icon("eye", 18)), h("span", { class: "what" }, h("span", { class: "name" }, t("store.title")), sub(t("usage.none")))))));
-  const total = query ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
+  const total = query && !filtering ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
   let inside, folding = 0;
   return quietCard("records", "eye", [t("store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
-    side: num(total),
+    side: filtering ? null : num(total),
     // Thousands of rows may have been opened. They are let go once it is shut, and read anew the next time.
     onfold: (now) => {
       clearTimeout(folding);

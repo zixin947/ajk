@@ -40,6 +40,7 @@ export function accept(state) {
   if (own) setHome(own);
   if (settings.language !== before?.settings?.language) setLang(settings.language);
   const root = document.documentElement;
+  root.toggleAttribute("data-extended", state.platform==="darwin" && state.result?.usage?.version===1);
   if (settings.theme === "light" || settings.theme === "dark") root.dataset.theme = settings.theme;
   else delete root.dataset.theme;
   emit({ full: true, before });

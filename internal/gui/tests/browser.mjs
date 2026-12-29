@@ -11,7 +11,7 @@ export let browser;
 const servers = new Set();
 before(async () => { browser = await playwright[engine].launch({ channel }); });
 // A failed test may never reach done(). A server left open would keep the whole run from ending.
-after(async () => { for (const server of servers) server.close(); await browser.close(); });
+after(async () => { for (const server of servers) server.close(); await browser?.close(); });
 
 export async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);

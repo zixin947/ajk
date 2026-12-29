@@ -1,4 +1,22 @@
 const zh = {
+  "store.images": "会话图片",
+  "store.downloads": "连接器下载件",
+  "store.output": "工具输出",
+  "usage.badTime": "时间异常",
+  "usage.filtered": "匹配的项目会话",
+  "usage.noMatches": "没有匹配的项目会话",
+  "grow.since": "从 {when} 起",
+  "sum.estimate": "预计腾出",
+  "sum.total": "清理候选共 {size}",
+  "sum.old": "已选 {n} 项，无记录的项目至少 30 天没动过",
+  "sum.shared": "已选 {n} 项，含共享缓存或旧版本",
+  "sheet.cost": "需重新下载或编译，离线可能编不了",
+  "sheet.also": "还会清理元数据和过期的执行缓存",
+  "list.idle": "没有 Agent 记录，至少 30 天没动过",
+  "list.unseen": "没有 Agent 记录，未确认闲置满 30 天",
+  "sum.noRecent": "未确认闲置够久的项目，请自己选择。",
+  "sum.limit": "{names} 只核对了最近 2048 个工作目录",
+  "sum.schema": "不认识 {names} 的数据库格式，相关项目请手选",
   "nav.clean": "清理", "nav.history": "历史", "nav.settings": "设置", "nav.label": "页面",
   "act.rescan": "重新扫描", "act.scan": "开始扫描", "act.cancel": "取消", "act.close": "关闭", "act.retry": "重试", "act.add": "添加", "act.remove": "移除", "act.reveal": "在文件夹中显示", "act.revealNamed": "在文件夹中显示 {name}", "act.revealFailed": "没能显示它在哪里，可能已经不在了", "act.explorer": "打开所在文件夹", "act.explorerOther": "打开留下的那份所在文件夹", "act.protect": "永不清理", "act.undo": "撤销", "act.done": "完成",
 
@@ -45,7 +63,7 @@ const zh = {
   "list.selectGroup": "选择 {name} 的全部项", "list.selectItem": "选择 {name}",
   "list.included": "随工作区一起删除", "list.estimate": "共 {content}，其余与别处共用，删了不腾空间", "list.partial": "大小未测完", "list.branch": "分支 {name}", "list.detached": "未在分支上",
   "made.install": "{agent} 安装的", "made.build": "{agent} 构建的", "made.test": "{agent} 测试时留下的", "made.venv": "{agent} 建的", "made.proof": "它出现的时候，{agent} 正在这个项目里运行对应的命令（{when}）", "made.place": "它在 {agent} 的临时工作区里", "made.unsure": "来源未知",
-  "list.noRecord": "没有找到 Agent 的使用记录，所以没有替你勾选",
+  "list.noRecord": "没有 Agent 来过的记录，所以没有替你勾选",
   "find.title": "没找到你的项目？", "find.sub": "把它所在的文件夹加进来，AJK 就会去看。", "find.personal": "最近打开过的文件夹里，有 {n} 个在桌面、文稿或下载里，AJK 默认不看那里。", "find.add": "添加文件夹…", "find.look": "也看看这些地方", "find.added": "已添加，正在扫描",
   "list.active": "还在开发", "list.activeWhy": "这个项目最近 7 天有改动，清理后要马上重新安装或构建", "list.restore": "恢复用 {cmd}", "list.restoreIn": "恢复用 {cmd}，在 {dir} 里运行", "list.noRestore": "没有依赖清单，删了可能装不回一样的", "list.merged": "已合并到 {into}",
   "branch.title": "Agent 留下的旧分支", "branch.sub": "{n} 个，其中 {m} 个已经合并", "branch.subNone": "{n} 个，都还没合并，仅供查看", "branch.unmerged": "还没合并，仅供查看", "branch.unknown": "看不出是否合并，仅供查看", "branch.all": "选择全部已合并的分支", "branch.picked": "{n} 个分支",
@@ -163,6 +181,24 @@ const zh = {
 };
 
 const en = {
+  "store.images": "Chat images",
+  "store.downloads": "Connector downloads",
+  "store.output": "Tool output",
+  "usage.badTime": "Invalid timestamp",
+  "usage.filtered": "Matching project sessions",
+  "usage.noMatches": "No matching project sessions",
+  "grow.since": "Since {when}",
+  "sum.estimate": "Estimated savings",
+  "sum.total": "Cleanup candidates: {size}",
+  "sum.old": "{n} selected. Projects without records have been idle for at least 30 days",
+  "sum.shared": "{n} selected, including shared caches or old versions",
+  "sheet.cost": "May need a download or rebuild. Offline builds may fail.",
+  "sheet.also": "Also prunes metadata and expired runner caches",
+  "list.idle": "No agent record, idle for at least 30 days",
+  "list.unseen": "No agent record, 30 days of inactivity unconfirmed",
+  "sum.noRecent": "Choose manually if the idle period is uncertain.",
+  "sum.limit": "Only the latest 2,048 folders were checked for {names}",
+  "sum.schema": "Unknown database format for {names}. Pick related projects manually.",
   "nav.clean": "Clean up", "nav.history": "History", "nav.settings": "Settings", "nav.label": "Pages",
   "act.rescan": "Scan again", "act.scan": "Scan", "act.cancel": "Cancel", "act.close": "Close", "act.retry": "Try again", "act.add": "Add", "act.remove": "Remove", "act.reveal": "Show in folder", "act.revealNamed": "Show {name} in folder", "act.revealFailed": "Could not show where it is. It may be gone.", "act.explorer": "Open file location", "act.explorerOther": "Open location of the copy that stays", "act.protect": "Never clean", "act.undo": "Undo", "act.done": "Done",
 
@@ -209,7 +245,7 @@ const en = {
   "list.selectGroup": "Select everything in {name}", "list.selectItem": "Select {name}",
   "list.included": "Removed with its worktree", "list.estimate": "{content} in total. The rest is shared with other copies and frees nothing.", "list.partial": "size incomplete", "list.branch": "branch {name}", "list.detached": "not on a branch",
   "made.install": "installed by {agent}", "made.build": "built by {agent}", "made.test": "from tests {agent} ran", "made.venv": "made by {agent}", "made.proof": "It appeared while {agent} was running a matching command in this project ({when})", "made.place": "It is in a worktree of {agent}", "made.unsure": "unknown source",
-  "list.noRecord": "No record of an agent using it was found, so it is not ticked for you",
+  "list.noRecord": "No record of an agent here, so nothing is ticked for you",
   "find.title": "Is a project missing?", "find.sub": "Add the folder it is in, and AJK will look there.", "find.personal": "{n} folders you opened recently are in Desktop, Documents or Downloads, where AJK does not look by default.", "find.add": "Add folder…", "find.look": "Look there too", "find.added": "Added. Scanning now",
   "list.active": "in progress", "list.activeWhy": "This project changed in the last 7 days. You will need to install or build again right away.", "list.restore": "restore with {cmd}", "list.restoreIn": "restore with {cmd} in {dir}", "list.noRestore": "No list of dependencies. You may not get the same versions back.", "list.merged": "merged into {into}",
   "branch.title": "Old branches left by agents", "branch.sub": "{n} branches, {m} already merged", "branch.subNone": "{n} branches, none merged. For your information.", "branch.unmerged": "Not merged. For your information.", "branch.unknown": "Could not tell whether it is merged. For your information.", "branch.all": "Select every merged branch", "branch.picked": "{n} branches",
@@ -365,6 +401,9 @@ const reasons = [
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
+  [/^正在编译或安装/, "Building or installing"],
+  [/^无法确认是否正在编译或安装/, "Could not check for a build or install"],
+  [/^可能是 CMake 构建目录，不能当作网页产物清理/, "May be a CMake folder, so it is kept out of web cleanup"],
   [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
   [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
@@ -511,7 +550,7 @@ const places = [
   [/^Gemini CLI 项目临时数据/, "每个项目的临时文件，对话也在里面", "Temporary files for each project, conversations included"],
 ];
 // The kind of data in the middle of a sentence.
-export const storeName = (kind) => { const known = ["session", "log", "snapshot", "vm", "database", "blob"].includes(kind); return known ? (current === "zh" ? t("store." + kind) : t("store." + kind).toLowerCase()) : t("store.rest"); };
+export const storeName = (kind) => { const known = ["session", "log", "snapshot", "vm", "database", "blob", "output", "downloads", "images"].includes(kind); return known ? (current === "zh" ? t("store." + kind) : t("store." + kind).toLowerCase()) : t("store.rest"); };
 const terse = /^(Codex 会话记录|Claude Code 调试日志|Claude Code 文件历史快照|OpenCode 文件快照|Cursor 全局状态数据库|(Codex 本地|T3 项目|Agent 项目)数据库)$/; // says no more than its heading
 export function storeNote(kind, notice = "") {
   const known = places.find(([pattern]) => pattern.test(notice));
@@ -545,6 +584,8 @@ const spots = [
 ];
 const KEPT = ["session", "log", "snapshot", "vm", "database", "other"];
 export function spot({ kind, path }, agent) {
+  if (kind === "downloads") return [t("store.downloads"),t("keep.other")];
+  if (kind === "images" || kind === "output") kind = "other";
   const known = spots.find(([whose, where, what]) => (!whose || whose === agent) && what === kind && where.test(path));
   if (known) return known[current === "zh" ? 3 : 4];
   if (kind === "blob") return [t("own.blob_storage"), ""];

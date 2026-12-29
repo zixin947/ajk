@@ -117,6 +117,9 @@ export function confirmClean(pick, from) {
         h("ul", { class: "paths" }, twigs.map((b) => h("li", {}, h("span", { class: "path", title: b.name }, b.name), h("span", { class: "num" }, b.repo.split(/[\\/]/).pop()))))),
       dropped.length > 0 && droppedList(dropped),
     ]);
+    for (const path of new Set(caches.flatMap(i => i.extraPaths || []))) {
+      body.append(h("section", {class:"way"}, h("h3",{},t("sheet.also")),h("p",{class:"path whole"},tilde(path))));
+    }
     const go = button(open.length ? t("sheet.goLater", { n }) : items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
       go.disabled = true;
       foot.querySelector(".foot-error")?.remove();
@@ -125,6 +128,9 @@ export function confirmClean(pick, from) {
     }, { kind: "danger" });
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel, go);
+    if (store.state.result?.usage?.projectSearch && (caches.length || cargo.length || xcode.length || own.some(i => !blob(i)))) {
+      foot.prepend(h("span", {class:"cache-cost"}, t("sheet.cost")));
+    }
     // It appears where Cancel was a moment ago. A click already on its way must not hit it.
     go.style.pointerEvents = "none";
     setTimeout(() => { go.style.pointerEvents = ""; }, 400);
@@ -178,9 +184,10 @@ export function showList(name, items, from) {
 function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : [unlocks(i) && t("sheet.unlockFirst"), size(estimate(i))].filter(Boolean).join(" · "))) {
   const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
+  const limit = items.some(i => i.extraPaths?.length) ? items.length : 4;
   const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : kindOf(i) === "agent" ? fullName(i) : i.tool === "xcode-derived" ? i.path.split("/").pop() : tilde(i.path)), side(i));
-  add(list, sorted.slice(0, 4).map(row));
-  if (sorted.length > 4) {
+  add(list, sorted.slice(0, limit).map(row));
+  if (sorted.length > limit) {
     const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));
     list.append(h("li", {}, more));
   }

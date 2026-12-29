@@ -397,3 +397,10 @@ test("what a deep check answers is said in the page's language", () => {
   for (const text of all) assert.doesNotMatch(reason(text).join().replace("AJK", "").replace("Agent", "").replace("Git", ""), /[a-z]{3}/i, text);
   assert.deepEqual(reason("没有移入回收站: SHFileOperationW code=32 aborted=0"), ["没有移入回收站：里面有文件正在使用，或者不允许删除"]);
 });
+
+test("a different ready batch does not inherit a tick even with the same size", () => {
+ const a={id:"id",kind:"agent-cache",storageKind:"blob",blobState:"ready",blobBatch:"one",size:{bytes:7}};
+ const m=new Map([[a.id,true]]);
+ model.lapse(m,[a],[{...a}]); assert.equal(m.get(a.id),true);
+ model.lapse(m,[a],[{...a,blobBatch:"two"}]);assert.equal(m.has(a.id),false);
+});

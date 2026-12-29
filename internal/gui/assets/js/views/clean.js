@@ -311,12 +311,13 @@ export function cleanView() {
     const label = h("p", { class: "label" }), number = h("strong"), unit = h("span"), why = h("p", { class: "sub" });
     bar = spaceBar();
     const { disk, disks, trend } = store.state, tight = model.strain(disk?.strain);
-    const facts = h("p", { class: "facts" }, space(), h("span", {}, t("sum.found", { size: size(model.totals(items, chosen, idx).all) })), here() && hint, trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
+    const facts = h("p", { class: "facts" }, space(), h("span", {}, t(usage()?.projectSearch ? "sum.total" : "sum.found", { size: size(model.totals(items, chosen, idx).all) })), here() && hint, trend?.added >= 50e6 && h("button", { type: "button", class: "more", onclick: () => { location.hash = "history"; } }, t("grow.short", { n: trend.days, size: size(trend.added) })), h("span", { data: { ago: result.scannedAt || s?.finishedAt || "" } }, t("sum.scanned", { ago: ago(result.scannedAt || s?.finishedAt) })));
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
       const pristine = items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected)) && (!bin.length || asUsual());
-      const cachePicked = pristine && store.state.platform === "darwin" && items.some((i) => i.kind === "tool-cache" && chosen.has(i.id));
+      const extended = usage()?.projectSearch;
+      const cachePicked = store.state.platform === "darwin" && items.some((i) => (i.kind === "tool-cache" || (extended && model.kindOf(i)==="agent")) && chosen.has(i.id));
       const quiet = pristine && now.count + bin.length === 0;
       label.textContent = quiet ? t("sum.recentOnly") : t(!pristine || cachePicked ? "sum.picked" : bin.length ? "sum.set" : "sum.ready");
       const { classList } = number.parentElement;
@@ -330,6 +331,21 @@ export function cleanView() {
       // Why the projects are left to the user, where a newer backend on the Mac says so.
       const unread = usage() && pristine ? listing(model.unread({ warnings: result.warnings, items }).map((id) => agentName(id))) : "";
       why.textContent = quiet ? t(!usage() ? "sum.recentOnlyWhy" : cleanable.every((i) => ["cache", "agent"].includes(model.kindOf(i))) ? "sum.byHand" : unread ? "sum.unread" : cleanable.some((i) => i.noRecord) ? "sum.recordsWhy" : "sum.recentOnlyWhy", { names: unread }) : bin.length ? [now.count > 0 && t("sum.rebuilt", { n: now.count }), t("sum.toBin", { n: bin.length })].filter(Boolean).join(" · ") : now.chosen && now.unknown.length ? t("later.picked", { n: now.count, names: names(now.unknown) }) : [t(cachePicked && !now.unknown.length ? "sum.cachePicked" : pristine && !cachePicked ? "sum.why" : "sum.whyPicked", { n: now.count }), unread && t("sum.unreadElse", { names: unread })].filter(Boolean).join(" · ");
+      if (extended) {
+        const notes = [];
+        if (!quiet && now.count) {
+          label.textContent = t("sum.estimate");
+          if (cachePicked) notes.push(t("sheet.cost"));
+          if (pristine && items.some(i => i.noRecord && chosen.has(i.id))) why.textContent = t("sum.old",{n:now.count});
+          else if (cachePicked && !now.unknown.length) why.textContent = t("sum.shared",{n:now.count});
+        }
+        if (quiet && !unread && cleanable.some(i=>i.noRecord)) why.textContent = t("sum.noRecent");
+        for (const [reason,key] of [["只核对了最近","sum.limit"],["数据库格式无法识别","sum.schema"]]) {
+          const agents = (result.warnings || []).filter(w=>w.includes(reason)).map(w=>agentName(w.split(" ")[0]));
+          if (agents.length) notes.push(t(key,{names:listing([...new Set(agents)])}));
+        }
+        why.textContent = [why.textContent,...notes].join(" · ");
+      }
       why.textContent = renewing() || why.textContent;
       bar.update();
     };
@@ -356,7 +372,7 @@ export function cleanView() {
     const guard = () => send("protect", { action: "add", path: item.path }).then(() => toast(t("protected.added")), () => {});
     const el = h("div", { class: "item" + (can ? "" : " still off"), data: { row: item.id }, oncontextmenu: other(item, can && guard), onclick: (e) => { if (!can || e.target.closest("button, input") || box.disabled || !ticks(e)) return; box.click(); } },
       can ? box : h("span", { class: "box none", "aria-hidden": "true" }), h("i", { class: "dot", vars: { "--k": known(kind) ? `var(--k-${kind})` : "var(--ink-3)" }, title: t("kind." + kind) }),
-      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t("list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), both, temporary, !can && !temporary && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
+      h("div", { class: "what" }, h("span", { class: "name" }, name, kind !== "agent" && made(item), item.merged === "yes" && h("em", {}, t("list.merged", { into: item.mergedInto })), model.orphaned(item) && h("em", {}, t("xcode.gone"))), h("span", { class: "path", title: item.path }, where === name ? t("kind." + kind) : where, restore && h("span", { class: "restore", title: item.restoreDir }, ` · ${restore}`), unsure(item) && ` · ${t("made.unsure")}`), note, model.unlocks(item) && h("span", { class: "say", title: item.lockReason }, t("state.left")), item.noRecord && ui.by !== "project" && h("span", { class: "path" }, t(usage()?.projectSearch ? item.defaultSelected ? "list.idle" : "list.unseen" : "list.noRecord")), item.restore === "none" && h("span", { class: "why" }, item.notice ? reason(item.notice).join(" ") : t("list.noRestore")), !model.unsized(item) && size(item.size.bytes) !== size(model.estimate(item)) && h("span", { class: "path shared" }, t("list.estimate", { content: size(item.size.bytes) })), about && h("span", { class: kind === "agent" || /^(npx|uv|brew|cargo|gradle|playwright)/.test(item.tool) ? "say" : "why" }, about), can && /^cargo-/.test(item.tool) && h("span", { class: "why" }, t("tool.note.go-mod")), both, temporary, !can && !temporary && item.protected && !(about && item.protected.startsWith("仅显示")) && h("span", { class: "why" }, reason(item.protected).join(" · "))),
       h("div", { class: "tools" },
         h("button", { type: "button", class: "tool", title: seeWord(), "aria-label": seeWord(), onclick: () => see(item.id) }, icon("open", 15)),
         can && h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: guard }, icon("shield", 15))),
@@ -472,7 +488,7 @@ export function cleanView() {
         inner.inert = !now;
       } }, lead, h("span", { class: "what" }, h("span", { class: "name" }, title, group.badge && h("em", {}, group.badge), ui.by === "project" && group.items.some((i) => model.active(i)) && h("em", { title: t("list.activeWhy") }, t("list.active"))), about),
         meter, picked, amount, icon("chevron", 16));
-      const words = (n) => { about.textContent = [n > 0 && t("list.items", { n }), lot?.count > 0 && t("left.also", { n: lot.count }), group.sub || worked || (ui.by === "project" && group.items.length > 0 && group.items.every((i) => i.noRecord) && t("list.noRecord")) || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
+      const words = (n) => { about.textContent = [n > 0 && t("list.items", { n }), lot?.count > 0 && t("left.also", { n: lot.count }), group.sub || worked || (ui.by === "project" && group.items.length > 0 && group.items.every((i) => i.noRecord) && t(usage()?.projectSearch ? group.items.some(i=>i.defaultSelected) ? "list.idle" : "list.unseen" : "list.noRecord")) || (group.path && tilde(group.path))].filter(Boolean).join(" · "); };
       words(group.items.length);
       const wrap = h("div", { class: "group" + (open ? " open" : ""), data: { row: group.sub ? group.key : `${ui.by} ${group.key}` } }, h("div", { class: "group-row" }, free.length || lot ? box : h("span", { class: "box none", "aria-hidden": "true" }), head), shell);
       inner.inert = !open;
@@ -645,7 +661,8 @@ export function cleanView() {
     // They are of no kind, but what is ticked stays in sight.
     const alone = Boolean(ui.kind);
     more = here() && store.state.result && (!alone || picked().length) ? leftCard({ open: ui.open, query: ui.query, apart: alone || apart(), retry, changed: refresh }) : null;
-    if (!store.state.result || (!items.length && !branches.length)) { list.replaceChildren(...[more?.el, store.state.result && missing(), keepsCard(""), whole?.el].filter(Boolean)); return; }
+    const sessionsOnly = !items.length && usage()?.projectSearch && usage().sessionFiles > 0;
+    if (!store.state.result || (!items.length && !branches.length && !sessionsOnly)) { list.replaceChildren(...[more?.el, store.state.result && missing(), keepsCard(""), whole?.el].filter(Boolean)); return; }
     const shown = items.filter((i) => model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
@@ -661,7 +678,7 @@ export function cleanView() {
     const parts = [], auto = store.state.settings?.autoClean;
     const twigsShown = ui.kind ? [] : branches.filter((b) => model.matches(b, ui.query));
     if (auto?.enabled && auto.preview && store.state.run?.status !== "running") parts.push(pendingCard(auto));
-    if (items.length) parts.push(tools);
+    if (items.length || sessionsOnly) { for (const seg of tools.querySelectorAll(".seg")) seg.hidden = Boolean(sessionsOnly); parts.push(tools); }
     const junk = open.filter((i) => !["cache", "agent"].includes(model.kindOf(i)));
     const groups = model.groupBy(junk, ui.by), found = more ? matching(ui.query) : [];
     if (more && !alone && !apart()) homes = model.join(groups, found, items).filter((g) => g.left);

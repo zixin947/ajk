@@ -65,12 +65,12 @@ function chart(points, since) {
 // What agents keep for themselves, by agent. This is only told: AJK deletes none
 // of it, so nothing here may look as if it could be cleaned.
 function agentGrowth(agents) {
-  const row = ({ agent, bytes, net, days, spike, storageKind }) => {
-    const more = net > 0, about = [bytes > 0 && t("grow.now", { size: size(bytes) }), more && storageKind && t("grow.mostly", { kind: storeName(storageKind) })].filter(Boolean);
+  const row = ({ agent, bytes, net, days, spike, storageKind, since }) => {
+    const more = net > 0, about = [since && t("grow.since", { when: clock(since) }), bytes > 0 && t("grow.now", { size: size(bytes) }), more && storageKind && t("grow.mostly", { kind: storeName(storageKind) })].filter(Boolean);
     return h("div", { class: "group grew" }, team([agent]),
       h("span", { class: "what" }, h("span", { class: "name" }, agentName(agent), more && spike && h("em", { class: "care" }, t("grow.spike"))), h("span", { class: "path whole" }, about.join(" · "))),
       // The same as before is no growth of 0, and neither is nothing to compare with.
-      (more || net < 0) && h("span", { class: "num" + (more && spike ? " care" : "") }, t(more ? "grow.up" : "grow.down", { n: Math.max(1, days || 0), size: size(Math.abs(net)) })));
+      (more || net < 0) && h("span", { class: "num" + (more && spike ? " care" : "") }, since ? (more ? "+" : "−") + size(Math.abs(net)) : t(more ? "grow.up" : "grow.down", { n: Math.max(1, days || 0), size: size(Math.abs(net)) })));
   };
   return h("section", { class: "block" }, h("div", { class: "block-head" }, h("h2", {}, t("store.title")), h("p", {}, t(usage() ? "grow.usageSub" : "grow.agentsSub"))), h("div", { class: "card agents" }, agents.map(row)));
 }

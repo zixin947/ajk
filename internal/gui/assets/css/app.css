@@ -514,3 +514,7 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   :is(.tool, .seg button):active:not(:disabled) { transform: none; }
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 }
+
+.sheet-foot:has(.cache-cost) { flex-wrap: wrap; }
+.cache-cost { flex: 1 1 180px; font-size: 12px; color: var(--ink-2); }
+@media (max-width: 500px) { .cache-cost { flex-basis: 100%; } }
