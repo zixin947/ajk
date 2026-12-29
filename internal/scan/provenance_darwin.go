@@ -13,10 +13,10 @@ import (
 // One decision per item, shared by the bulk walk, preflight and staged
 // recheck. Structural failures and unverifiable manifests are never copies.
 type artifactFiles struct {
-	name   string
-	bin    bool
-	files  PersonalFiles
-	copies retainedFiles
+	name       string
+	bin, cargo bool
+	files      PersonalFiles
+	copies     retainedFiles
 }
 
 func macPersonalFiles(i Item) PersonalFiles {
@@ -26,6 +26,7 @@ func macPersonalFiles(i Item) PersonalFiles {
 	a.copies.project = i.Project.Root
 	switch {
 	case kind == Build:
+		a.cargo = name == "target" && marker(filepath.Dir(i.Path), "Cargo.toml")
 		a.bin = name == "bin" && hasFile(filepath.Dir(i.Path), ".csproj", ".fsproj", ".vbproj")
 	case kind == TestOutput:
 		a.files = &testFiles{root: i.Path, name: name, copies: &a.copies}
@@ -62,8 +63,14 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 		if reason == "" {
 			reason = personalKind(name)
 		}
-		if reason != "" && a.buildOutput(rel, name, reason) {
-			return ""
+		if reason != "" {
+			if a.buildOutput(rel, name, reason) {
+				return ""
+			}
+		} else if !finderFile(d) {
+			if a.name == "__pycache__" && !strings.HasSuffix(name, ".pyc") || a.cargo && unexpectedCargoFile(rel) {
+				reason = "文件位置不符合编译产物的目录结构"
+			}
 		}
 	}
 	if reason == "" || reason == unknownInstall || reason == unknownSource || check.Entry(d.Name(), false) != "" {
@@ -93,15 +100,17 @@ func (a *artifactFiles) Finish(ctx context.Context) string {
 
 const (
 	media        = "含可能由你保存的影音、照片或文档"
-	sourceCode   = "含源码文件或脚本"
+	dataFile     = "含数据表或压缩包"
 	databaseFile = "含数据库或旁文件"
 )
+
+var dbBackup = regexp.MustCompile(`\.(db3?|sqlite[23]?|duckdb|mdb|realm)(\.(bak|backup)|[-._][0-9]{4}-?[0-9]{2}-?[0-9]{2}([_-][0-9]{6})?)$`)
 
 func personalKind(name string) string {
 	if reason := userState(name); reason != "" {
 		return reason
 	}
-	if check.DatabaseName(name) != "" {
+	if name == "pg_version" || check.DatabaseName(name) != "" || dbBackup.MatchString(name) {
 		return databaseFile
 	}
 	base := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(name, "-wal"), "-shm"), "-journal")
@@ -110,7 +119,10 @@ func personalKind(name string) string {
 		return databaseFile
 	}
 	switch name {
-	case ".netrc", ".npmrc", ".pypirc", ".pgpass", "id_dsa", "authorized_keys", "known_hosts", "service-account.json", "access_token.json", "auth-state.json", "secrets.json", "secrets.toml", "oauth.json", "login data for account-journal", "login data for account-wal", "login data for account-shm", "web data-journal", "web data-wal", "web data-shm":
+	case ".envrc", ".netrc", ".npmrc", ".pypirc", ".pgpass", "id_dsa", "authorized_keys", "known_hosts", "service-account.json", "access_token.json", "auth-state.json", "secrets.json", "secrets.toml", "oauth.json", "login data for account-journal", "login data for account-wal", "login data for account-shm", "web data-journal", "web data-wal", "web data-shm":
+		return "含登录状态、会话或个人设置"
+	}
+	if strings.HasSuffix(name, ".json") && (strings.HasPrefix(name, "client_secret_") || strings.HasPrefix(name, "service-account-")) {
 		return "含登录状态、会话或个人设置"
 	}
 	switch filepath.Ext(name) {
@@ -121,84 +133,86 @@ func personalKind(name string) string {
 		".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".apng", ".gif", ".bmp", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff", ".dng", ".raw", ".arw", ".cr2", ".cr3", ".nef", ".orf", ".raf", ".rw2", ".psd",
 		".doc", ".docx", ".docm", ".ppt", ".pptx", ".pptm", ".xls", ".xlsx", ".xlsm", ".xlsb", ".odt", ".ods", ".odp", ".rtf", ".pdf", ".pages", ".numbers", ".keynote", ".wps", ".epub":
 		return media
-	case ".sh", ".bash", ".zsh", ".fish", ".ksh", ".csh", ".bat", ".cmd", ".ps1", ".psm1", ".command", ".applescript", ".scpt", ".py", ".pyw", ".ipynb", ".rb", ".pl", ".php", ".lua", ".sql", ".r", ".jl", ".ex", ".exs", ".scala", ".groovy", ".gradle", ".dart", ".kt", ".kts", ".java", ".cs", ".fs", ".vb", ".swift", ".m", ".mm", ".c", ".h", ".cc", ".hpp", ".cpp", ".cxx", ".go", ".rs", ".ts", ".tsx", ".cts", ".mts", ".vue", ".svelte", ".jsx", ".js", ".mjs", ".cjs":
-		return sourceCode
+	case ".csv", ".tsv", ".parquet", ".feather", ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".zst":
+		return dataFile
 	}
 	return ""
 }
 
+// Tool scratch space often contains copies of arbitrary web responses,
+// traces and reports. Keep the separate login and media checks.
+func transientReason(reason, name string) string {
+	if reason == dataFile || reason == "含会话或日志" && strings.HasSuffix(name, ".log") {
+		return ""
+	}
+	return reason
+}
+
+// Cargo has fixed slots inside a profile, but no fixed inventory at the top
+// of target. Only check these two profiles in a real Cargo project.
+func unexpectedCargoFile(rel string) bool {
+	profile, rest, ok := strings.Cut(rel, "/")
+	if !ok || profile != "debug" && profile != "release" {
+		return false
+	}
+	dir, _, nested := strings.Cut(rest, "/")
+	if !nested {
+		switch filepath.Ext(rest) {
+		case ".txt", ".md", ".toml", ".yaml", ".yml", ".json", ".sh", ".command", ".py", ".rs", ".js", ".ts":
+			return true
+		}
+		return false
+	}
+	switch dir {
+	case ".fingerprint", "build", "deps", "examples", "incremental", "bundle", "resources", "native", "wbuild":
+		return false
+	}
+	return !strings.HasSuffix(dir, ".dSYM") && !strings.HasSuffix(dir, ".app")
+}
+
 var (
-	cargoOutput = regexp.MustCompile(`^([^/]+/)?[^/]+/build/[A-Za-z0-9_-]+-[a-f0-9]{16}/out/`)
-	imageCache  = regexp.MustCompile(`^cache/images/[a-zA-Z0-9_-]{43}/[0-9]+\.[0-9]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.(avif|webp|jpg|jpeg|png|gif)$`)
-	viteAsset   = regexp.MustCompile(`(^|/)[^/]+[-.][A-Za-z0-9_-]{8,}\.(png|webp|avif|gif|jpe?g|mp4|webm|mp3|wav|pdf)$`)
-	netSource   = regexp.MustCompile(`^(Debug|Release)/[^/]+/(.*/)?([^/]+\.(AssemblyInfo|AssemblyAttributes|GlobalUsings|g|g\.i)\.(cs|fs|vb)|.*\.razor\.g\.cs)$`)
+	imageCache = regexp.MustCompile(`^cache/images/[a-zA-Z0-9_-]{43}/[0-9]+\.[0-9]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.(avif|webp|jpg|jpeg|png|gif)$`)
+	viteAsset  = regexp.MustCompile(`[-.]([A-Za-z0-9_-]{8})\.(png|webp|avif|gif|jpe?g|mp4|webm|mp3|wav|pdf)$`)
+	astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
 )
 
-func javascript(name string) bool {
-	switch filepath.Ext(name) {
-	case ".js", ".cjs", ".mjs":
-		return true
+func hashedAsset(rel string) bool {
+	base := filepath.Base(rel)
+	m := viteAsset.FindStringSubmatch(base)
+	if m == nil || strings.HasPrefix(strings.ToUpper(base), "IMG-") {
+		return false
 	}
-	return false
+	hash := m[1]
+	return strings.ContainsAny(hash, "0123456789") || strings.ToUpper(hash) != hash && strings.ToLower(hash) != hash
 }
 
 func (a *artifactFiles) buildOutput(rel, name, reason string) bool {
-	ext := filepath.Ext(name)
+	if (a.name == "target" && strings.HasPrefix(rel, "site/jacoco/")) || (a.name == "build" && strings.HasPrefix(rel, "reports/jacoco/")) {
+		return name == "jacoco.csv" || strings.Contains(rel, "/jacoco-resources/") && strings.HasSuffix(name, ".gif")
+	}
 	switch a.name {
 	case ".build":
-		return check.DatabaseName(rel) == "build.db" || strings.HasSuffix(name, "-swift.h") && strings.Contains(rel, ".build/") || strings.Contains(rel, ".build/DerivedSources/") && ext == ".swift"
+		return check.DatabaseName(rel) == "build.db"
 	case "target":
-		if reason != sourceCode {
-			return false
-		}
-		switch ext {
-		case ".c", ".cc", ".cpp", ".h", ".hpp", ".rs", ".cxx", ".m", ".mm", ".sh", ".py", ".js", ".mjs", ".ts":
-			if ext == ".js" && strings.HasPrefix(rel, "doc/") {
-				return true
-			}
-			return cargoOutput.MatchString(rel) && marker(filepath.Dir(a.copies.root), "Cargo.toml")
-		case ".java", ".kt":
-			return strings.HasPrefix(rel, "generated-sources/") || strings.HasPrefix(rel, "generated-test-sources/")
-
-		}
-	case "obj":
-		return netSource.MatchString(rel)
+		return strings.HasPrefix(rel, "doc/static.files/favicon-") && strings.HasSuffix(name, ".png") || a.cargo && name == "config.log" && strings.Contains(rel, "/out/build/")
 	case ".parcel-cache":
 		return rel == "data.mdb" || rel == "lock.mdb"
 	case ".turbo":
-		return strings.HasPrefix(rel, "turbo-") && !strings.Contains(rel, "/") && ext == ".log"
+		return strings.HasPrefix(rel, "turbo-") && !strings.Contains(rel, "/") && strings.HasSuffix(name, ".log")
 	case ".next":
-		if reason == media && imageCache.MatchString(rel) {
-			return true
-		}
-		if strings.HasPrefix(rel, "types/") || strings.HasPrefix(rel, "dev/types/") {
-			return ext == ".ts"
-		}
-		if strings.HasPrefix(rel, "static/media/") && viteAsset.MatchString(rel) {
-			return true
-		}
-		return javascript(name) && (strings.HasPrefix(rel, "server/") || strings.HasPrefix(rel, "static/") || strings.HasPrefix(rel, "standalone/") || strings.HasPrefix(rel, "dev/") || strings.HasPrefix(rel, "build/") || strings.HasSuffix(name, "manifest.js") || rel == "required-server-files.js")
+		return rel == "dev/logs/next-development.log" || reason == media && (imageCache.MatchString(rel) || strings.HasPrefix(rel, "static/media/") && hashedAsset(rel))
 	case "build":
-		if strings.HasPrefix(rel, "generated/") || strings.HasPrefix(rel, "intermediates/") {
-			switch ext {
-			case ".java", ".kt", ".cpp", ".h", ".c", ".js", ".png", ".webp", ".jpg":
+		if strings.HasPrefix(rel, "generated/res/") || strings.HasPrefix(rel, "intermediates/") {
+			switch filepath.Ext(name) {
+			case ".png", ".webp", ".jpg":
 				return true
 			}
 		}
 		fallthrough
 	case "dist", "out", "storybook-static", ".nuxt", ".output", ".svelte-kit", "cache":
-		if javascript(name) || strings.HasSuffix(name, ".d.ts") {
-			return true
-		}
-		if a.name == ".nuxt" && (ext == ".ts" || ext == ".vue") {
-			return true
-		}
-		if a.name == ".svelte-kit" && (ext == ".svelte" || ext == ".ts") && strings.HasPrefix(rel, "generated/") {
-			return true
-		}
-		return reason == media && (strings.HasPrefix(rel, "assets/") || strings.Contains(rel, "/_app/") || strings.Contains(rel, "/_nuxt/") || strings.HasPrefix(rel, "_next/static/media/")) && viteAsset.MatchString(rel)
-	case ".dart_tool":
-		return ext == ".dart" && (strings.HasPrefix(rel, "build/") || strings.HasPrefix(rel, "flutter_build/"))
+		assets := strings.HasPrefix(rel, "assets/") || strings.Contains(rel, "/_app/") ||
+			strings.Contains(rel, "/_nuxt/") || strings.HasPrefix(rel, "_next/static/media/")
+		return reason == media && (astroAsset.MatchString(rel) || assets && hashedAsset(rel))
 	}
 	return false
 }

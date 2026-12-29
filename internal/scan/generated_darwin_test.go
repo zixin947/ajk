@@ -36,7 +36,7 @@ func TestGeneratedFiles(t *testing.T) {
 		{"TestResults/personal.log", TestOutput, true},
 		{"playwright-report/data/" + strings.Repeat("a", 40) + ".log", TestOutput, false},
 		{"test-results/demo/attachments/output-" + strings.Repeat("a", 40) + ".log", TestOutput, false},
-		{"test-results/demo/attachments/owner.log", TestOutput, true},
+		{"test-results/demo/attachments/owner.log", TestOutput, false},
 		{"allure-results/00000000-0000-4000-8000-000000000001-attachment.log", TestOutput, false},
 		{"allure-results/owner-attachment.log", TestOutput, true},
 		{"allure-report/data/attachments/" + strings.Repeat("a", 32) + ".log", TestOutput, false},

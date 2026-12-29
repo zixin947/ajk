@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 // PLAYWRIGHT_BROWSERS_PATH=0 puts browsers under the local driver package.
@@ -22,9 +24,12 @@ func installedBrowser(pkg, rel string) bool {
 	name := strings.ToLower(filepath.Base(file))
 	recognized := false
 	switch {
+	case file == "INSTALLATION_COMPLETE", file == "DEPENDENCIES_VALIDATED":
+		recognized = true
 	case file == "pw_run.sh":
 		recognized = strings.HasPrefix(rev, "webkit-")
 	case strings.Contains(file, ".app/Contents/MacOS/"), strings.Contains(file, ".app/Contents/Frameworks/"), strings.Contains(file, ".app/Contents/Resources/"), strings.HasPrefix(file, "chrome-headless-shell-mac-"):
+		recognized = personalKind(name) == "" && check.Entry(name, true) == ""
 		switch filepath.Ext(name) {
 		case "", ".js", ".mjs", ".png", ".gif", ".jpg", ".dylib", ".so":
 			recognized = true

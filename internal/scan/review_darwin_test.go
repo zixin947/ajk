@@ -30,7 +30,7 @@ func TestReviewedNodeFiles(t *testing.T) {
 		{"demo/examples/.env", true}, {"demo/.env.example", false}, {"demo/.env.sample", false},
 		{"bad/.env.example", true}, {"demo/not-example/.env.sample", true},
 		{".cache/webpack-dev-server/server.pem", false}, {".cache/webpack-dev-server/personal.pem", true},
-		{".cache/mine.pem", true}, {".cache/customer.log", true}, {".cache/nx/d/daemon.log", false}, {".cache/nx/daemon.log", true},
+		{".cache/mine.pem", true}, {".cache/customer.log", false}, {".cache/nx/d/daemon.log", false}, {".cache/nx/daemon.log", false},
 		{"deploy.js", true}, {"notes.txt", true}, {"package.json", true}, {".hidden", true}, {".package-lock.json", false}, {".modules.yaml", false}, {".yarn-integrity", false}, {".yarn-state.yml", false},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
@@ -39,7 +39,11 @@ func TestReviewedNodeFiles(t *testing.T) {
 				if name == "bad" && !strings.HasPrefix(tc.path, "bad/") {
 					continue
 				}
-				write(t, filepath.Join(root, name, "package.json"), `{"name":"demo","version":"1.0"}`)
+				manifest := `{"name":"demo","version":"1.0"}`
+				if name == "bad" {
+					manifest = `{"name":"demo"}`
+				}
+				write(t, filepath.Join(root, name, "package.json"), manifest)
 			}
 			write(t, filepath.Join(root, tc.path), "sample")
 			if r := protectionFor(t, root, Dependency); (r != "") != tc.want {

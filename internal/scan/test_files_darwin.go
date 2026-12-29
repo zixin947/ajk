@@ -22,27 +22,34 @@ var (
 	mypyDB              = regexp.MustCompile(`^[0-9]+\.[0-9]+/cache(\.[0-9]+)?\.db(-wal|-shm|-journal)?$`)
 	tox3Log             = regexp.MustCompile(`^([A-Za-z0-9_.-]+)/log/([A-Za-z0-9_.-]+)-[0-9]+\.log$`)
 	toxLog              = regexp.MustCompile(`^[^/]+/log/[0-9]+-[A-Za-z0-9_.-]+(\[[0-9]+\])?\.log$`)
-	allureLog           = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.log$`)
+	allureAttachment    = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.(log|png|jpe?g|webp|webm)$`)
 	allureReportLog     = regexp.MustCompile(`^data/attachments/([a-f0-9]{13,16}|[a-f0-9]{32})\.log$`)
-	playwrightLog       = regexp.MustCompile(`^[^/]+/attachments/[^/]+-[a-f0-9]{40}\.log$`)
+	playwrightShot      = regexp.MustCompile(`^[^/]+/test-(failed|finished)-[0-9]+\.png$`)
+	coverageIcon        = regexp.MustCompile(`^(favicon_32|keybd_closed)_cb_[a-f0-9]{8}\.png$`)
 	playwrightReportLog = regexp.MustCompile(`^data/[a-f0-9]{40}\.(log|webm|mp4|mov|png|jpe?g|gif|webp|wav|mp3)$`)
 )
 
-// Only fixed tool layouts are exceptions. An arbitrary user-specified
-// log path or an arbitrary database in a test directory stays protected.
+// Match tool assets at their output paths, not every image in a report.
 func (t *testFiles) generated(rel string) bool {
 	switch t.name {
+	case "coverage":
+		file := strings.TrimPrefix(rel, "lcov-report/")
+		return file == "favicon.png" || file == "sort-arrow-sprite.png"
+	case "htmlcov":
+		return coverageIcon.MatchString(rel)
+	case "blob-report":
+		return !strings.Contains(rel, "/") && strings.HasPrefix(rel, "report-") && strings.HasSuffix(rel, ".zip")
 	case ".mypy_cache":
 		return mypyDB.MatchString(rel)
 	case ".tox":
 		m := tox3Log.FindStringSubmatch(rel)
 		return toxLog.MatchString(rel) || m != nil && m[1] == m[2]
 	case "allure-results":
-		return allureLog.MatchString(rel)
+		return allureAttachment.MatchString(rel)
 	case "allure-report":
 		return allureReportLog.MatchString(rel)
 	case "test-results":
-		return playwrightLog.MatchString(rel)
+		return playwrightShot.MatchString(rel)
 	case "playwright-report":
 		return playwrightReportLog.MatchString(rel)
 	}
@@ -96,9 +103,9 @@ func (t *testFiles) Entry(path string, d os.DirEntry, reason string) string {
 		if reason == databaseFile {
 			reason = "测试产物含数据库或旁文件"
 		}
-		if reason == sourceCode && (t.name == "test-results" || javascript(name) && (t.name == "coverage" || t.name == "htmlcov" || t.name == "playwright-report" || t.name == "allure-report")) {
-			return ""
-		}
+	}
+	if t.name == "test-results" {
+		reason = transientReason(reason, name)
 	}
 	if reason != "" && t.generated(rel) {
 		return ""
