@@ -469,7 +469,7 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 			}
 			old := prior[i.Path]
 			age := time.Since(old.MeasuredAt)
-			if old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
+			if !(runtime.GOOS == "darwin" && i.Tool == "go-mod") && old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
 				i.Size, i.LastActivity, i.MeasuredAt = old.Size, old.LastActivity, old.MeasuredAt
 			}
 		}

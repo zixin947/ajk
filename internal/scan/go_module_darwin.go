@@ -5,6 +5,8 @@ import (
 	"strings"
 )
 
+func init() { goModuleReason = GoModuleFileReason }
+
 // GoModuleFileReason checks one entry from a walk of GOMODCACHE. The Go
 // extractor creates regular files with mode 0444 even with -modcacherw.
 // Directories, download metadata and VCS checkouts can be writable.

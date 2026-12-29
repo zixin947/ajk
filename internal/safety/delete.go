@@ -51,8 +51,12 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			result.Skipped = reason == errToolBusy.Error() || reason == errJobUnknown.Error() || reason == errUVBusy.Error() || strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
 			return fail(errors.New(reason))
 		}
-		if err := inspectTree(ctx, item); err != nil {
-			return fail(err)
+		// go-mod is walked in owner after the path query, immediately
+		// before the final job and fingerprint checks.
+		if runtime.GOOS != "darwin" || item.Tool != "go-mod" {
+			if err := inspectTree(ctx, item); err != nil {
+				return fail(err)
+			}
 		}
 		if e := before(result); e != nil {
 			return fail(e)

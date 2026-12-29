@@ -15,6 +15,7 @@ type PersonalFiles interface {
 }
 
 var personalFiles func(Item) PersonalFiles
+var goModuleReason func(string, string, os.DirEntry) string
 
 func (i Item) PersonalFiles() PersonalFiles {
 	if personalFiles == nil {
@@ -33,6 +34,9 @@ func finderFile(d os.DirEntry) bool {
 // A platform checker can defer package-specific decisions until Finish.
 func (i *Item) ContentReason(path string, d os.DirEntry, personal PersonalFiles) string {
 	reason := i.EntryReasonAt(path, d.Name())
+	if reason == "" && i.Kind == ToolCache && i.Tool == "go-mod" && goModuleReason != nil {
+		reason = goModuleReason(i.Path, path, d)
+	}
 	if personal != nil && path != i.Path {
 		return personal.Entry(path, d, reason)
 	}

@@ -45,3 +45,33 @@ func TestOwnerRechecksJob(t *testing.T) {
 		t.Fatal("attempted to clean during install")
 	}
 }
+
+func TestModulePreviewAndOwner(t *testing.T) {
+	h, err := filepath.EvalSymlinks(testenv.Home(t))
+	must(t, err)
+	bin := t.TempDir()
+	root := appdir.ToolCaches(h)["go-mod"]
+	dir := filepath.Join(root, "example.test/one@v1.0.0")
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package demo"), 0444))
+	// Simulate a file appearing while Go reports the module cache location.
+	must(t, os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nif [ \"$1\" = env ]; then touch \"$HOME/go/pkg/mod/example.test/one@v1.0.0/notes.pdf\"; echo \"$HOME/go/pkg/mod\"; else touch called; fi\n"), 0700))
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	r := scan.RunWithDiscovery(h, appdir.Config{}, nil, false)
+	r.SelectInteractiveCaches()
+	if len(r.Items) != 1 || !r.Items[0].DefaultSelected || r.Items[0].Tool != "go-mod" {
+		t.Fatal(r.Items)
+	}
+	const why = "Go 模块内含可写文件，可能是后来添加或改过的"
+	if _, err = owner(t.Context(), h, r.Items[0]); err == nil || err.Error() != why {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(h, "called")); !os.IsNotExist(err) {
+		t.Fatal("clean called")
+	}
+	after := scan.RunDisplay(t.Context(), h, appdir.Config{}, nil, map[string]scan.Item{root: r.Items[0]})
+	after.SelectInteractiveCaches()
+	if len(after.Items) != 1 || after.Items[0].DefaultSelected || after.Items[0].Protected != why {
+		t.Fatal(after.Items)
+	}
+}

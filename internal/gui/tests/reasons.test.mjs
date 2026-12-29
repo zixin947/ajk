@@ -96,6 +96,13 @@ const fresh = {
   "依赖目录含无法核实的启动脚本": [/看不出是哪个包带来的/, /could not tell which package/],
   "含可能由你保存的影音、照片或文档": [/视频、照片或文档/, /videos, pictures or documents/],
   "含数据库或旁文件": [/有数据库/, /database/],
+  "依赖包中有安装后新增的文件": [/装好以后/, /after installation/],
+  "无法核实依赖包中的浏览器文件": [/浏览器文件/, /browser files/],
+  "文件位置不符合编译产物的目录结构": [/编译时生成/, /build folders/],
+  "含数据表或压缩包": [/数据表或压缩包/, /spreadsheet or archive/],
+  "无法核实 Go 模块文件权限": [/文件权限/, /permissions/],
+  "Go 模块内含可写文件，可能是后来添加或改过的": [/可写文件/, /writable files/],
+  "虚拟环境含安装清单外的文件": [/安装清单以外/, /install list/],
   "含源码文件或脚本": [/源代码或脚本/, /source code or scripts/],
   "暂存失败，可能被占用: rename /a /b: resource busy": [/在用/, /using it/],
 };
@@ -118,7 +125,7 @@ test("a reason says what is wrong, plainly", () => {
 });
 
 test("what a clean-up left half done keeps its reason and what to do about it, inside a worktree too", () => {
-  const inner = "虚拟环境含清单外的脚本、密钥或数据库", half = `这是上次没删完的目录，${inner}。请先检查并备份需要的文件，再手动处理该目录`;
+  const inner = "虚拟环境含安装清单外的文件", half = `这是上次没删完的目录，${inner}。请先检查并备份需要的文件，再手动处理该目录`;
   for (const lang of ["zh", "en"]) {
     setLang(lang);
     const why = reason(inner)[0], [said, ...more] = reason(half);

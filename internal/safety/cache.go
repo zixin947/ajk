@@ -108,6 +108,13 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 			return 0, errors.New(why)
 		}
 	}
+	// The tool's directory query can take several seconds. Reject files
+	// added while it was running before asking Go to remove the whole tree.
+	if runtime.GOOS == "darwin" && i.Tool == "go-mod" {
+		if e := inspectTree(ctx, i); e != nil {
+			return 0, e
+		}
+	}
 	if e := toolJob(ctx, i); e != nil {
 		return 0, e
 	}
