@@ -32,6 +32,9 @@ func TestToolSizeRefresh(t *testing.T) {
 	a := &api{result: &r, scannedAt: now()}
 	a.save(p, c)
 	_, a = newHandler(Options{})
+	if !a.stale || a.result.Items[0].DefaultSelected {
+		t.Fatal("old snapshot acquired a new default before scanning")
+	}
 	run := func(reuse bool) scan.Item {
 		a.mu.Lock()
 		a.beginScan(p, c, h, reuse)
@@ -44,14 +47,14 @@ func TestToolSizeRefresh(t *testing.T) {
 		return a.result.Items[0]
 	}
 	write(200)
-	if i := run(true); i.Size.Bytes != 100 || !old.MeasuredAt.Equal(i.MeasuredAt) || i.DefaultSelected {
+	if i := run(true); i.Size.Bytes != 100 || !old.MeasuredAt.Equal(i.MeasuredAt) || !i.DefaultSelected {
 		t.Fatal(i)
 	}
 	checked, code := review(t.Context(), p, c, h, *a.result, request{IDs: []string{old.ID}}, false, time.Now(), func(int, int) {})
-	if code != "" || len(checked.result.Items) != 1 || checked.result.Items[0].Size.Bytes != 200 {
+	if code != "" || len(checked.result.Items) != 1 || checked.result.Items[0].Size.Bytes != 200 || !checked.result.Items[0].DefaultSelected {
 		t.Fatalf("plan did not remeasure: %s %#v", code, checked)
 	}
-	if i := run(false); i.Size.Bytes != 200 {
+	if i := run(false); i.Size.Bytes != 200 || !i.DefaultSelected {
 		t.Fatal(i)
 	}
 	write(300)

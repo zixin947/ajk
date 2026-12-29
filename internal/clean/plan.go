@@ -119,7 +119,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 			p.Protected = append(p.Protected, item)
 			continue
 		}
-		if safe && (item.Kind == scan.Worktree || !item.DefaultSelected) {
+		if safe && (runtime.GOOS == "darwin" && item.Kind == scan.ToolCache || item.Kind == scan.Worktree || !item.DefaultSelected) {
 			continue
 		}
 		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})

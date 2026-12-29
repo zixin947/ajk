@@ -227,3 +227,46 @@ test("the confirmation for uv fits a very narrow window, alone and with others",
     return sheet(page);
   }, async (page, box) => assert.doesNotMatch(await box.innerText(), NONE));
 });
+
+test("macOS cache defaults survive reset and respect an opt-out across scans", async () => {
+  for (const lang of ["zh", "en"]) {
+    const items = [{ ...caches()[0], defaultSelected: true }];
+    const { page, done } = await visit({ items, lang, platform: "darwin", scanMs: 300 });
+    try {
+      await still(page);
+      const lead = page.locator(".lead");
+      assert.match(await lead.innerText(), /420\s*MB/);
+      assert.doesNotMatch(await lead.innerText(), /7 天|7 days|Nothing selected|没有默认/);
+      const box = card(page, "caches").getByRole("checkbox").first();
+      assert.ok(await box.isChecked());
+      await box.uncheck();
+      if (lang === "zh") {
+        await page.getByRole("button", { name: "重新扫描" }).click();
+        await page.getByText(/正在后台更新/).waitFor();
+        await page.getByText(/正在后台更新/).waitFor({ state: "hidden" });
+        assert.ok(!(await box.isChecked()));
+      }
+      const reset = dock(page).getByRole("button", { name: lang === "zh" ? "恢复默认" : "Reset" });
+      await reset.click();
+      assert.ok(await box.isChecked());
+      await dock(page).getByRole("button", { name: lang === "zh" ? "全不选" : "Clear", exact: true }).click();
+      assert.ok(!(await box.isChecked()));
+      await reset.click();
+      await dock(page).getByRole("button", { name: lang === "zh" ? "清理…" : "Clean up…" }).click();
+      await sheet(page).locator(".danger").waitFor();
+      assert.match(await sheet(page).innerText(), /重新下载|download/i);
+    } finally { await done(); }
+  }
+});
+
+test("a default uv selection has no up-front estimate", async () => {
+  for (const lang of ["zh", "en"]) {
+    const { page, done } = await visit({ items: [{ ...caches()[1], defaultSelected: true }], lang });
+    try {
+      await still(page);
+      const text = await page.locator(".lead").innerText();
+      assert.match(text, /清完才知道|once it is done/);
+      assert.doesNotMatch(text, /3\.2|7 天|7 days|没有默认|Nothing selected/);
+    } finally { await done(); }
+  }
+});

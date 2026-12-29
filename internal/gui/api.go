@@ -497,6 +497,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		}
 	}
 	r := scan.RunDisplay(ctx, home, cfg, step, prior)
+	r.SelectInteractiveCaches()
 	if ctx.Err() != nil {
 		return
 	}

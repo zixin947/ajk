@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
@@ -12,6 +13,29 @@ import (
 	"testing"
 	"time"
 )
+
+func checkToolDefaults(t *testing.T, home string, r scan.Result) {
+	t.Helper()
+	for _, i := range r.Items {
+		if i.DefaultSelected {
+			t.Fatalf("unattended default: %s", i.Tool)
+		}
+	}
+	r.SelectInteractiveCaches()
+	for _, i := range r.Items {
+		if i.DefaultSelected != (i.Protected == "" && i.DeleteMode == scan.Permanent) {
+			t.Fatal(i)
+		}
+	}
+	paths, err := appdir.Resolve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var safe clean.Plan
+	if err := safe.Prepare(t.Context(), paths, home, r, nil, true); err != nil || len(safe.Items) != 0 {
+		t.Fatal(err, safe.Items)
+	}
+}
 
 func TestDirectToolScope(t *testing.T) {
 	h, _ := filepath.EvalSymlinks(testenv.Home(t))
@@ -32,6 +56,7 @@ version = "1.0.0"`)
 	checkoutFixture(t, h, false)
 	p := safety.Policy{Home: h}
 	r := scan.Run(h, appdir.Config{}, nil)
+	checkToolDefaults(t, h, r)
 	if len(r.Items) != 5 {
 		t.Fatal(len(r.Items))
 	}
@@ -42,7 +67,7 @@ version = "1.0.0"`)
 		}
 	}
 	for _, i := range r.Items {
-		if i.DefaultSelected || i.Kind != scan.ToolCache {
+		if i.Kind != scan.ToolCache {
 			t.Fatal(i)
 		}
 		if !strings.HasPrefix(i.Tool, "cargo-") {
@@ -102,12 +127,13 @@ func TestDerivedData(t *testing.T) {
 		}
 	}
 	r := scan.Run(h, appdir.Config{}, nil)
+	checkToolDefaults(t, h, r)
 	if len(r.Items) != 5 {
 		t.Fatal(len(r.Items))
 	}
 	for _, i := range r.Items {
 		name := strings.Split(filepath.Base(i.Path), "-")[0]
-		if i.Tool != "xcode-derived" || i.DefaultSelected {
+		if i.Tool != "xcode-derived" {
 			t.Fatal(i)
 		}
 		if name == "Demo" || name == "Gone" {

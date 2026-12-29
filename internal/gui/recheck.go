@@ -117,6 +117,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		if ctx.Err() != nil {
 			return nil, "superseded"
 		}
+		disk.SelectInteractiveCaches()
 		next.Roots = disk.Roots
 	}
 	plan := &clean.Plan{PackageProgress: progress, Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}

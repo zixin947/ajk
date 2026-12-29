@@ -114,7 +114,7 @@ ajk roots add PATH       # 增加扫描范围
 ajk web                  # 在浏览器里用同样的界面
 ```
 
-`scan`、`clean` 和 `history` 支持 `--json`。`ajk clean --safe --yes` 不再询问，直接清理默认勾选的项，用在脚本里要小心。
+`scan`、`clean` 和 `history` 支持 `--json`。`ajk clean --safe --yes` 跳过确认，只清理符合条件的依赖、构建和测试产物。macOS 的界面和交互式 `ajk clean` 还会勾选可清理的开发工具缓存。自动清理、`--safe` 和未指定 ID 的 `--yes` 都会跳过这些缓存。
 
 ## 能找到什么
 
@@ -125,8 +125,8 @@ ajk web                  # 在浏览器里用同样的界面
 | 测试产物 | 覆盖率报告、测试报告、`.pytest_cache` | 闲置超过 7 天 | 直接删除，重新测试 |
 | 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
 | 本地旧分支 | Agent 建的、已合并、30 天没动 | 不勾选 | 只删本地分支，可以撤销 |
-| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv | 不勾选 | 用各工具自己的命令清理 |
-| Cargo 缓存和 Xcode 构建数据（macOS） | `~/.cargo` 里下载和解包的依赖，Xcode 的 DerivedData，每个项目一行 | 不勾选，最近 7 天用过或核实不了项目的 Xcode 数据不能勾选 | 直接删除，以后重新下载或生成 |
+| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv | 仅 macOS 默认勾选可清理的项，uv 不计入预计释放量 | 用各工具自己的命令清理 |
+| Cargo 缓存和 Xcode 构建数据（macOS） | `~/.cargo` 里下载和解包的依赖，Xcode 的 DerivedData，每个项目一行 | 默认勾选可清理的项，最近 7 天用过或核实不了项目的 Xcode 数据不能勾选 | 直接删除，以后重新下载或生成 |
 | 只看大小的工具缓存（macOS） | Homebrew、Gradle、Playwright 浏览器 | 不能勾选 | 只显示占用 |
 | Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖。Cursor 的旧版程序只显示占用，不清理 | 不勾选，程序正在运行时不能勾选 | 直接删除，正在用的和前一个版本会留着 |
 | Agent 自己的数据 | 会话和日志，macOS 上还有文件快照、数据库、虚拟机 | 不能勾选 | 只显示占用 |
