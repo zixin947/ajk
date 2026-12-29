@@ -506,7 +506,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		return
 	}
 	found := r.Found
-	ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: r.Roots})
+	ins := safety.NewProjectInspector(ctx, safety.Policy{Home: home, Roots: r.Roots}, r.Items)
 	ins.Items = r.Items
 	if ins.Warning != "" {
 		r.Warnings = append(r.Warnings, ins.Warning)

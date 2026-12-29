@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/history"
@@ -102,7 +103,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 			delete(ids, item.ID)
 		}
 	}
-	inspector := safety.NewInspector(ctx, policy)
+	inspector := safety.NewProjectInspector(ctx, policy, wanted)
 	inspector.Items = result.Items
 	p.warn(inspector.Warning)
 	p.OccupancyIncomplete = inspector.Incomplete()
@@ -149,6 +150,21 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 	p.Total()
 	return nil
 }
+
+// GuardDefaults arms only project products the picker selected by default.
+// An explicit ID, --safe and unattended plans don't use this opt-in.
+func (p *Plan) GuardDefaults(since time.Time) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	for n := range p.Items {
+		c := &p.Items[n]
+		if c.Selected && c.DefaultSelected && (c.Kind.BuildLike() || c.Kind == scan.Dependency) {
+			c.ReviewedAt = since
+		}
+	}
+}
+
 func (p *Plan) Execute(ctx context.Context, paths appdir.Paths, policy safety.Policy, out io.Writer, progress func(Choice)) error {
 	unlock, e := Lock(paths)
 	if e != nil {

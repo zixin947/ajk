@@ -118,7 +118,11 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...
 	}) {
 		fmt.Fprintln(out, "以后可能需要重新下载或重新编译，离线时可能无法构建。")
 	}
-	fmt.Fprintln(out, "所选产物将永久删除，日志和会话不会清理。输入 yes 确认")
+	if runtime.GOOS == "darwin" {
+		fmt.Fprintln(out, "所选产物将永久删除，日志和会话不会清理。输入 yes 确认")
+	} else {
+		fmt.Fprintln(out, "将清理所选项（产物永久删除，日志和会话进回收站），输入 yes 确认")
+	}
 	return input.Scan() && input.Text() == "yes"
 }
 
@@ -251,9 +255,10 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		if !slices.ContainsFunc(p.Items, needs) {
 			return
 		}
+		since := time.Now()
 		fresh := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
 		fresh.InteractiveDefaults(cfg.Preferences.ManualTools)
-		ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: fresh.Roots})
+		ins := safety.NewProjectInspector(ctx, safety.Policy{Home: home, Roots: fresh.Roots}, fresh.Items)
 		active := map[string]bool{}
 		for _, i := range fresh.Items {
 			active[i.ID] = i.DefaultSelected && i.Protected == "" && !ins.ProjectBusy(i)
@@ -264,6 +269,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 				fmt.Fprintf(log, "项目有新活动或已无法核实，跳过 %q\n", c.Path)
 			}
 		}
+		p.GuardDefaults(since)
 	}) {
 		fmt.Fprintln(log, "已取消")
 		return finish(nil)
@@ -274,7 +280,11 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if p.Planned > 0 {
 		err = p.Execute(ctx, paths, policy, log, nil)
 	}
-	fmt.Fprintf(log, "清理后约释放 %s，成功 %d，失败 %d，跳过 %d\n", formatSize(p.Bytes), p.Success, p.Failed, p.Skipped)
+	summary := "预计释放"
+	if runtime.GOOS == "darwin" {
+		summary = "清理后约释放"
+	}
+	fmt.Fprintf(log, "%s %s，成功 %d，失败 %d，跳过 %d\n", summary, formatSize(p.Bytes), p.Success, p.Failed, p.Skipped)
 	for _, w := range p.Warnings {
 		fmt.Fprintln(log, "警告", w)
 	}

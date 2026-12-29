@@ -103,6 +103,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	if len(previous) != len(ids) || len(known) != len(branches) {
 		return nil, "id"
 	}
+	reviewStarted := time.Now()
 	disk := next
 	if refresh {
 		var hints, projects []string
@@ -185,6 +186,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		return false
 	})
+	plan.GuardDefaults(reviewStarted)
 	next.Items = slices.DeleteFunc(next.Items, func(v scan.Item) bool {
 		if ids[v.ID] && !valid[v.ID] {
 			changed = append(changed, change{v, "已经不在了"})

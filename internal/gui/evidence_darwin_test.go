@@ -1,7 +1,9 @@
 package gui
 
 import (
+	"bufio"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -85,6 +87,63 @@ func TestEvidenceChoice(t *testing.T) {
 			_, state := post(t, a, "/api/state", nil)
 			if _, e := os.Stat(filepath.Join(d, "node_modules")); !os.IsNotExist(e) {
 				t.Fatalf("未清理 %+v", state["run"])
+			}
+		})
+	}
+}
+
+func TestDefaultAfterReview(t *testing.T) {
+	for _, mode := range []string{"source", "output", "argv", "quiet"} {
+		t.Run(mode, func(t *testing.T) {
+			a, d, q := cachedV(t)
+			code, res := post(t, a, "/api/plan", q)
+			if code != 200 || a.plan.Planned != 1 {
+				t.Fatal(code, res)
+			}
+			output := filepath.Join(d, "node_modules/a/b/c")
+			switch mode {
+			case "source":
+				mustV(t, os.WriteFile(filepath.Join(d, "server.js"), []byte("start"), 0600))
+			case "output":
+				mustV(t, os.WriteFile(output, []byte("changed"), 0600))
+			case "argv":
+				cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "echo ready; read -r line", filepath.Join(d, "server.js"))
+				cmd.Dir = "/"
+				in, e := cmd.StdinPipe()
+				mustV(t, e)
+				out, e := cmd.StdoutPipe()
+				mustV(t, e)
+				mustV(t, cmd.Start())
+				defer func() { in.Close(); cmd.Wait() }()
+				if !bufio.NewScanner(out).Scan() {
+					t.Fatal("service failed")
+				}
+			}
+			code, res = post(t, a, "/api/clean", object{"planId": res["planId"]})
+			if code != 200 {
+				t.Fatal(code, res)
+			}
+			deadline := time.Now().Add(30 * time.Second)
+			for a.cleaning.Load() && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
+			_, state := post(t, a, "/api/state", nil)
+			run := state["run"].(map[string]any)
+			_, e := os.Stat(output)
+			if mode == "quiet" {
+				if !os.IsNotExist(e) || run["success"] != float64(1) {
+					t.Fatal(run)
+				}
+				return
+			}
+			mustV(t, e)
+			item := run["items"].([]any)[0].(map[string]any)
+			want := "确认后项目有改动或无法复查"
+			if mode == "argv" {
+				want = "项目正在使用"
+			}
+			if item["skipped"] != true || item["error"] != want {
+				t.Fatal(item)
 			}
 		})
 	}

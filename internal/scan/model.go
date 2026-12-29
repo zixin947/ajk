@@ -108,6 +108,7 @@ type Item struct {
 	MeasuredAt             time.Time         `json:"-"`
 	LinkedRoot, LinkedMain string            `json:"-"`
 	ActivityRoot           string            `json:"-"`
+	ReviewedAt             time.Time         `json:"-"` // interactive project defaults only
 	StrictOccupancy        bool              `json:"-"`
 	Merged                 string            `json:"merged,omitempty"`
 	MergedInto             string            `json:"mergedInto,omitempty"`

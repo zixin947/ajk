@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 type activity struct {
@@ -374,4 +376,53 @@ func (g *evidenceGroup) hashFile(h io.Writer, path, original string) bool {
 	}
 	*g = append(*g, entry)
 	return true
+}
+
+// ProjectUnchanged checks source files and Git activity at the last move.
+// inspectTree checks the selected output itself. Don't scan other dependency
+// stores or compare parent directory mtimes: removing a sibling changes them.
+func (i Item) ProjectUnchanged(ctx context.Context) bool {
+	root := i.ActivityRoot
+	if root == "" {
+		root = i.Project.Root
+	}
+	if !filepath.IsAbs(root) || root == filepath.Dir(root) || !contains(root, i.Path) || root == i.Path {
+		return false
+	}
+	var a activity
+	a.git(ctx, root)
+	if a.bad || a.latest.After(i.ReviewedAt) {
+		return false
+	}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if d.IsDir() {
+			if path != root {
+				name := d.Name()
+				if path == i.Path || name == ".git" || name == "vendor" || name == "Pods" || staged(name) || check.Synced(name) {
+					return filepath.SkipDir
+				}
+				if _, output := lookupRule(name); output && !contains(path, i.Path) {
+					return filepath.SkipDir
+				}
+			}
+			return localDirectory(path)
+		}
+		if path == root {
+			return os.ErrInvalid
+		}
+		if d.Type().IsRegular() {
+			f, e := d.Info()
+			if e != nil || f.ModTime().After(i.ReviewedAt) {
+				return os.ErrInvalid
+			}
+		}
+		return nil
+	})
+	return err == nil
 }

@@ -23,15 +23,22 @@ import (
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
 	holderCache
-	owners  map[string][]int
-	Items   []scan.Item
-	Policy  Policy
-	paths   map[string]bool
-	unknown bool
-	Warning string
+	owners   map[string][]int
+	Items    []scan.Item
+	Policy   Policy
+	commands map[string]bool
+	paths    map[string]bool
+	unknown  bool
+	Warning  string
 }
 
 var occupancyTimeout = 5 * time.Second
+
+func NewProjectInspector(ctx context.Context, p Policy, projects []scan.Item) *Inspector {
+	i := NewInspector(ctx, p)
+	i.commands = projectCommands(ctx, projects)
+	return i
+}
 
 func NewInspector(ctx context.Context, p Policy) *Inspector {
 	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
@@ -60,11 +67,8 @@ func (i *Inspector) ProjectBusy(item scan.Item) bool {
 	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
-	root := item.ActivityRoot
-	if root == "" {
-		root = item.Project.Root
-	}
-	return i.paths[root] && !i.paths["\x00"+root]
+	root := projectRoot(item)
+	return i.commands[root] || i.paths[root] && !i.paths["\x00"+root]
 }
 func mark(paths map[string]bool, path string) {
 	if !filepath.IsAbs(path) {
@@ -278,6 +282,8 @@ func verify(item scan.Item) error {
 	return nil
 }
 
+const projectChanged = "确认后项目有改动或无法复查"
+
 func inspectTree(ctx context.Context, item scan.Item) error {
 	if e := item.CheckPackages(ctx); e != nil {
 		return e
@@ -293,6 +299,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
+		}
+		if !item.ReviewedAt.IsZero() && path != item.Path {
+			info, e := d.Info()
+			if e != nil || info.ModTime().After(item.ReviewedAt) {
+				return errors.New(projectChanged)
+			}
 		}
 		if item.Tool == "xcode-derived" {
 			info, e := d.Info()

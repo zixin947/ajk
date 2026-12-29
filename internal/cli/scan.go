@@ -67,7 +67,7 @@ func runScan(args []string, out, errs io.Writer) int {
 		result.Remember()
 		trend.Record(paths, result, time.Now(), true)
 	}
-	inspector := safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
+	inspector := safety.NewProjectInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots}, result.Items)
 	inspector.Items = result.Items
 	hasTree := false
 	for i, item := range result.Items {

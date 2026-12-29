@@ -196,6 +196,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		return fail(err)
 	}
 	if err := inspectTree(ctx, item); err != nil {
+		if !item.ReviewedAt.IsZero() {
+			result.Skipped = true
+		}
 		return fail(err)
 	}
 	if item.Kind == scan.AgentVersion && item.Agent == "codex" && lockCodex != nil {
@@ -210,7 +213,21 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	// for this item, but cannot be carried over to the next one.
 	checkCurrent := func() error {
 		for {
-			inspector, reused := b.occupancy(ctx, p)
+			var inspector *Inspector
+			reused := false
+			if !item.ReviewedAt.IsZero() {
+				if !item.ProjectUnchanged(ctx) {
+					result.Skipped = true
+					return errors.New(projectChanged)
+				}
+				inspector = NewProjectInspector(ctx, p, []scan.Item{item})
+				if inspector.ProjectBusy(item) {
+					result.Skipped = true
+					return errors.New("项目正在使用")
+				}
+			} else {
+				inspector, reused = b.occupancy(ctx, p)
+			}
 			result.Warning = inspector.Warning
 			reason := inspector.Inspect(ctx, item)
 			if err := ctx.Err(); err != nil {
@@ -223,6 +240,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				continue
 			}
 			if reason != "" {
+				if !item.ReviewedAt.IsZero() {
+					result.Skipped = true
+				}
 				return errors.New(reason)
 			}
 			return nil
