@@ -98,3 +98,71 @@ func TestToolGitLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestNpmGitClones(t *testing.T) {
+	root, e := filepath.EvalSymlinks(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	run := func(dir string, args ...string) string {
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.org"}, args...)...)
+		out, e := cmd.CombinedOutput()
+		if e != nil {
+			t.Fatal(e, string(out))
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run(root, "init", "-q", "src")
+	src := filepath.Join(root, "src")
+	write := func(repo, value string) {
+		if err := os.WriteFile(filepath.Join(repo, "example"), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(src, "original")
+	run(src, "add", ".")
+	run(src, "commit", "-qm", "original")
+	first := run(src, "rev-parse", "HEAD")
+	write(src, "next")
+	run(src, "commit", "-qam", "next")
+	for _, mode := range []string{"mirror", "shallow"} {
+		t.Run(mode, func(t *testing.T) {
+			i := Item{Path: filepath.Join(root, mode), Tool: "npm", Kind: ToolCache}
+			repo := filepath.Join(i.Path, "tmp/git-cloneAbC123")
+			for _, d := range []string{repo, filepath.Join(i.Path, "content-v2")} {
+				if err := os.MkdirAll(d, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			meta := filepath.Join(repo, ".git")
+			if mode == "mirror" {
+				run(root, "clone", "-q", "--mirror", "file://"+src, meta)
+				run(repo, "init", "-q")
+				run(repo, "checkout", "-q", first)
+			} else {
+				run(root, "clone", "--depth=1", "-q", "file://"+src, repo)
+				if verifyCheckout(t.Context(), repo, false) == nil {
+					t.Fatal("accepted shallow outside npm")
+				}
+			}
+			if !i.managedClone(meta) {
+				t.Fatal("rejected clean clone")
+			}
+			write(repo, "mine")
+			if i.managedClone(meta) {
+				t.Fatal("accepted user edit")
+			}
+			run(repo, "stash", "-q")
+			if i.managedClone(meta) {
+				t.Fatal("accepted stash")
+			}
+			run(repo, "stash", "drop", "stash@{0}")
+			run(repo, "checkout", "-qb", "new-work")
+			write(repo, "private")
+			run(repo, "commit", "-qam", "mine")
+			if i.managedClone(meta) {
+				t.Fatal("accepted local branch")
+			}
+		})
+	}
+}

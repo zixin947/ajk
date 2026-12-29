@@ -13,9 +13,10 @@ import (
 // hooks or textconv. Compare HEAD, index, executable bits and raw bytes;
 // even ignored or assume-unchanged working files must be accounted for.
 func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
-	return verifyPinnedCheckout(ctx, repo, cargo, false)
+	return verifyPinnedCheckout(ctx, repo, cargo, "")
 }
-func verifyPinnedCheckout(ctx context.Context, repo string, cargo, uv bool) error {
+func verifyPinnedCheckout(ctx context.Context, repo string, cargo bool, cache string) error {
+	uv, npm := cache == "uv", cache == "npm"
 	unknown := errors.New("无法核实包的 Git 检出状态")
 	dirty := errors.New("包检出有未提交改动或额外文件")
 	meta := filepath.Join(repo, ".git")
@@ -23,6 +24,12 @@ func verifyPinnedCheckout(ctx context.Context, repo string, cargo, uv bool) erro
 		return unknown
 	}
 	for _, name := range []string{"index.lock", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD", "commondir", "worktrees", "info/grafts", "shallow"} {
+		if name == "shallow" && npm && marker(meta, name) {
+			shallow, err := git(ctx, repo, "rev-parse", "--is-shallow-repository")
+			if err == nil && shallow == "true" {
+				continue
+			}
+		}
 		if _, e := os.Lstat(filepath.Join(meta, name)); !os.IsNotExist(e) {
 			return unknown
 		}
@@ -42,7 +49,17 @@ func verifyPinnedCheckout(ctx context.Context, repo string, cargo, uv bool) erro
 	}
 	// The Cargo path pins this commit. Other branches must not contain unique work.
 	args := []string{"rev-list", "--max-count=1", "--all", "--not", "--remotes"}
-	if cargo || uv {
+	if npm {
+		// A previous local commit may only survive in a reflog.
+		args = []string{"rev-list", "--max-count=1", "--reflog", "--all", "--not", "--remotes"}
+		mirror, valid := npmRefs(ctx, repo, head)
+		if !valid {
+			return unknown
+		}
+		if mirror {
+			args = append(args, "--branches", "--tags")
+		}
+	} else if cargo || uv {
 		args = append(args, head)
 	} else {
 		args = append(args, "--not", head)

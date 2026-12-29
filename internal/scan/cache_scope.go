@@ -82,7 +82,7 @@ func (i *Item) managedClone(path string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	pinned := false
+	cache := "npm"
 	if i.Tool == "uv" {
 		if !emptyMarker(filepath.Join(repo, ".ok")) && !emptyMarker(repo+".ok") {
 			return false
@@ -92,9 +92,9 @@ func (i *Item) managedClone(path string) bool {
 		if e != nil || !oid.MatchString(head) || !uvMirror(ctx, db, head) {
 			return false
 		}
-		pinned = true
+		cache = "uv"
 	}
-	if verifyPinnedCheckout(ctx, repo, false, pinned) != nil {
+	if verifyPinnedCheckout(ctx, repo, false, cache) != nil {
 		return false
 	}
 	if i.Tool == "uv" {
@@ -144,4 +144,62 @@ func uvMirror(ctx context.Context, repo, head string) bool {
 	}
 	match, e := git(ctx, repo, "for-each-ref", "--contains="+head, "--format=%(refname)", "refs/remotes/")
 	return e == nil && match != ""
+}
+
+// npm's SHA checkout starts with clone --mirror, then git init and a
+// detached checkout. Its fetched branch tips live in packed-refs rather
+// than refs/remotes. Do not treat arbitrary local refs as fetched tips.
+func npmRefs(ctx context.Context, repo, head string) (mirrorOK, valid bool) {
+	meta := filepath.Join(repo, ".git")
+	hooks, err := os.ReadDir(filepath.Join(meta, "hooks"))
+	if err != nil && !os.IsNotExist(err) {
+		return false, false
+	}
+	for _, f := range hooks {
+		if !strings.HasSuffix(f.Name(), ".sample") {
+			return false, false
+		}
+	}
+	refs, err := git(ctx, repo, "for-each-ref", "--format=%(objectname) %(refname)")
+	if err != nil || refs == "" {
+		return false, false
+	}
+	mirror, _ := git(ctx, repo, "config", "--local", "--no-includes", "--get", "remote.origin.mirror")
+	if mirror != "true" {
+		for line := range strings.SplitSeq(refs, "\n") {
+			_, ref, _ := strings.Cut(line, " ")
+			if !strings.HasPrefix(ref, "refs/remotes/") && !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/tags/") {
+				return false, false
+			}
+		}
+		return false, true
+	}
+	fetch, err := git(ctx, repo, "config", "--local", "--no-includes", "--get-all", "remote.origin.fetch")
+	if err != nil || fetch != "+refs/*:refs/*" || !marker(meta, "packed-refs") {
+		return false, false
+	}
+	raw, err := os.ReadFile(filepath.Join(meta, "HEAD"))
+	if err != nil || strings.TrimSpace(string(raw)) != head {
+		return false, false
+	}
+	packed, err := os.ReadFile(filepath.Join(meta, "packed-refs"))
+	if err != nil {
+		return false, false
+	}
+	tips := map[string]bool{}
+	for line := range strings.SplitSeq(string(packed), "\n") {
+		tips[line] = true
+	}
+	for line := range strings.SplitSeq(refs, "\n") {
+		_, ref, _ := strings.Cut(line, " ")
+		if !tips[line] || !strings.HasPrefix(ref, "refs/heads/") && !strings.HasPrefix(ref, "refs/tags/") {
+			return false, false
+		}
+		if _, e := os.Lstat(filepath.Join(meta, ref)); !os.IsNotExist(e) {
+			return false, false
+		}
+	}
+	// rev-list below must prove that HEAD and every reflog entry are
+	// reachable from these unmodified branch/tag tips.
+	return true, true
 }
