@@ -74,6 +74,10 @@ type holderKey struct {
 	Started string `json:"started"`
 }
 type request struct {
+	ManualTool *struct {
+		Tool   string
+		Manual bool
+	}
 	PersonalFolders                                          *bool
 	Holders                                                  []holderKey
 	Force                                                    bool
@@ -497,7 +501,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		}
 	}
 	r := scan.RunDisplay(ctx, home, cfg, step, prior)
-	r.SelectInteractiveCaches()
+	r.InteractiveDefaults(cfg.Preferences.ManualTools)
 	if ctx.Err() != nil {
 		return
 	}
@@ -546,6 +550,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.found = found
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
+		a.result.ApplyToolPreferences(fresh.Preferences.ManualTools, false)
 		a.trend = trend.Record(paths, r, time.Now(), true)
 		if a.onGrowth != nil && a.trend != nil && len(a.trend.Agents) > 0 {
 			go a.onGrowth(a.trend.Agents)
@@ -669,6 +674,15 @@ func (a *api) forget(p *clean.Plan) {
 // settled keeps the scan when a saved setting cannot change what it found.
 func (a *api) settled(path string, q request, cfg appdir.Config) {
 	if path == "/api/settings" && q.PersonalFolders == nil && len(q.Agents) == 0 {
+		if q.ManualTool != nil {
+			a.plan = nil
+			if a.result != nil {
+				next := *a.result
+				next.Items = slices.Clone(next.Items)
+				next.ApplyToolPreferences(cfg.Preferences.ManualTools, !a.stale)
+				a.result = &next
+			}
+		}
 		return
 	}
 	a.plan = nil
@@ -758,6 +772,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 			skipped = a.result.Skipped
 			denied = append(denied, a.result.Denied...)
 		}
+		state["settings"].(object)["manualTools"] = append([]string{}, prefs.ManualTools...)
 		state["settings"].(object)["personalFolders"] = object{"enabled": prefs.PersonalFolders, "skipped": skipped, "denied": denied}
 	}
 	a.addDisks(state, "disks")
@@ -766,6 +781,16 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {
 		p := &c.Preferences
+		if pref := q.ManualTool; pref != nil {
+			if runtime.GOOS != "darwin" || !scan.DefaultTool(pref.Tool) {
+				return false
+			}
+			p.ManualTools = slices.DeleteFunc(p.ManualTools, func(v string) bool { return v == pref.Tool })
+			if pref.Manual {
+				p.ManualTools = append(p.ManualTools, pref.Tool)
+			}
+			slices.Sort(p.ManualTools)
+		}
 		if runtime.GOOS == "darwin" && q.PersonalFolders != nil {
 			p.PersonalFolders = *q.PersonalFolders
 		}

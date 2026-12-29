@@ -31,6 +31,7 @@ type Updates struct {
 	Auto bool `json:"auto"`
 }
 type Preferences struct {
+	ManualTools     []string        `json:"manualTools"`
 	PersonalFolders bool            `json:"personalFolders,omitempty"`
 	Updates         Updates         `json:"updates"`
 	AutoClean       AutoClean       `json:"autoClean"`
@@ -47,7 +48,7 @@ type Reminder struct {
 }
 
 func Defaults() Preferences {
-	return Preferences{false, Updates{true}, AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
+	return Preferences{[]string{}, false, Updates{true}, AutoClean{false, 7, 14}, "system", "system", map[string]bool{}, Reminder{LowDisk: true, Enabled: true, Interval: 24, Threshold: 10000000000}}
 }
 
 type Config struct {

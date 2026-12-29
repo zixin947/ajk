@@ -117,7 +117,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		if ctx.Err() != nil {
 			return nil, "superseded"
 		}
-		disk.SelectInteractiveCaches()
+		disk.InteractiveDefaults(c.Preferences.ManualTools)
 		next.Roots = disk.Roots
 	}
 	plan := &clean.Plan{PackageProgress: progress, Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
@@ -264,7 +264,7 @@ func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths
 		return nil
 	}
 	cfg, e := paths.ReadConfig()
-	if e != nil || c.Scope() != cfg.Scope() || a.result != old || a.scanID != q.ScanID || errCode == "scan_expired" || a.scopeKey != "" && scope(cfg) != a.scopeKey {
+	if e != nil || c.Scope() != cfg.Scope() || !slices.Equal(c.Preferences.ManualTools, cfg.Preferences.ManualTools) || a.result != old || a.scanID != q.ScanID || errCode == "scan_expired" || a.scopeKey != "" && scope(cfg) != a.scopeKey {
 		problem(w, 409, "scan_expired", "扫描范围或项目已变化")
 		return nil
 	}

@@ -192,7 +192,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	result := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
 	explicit := len(ids) > 0
 	if interactive && !*safe && !explicit {
-		result.SelectInteractiveCaches()
+		result.InteractiveDefaults(cfg.Preferences.ManualTools)
 	}
 	ctx := context.Background()
 	policy := safety.Policy{Home: home, Roots: result.Roots}
@@ -218,7 +218,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 			return
 		}
 		fresh := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
-		fresh.SelectInteractiveCaches()
+		fresh.InteractiveDefaults(cfg.Preferences.ManualTools)
 		active := map[string]bool{}
 		for _, i := range fresh.Items {
 			active[i.ID] = i.DefaultSelected && i.Protected == ""

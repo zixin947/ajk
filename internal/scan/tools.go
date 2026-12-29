@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
@@ -98,7 +99,10 @@ func NpxSupported(ctx context.Context, home, bin string) bool {
 
 // SelectInteractiveCaches is only for fresh scans presented for confirmation.
 // Keep scan defaults unchanged for scripts, reminders and unattended cleanup.
-func (r *Result) SelectInteractiveCaches() {
+func (r *Result) SelectInteractiveCaches() { r.InteractiveDefaults(nil) }
+
+// InteractiveDefaults is intentionally separate from scan defaults and auto.
+func (r *Result) InteractiveDefaults(manual []string) {
 	for n, i := range r.Items {
 		if runtime.GOOS != "darwin" {
 			return
@@ -114,19 +118,40 @@ func (r *Result) SelectInteractiveCaches() {
 			idle = e == nil && !at.IsZero() && !at.After(cutoff) && !i.LastActivity.After(cutoff)
 		}
 		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
-		if (idle || agent || i.interactiveCache(runtime.GOOS)) && !i.DefaultSelected {
+		if (idle || agent || i.interactiveCache(runtime.GOOS) && !slices.Contains(manual, i.Tool)) && !i.DefaultSelected {
 			r.Items[n].DefaultSelected = true
 			r.ReclaimableBytes += i.Size.Estimate()
 		}
 	}
 }
 
-func (i Item) interactiveCache(platform string) bool {
-	switch i.Tool {
+func DefaultTool(name string) bool {
+	switch name {
 	case "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
+		return true
 	default:
 		return false
 	}
-	return platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
+}
+func (i Item) interactiveCache(platform string) bool {
+	return DefaultTool(i.Tool) && platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
 		(i.DeleteMode == OwnerCommand || i.DeleteMode == Permanent && i.DirectCleanup())
+}
+
+// An old snapshot may lose a tick but never gain one from a settings change.
+func (r *Result) ApplyToolPreferences(manual []string, enable bool) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	for n, i := range r.Items {
+		if i.Kind != ToolCache {
+			continue
+		}
+		if slices.Contains(manual, i.Tool) {
+			r.Items[n].DefaultSelected = false
+		} else if enable && i.interactiveCache(runtime.GOOS) {
+			r.Items[n].DefaultSelected = true
+		}
+	}
+	r.Recount()
 }

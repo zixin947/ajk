@@ -87,6 +87,7 @@ func (a *api) restore() {
 	a.result.Unread = s.Unread
 	a.found = s.Found
 	a.protect(c)
+	a.result.ApplyToolPreferences(c.Preferences.ManualTools, false)
 	a.trend = trend.Restore(paths, *a.result, time.Now(), s.AgentTrend)
 }
 func (a *api) protect(c appdir.Config) {
