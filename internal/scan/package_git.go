@@ -13,6 +13,9 @@ import (
 // hooks or textconv. Compare HEAD, index, executable bits and raw bytes;
 // even ignored or assume-unchanged working files must be accounted for.
 func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
+	return verifyPinnedCheckout(ctx, repo, cargo, false)
+}
+func verifyPinnedCheckout(ctx context.Context, repo string, cargo, uv bool) error {
 	unknown := errors.New("无法核实包的 Git 检出状态")
 	dirty := errors.New("包检出有未提交改动或额外文件")
 	meta := filepath.Join(repo, ".git")
@@ -39,7 +42,7 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 	}
 	// The Cargo path pins this commit. Other branches must not contain unique work.
 	args := []string{"rev-list", "--max-count=1", "--all", "--not", "--remotes"}
-	if cargo {
+	if cargo || uv {
 		args = append(args, head)
 	} else {
 		args = append(args, "--not", head)
@@ -98,6 +101,9 @@ func verifyCheckout(ctx context.Context, repo string, cargo bool) error {
 			return nil
 		}
 		rel := filepath.ToSlash(strings.TrimPrefix(path, repo+string(filepath.Separator)))
+		if uv && rel == ".ok" && tracked[rel] == "" && emptyMarker(path) {
+			return nil
+		}
 		if cargo && rel == ".cargo-ok" {
 			return nil
 		}

@@ -57,6 +57,29 @@ func TestToolGitLayout(t *testing.T) {
 		}
 		run("clone", "-q", "src", repo)
 		why := func(s string) string { return i.EntryReasonAt(filepath.Join(s, ".git"), ".git") }
+		if tool == "uv" {
+			if why(repo) == "" {
+				t.Fatal("missing checkout evidence")
+			}
+			db := filepath.Join(i.Path, "git-v0/db/1234567890abcdef")
+			run("init", "-q", db)
+			run("-C", db, "fetch", "-q", filepath.Join(d, "src"), "HEAD:refs/remotes/origin/HEAD")
+			if e = os.WriteFile(filepath.Join(repo, ".ok"), nil, 0600); e != nil {
+				t.Fatal(e)
+			}
+			if why(db) != "" {
+				t.Fatal("uv db")
+			}
+			if e = os.WriteFile(filepath.Join(db, "mine"), nil, 0600); e != nil {
+				t.Fatal(e)
+			}
+			if why(db) == "" {
+				t.Fatal("accepted extra db file")
+			}
+			if e = os.Remove(filepath.Join(db, "mine")); e != nil {
+				t.Fatal(e)
+			}
+		}
 		if why(repo) != "" || why(filepath.Join(d, "src")) == "" {
 			t.Fatal(tool, "layout")
 		}
