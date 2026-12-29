@@ -134,7 +134,7 @@ Idle means that neither the project nor the item has changed. The full rules are
 
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
-Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Unknown times and active projects stay unchecked.
+Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Recent copies and extractions, unknown dates and active projects stay unchecked. A service started elsewhere also counts when its command line names the project. If a service starts or source files change after review, AJK skips that project’s selected defaults.
 
 On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. The initial estimate includes busy caches. At confirmation, AJK lists any caches still in use and deducts their estimated savings. Clearing a cache may require a new download or build, which can fail offline.
 

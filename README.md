@@ -138,7 +138,7 @@ ajk web                  # 在浏览器里用同样的界面
 
 认识的 26 种 Agent：Claude Code、Codex、Cursor、T3 Code、Orca、Antigravity、OpenCode、Copilot CLI、Droid、Devin、Cline、Kimi Code、Qoder、Grok Build、Kiro、Gemini CLI、DeepSeek Harness、Hermes、Pi、oh-my-pi、OpenClaw、ZCode、WorkBuddy、MiniMax Code、Step Code、CatPaw。在 macOS 上，Kiro 和 Gemini CLI 只能看到会话占多大，看不出在哪个项目里工作过。
 
-别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。macOS 上没有 Agent 记录的项目也会列出来。只有项目文件、Git 活动和产物都至少 30 天没动，才在界面和交互式清理中预选。时间不明、正在使用或无法核实的项目不预选。
+别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。macOS 上没有 Agent 记录的项目也会列出来。只有项目文件、Git 活动和产物都至少 30 天没动，才在界面和交互式清理中预选。刚复制、刚解压、时间不明或正在用的项目不预选。即使服务从别处启动，只要命令行里有项目路径也会保留。确认后才启动服务或改动源码，轮到这一项时会跳过。
 
 在 macOS 上，点缓存行的「每次先不勾」就能一直保留这个工具的缓存。仍可手动选，也能在设置里恢复默认勾选。正在编译或安装的缓存仍计入首页，确认时如果还在忙，会列明跳过的项和少腾的空间。清理后可能要重新下载或编译，离线时可能编不了。
 
