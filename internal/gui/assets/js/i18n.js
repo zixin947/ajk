@@ -1,4 +1,10 @@
 const zh = {
+  "tool.brewDownloads": "只清下载件，需要时会重新下载",
+  "tool.brewReadOnly": "只显示占用，没有可安全清理的下载件",
+  "tool.brewBusy": "Homebrew 正在使用下载件，仍在忙就跳过",
+  "sheet.brew": "清理 Homebrew 下载件",
+  "sheet.brewWhy": "直接删除，不能撤销。已安装的软件保留，需要时会重新下载。",
+  "sheet.brewLinks": "同时移除缓存根目录和 Cask 里指向这些下载件的 {n} 个链接。",
   "tool.bunLocal": "已装好的包可继续使用，离线时可能无法重装",
   "tool.bunLinked": "有项目直接链接到 Bun 缓存。清理后要重新安装依赖才能运行。",
   "tool.busy": "正在编译或安装，清理时若仍在忙就跳过",
@@ -194,6 +200,12 @@ const zh = {
 };
 
 const en = {
+  "tool.brewDownloads": "Downloads only. Homebrew fetches them again when needed.",
+  "tool.brewReadOnly": "Size only. No verified downloads to clear.",
+  "tool.brewBusy": "Homebrew is using downloads. Skipped if still busy.",
+  "sheet.brew": "Clear Homebrew downloads",
+  "sheet.brewWhy": "Deleted permanently. Installed apps stay in place. Homebrew downloads files again when needed.",
+  "sheet.brewLinks": "Also remove {n} links to these downloads in the cache root and Cask.",
   "tool.bunLocal": "Installed packages keep working. Reinstalling offline may fail.",
   "tool.bunLinked": "A project links to the Bun cache. After cleanup, reinstall its dependencies before running it.",
   "tool.busy": "Building or installing. Skipped if still busy at cleanup.",
@@ -431,6 +443,11 @@ const plain = [
   [/^无法检查项目是否链接到 Bun 缓存$/, "看不出是否有项目直接使用 Bun 缓存，所以不清理", "AJK could not check for links into the Bun cache, so it was left alone"],
   [/^已安装的包仍可用，离线时可能无法重装$/, "已装好的包可继续使用，离线时可能无法重装", "Installed packages keep working. Reinstalling offline may fail."],
   [/^项目直接链接到 Bun 缓存，清理后需重新安装依赖才能运行$/, "有项目直接使用 Bun 缓存，清理后要重新安装依赖才能运行", "A project links to the Bun cache. Reinstall dependencies after cleaning."],
+  [/^Homebrew 下载项已变化，请重新扫描$/, "Homebrew 下载件有变化，请重新扫描", "Homebrew downloads changed. Scan again."],
+  [/^无法确认 Homebrew 使用标准缓存位置$/, "看不出 Homebrew 是否在用默认缓存位置，所以不清理", "AJK could not verify the default Homebrew cache location."],
+  [/^Homebrew 下载目录含其他文件、文件夹或链接$/, "Homebrew 下载目录有其他内容或读不全，所以不清理", "The downloads folder has other contents or could not be read in full."],
+  [/^只清 Homebrew 下载件，需要时会重新下载$/, "只清 Homebrew 下载件，需要时会重新下载", "Homebrew downloads only. Fetched again when needed."],
+  [/^部分 Homebrew 下载件已移除，剩余项目请重新扫描$/, "只清理了部分 Homebrew 下载件，请重新扫描", "Some Homebrew downloads were removed. Scan again for the rest."],
   [/^正在编译或安装/, "正在编译或安装", "Building or installing"],
   [/^无法确认是否正在编译或安装/, "无法确认是否正在编译或安装", "Could not check for a build or install"],
   [/^可能是 CMake 构建目录，不能当作网页产物清理/, "可能是 CMake 构建目录，不能当作网页产物清理", "May be a CMake folder, so it is kept out of web cleanup"],

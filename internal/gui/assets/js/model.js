@@ -1,9 +1,9 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
 // uv only clears what nothing uses, and does not say beforehand how much that
-// is. Homebrew and some others are never cleaned. Their estimate is a plain 0,
+// is. Report-only items also carry an estimate of 0,
 // which means "not known" there, so what they take has to be read from their size.
-export const unsized = (item) => item.kind === "tool-cache" && ((["uv", "brew"].includes(item.tool) || item.extraPaths?.length) || reportOnly(item));
+export const unsized = (item) => item.kind === "tool-cache" && (item.tool === "uv" || item.extraPaths?.length || reportOnly(item));
 export const later = (item) => unsized(item) && selectable(item);
 export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
 

@@ -93,7 +93,8 @@ export function confirmClean(pick, from) {
     // Sources that were ticked too go along, or have just been found unfit.
     const alone = cargo.some(downloads) && unpacked(store.state.result?.items || []) && !unpacked([...items, ...dropped]);
     const total = (of) => of.reduce((sum, i) => sum + estimate(i), 0), cacheBytes = total(caches);
-    const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...own];
+    const brew = items.filter((i) => direct(i) && i.tool === "brew");
+    const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...brew, ...own];
     const others = items.filter((i) => !apart.includes(i));
     const rest = Math.max(0, plan.permanentBytes - total(apart));
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
@@ -111,6 +112,7 @@ export function confirmClean(pick, from) {
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
       way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache" && !blob(i)) && t("sheet.ownCaches"), ...[["sheet.ownBlob", own.filter(blob)], ["sheet.ownReopen", own.filter((i) => blob(i) && reopens(i))]].map(([key, some]) => some.length > 0 && t(key, { app: listing([...new Set(some.map(appOf))]) }))), size(total(own)), own, ""),
+      way(t("sheet.brew"), sentences(t("sheet.brewWhy"), brew[0]?.brewLinks && t("sheet.brewLinks", { n: brew[0].brewLinks })), size(total(brew)), brew, ""),
       way(t("sheet.cargo"), sentences(t("sheet.cargoWhy"), alone && t("cargo.both")), size(total(cargo)), cargo, ""),
       way(t("sheet.xcode"), t("sheet.xcodeWhy"), size(total(xcode)), xcode, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
@@ -130,7 +132,7 @@ export function confirmClean(pick, from) {
     }, { kind: "danger" });
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel, go);
-    if (store.state.result?.usage?.projectSearch && (caches.length || cargo.length || xcode.length || own.some(i => !blob(i)))) {
+    if (store.state.result?.usage?.projectSearch && (caches.length || brew.length || cargo.length || xcode.length || own.some(i => !blob(i)))) {
       foot.prepend(h("span", {class:"cache-cost"}, t("sheet.cost")));
     }
     // It appears where Cancel was a moment ago. A click already on its way must not hit it.

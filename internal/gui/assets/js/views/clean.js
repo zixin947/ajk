@@ -390,10 +390,12 @@ export function cleanView() {
     // Which folder to run it in, unless that is the project the row stands under.
     const root = ui.by === "project" ? item.project.root : "", dir = item.restoreDir || root;
     const restore = item.restoreCommand && (dir === root ? t("list.restore", { cmd: item.restoreCommand }) : t("list.restoreIn", { cmd: item.restoreCommand, dir: root && model.within(root, dir) ? dir.slice(root.length + 1) : tilde(dir) }));
-    const about = item.tool === "bun" && usage()?.projectSearch ? t(item.bunLinked ? "tool.bunLinked" : "tool.bunLocal")
+    const about = item.tool === "brew" && usage()?.projectSearch
+      ? t(model.direct(item) ? "tool.brewDownloads" : "tool.brewReadOnly")
+      : item.tool === "bun" && usage()?.projectSearch ? t(item.bunLinked ? "tool.bunLinked" : "tool.bunLocal")
       : item.tool ? toolNote(item.tool) : cacheNote(item);
     const busyTool = item.toolBusy && !item.protected && h("span", { class: "why" },
-      t(model.direct(item) || item.tool === "uv" ? "tool.inUse" : "tool.busy"));
+      t(item.tool === "brew" ? "tool.brewBusy" : model.direct(item) || item.tool === "uv" ? "tool.inUse" : "tool.busy"));
     const temporary = model.blob(item) && h("span", { class: "why" }, can ? t("blob.care", { app: appOf(item) }) : blobWhy(item));
     const source = can && model.downloads(item) && model.unpacked(items), both = source && h("span", { class: "why" }, t("cargo.both"));
     const manual = store.state.settings?.manualTools;
