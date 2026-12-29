@@ -1,6 +1,6 @@
 # 开发工具缓存
 
-扫描只读 appdir 中的标准用户目录，跳过符号链接，仅在发现 npx 时限时查询一次 npm 帮助。非标准路径可能漏报。macOS 的界面和交互式 `ajk clean` 默认勾选可清理的开发工具缓存。统计不完整、受保护或只显示占用的项不勾选。Linux 和 Windows 仍需手动勾选。
+扫描只读 appdir 中的标准用户目录，跳过符号链接，发现 npx 时限时查询 npm 帮助，发现标准 Homebrew 下载目录时用 `brew --cache` 核对位置。非标准路径可能漏报。macOS 的界面和交互式 `ajk clean` 默认勾选可清理的开发工具缓存。统计不完整、受保护或只显示占用的项不勾选。Linux 和 Windows 仍需手动勾选。
 
 确认后在用户主目录用固定参数向工具查询，只有工具报告路径与扫描路径一致且指纹未变才调用所属命令。找不到工具、路径不符或命令失败时停止该项，不递归删除兜底。
 
@@ -23,20 +23,28 @@ npm 和 T3 只量 `_cacache`，另列 `_npx`。旧快照中的 npm 父目录行�
 ## macOS 部分清理与只读项
 
 - [uv](https://docs.astral.sh/uv/reference/cli/#uv-cache-prune) 只识别 `~/.cache/uv`。核对 `uv cache dir` 后仅调用 `uv cache prune --offline --cache-dir <路径>`。检测到 uv、uvx 或进程检查失败时跳过。prune 没有预报释放字节数的选项，展示总占用，计划不计入，执行前后重新测量差值。
-- [Homebrew](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 只统计 `~/Library/Caches/Homebrew`。cleanup 的范围包括旧版本软件和锁文件，官方 dry-run 不能生成可交给执行命令的固定清单，缓存前后差值也无法核对安装目录释放量。因此只显示，不执行 brew，指定 ID 或改变删除模式也不能清理。
 
 macOS 的 npm 拆分改变了统计范围，趋势从升级后第一次完整扫描重新积累，不与旧口径比较。
 
 ## macOS 直接管理和只读目录
 
-AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径、配置、进程、占用、目录身份和内容，改名暂存后再查一次。其余工具仍按原有命令处理。直接管理项不复用六小时估算，可清理的 Cargo 缓存和 Xcode 构建数据在交互时默认勾选，不自动清理。
+Cargo 与 Xcode 只对白名单内直接管理的目录使用 permanent。重新核对路径、配置、进程、占用、目录身份和内容，改名暂存后再查一次。Homebrew 按下方文件清单逐项处理，其余工具仍按原有命令处理。直接管理项不复用六小时估算，可清理的 Cargo 缓存和 Xcode 构建数据在交互时默认勾选，不自动清理。
 
 - [Cargo Home](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 明确允许缓存重新解包或下载。只认 ~/.cargo/registry/cache、registry/src、git/checkouts，后者包含 Cargo 自身的 Git 检出。cargo、rustc、rust-analyzer 运行时跳过。离线可能构建失败。凭据、配置、bin、git/db 和自定义根均不在范围内。
 - [Apple 的 Derived Data 说明](https://developer.apple.com/library/archive/documentation/Xcode/Conceptual/RN-Xcode-Archive/Chapters/xc4_release_notes.html)。只枚举 ~/Library/Developer/Xcode/DerivedData 的直接子目录。按本项目的保守规则用 plutil 提取普通 info.plist 中的 WorkspacePath，项目或工作区名须对应目录名前缀，路径必须在家目录且父目录可验证。原位置明确不存在时单独说明。路径无法核对、统计不完整或任意内容最近七天有修改时不允许清理。执行前后再次检查 Xcode、xcodebuild、构建服务和文件时间。不调用构建脚本，不涉及 Archives、模拟器和设备支持目录。
 - [Gradle caches](https://docs.gradle.org/current/userguide/directory_layout.html) 和 [Playwright 浏览器](https://playwright.dev/docs/browsers#managing-browser-binaries) 分别只显示 ~/.gradle/caches 和 ~/Library/Caches/ms-playwright。Docker 不接入。
-- [Homebrew 下载目录](https://docs.brew.sh/Tips-and-Tricks)含重命名后的下载文件。[官方清理实现](https://github.com/Homebrew/brew/blob/main/Library/Homebrew/cleanup.rb)区分仍被引用的文件，并给未完成下载加锁；[手册](https://docs.brew.sh/Manpage)的 prune、scrub 没有授权直接移除整个 downloads。保留只读，不运行 brew。
 
 找不到 npm 时，npm 和 npx（含 T3 变体）都按 report-only 返回，并提供 protected 原因。
+
+### Homebrew 下载件
+
+只认真实的 `~/Library/Caches/Homebrew/downloads`。有自定义 `HOMEBREW_CACHE` 指向别处、`brew --cache` 报告不符、路径是链接、目录内有子目录、链接、硬链接、隐藏文件、凭据或数据库等异常内容时，整项保留。扫描、确认和执行前核对目录与内容，不复用旧估算。可用时默认勾选，支持“每次先不勾”，不会加入自动清理、提醒或 `--safe`。
+
+清理 downloads 第一层普通文件，以及缓存根和真实 Cask 目录内直接指向这些文件的链接。跳过原本已断开的链接、间接链接和其他位置的链接。保留 downloads 目录、api、bootsnap、portable-ruby、Cellar、Caskroom 和已安装软件。选择依据是标准目录和内容结构，无法区分手动放入其中且看起来像下载件的普通文件。请勿把需要长期保留的安装包放进该缓存。
+
+执行前重新检查配置、保护路径、进程、占用和清单。brew 安装、升级、下载或文件仍被打开时，本次跳过。闲置的普通 .incomplete 残留文件可清。只对已打开并核实身份的目录按文件名逐个解除链接，不递归删除。下载件在需要时会重新下载，**旧安装包若已被上游下架，可能无法取回**。多文件清理中途发生变化时停止，已经移除的文件无法撤销。
+
+部分本机 `man brew` 的 `--scrub` 说明允许直接清掉下载缓存。[线上手册](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 说明 `--prune=all` 可包含已装软件的下载。AJK 仅调用查询命令，不运行 `brew cleanup`，不对缓存根做整目录删除。
 
 ### Cargo 包边界
 
@@ -66,9 +74,7 @@ Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQu
 
 [Bun 默认在 macOS 上克隆包](https://bun.com/docs/pm/global-cache)，清掉缓存不影响已安装的克隆，离线重装可能失败。[全局链接存储](https://bun.com/docs/pm/global-store)和显式软链接安装不同。AJK 在发现的项目中只读 node_modules 的链接目标，包括 .bun 内的目录链接和单文件链接。指向缓存的项需要手选，项目内部的本地链接以及空的 links 目录不会阻止预选。确认时在正常扫描范围重新发现项目，执行前再检查这次发现的目录。扫描范围外的项目、经过外部链接多次转向的路径无法保证覆盖。已知有这类项目时可设为每次先不勾。
 
-[Homebrew 现行手册](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 对已安装软件的下载建议使用 `--prune=all`，没有直接移除缓存根的指示。本版继续只显示占用。
-
-只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。有额外文件或核对失败仍保护。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。Homebrew 的下载可能仍被引用、占锁或尚未完成，不直接删除。
+只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。有额外文件或核对失败仍保护。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。
 
 设置「每次先不勾」只影响该工具标识对应的交互预选，不等于保护目录。以后仍可手选。若要始终保留，使用白名单。取消这项设置不会给上次扫描的旧快照新增勾选。
 

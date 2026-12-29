@@ -123,7 +123,8 @@ ajk web                  # the same interface in your browser
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
 | Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches. Choose Bun manually if a project links into its cache. The estimate excludes uv and pnpm | With each tool's own command |
 | Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Yes, when eligible. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
-| Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
+| Homebrew downloads (macOS) | Files in the default downloads folder and direct links to them | Yes when verified. Busy downloads are skipped | Installed software stays. Files are downloaded again when needed, unless an old version is no longer available upstream |
+| Tool caches shown for their size (macOS) | Gradle, Playwright browsers | Cannot be ticked | Size only |
 | Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Local models (macOS) | Standard Ollama and LM Studio folders | Cannot be ticked | Size only. Hard links to the same file count once |
