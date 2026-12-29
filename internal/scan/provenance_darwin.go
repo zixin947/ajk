@@ -167,9 +167,12 @@ func ordinaryImage(name string) bool {
 	return false
 }
 
-// Camera counters and dated system screenshots are more specific than a
-// word like "screenshot" in an automated test's output.
-var photoName = regexp.MustCompile(`^((_?dsc[fn]?|img|pxl)[ _-]?[0-9]{4,}|(截屏|屏幕截图|屏幕快照|screen ?shot)[ _-]?20[0-9]{2,})[ ._年-]`)
+// Match the complete camera name (including a numbered copy), so a
+// bundler hash or image width after the counter doesn't look like an original.
+var photoName = regexp.MustCompile(
+	`^((_?dsc[fn]?|img_e|img|mvimg|pxl|dji|gopr)[ _-]?\d{4,}|p\d{7}` +
+		`|((mvimg|img|pxl)[ _-]?)?20\d{6}(_\d{6,9}|-wa\d+))( ?\(\d+\))?\.[^.]+$` +
+		`|^(截屏|屏幕截图|屏幕快照|screen ?shot)[ _-]?20\d{2,}[ ._年-]`)
 
 // Builds and reports routinely emit images and CSVs. Dependencies keep
 // their separate package checks, including for these formats.

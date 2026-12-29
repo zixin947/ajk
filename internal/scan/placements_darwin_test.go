@@ -42,7 +42,20 @@ func TestPackageAge(t *testing.T) {
 		{"alias/private/signing.p12", -time.Hour, true},
 		{"alias/node_modules/inner/signing.p12", 0, false},
 		{".deno/slot/node_modules/@n/pkg/signing.pfx", 0, false},
-		{".pnpm/slot/node_modules/pkg/certs/server.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/certs/server.key", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/certs/root.crt", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/certs/client.CER", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/certs/server.pem", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/certs/client.p12", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/certs/server.key", 3 * time.Minute, false},
+		{".pnpm/slot/node_modules/pkg/certs/server.key", 3*time.Minute + time.Second, true},
+		{".pnpm/slot/node_modules/pkg/certs/root.crt", time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/credentials.pem", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/.env.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/.env", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/login.json", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/profiles/private.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/unknown/certs/server.key", -time.Hour, true},
 		{".pnpm/slot/node_modules/pkg/certs/server.key", 0, false},
 		{"alias/profiles/tls.key", 0, true},
 		{"alias/credentials.pem", 0, true},
@@ -61,7 +74,7 @@ func TestPackageAge(t *testing.T) {
 		{".pnpm/slot/node_modules/pkg/scores.csv", -time.Hour, false},
 		{".pnpm/slot/node_modules/pkg/logo.png", time.Hour, true},
 		{".pnpm/slot/node_modules/pkg/data.db", -time.Hour, true},
-		{".pnpm/slot/node_modules/pkg/examples/signer.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/examples/signer.key", -time.Hour, false},
 		{".pnpm/slot/node_modules/pkg/manual.pdf", -time.Hour, true},
 		{".pnpm/slot/node_modules/pkg/private.mov", -time.Hour, true},
 		{"alias/examples/movie.mp4", time.Hour, true},
@@ -166,15 +179,27 @@ func TestOutputPhotos(t *testing.T) {
 	for _, tc := range []struct {
 		root string
 		kind Kind
-	}{{"dist", Build}, {"playwright-report", TestOutput}} {
+	}{{"dist", Build}, {"playwright-report", TestOutput}, {"coverage", TestOutput}} {
 		root := filepath.Join(sandbox(t), tc.root)
-		for _, name := range []string{"photo.png", "logo.JPG", "page.jpeg", "slide.gif", "logo.webp", "icon.svg", "favicon.ico", "banner.bmp", "bg.avif", "summary.CSV", "screenshot-1.png", "test-failed-1.png", "IMG-Button.jpg"} {
+		for _, name := range []string{
+			"photo.png", "logo.JPG", "page.jpeg", "slide.gif", "logo.webp", "icon.svg", "favicon.ico", "banner.bmp", "bg.avif", "summary.CSV",
+			"screenshot-1.png", "test-failed-1.png", "IMG-Button.jpg",
+			"IMG_1234-a1b2c3d4.webp", "IMG_1234-800w.jpg", "IMG_1234.8f3a2b1c.jpg",
+			"_astro/IMG_1234.DsA2Bc_1_Z1abcd.webp", "static/media/IMG_1234.0123456789abcdef.jpg",
+		} {
 			write(t, filepath.Join(root, name), "generated")
 		}
 		if got := protectionFor(t, root, tc.kind); got != "" {
 			t.Fatal(tc.root, got)
 		}
-		for _, name := range []string{"IMG_1234.png", "DSC01234.JPG", "截屏2026-03-01 16.20.00.png", "Screenshot 2026-03-01 at 09.41.28.png", "scan.heic", "scan.dng", "sheet.xlsx", "credentials.csv", ".env.png"} {
+		for _, name := range []string{
+			"IMG_1234.png", "DSC01234.JPG",
+			"IMG_E1234.jpg", "IMG_1234(1).jpg", "IMG_1234 (2).jpeg", "DJI_0001.JPG",
+			"PXL_20260101_120000.jpg", "IMG-20260101-WA0001.jpg", "MVIMG_20260101.jpg",
+			"GOPR0001.JPG", "P1010001.JPG", "20260101_120000.jpg",
+			"截屏2026-03-01 16.20.00.png", "Screenshot 2026-03-01 at 09.41.28.png",
+			"scan.heic", "scan.dng", "sheet.xlsx", "credentials.csv", ".env.png",
+		} {
 			p := filepath.Join(root, "sub", name)
 			write(t, p, "private")
 			if got := protectionFor(t, root, tc.kind); got == "" {

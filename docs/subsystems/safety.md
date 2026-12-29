@@ -19,14 +19,14 @@
 
 AJK 在依赖、构建和测试目录里检查**数据库及其旁文件和常见备份、登录资料、密钥和 `.env`、录音录像、办公文档、PDF 和电子表格**。常见例子有 `app.db.bak`、`app.db-20261201`、`cookies.json` 和 `orders.xlsx`。如果看不出是包自带或工具生成的文件，也找不到能保留的相同副本，就保留整项。手动勾选也不能直接删除。请先备份并移出需要的文件，再重新扫描。
 
-**图片和 CSV 要看放在哪里。** 在构建目录、测试产物和覆盖率报告中，普通 PNG、JPG、JPEG、GIF、WebP、SVG、ICO、BMP、AVIF 图片和 CSV 会随目录删除。即使原件已经丢了，`dist/avatar.jpg`、`target/export/orders.csv` 或 `test-results/home-diff.png` 也不会单独触发保护。HEIC、相机原片和名字像相机照片或系统截屏的图片仍会检查，例如 `IMG_1234.jpg`、`DSC01234.JPG`、`截屏2026-05-10.png` 和 `Screenshot 2026-05-10.png`。工具生成的 `test-failed-1.png` 之类的文件不会因此被拦。依赖目录（包括 `node_modules/.cache`）里的常见照片和 CSV 仍按包的来源判断。`credentials.csv` 等已识别的凭据文件仍受保护。
+**图片和 CSV 要看放在哪里。** 在构建目录、测试产物和覆盖率报告中，普通 PNG、JPG、JPEG、GIF、WebP、SVG、ICO、BMP、AVIF 图片和 CSV 会随目录删除。即使原件已经丢了，`dist/avatar.jpg`、`target/export/orders.csv` 或 `test-results/home-diff.png` 也不会单独触发保护。HEIC、相机原片和名字像相机照片或系统截屏的图片仍会检查，例如 `IMG_1234(1).jpg`、`IMG_E1234.jpg`、`DJI_0001.jpg`、`截屏2026-05-10.png` 和 `Screenshot 2026-05-10.png`。加了散列或尺寸后缀的 `IMG_1234.8f3a2b1c.jpg`、`IMG_1234-800w.jpg` 等按产物处理。依赖目录（包括 `node_modules/.cache`）里的常见照片和 CSV 仍按包的来源判断。`credentials.csv` 等已识别的凭据文件仍受保护。
 
 直接散放在 `node_modules` 或虚拟环境**最外层**的 `.py`、`.ipynb`、`.sh`、`.js`、`.ts` 和 `.md` 也会触发保护。`node_modules` 最外层的 `credentials.mjs` 等文件即使后缀像代码也会按凭据检查。原有的检查仍然生效，例如嵌套 Git 仓库、虚拟环境顶层多出的内容、coverage 中的部分源码、没有被 Git 忽略的前端 dist 或 build 中的部分源码，以及 .NET 的编译清单检查。
 
 **怎样认出包和工具的文件**
 
-- Node 依赖按实际安装位置找所属包的 `package.json`，包括别名包、作用域包和嵌套包。包名和版本都要有值。照片、文档、数据表和一般数据库与清单的创建时间相差不超过 3 分钟时，通常视为一起安装。pnpm 升级时会复用旧文件，`.pnpm` 里的包自带普通图片和 CSV 等数据表可以比清单早得多。移进去的旧图片和旧表格也可能因此漏掉。数据库和密钥没有这项例外。浏览器资料和登录文件另查，不能只靠创建时间放行。包根的普通 `.env` 要求包名与安装路径匹配，创建和修改时间与清单分别相差不超过 1 秒。清单有 `files` 时还须明确列出它，且不能有排除项。
-- `node_modules` 里的证书和密钥（`.pem`、`.key`、`.crt`、`.cer`、`.der`、`.p12`、`.pfx`、`.p8`、`.ppk`、`.jks`、`.jceks`、`.keystore`）也按所属包清单的创建时间判断，前后最多相差 3 分钟。安装在同一时间的示例证书会随包清理，不需要知道包名。直接放在最外层、找不到有效清单、时间不明或超过 3 分钟时仍触发保护。只看创建时间可能认不出刚装完就放入或原地替换的密钥。`.env.*`、凭据文件、SSH 身份文件和个人资料目录不能靠证书后缀放行。
+- Node 依赖按实际安装位置找所属包的 `package.json`，包括别名包、作用域包和嵌套包。包名和版本都要有值。照片、文档、数据表和一般数据库与清单的创建时间相差不超过 3 分钟时，通常视为一起安装。pnpm 升级时会复用旧文件，`.pnpm` 有效包里的普通图片、CSV 等数据表、证书和密钥可以比清单早得多。手动移进去的旧文件也可能因此漏掉。数据库没有这项例外。浏览器资料和登录文件另查，不能只靠创建时间放行。包根的普通 `.env` 要求包名与安装路径匹配，创建和修改时间与清单分别相差不超过 1 秒。清单有 `files` 时还须明确列出它，且不能有排除项。
+- `node_modules` 里的证书和密钥（`.pem`、`.key`、`.crt`、`.cer`、`.der`、`.p12`、`.pfx`、`.p8`、`.ppk`、`.jks`、`.jceks`、`.keystore`）也按所属包清单的创建时间判断，通常前后最多相差 3 分钟，pnpm 复用旧文件的例外见上条。安装在同一时间的示例证书会随包清理，不需要知道包名。直接放在最外层、找不到有效清单、时间不明或晚于清单超过 3 分钟时仍触发保护。只看创建时间可能认不出刚装完就放入或原地替换的密钥。`.env.*`、凭据文件、SSH 身份文件和个人资料目录不能靠证书后缀放行。
 - 两个固定位置的开发服务器证书也可随依赖清理，分别是 `node_modules/.cache/webpack-dev-server/server.pem` 和 [Vite basic SSL](https://github.com/vitejs/vite-plugin-basic-ssl/blob/main/src/index.ts) 默认的 `node_modules/.vite/basic-ssl/_cert.pem`。其他目录和文件名不适用这项例外。
 - Python 虚拟环境只针对上述要紧文件核对 [安装清单 RECORD](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 的路径和已填写的大小。只要有一份有效清单能对上就算包自带。`.env` 不能靠清单放行。虚拟环境和 `__pycache__` 里的 `credentials.cpython-314.pyc` 等字节码按代码处理。环境中安装的 Node 依赖也会核对所属包。另检查 `bin/activate` 中导出的密钥或密码，最多读 512 KiB，不显示内容。没有清单、清单损坏、安装中断或认不出启动脚本，单凭这些都不会拦住整个目录。
 - 仍会辨认工具的固定输出，例如 `.angular/cache` 下的 `angular-compiler.db`、SwiftPM 和 mypy 的缓存数据库、Playwright 报告中按内容编号的音视频附件。

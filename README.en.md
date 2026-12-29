@@ -153,9 +153,9 @@ On macOS, AJK checks dependencies, builds and test outputs for databases, sign-i
 
 Clearing npm’s cache also removes temporary clones under `_cacache/tmp/git-cloneXXXXXX`, including interrupted downloads. Keep your work elsewhere.
 
-In `node_modules`, AJK normally treats certificates and keys created within three minutes of their package’s valid `package.json` as part of the package. This can include personal keys added just after installation. Keep them outside the dependency folder. Sign-in data and `.env` files have separate checks.
+In `node_modules`, AJK normally treats certificates and keys created within three minutes of their package’s valid `package.json` as part of the package. Since pnpm reuses files during upgrades, certificates and keys inside valid packages under `.pnpm` may be older than the manifest. AJK can also remove personal keys moved there with an older creation date or added just after installation. Keep them outside the dependency folder. Sign-in data and `.env` files have separate checks.
 
-**Ordinary images and CSVs are deleted with build outputs, test results and coverage reports.** AJK still checks HEIC files, raw camera images and names that look like camera photos or system screenshots, such as `IMG_1234.jpg` and `Screenshot 2026-05-10.png`. In dependency folders, AJK checks whether images and CSVs came with a package.
+**Ordinary images and CSVs are deleted with build outputs, test results and coverage reports.** AJK still checks HEIC files, raw camera images and names that look like camera photos or system screenshots, such as `IMG_1234.jpg` and `Screenshot 2026-05-10.png`. Images with a hash or size suffix, such as `IMG_1234-800w.jpg`, count as generated output. In dependency folders, AJK checks whether images and CSVs came with a package.
 
 Ordinary scripts and notes inside packages, logs, ordinary JSON, web pages and archives may also be deleted. AJK can miss personal files in copied projects, files added soon after installation and in-place replacements. Other systems check only the top level for sensitive dependency files and build databases. Review the list, back up what you need, move it out of the folder and scan again. [See the rules and exceptions](docs/subsystems/safety.md#macos-夹带文件保护).
 

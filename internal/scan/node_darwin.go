@@ -156,7 +156,7 @@ func nearPackageTimes(f, m *syscall.Stat_t) bool {
 
 // Concurrent extractions take minutes in large projects. A later edit can
 // be a patch, so only creation (not mtime or ctime) is evidence of addition.
-func (p *nodePackage) installedTogether(d os.DirEntry, name, reason string) bool {
+func (p *nodePackage) installedTogether(d os.DirEntry, reusable bool) bool {
 	info, err := d.Info()
 	if err != nil || p.born.Sec <= 0 {
 		return false
@@ -166,8 +166,6 @@ func (p *nodePackage) installedTogether(d os.DirEntry, name, reason string) bool
 		return false
 	}
 	delta := time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec))
-	// pnpm can reuse unchanged images and tables from an older version.
-	reusable := reason == dataFile || reason == media && ordinaryImage(name)
 	return delta.Abs() <= 3*time.Minute || p.pnpm && delta < 0 && reusable
 }
 
@@ -263,7 +261,10 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if pkg.Name == "playwright-core" && installedBrowser(strings.TrimSuffix(path, file), file) {
 		return ""
 	}
-	if !pkg.installedTogether(d, name, reason) {
+	// pnpm can reuse these files across upgrades. An old creation date
+	// only explains them inside an actual store package.
+	reusable := cert || reason == dataFile || reason == media && ordinaryImage(name)
+	if !pkg.installedTogether(d, reusable) {
 		return reason
 	}
 	if reason == media || reason == dataFile {
