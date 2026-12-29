@@ -125,10 +125,10 @@ ajk web                  # 在浏览器里用同样的界面
 | 测试产物 | 覆盖率报告、测试报告、`.pytest_cache` | 闲置超过 7 天 | 直接删除，重新测试 |
 | 临时工作区 | Agent 建的 git worktree | 不勾选 | 用 `git worktree remove` 移除，保留分支和提交 |
 | 本地旧分支 | Agent 建的、已合并、30 天没动 | 不勾选 | 只删本地分支，可以撤销 |
-| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv | 仅 macOS 默认勾选可清理的项，uv 不计入预计释放量 | 用各工具自己的命令清理 |
+| 工具缓存 | npm、pnpm、Yarn、Bun、pip、Go，macOS 上还有 npx、uv | macOS 预选可自动恢复的缓存，Bun 手选。uv 和 pnpm 只列占用，清完再算释放量 | 用各工具自己的命令清理 |
 | Cargo 缓存和 Xcode 构建数据（macOS） | `~/.cargo` 里下载和解包的依赖，Xcode 的 DerivedData，每个项目一行 | 默认勾选可清理的项，最近 7 天用过或核实不了项目的 Xcode 数据不能勾选 | 直接删除，以后重新下载或生成 |
 | 只看大小的工具缓存（macOS） | Homebrew、Gradle、Playwright 浏览器 | 不能勾选 | 只显示占用 |
-| Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖。Cursor 的旧版程序只显示占用，不清理 | 不勾选，程序正在运行时不能勾选 | 直接删除，正在用的和前一个版本会留着 |
+| Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖。Cursor 的旧版程序只显示占用，不清理 | 可核实且未使用的旧版本和可重建缓存预选，Cursor 图片临时文件只手选 | 直接删除，正在用的和前一个版本会留着 |
 | Agent 自己的数据 | 会话和日志，macOS 上还有文件快照、数据库、虚拟机 | 不能勾选 | 只显示占用 |
 | Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 
@@ -136,7 +136,7 @@ ajk web                  # 在浏览器里用同样的界面
 
 认识的 26 种 Agent：Claude Code、Codex、Cursor、T3 Code、Orca、Antigravity、OpenCode、Copilot CLI、Droid、Devin、Cline、Kimi Code、Qoder、Grok Build、Kiro、Gemini CLI、DeepSeek Harness、Hermes、Pi、oh-my-pi、OpenClaw、ZCode、WorkBuddy、MiniMax Code、Step Code、CatPaw。在 macOS 上，Kiro 和 Gemini CLI 只能看到会话占多大，看不出在哪个项目里工作过。
 
-别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。完全没有 Agent 记录的项目也会列出来，但不替你勾选。
+别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。macOS 上没有 Agent 记录的项目也会列出来。只有项目文件、Git 活动和产物都至少 30 天没动，才在界面和交互式清理中预选。时间不明、正在使用或无法核实的项目不预选。
 
 ## 安全
 

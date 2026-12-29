@@ -121,10 +121,10 @@ ajk web                  # the same interface in your browser
 | Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
-| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | Eligible caches on macOS only. The estimate excludes uv | With each tool's own command |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches except Bun. The estimate excludes uv and pnpm | With each tool's own command |
 | Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Yes, when eligible. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
 | Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
-| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
+| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
@@ -132,7 +132,7 @@ Idle means that neither the project nor the item has changed. The full rules are
 
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
-Dependencies and build output left by other agents are found as well, only without a name on them. Projects with no record of any agent are listed too, but never ticked for you.
+Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Unknown times and active projects stay unchecked.
 
 ## Safety
 

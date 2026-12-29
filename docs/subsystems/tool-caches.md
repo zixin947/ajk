@@ -59,3 +59,9 @@ AJK 只对白名单内直接管理的目录使用 permanent。重新核对路径
 即使时间戳没有变化也不能证明源码未改。确认、实际清理和暂存后依据 [Cargo Home 的 cache 与 src 对应关系](https://doc.rust-lang.org/cargo/guide/cargo-home.html) 读取同一注册表下的同名 .crate。流式读取 gzip/tar，不解压到磁盘，不用压缩包内的路径打开文件。对比相对路径与 SHA-256，允许 Cargo 标记和额外的普通 .DS_Store。新增、删除、改写、归档缺失或损坏都会拒绝整项，提示包名。每包压缩和展开分别限 512 MiB、10 万条、路径总长 16 MiB，拒绝链接、路径越界和异常类型。每次 Cargo 源码核对有 90 秒基础时限，每满 32 MiB 增加 1 秒，最多 30 分钟。串行处理，可取消。三次核对都重新读取，避免复用过期结果。两项同时选择时先清源码再清下载缓存。只清下载缓存会使保留的源码失去本地比对依据，需等 Cargo 重新下载。该比对以本地归档为基准，不验证远端签名。
 
 Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQuickly-ReferencedFrameworks.index-v1、.DS_Store 与 Build、Index.noindex、Index、Logs、SourcePackages、TextIndex、SymbolCache、XCBuildData 目录。依据包括前述 Apple Derived Data 说明、[Xcode 索引输出实测](https://github.com/awslabs/aws-sdk-swift/issues/2218)、[XCLogParser 的构建日志布局](https://github.com/MobileNativeFoundation/XCLogParser)及 SwiftPM 检出布局。[旧版 Index 与 Index.noindex](https://outskirts.dev/docs/getting-started/)、[TextIndex 目录](https://onmyway133.com/posts/how-to-use-derived-data-in-xcode/) 和[含 OpenQuickly 索引、scm.plist、SymbolCache、XCBuildData 的公开目录清单](https://lightbuzz.com/realsense-macos/)补充了不同版本的名称。未核实 TestResults 是默认根目录，因此保留保护。普通 .DS_Store 不触发陌生文件保护，原七天活跃限制仍生效。构建脚本可自行决定 Build 内部文件名，仍按原产物规则保护密钥、数据库等，普通自放文件会随产物删除。
+
+## macOS 交互确认
+
+普通 Node 服务和 gopls 不代表安装。识别构建、安装和缓存写入子命令，在检查时保护并在运行命令前复检。pnpm 只移除无引用包，还会处理元数据和过期执行缓存。预览列出 store 和锁定的缓存根，有受保护的子路径就跳过整项。pnpm、uv 不累计到预计释放，Bun 可能要手动重装，只手选。
+
+只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。有额外文件或核对失败仍保护。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。Homebrew 的下载可能仍被引用、占锁或尚未完成，不直接删除。
