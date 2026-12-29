@@ -16,7 +16,7 @@ func TestBrewInteractiveOnly(t *testing.T) {
 	t.Setenv("HOMEBREW_CACHE", root)
 	t.Setenv("PATH", h+":"+os.Getenv("PATH"))
 	mustClean(t, os.WriteFile(filepath.Join(h, "brew"), []byte("#!/bin/sh\ntest \"$*\" = --cache || exit 1\necho \"$HOMEBREW_CACHE\"\n"), 0700))
-	file := filepath.Join(root, "downloads/demo.tar.gz")
+	file := filepath.Join(root, "downloads", strings.Repeat("a", 64)+"--demo.tar.gz")
 	mustClean(t, os.MkdirAll(filepath.Dir(file), 0700))
 	mustClean(t, os.WriteFile(file, []byte("demo"), 0600))
 	run := func(input string, args ...string) string {

@@ -287,6 +287,23 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 			return
 		}
 		item.MeasuredAt = time.Now()
+		// Only the regular downloads in the verified manifest contribute.
+		// Do not walk retained files or count a Cask alias twice.
+		if item.brew != nil {
+			item.Size = Size{Status: "complete"}
+			for _, entry := range item.brew.Entries {
+				if entry.Dir != "downloads" {
+					continue
+				}
+				item.Size.Bytes += entry.Info.Size()
+				if at := entry.Info.ModTime(); at.After(item.LastActivity) {
+					item.LastActivity = at
+				}
+				t.files++
+			}
+			end()
+			return
+		}
 	}
 	t.deadline = time.Now().Add(measureLimit)
 	finish := func() {

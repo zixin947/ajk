@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -15,8 +16,9 @@ import (
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/quiet"
-	"github.com/zixin947/ajk/internal/safety/check"
 )
+
+var brewName = regexp.MustCompile("^[0-9a-f]{64}--.")
 
 var ErrBrewChanged = errors.New("Homebrew 下载项已变化，请重新扫描")
 var errBrewPath = errors.New("无法确认 Homebrew 使用标准缓存位置")
@@ -76,16 +78,18 @@ func brewFiles(ctx context.Context, home, root string) (*BrewList, error) {
 			return nil, ctx.Err()
 		}
 		name := entry.Name()
+		if !brewName.MatchString(name) {
+			continue
+		}
 		info, e := entry.Info()
-		if e != nil || !info.Mode().IsRegular() || strings.HasPrefix(name, ".") || check.Entry(name, true) != "" || check.DatabaseName(name) != "" || !sameVolume(home, filepath.Join(path, name)) {
+		if e != nil {
 			return nil, errBrewLayout
+		}
+		if !info.Mode().IsRegular() || !sameVolume(home, filepath.Join(path, name)) {
+			continue
 		}
 		if _, links, err := linkKey(info, filepath.Join(path, name)); err != nil || links > 1 {
-			return nil, errBrewLayout
-		}
-		switch strings.ToLower(name) {
-		case "auth.json", "credentials.json", "credentials.toml", "settings.json", "config.toml", "cookies", "history.json", "login.json":
-			return nil, errBrewLayout
+			continue
 		}
 		files[name] = true
 		out.Entries = append(out.Entries, BrewEntry{"downloads", info})
@@ -158,10 +162,10 @@ func (i *Item) brewCache(ctx context.Context, home string) {
 		i.Protected = err.Error()
 		return
 	}
+	i.brew = list
 	if len(list.Entries) == 0 {
 		return
 	}
-	i.brew = list
 	i.BrewLinks = list.Links
 	i.DeleteMode = Permanent
 	i.Protected = ""

@@ -38,11 +38,11 @@ Cargo 与 Xcode 只对白名单内直接管理的目录使用 permanent。重新
 
 ### Homebrew 下载件
 
-只认真实的 `~/Library/Caches/Homebrew/downloads`。有自定义 `HOMEBREW_CACHE` 指向别处、`brew --cache` 报告不符、路径是链接、目录内有子目录、链接、硬链接、隐藏文件、凭据或数据库等异常内容时，整项保留。扫描、确认和执行前核对目录与内容，不复用旧估算。可用时默认勾选，支持“每次先不勾”，不会加入自动清理、提醒或 `--safe`。
+只认真实的 `~/Library/Caches/Homebrew/downloads`。有自定义 `HOMEBREW_CACHE` 指向别处、`brew --cache` 报告不符、路径是链接时，整项保留。扫描、确认和执行前核对目录与内容，不复用旧估算。可用时默认勾选，支持“每次先不勾”，不会加入自动清理、提醒或 `--safe`。
 
-清理 downloads 第一层普通文件，以及缓存根和真实 Cask 目录内直接指向这些文件的链接。跳过原本已断开的链接、间接链接和其他位置的链接。保留 downloads 目录、api、bootsnap、portable-ruby、Cellar、Caskroom 和已安装软件。选择依据是标准目录和内容结构，无法区分手动放入其中且看起来像下载件的普通文件。请勿把需要长期保留的安装包放进该缓存。
+只清理 downloads 第一层以 64 位小写十六进制字符加 `--` 和非空文件名命名的普通下载件，以及缓存根和真实 Cask 目录内直接指向这些文件的链接。只统计清单中下载件的大小。其他文件、子目录、硬链接和目录内的软链接都留下，不影响其余下载件。跳过原本已断开的链接、间接链接和其他位置的链接。保留 downloads 目录、api、bootsnap、portable-ruby、Cellar、Caskroom 和已安装软件。选择依据是标准目录和内容结构，无法区分手动放入其中且看起来像下载件的普通文件。请勿把需要长期保留的安装包放进该缓存。
 
-执行前重新检查配置、保护路径、进程、占用和清单。brew 安装、升级、下载或文件仍被打开时，本次跳过。闲置的普通 .incomplete 残留文件可清。只对已打开并核实身份的目录按文件名逐个解除链接，不递归删除。下载件在需要时会重新下载，**旧安装包若已被上游下架，可能无法取回**。多文件清理中途发生变化时停止，已经移除的文件无法撤销。
+执行前重新检查配置、保护路径、进程、占用和清单。brew 安装、升级、下载或文件仍被打开时，本次跳过。符合下载件命名规则且闲置的 .incomplete 残留文件可清。只对已打开并核实身份的目录按文件名逐个解除链接，不递归删除。下载件在需要时会重新下载，**旧安装包若已被上游下架，可能无法取回**。多文件清理中途发生变化时停止，已经移除的文件无法撤销。
 
 部分本机 `man brew` 的 `--scrub` 说明允许直接清掉下载缓存。[线上手册](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 说明 `--prune=all` 可包含已装软件的下载。AJK 仅调用查询命令，不运行 `brew cleanup`，不对缓存根做整目录删除。
 
@@ -74,7 +74,7 @@ Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQu
 
 [Bun 默认在 macOS 上克隆包](https://bun.com/docs/pm/global-cache)，清掉缓存不影响已安装的克隆，离线重装可能失败。[全局链接存储](https://bun.com/docs/pm/global-store)和显式软链接安装不同。AJK 在发现的项目中只读 node_modules 的链接目标，包括 .bun 内的目录链接和单文件链接。指向缓存的项需要手选，项目内部的本地链接以及空的 links 目录不会阻止预选。确认时在正常扫描范围重新发现项目，执行前再检查这次发现的目录。扫描范围外的项目、经过外部链接多次转向的路径无法保证覆盖。已知有这类项目时可设为每次先不勾。
 
-只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。npm 还接受有远端跟踪依据的干净浅克隆。按提交号锁定的镜像检出要核对镜像配置、打包的分支与标签，以及分离的 HEAD 能否从这些引用到达。额外文件、stash、本地提交、非示例钩子或核对失败仍保护。只检查本地证据，不联网验证上游是否仍提供这些包。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。
+npm 的 `_cacache/tmp/git-cloneXXXXXX`（末尾恰好六位英文字母或数字）是安装临时目录。缓存目录、tmp 和克隆目录都必须是当前用户拥有的真实目录。即使安装中断、Git 索引缺失也按缓存处理，不核对里面的提交或改动。放在这里的个人文件也会随 npm 缓存清掉。其他位置的 Git 仓库仍受保护。uv 的 `git-v0/checkouts/<标识>/<提交>` 仍核对 Git 版本、索引、文件和本地提交。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。
 
 设置「每次先不勾」只影响该工具标识对应的交互预选，不等于保护目录。以后仍可手选。若要始终保留，使用白名单。扫描中恢复默认时，本轮扫描结束会采用最新设置。取消这项设置不会给上次扫描的旧快照新增勾选。
 
