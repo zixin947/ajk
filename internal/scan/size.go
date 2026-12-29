@@ -17,6 +17,7 @@ import (
 type key struct{ device, inode uint64 }
 type footprint struct{ content, delta int64 }
 type linkCount struct {
+	path string
 	footprint
 	found, total uint64
 	allocated    int64
@@ -25,6 +26,9 @@ type links map[key]linkCount
 
 func (l links) record(k key, v linkCount) {
 	if old, ok := l[k]; ok {
+		if old.path < v.path {
+			v.path = old.path
+		}
 		v.found += old.found
 		if old.total != v.total || old.content != v.content {
 			v.total = 0
@@ -46,6 +50,7 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	largest              Largest
 	allocated            int64
 	issue                string
 	exclude              map[string]bool
@@ -113,6 +118,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			if allocatedBlocks != nil && items[i].UsageKind() != "" {
 				n := t.allocated
 				items[i].Allocated = &n
+				items[i].Largest = t.largest
 			}
 			issues[i] = t.issue
 			counts[i] = t.files
@@ -170,6 +176,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 				counts[i]++
 				if item.Allocated != nil {
 					*item.Allocated += n.allocated
+					item.Largest.Add(LargeFile{Path: n.path, Bytes: n.content})
 				}
 				content = n.content
 			}
@@ -416,6 +423,9 @@ func (t *tally) merge(part *tally) {
 	t.files += part.files
 	t.item.Size.add(part.bytes)
 	t.allocated += part.allocated
+	for _, f := range part.largest {
+		t.largest.Add(f)
+	}
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
 	}
@@ -500,11 +510,14 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		}
 		if k == (key{}) {
 			t.allocated += allocated
+			if allocatedBlocks != nil && item.UsageKind() != "" {
+				t.largest.Add(LargeFile{Path: path, Bytes: f.content})
+			}
 			t.files++
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {
-			t.shared.record(k, linkCount{f, 1, count, allocated})
+			t.shared.record(k, linkCount{path: path, footprint: f, found: 1, total: count, allocated: allocated})
 		}
 	}
 	t.observed = true

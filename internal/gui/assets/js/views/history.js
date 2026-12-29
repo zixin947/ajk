@@ -50,7 +50,7 @@ export function historyView() {
   function draw() {
     const runs = store.state.history || [];
     const { historyError: broken, trend } = store.state;
-    const key = JSON.stringify([runs, broken, trend, busy(), document.documentElement.lang]);
+    const key = JSON.stringify([runs, broken, trend, store.state.result?.usage?.usageId, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     looks.clear();

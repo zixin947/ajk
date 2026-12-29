@@ -1,4 +1,5 @@
 const zh = {
+  "grow.locations": "查看位置", "grow.largest": "这类文件中目前最大的几份，按当前大小排列",
   "tool.manual": "每次先不勾", "tool.restore": "恢复默认勾选", "set.manualTools": "每次先不勾的工具", "set.manualHint": "仍可单独勾选。恢复后，只预选通过检查的缓存。",
   "store.images": "会话图片",
   "store.downloads": "连接器下载件",
@@ -182,6 +183,7 @@ const zh = {
 };
 
 const en = {
+  "grow.locations": "Show locations", "grow.largest": "Largest files in this category now, sorted by current size",
   "tool.manual": "Start unchecked", "tool.restore": "Use defaults", "set.manualTools": "Tools left unchecked", "set.manualHint": "You can still select them. Only eligible caches are selected by default.",
   "store.images": "Chat images",
   "store.downloads": "Connector downloads",

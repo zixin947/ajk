@@ -518,3 +518,6 @@ span.hint { color: var(--ink-3); font-size: 12px; }
 .sheet-foot:has(.cache-cost) { flex-wrap: wrap; }
 .cache-cost { flex: 1 1 180px; font-size: 12px; color: var(--ink-2); }
 @media (max-width: 500px) { .cache-cost { flex-basis: 100%; } }
+
+.largest-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 0; }
+.largest-row .whole { flex:1 1 180px; overflow-wrap:anywhere; }

@@ -76,6 +76,7 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	Largest                Largest  `json:"-"`
 	Allocated              *int64   `json:"-"`
 	BlobBatch              string   `json:"blobBatch,omitempty"`
 	ExtraPaths             []string `json:"extraPaths,omitempty"`

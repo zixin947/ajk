@@ -110,3 +110,19 @@ func TestSearchBeforePagingAndFuture(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestLargestBoundedAndReadOnly(t *testing.T) {
+	var r scan.Result
+	for _, name := range []string{"z", "x", "b", "a", "m"} {
+		path := "/root/" + name
+		r.Items = append(r.Items, scan.Item{Path: path, Kind: scan.AgentLog, Agent: "demo", Largest: scan.Largest{{Path: path, Bytes: 9}}, Size: scan.Size{Bytes: 9, Status: "complete"}})
+	}
+	x := New(&r, "snapshot", time.Now(), true)
+	files := x.Summary.Agents[0].Kinds[0].Largest
+	if len(files) != 3 || files[0].Path != "/root/a" || files[2].Path != "/root/m" || x.RevealFolder(files[1].RevealID) != "/root/b" {
+		t.Fatal(files)
+	}
+	if len(New(&r, "cli", time.Now(), false).Summary.Agents[0].Kinds[0].Largest) != 0 {
+		t.Fatal("exposed in CLI")
+	}
+}

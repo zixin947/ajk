@@ -37,6 +37,7 @@ func (t *Total) finish() {
 }
 
 type Kind struct {
+	Largest scan.Largest `json:"largest,omitempty"`
 	Size
 	Kind string `json:"kind"`
 }
@@ -243,6 +244,30 @@ func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 		x.locations[k.agent] = append(x.locations[k.agent], *l)
 	}
 	x.summarize()
+	if links {
+		type bucket struct{ agent, kind string }
+		largest := map[bucket]*scan.Largest{}
+		for j := range x.Summary.Agents {
+			a := &x.Summary.Agents[j]
+			for k := range a.Kinds {
+				largest[bucket{a.Agent, a.Kinds[k].Kind}] = &a.Kinds[k].Largest
+			}
+		}
+		for c := range r.Occupancy {
+			if l := largest[bucket{c.Agent, c.Kind}]; l != nil && c.Item != nil && c.Kind != "model" {
+				for _, f := range c.Item.Largest {
+					l.Add(f)
+				}
+			}
+		}
+		for _, list := range largest {
+			for j := range *list {
+				f := &(*list)[j]
+				f.RevealID = rand.Text()
+				x.revealFolders[f.RevealID] = f.Path
+			}
+		}
+	}
 	x.shared.finish()
 	sortFiles(x.databases, false)
 	for _, w := range x.windows {
@@ -271,7 +296,7 @@ func (x *Index) summarize() {
 		a.SessionFiles = kinds["session"].Files
 		x.Summary.SessionFiles += a.SessionFiles
 		for k, v := range kinds {
-			a.Kinds = append(a.Kinds, Kind{v.Size, k})
+			a.Kinds = append(a.Kinds, Kind{Size: v.Size, Kind: k})
 		}
 		slices.SortFunc(a.Kinds, func(a, b Kind) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Kind, b.Kind)) })
 		x.Summary.Agents = append(x.Summary.Agents, a)
