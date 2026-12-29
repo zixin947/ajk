@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func (s *scanner) tools(checkBun bool) {
+func (s *scanner) tools(checkBun bool, sel *Selection) {
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		return
@@ -53,9 +53,10 @@ func (s *scanner) tools(checkBun bool) {
 			i.Notice = "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量"
 		}
 		if tool == "brew" {
-			i.DeleteMode = ReportOnly
-			i.Protected = "仅显示 Homebrew 缓存占用"
-			i.Notice = "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内"
+			if sel != nil && !sel.IDs[fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Join(path, "downloads"))))] {
+				continue
+			}
+			i.brewCache(s.ctx, home)
 		} else if bin == "npx" {
 			if !checked {
 				npm, _ := exec.LookPath("npm")
@@ -133,7 +134,7 @@ func (r *Result) InteractiveDefaults(manual []string) {
 
 func DefaultTool(name string) bool {
 	switch name {
-	case "bun", "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
+	case "brew", "bun", "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
 		return true
 	default:
 		return false
@@ -141,7 +142,7 @@ func DefaultTool(name string) bool {
 }
 func (i Item) interactiveCache(platform string) bool {
 	return !i.BunLinked && DefaultTool(i.Tool) && platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
-		(i.DeleteMode == OwnerCommand || i.DeleteMode == Permanent && i.DirectCleanup())
+		(i.DeleteMode == OwnerCommand && i.Tool != "brew" || i.DeleteMode == Permanent && (i.DirectCleanup() || i.Tool == "brew" && i.brew != nil))
 }
 
 // An old snapshot may lose a tick but never gain one from a settings change.

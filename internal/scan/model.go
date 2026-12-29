@@ -76,6 +76,8 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	BrewLinks int `json:"brewLinks,omitempty"`
+	brew      *BrewList
 	// A linked Bun package requires explicit confirmation. The directories
 	// for a final check come only from discovery, never a stored snapshot.
 	BunLinked bool `json:"bunLinked,omitempty"`

@@ -34,6 +34,32 @@ func building(tool, line string) bool {
 	base := func(s string) string { return strings.ToLower(filepath.Base(s)) }
 	exe := base(a[0])
 	a = a[1:]
+	if tool == "brew" {
+		// The launcher can appear as a shell script or as Ruby's brew.rb.
+		if slices.Contains([]string{"ruby", "bash", "sh", "zsh"}, exe) {
+			for len(a) > 0 && strings.HasPrefix(a[0], "-") {
+				if a[0] == "-c" || a[0] == "-e" {
+					return false
+				}
+				if (a[0] == "-I" || a[0] == "-r") && len(a) > 1 {
+					a = a[1:]
+				}
+				a = a[1:]
+			}
+			if len(a) == 0 {
+				return false
+			}
+			exe = base(a[0])
+			a = a[1:]
+		}
+		if exe != "brew" && exe != "brew.rb" && exe != "brew.sh" {
+			return false
+		}
+		for len(a) > 0 && slices.Contains([]string{"-v", "--verbose", "--debug", "-d", "--quiet", "-q"}, a[0]) {
+			a = a[1:]
+		}
+		return len(a) > 0 && slices.Contains([]string{"install", "reinstall", "upgrade", "fetch", "download", "update", "bundle", "cleanup", "cask"}, a[0])
+	}
 	if exe == "node" || strings.HasPrefix(exe, "python") {
 		if len(a) >= 2 && a[0] == "-m" {
 			a = a[1:]
@@ -97,7 +123,7 @@ func building(tool, line string) bool {
 	return false
 }
 func toolJob(ctx context.Context, i scan.Item) error {
-	if runtime.GOOS != "darwin" || i.Kind != scan.ToolCache || i.DeleteMode != scan.OwnerCommand {
+	if runtime.GOOS != "darwin" || i.Kind != scan.ToolCache || i.DeleteMode != scan.OwnerCommand && i.Tool != "brew" {
 		return nil
 	}
 	c, cancel := context.WithTimeout(ctx, 3*time.Second)

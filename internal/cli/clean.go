@@ -43,10 +43,13 @@ func cleanDetails(item scan.Item) string {
 		age = formatAge(time.Since(item.LastActivity))
 	}
 	size := formatSize(item.Size.Estimate())
+	if item.Tool == "brew" && item.BrewLinks > 0 {
+		agent += fmt.Sprintf("，另含缓存根和 Cask 中的 %d 个下载链接", item.BrewLinks)
+	}
 	if len(item.ExtraPaths) > 0 {
 		agent += fmt.Sprintf(" 另含元数据和过期执行缓存 %q，释放量待清理后确认", item.ExtraPaths)
 	}
-	if len(item.ExtraPaths) > 0 || item.Tool == "uv" || item.Tool == "brew" {
+	if len(item.ExtraPaths) > 0 || item.Tool == "uv" || item.Tool == "brew" && item.DeleteMode == scan.ReportOnly {
 		size = "总占用 " + formatSize(item.Size.Bytes)
 	}
 	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, size, age, item.Path)
@@ -222,6 +225,11 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 					continue
 				}
 				why := inspector.Inspect(ctx, c.Item)
+				if why == "" && c.Tool == "brew" {
+					if _, err := c.RecheckBrew(ctx, home); err != nil {
+						why = err.Error()
+					}
+				}
 				if why == "" {
 					if err := c.RecheckBun(ctx); err != nil {
 						why = err.Error()

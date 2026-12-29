@@ -17,6 +17,13 @@ func staged(name string) bool { return stagedPattern.MatchString(name) }
 
 // Protect both descendants and containers of protected files.
 func Protected(p appdir.Protection, item Item) bool {
+	if item.brew != nil && len(p.Paths)+len(p.Projects) > 0 {
+		for _, link := range item.brew.Entries {
+			if link.Dir != "downloads" && Protected(p, Item{Path: filepath.Join(filepath.Dir(item.Path), link.Dir, link.Info.Name())}) {
+				return true
+			}
+		}
+	}
 	for _, extra := range item.ExtraPaths {
 		if Protected(p, Item{Path: extra}) {
 			return true

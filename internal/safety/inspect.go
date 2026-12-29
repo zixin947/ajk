@@ -199,7 +199,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "大小未知或不完整"
 	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
-		if !cacheValid(i.Policy.Home, item) {
+		if !item.BrewDownloads(i.Policy.Home) && !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}
 	} else if err := i.Policy.validateItem(item); err != nil {
@@ -242,6 +242,11 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		}
 	}
 	if i.paths[path] || i.paths[item.Path] {
+		// lsof marks the ancestors of open files too. A live download
+		// (including curl writing a .incomplete) is a temporary skip.
+		if item.BrewDownloads(i.Policy.Home) {
+			return errToolBusy.Error()
+		}
 		return "正被占用"
 	}
 	return ""

@@ -41,9 +41,20 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
 	return p.applyBatch(ctx, item, remove, nil, func(Result) error { return nil })
 }
+
+// Only the macOS implementation may unlink the entries of a verified
+// Homebrew download list. Never pass them to recursive directory deletion.
+var unlinkBrew func(context.Context, Policy, scan.Item, func(Result) error) Result
+
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if item.Tool == "brew" && item.Kind == scan.ToolCache {
+		if unlinkBrew == nil || !item.BrewDownloads(p.Home) {
+			return fail(errors.New("缓存路径异常"))
+		}
+		return unlinkBrew(ctx, p, item, before)
+	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
