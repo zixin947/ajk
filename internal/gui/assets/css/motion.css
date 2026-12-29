@@ -44,6 +44,8 @@
 .item.missed .name { color: var(--warn); }
 .summary.finished { align-items: center; padding: 26px 2px 14px; }
 .finished .sub { flex-wrap: wrap; gap: 0 10px; }
+.finished .sub:has(.review-items) { align-items: baseline; }
+.finished .sub .review-items { height: auto; padding: 0; line-height: inherit; }
 .finished .actions { display: flex; align-items: center; gap: 18px; }
 .mark .smile, .mark .lid { display: none; fill: none; stroke: var(--bg); stroke-width: 1.800; stroke-linecap: round; }
 /* How much room the disk has left. The groups hold the pose, so the shapes in

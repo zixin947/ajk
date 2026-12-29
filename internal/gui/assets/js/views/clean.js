@@ -292,7 +292,7 @@ export function cleanView() {
         nothing ? h("p", { class: "headline" }, failures.length ? t("run.failedCount", { n: failures.length }) : passed ? t("run.skippedAll", { n: skips.length }) : t("run.failedAll")) : onlyBranches ? h("p", { class: "headline" }, t("run.branches", { n: run.success })) : figure(run.bytes),
         h("p", { class: "sub" }, run.status === "error" ? reason(run.error || "").join(" ") || t("run.stopped") : nothing || onlyBranches ? "" : t("run.doneSub", { n: run.success }), !nothing && !onlyBranches && freed,
           usage()?.projectSearch && !nothing && !onlyBranches && !run.bytes && h("span",{},t("his.noDrop")),
-          usage()?.projectSearch && run.runId && button(t("his.compare"),()=>{store.reviewRun=run.runId;location.hash="history";},{kind:"more"}), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
+          usage()?.projectSearch && run.runId && button(t("his.compare"), () => { store.reviewRun = run.runId; location.hash = "history"; }, { kind: "more review-items" }), !nothing && !onlyBranches && room(run), reinstall && h("span", {}, t("run.reinstall")))),
       h("div", { class: "actions" }, button(t("act.done"), () => { store.dismissed = run.runId; draw(); }, { kind: "ink" }), face),
       failures.length > 0 && h("div", { class: "failures" }, !nothing && h("h3", {}, t("run.failedCount", { n: failures.length })),
         h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, where(f), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),

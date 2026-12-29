@@ -44,3 +44,25 @@ for (const lang of ["zh", "en"]) {
     } finally { await done(); }
   });
 }
+
+test("the result link shares the text baseline", async () => {
+  const data = sample("empty");
+  data.state.result.usage.projectSearch = true;
+  data.state.result.items = [{ ...caches()[0], defaultSelected: true }];
+  const { page, done } = await visit({ usage: data, stepMs: 10 });
+  try {
+    await press(page, dock(page).getByRole("button", { name: /^清理/ }));
+    await sheet(page).locator(".danger").waitFor();
+    await page.waitForTimeout(450);
+    await press(page, sheet(page).locator(".danger"));
+    await page.locator(".finished .review-items").waitFor();
+    await still(page);
+    const tops = await page.locator(".finished .sub").evaluate((line) =>
+      [line.firstChild, line.querySelector(".review-items span").firstChild].map((node) => {
+        const text = document.createRange();
+        text.selectNodeContents(node);
+        return text.getBoundingClientRect().top;
+      }));
+    assert.ok(Math.abs(tops[0] - tops[1]) < 1.5, tops);
+  } finally { await done(); }
+});
