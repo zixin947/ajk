@@ -379,9 +379,9 @@ func (g *evidenceGroup) hashFile(h io.Writer, path, original string) bool {
 }
 
 // ProjectUnchanged checks source files and Git activity at the last move.
-// inspectTree checks the selected output itself. Don't scan other dependency
-// stores or compare parent directory mtimes: removing a sibling changes them.
-func (i Item) ProjectUnchanged(ctx context.Context) bool {
+// inspectTree checks the selected output itself. A directory timestamp
+// produced by an earlier removal in this batch is not external activity.
+func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time.Time) bool {
 	root := i.ActivityRoot
 	if root == "" {
 		root = i.Project.Root
@@ -410,6 +410,10 @@ func (i Item) ProjectUnchanged(ctx context.Context) bool {
 				if _, output := lookupRule(name); output && !contains(path, i.Path) {
 					return filepath.SkipDir
 				}
+			}
+			info, e := d.Info()
+			if e != nil || info.ModTime().After(i.ReviewedAt) && !info.ModTime().Equal(afterRemoval[path]) {
+				return os.ErrInvalid
 			}
 			return localDirectory(path)
 		}

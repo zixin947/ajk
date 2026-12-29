@@ -5,6 +5,7 @@ import (
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -69,5 +70,26 @@ func TestDeniedSupplement(t *testing.T) {
 	i := &Inspector{paths: map[string]bool{}}
 	if supplementPaths(t.Context(), i, []string{"42"}, func(context.Context, string, string) (map[string]bool, int, error) { return nil, 1, nil }) {
 		t.Fatal("incomplete supplement accepted")
+	}
+}
+
+func TestSiblingRemovalNotActivity(t *testing.T) {
+	policy, original := fixture(t)
+	root := original.Project.Root
+	second := filepath.Join(root, ".next")
+	must(t, os.Mkdir(second, 0700))
+	must(t, os.WriteFile(filepath.Join(second, "compiled.js"), []byte("demo"), 0600))
+	r := scan.RunWithDiscovery(policy.Home, appdir.Config{}, []string{root}, false)
+	if len(r.Items) != 2 {
+		t.Fatal(r.Items)
+	}
+	b := policy.NewBatch()
+	at := time.Now()
+	for _, i := range r.Items {
+		i.ReviewedAt = at
+		got := b.Delete(t.Context(), i)
+		if got.Error != "" || got.Skipped {
+			t.Fatal(i.Path, got)
+		}
 	}
 }

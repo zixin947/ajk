@@ -93,9 +93,15 @@ func TestEvidenceChoice(t *testing.T) {
 }
 
 func TestDefaultAfterReview(t *testing.T) {
-	for _, mode := range []string{"source", "output", "argv", "quiet"} {
+	for _, mode := range []string{"source", "removed", "output", "argv", "quiet"} {
 		t.Run(mode, func(t *testing.T) {
 			a, d, q := cachedV(t)
+			script := filepath.Join(d, "server.js")
+			if mode == "source" || mode == "removed" {
+				mustV(t, os.WriteFile(script, []byte("old"), 0600))
+				at := time.Now().Add(-40 * 24 * time.Hour)
+				mustV(t, os.Chtimes(script, at, at))
+			}
 			code, res := post(t, a, "/api/plan", q)
 			if code != 200 || a.plan.Planned != 1 {
 				t.Fatal(code, res)
@@ -103,7 +109,9 @@ func TestDefaultAfterReview(t *testing.T) {
 			output := filepath.Join(d, "node_modules/a/b/c")
 			switch mode {
 			case "source":
-				mustV(t, os.WriteFile(filepath.Join(d, "server.js"), []byte("start"), 0600))
+				mustV(t, os.WriteFile(script, []byte("start"), 0600))
+			case "removed":
+				mustV(t, os.Remove(script))
 			case "output":
 				mustV(t, os.WriteFile(output, []byte("changed"), 0600))
 			case "argv":

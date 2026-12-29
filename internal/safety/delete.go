@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -193,6 +194,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		return fail(err)
 	}
 	if err := verify(item); err != nil {
+		if !item.ReviewedAt.IsZero() {
+			result.Skipped = true
+		}
 		return fail(err)
 	}
 	if err := inspectTree(ctx, item); err != nil {
@@ -216,7 +220,11 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			var inspector *Inspector
 			reused := false
 			if !item.ReviewedAt.IsZero() {
-				if !item.ProjectUnchanged(ctx) {
+				var removed map[string]time.Time
+				if b != nil {
+					removed = b.afterRemoval
+				}
+				if !item.ProjectUnchanged(ctx, removed) {
 					result.Skipped = true
 					return errors.New(projectChanged)
 				}
