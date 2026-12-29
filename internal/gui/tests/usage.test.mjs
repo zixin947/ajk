@@ -456,3 +456,19 @@ test("a session-only search survives switching from a matching agent to projects
     assert.equal(await box(page).locator("input").count(), 0);
   } finally { await done(); }
 });
+
+test("the project warning survives a selected cache and tells which records are incomplete", async () => {
+  const data = sample("empty");
+  data.state.result.usage.projectSearch = true;
+  const project = fixture().find((i) => i.kind === "dependency" && !i.protected);
+  data.state.result.items = [{ ...project, defaultSelected: false }, { ...caches("/Users/demo")[0], defaultSelected: true }];
+  data.state.result.warnings = ["opencode 近期的 SQLite WAL 无法读取，无法确认哪些项目用过，所有项目均不自动勾选", "zcode 项目活动读取不完整，相关项目不自动勾选"];
+  const { page, done } = await visit({ usage: data });
+  try {
+    await still(page);
+    const why = await hero(page).locator(".sub").innerText();
+    assert.match(why, /OpenCode/);
+    assert.match(why, /没读全 ZCode/);
+    assert.match(why, /离线/);
+  } finally { await done(); }
+});

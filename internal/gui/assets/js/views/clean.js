@@ -360,11 +360,15 @@ export function cleanView() {
         }
         if (quiet && !unread && cleanable.some((i) => i.noRecord)) why.textContent = t("sum.noRecent");
         if (quiet && !unread && items.length && !items.some(model.selectable) && !branches.length) why.textContent = t("sum.protectedOnly");
-        for (const [reason,key] of [["只核对了最近","sum.limit"],["数据库格式无法识别","sum.schema"]]) {
-          const agents = (result.warnings || []).filter(w=>w.includes(reason)).map(w=>agentName(w.split(" ")[0]));
-          if (agents.length) notes.push(t(key,{names:listing([...new Set(agents)])}));
+        if (unread && !quiet && !why.textContent.includes(unread)) notes.push(t("sum.unreadElse", { names: unread }));
+        for (const [reason, key] of [["只核对了最近", "sum.limit"], ["数据库格式无法识别", "sum.schema"], ["项目活动读取不完整", "sum.incomplete"]]) {
+          const agents = (result.warnings || []).filter((w) => w.includes(reason)).map((w) => agentName(w.split(" ")[0]));
+          if (agents.length) notes.push(t(key, { names: listing([...new Set(agents)]) }));
         }
-        why.textContent = [why.textContent,...notes].join(" · ");
+        // If an activity source failed, avoid attributing a lack of
+        // selections to recent use when the project was actually idle.
+        if (quiet && !unread && notes.length && cleanable.some(model.selectable)) why.textContent = "";
+        why.textContent = [why.textContent, ...notes].filter(Boolean).join(" · ");
       }
       why.textContent = renewing() || why.textContent;
       bar.update();
