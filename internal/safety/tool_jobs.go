@@ -104,13 +104,16 @@ func building(tool, line string) bool {
 		family = "npm"
 	}
 	if exe == "npx" {
-		return tool == "npx" || strings.HasPrefix(tool, "npx-")
+		return tool == "npx" || strings.HasPrefix(tool, "npx-") || tool == "npm" && len(a) > 0 && strings.HasPrefix(a[0], "create-")
 	}
-	if family == "go" && slices.Contains([]string{"compile", "link", "cgo"}, exe) && strings.Contains(line, "/pkg/tool/") {
+	if family == "go" && slices.Contains([]string{"compile", "link", "cgo", "asm", "vet"}, exe) && strings.Contains(line, "/pkg/tool/") {
 		return true
 	}
 	if family == "pip" && strings.HasPrefix(exe, "pip3") {
 		exe = "pip"
+	}
+	if family == "uv" && exe == "uvx" {
+		return true
 	}
 	if family != exe {
 		return false
@@ -131,24 +134,27 @@ func building(tool, line string) bool {
 	switch family {
 	case "go":
 		if a[0] == "mod" || a[0] == "work" {
-			return len(a) > 1 && slices.Contains([]string{"download", "tidy", "vendor", "sync", "verify"}, a[1])
+			return len(a) > 1 && slices.Contains([]string{"download", "tidy", "vendor", "sync", "verify", "why"}, a[1])
 		}
 		return slices.Contains([]string{"build", "list", "test", "install", "run", "get", "generate", "vet", "clean"}, a[0])
 	case "uv":
 		if a[0] == "pip" || a[0] == "tool" || a[0] == "python" {
 			a = a[1:]
 		}
-		return len(a) > 0 && slices.Contains([]string{"sync", "build", "install", "lock", "add", "remove", "upgrade", "compile", "uninstall"}, a[0])
+		return len(a) > 0 && slices.Contains([]string{"sync", "run", "build", "install", "lock", "add", "remove", "upgrade", "compile", "uninstall"}, a[0])
 	case "pip":
 		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
 	case "npm", "pnpm", "bun", "yarn":
-		if family == "npm" && (a[0] == "init" || a[0] == "audit" && slices.Contains(a[1:], "fix")) {
+		if family == "pnpm" && (a[0] == "import" || a[0] == "deploy") {
+			return true
+		}
+		if family == "npm" && (slices.Contains([]string{"init", "install-test", "it", "un"}, a[0]) || a[0] == "audit" && slices.Contains(a[1:], "fix")) {
 			return true
 		}
 		if a[0] == "cache" || a[0] == "store" {
 			return len(a) > 1 && slices.Contains([]string{"add", "clean", "prune", "rm", "verify"}, a[1])
 		}
-		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "dlx", "fetch", "pack", "prune", "build", "x"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
+		return slices.Contains([]string{"install", "i", "ci", "create", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "dlx", "fetch", "pack", "prune", "build", "x"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
 	}
 	return false
 }
