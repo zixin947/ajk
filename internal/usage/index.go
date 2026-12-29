@@ -224,6 +224,10 @@ func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 	}
 	slices.SortFunc(x.Summary.Issues, func(a, b Issue) int { return cmp.Or(cmp.Compare(a.Agent, b.Agent), cmp.Compare(a.Code, b.Code)) })
 	for k, l := range rows {
+		if k.kind == "model" && l.Bytes == 0 && l.Status == "complete" {
+			// Empty roots and a second hard link add no independent model bytes.
+			continue
+		}
 		parent := parents[folder{k.agent, k.path}]
 		if k.kind == "other" && l.Files == 0 && l.Bytes == 0 && l.Status == "complete" {
 			sessions := rows[key{k.agent, "session", k.path}]

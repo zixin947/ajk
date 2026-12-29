@@ -126,3 +126,19 @@ func TestLargestBoundedAndReadOnly(t *testing.T) {
 		t.Fatal("exposed in CLI")
 	}
 }
+
+func TestOmitEmptyModelsOnly(t *testing.T) {
+	r := scan.Result{}
+	for _, a := range []struct {
+		id, status string
+		bytes      int64
+	}{
+		{"empty", "complete", 0}, {"unread", "unknown", 0}, {"shared", "partial", 0}, {"one", "complete", 4},
+	} {
+		r.Items = append(r.Items, scan.Item{Kind: scan.AgentStorage, StorageKind: "model", Agent: a.id, Path: "/" + a.id, Size: scan.Size{Bytes: a.bytes, Status: a.status}})
+	}
+	x := New(&r, "s", time.Now(), true)
+	if len(x.Summary.Agents) != 3 || x.Summary.Bytes != 4 || len(x.locations["empty"]) != 0 || len(x.locations["unread"]) == 0 || len(x.locations["shared"]) == 0 {
+		t.Fatal(x.Summary)
+	}
+}
