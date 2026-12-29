@@ -103,6 +103,9 @@ func (r *Result) meterOrder() ([]int, map[string]bool) {
 		}
 	}
 	priority := func(i Item) int {
+		if i.StorageKind == "model" {
+			return 3
+		}
 		if i.Kind == AgentSession || i.Kind == AgentLog {
 			return 0
 		}

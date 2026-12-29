@@ -10,7 +10,7 @@ import { calm, grow } from "../motion.js";
 import { measured } from "../model.js";
 import { common, team } from "../logos.js";
 
-const KINDS = ["session", "log", "snapshot", "vm", "database", "blob", "images", "downloads", "output"], WINDOWS = ["7d", "30d", "all"];
+const KINDS = ["session", "log", "snapshot", "vm", "database", "blob", "images", "downloads", "output", "model"], WINDOWS = ["7d", "30d", "all"];
 const kindName = (kind) => t("store." + (KINDS.includes(kind) ? kind : "other"));
 // What the backend only gives a code for. One it learns later still says something.
 const coded = (key, code, known, other = "other") => t(key + (known.includes(code) ? code : other));
@@ -242,7 +242,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     h("div", { class: "group-head" }, h("span", { class: "team none", "aria-hidden": "true" }, icon("eye", 18)), h("span", { class: "what" }, h("span", { class: "name" }, t("store.title")), sub(t("usage.none")))))));
   const total = query && !filtering ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
   let inside, folding = 0;
-  return quietCard("records", "eye", [t("store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
+  return quietCard("records", "eye", [t(agents.some(a=>a.kinds.some(k=>k.kind==="model")) ? "store.withModels" : "store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
     side: filtering ? null : num(total),
     // Thousands of rows may have been opened. They are let go once it is shut, and read anew the next time.
     onfold: (now) => {

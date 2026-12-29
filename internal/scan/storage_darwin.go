@@ -25,6 +25,10 @@ func init() {
 				s.result.Meter.Projects = append(s.result.Meter.Projects, dir)
 			}
 		}
+		// Fixed roots only. No requests to the model server or link traversal.
+		for id, dir := range map[string]string{"ollama": ".ollama/models", "lmstudio": ".lmstudio/models"} {
+			s.storage(home, id, agent.Storage{Kind: "model", Path: dir})
+		}
 		for _, p := range s.plugins {
 			for _, loc := range p.Storage {
 				if s.ctx.Err() != nil {

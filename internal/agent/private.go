@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -20,6 +21,9 @@ func (p Plugin) Found(home string) bool {
 	}
 	return false
 }
+func modelDir(rel string) bool {
+	return runtime.GOOS == "darwin" && (rel == ".ollama" || rel == ".lmstudio" || strings.HasPrefix(rel, ".ollama/") || strings.HasPrefix(rel, ".lmstudio/"))
+}
 func Private(home, path string) bool {
 	return PrivateOwner(home, path) != ""
 }
@@ -32,6 +36,9 @@ func Holds(home, path string) bool {
 		return false
 	}
 	rel = strings.ToLower(filepath.ToSlash(rel))
+	if modelDir(rel) {
+		return true
+	}
 	for _, p := range plugins {
 		for _, dir := range p.Private {
 			if dir = strings.ToLower(dir); rel == "." || strings.HasPrefix(dir+"/", rel+"/") {
@@ -54,6 +61,9 @@ func PrivateOwner(home, path string) string {
 		if strings.HasPrefix(rel+"/", allowed) {
 			return ""
 		}
+	}
+	if modelDir(rel) {
+		return "local-models"
 	}
 	best, id := 0, ""
 	for _, p := range plugins {

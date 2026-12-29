@@ -1,4 +1,5 @@
 const zh = {
+  "store.model":"本地模型", "store.withModels":"Agent 数据和本地模型", "keep.model":"仅统计默认位置。共享文件只算一次。删除后可能要重新下载，AJK 不删。",
   "grow.locations": "查看位置", "grow.largest": "这类文件中目前最大的几份，按当前大小排列",
   "tool.manual": "每次先不勾", "tool.restore": "恢复默认勾选", "set.manualTools": "每次先不勾的工具", "set.manualHint": "仍可单独勾选。恢复后，只预选通过检查的缓存。",
   "store.images": "会话图片",
@@ -183,6 +184,7 @@ const zh = {
 };
 
 const en = {
+  "store.model":"Local models", "store.withModels":"Agent data and local models", "keep.model":"Default locations only. Shared files count once. AJK keeps them to avoid another download.",
   "grow.locations": "Show locations", "grow.largest": "Largest files in this category now, sorted by current size",
   "tool.manual": "Start unchecked", "tool.restore": "Use defaults", "set.manualTools": "Tools left unchecked", "set.manualHint": "You can still select them. Only eligible caches are selected by default.",
   "store.images": "Chat images",
@@ -588,6 +590,7 @@ const spots = [
 ];
 const KEPT = ["session", "log", "snapshot", "vm", "database", "other"];
 export function spot({ kind, path }, agent) {
+  if (kind === "model") return [t("store.model"), t("keep.model")];
   if (kind === "downloads") return [t("store.downloads"),t("keep.other")];
   if (kind === "images" || kind === "output") kind = "other";
   const known = spots.find(([whose, where, what]) => (!whose || whose === agent) && what === kind && where.test(path));
@@ -647,6 +650,7 @@ const skips = {
 };
 export const skipped = (text) => skips[text]?.[current === "zh" ? 0 : 1] || (current === "zh" ? text : "The check could not be completed");
 const agentNames = {
+  ollama: "Ollama", lmstudio: "LM Studio",
   claudecode: "Claude Code", codex: "Codex", cursor: "Cursor", t3: "T3 Code", orca: "Orca", antigravity: "Antigravity", kiro: "Kiro", opencode: "OpenCode", droid: "Droid", devin: "Devin",
   dsh: "DeepSeek Harness", hermes: "Hermes", pi: "Pi", openclaw: "OpenClaw", gemini: "Gemini CLI", copilot: "Copilot CLI", kimi: "Kimi Code", qoder: "Qoder", grok: "Grok Build", cline: "Cline",
   omp: "oh-my-pi", zcode: "ZCode", workbuddy: "WorkBuddy", minimax: "MiniMax Code", stepcode: "Step Code", catpaw: "CatPaw",

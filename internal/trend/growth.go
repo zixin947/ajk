@@ -74,6 +74,9 @@ func withAgents(result *Trend, agents []AgentGrowth) *Trend {
 func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []AgentGrowth {
 	row := observation{At: now, Agents: map[string]usage{}}
 	for item := range r.Occupancy {
+		if item.Kind == "model" {
+			continue
+		}
 		a := row.Agents[item.Agent]
 		if a.Kinds == nil {
 			a.Kinds = map[string]int64{}
