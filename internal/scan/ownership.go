@@ -55,6 +55,32 @@ func (i Item) Ownership(ctx context.Context) (notice, block string) {
 	if _, err := git(ctx, parent, "check-ignore", "-q", "--", name+"/"); err == nil {
 		return
 	}
+	if runtime.GOOS == "darwin" {
+		source := false
+		err := filepath.WalkDir(i.Path, func(_ string, e fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			n := strings.ToLower(e.Name())
+			if !e.IsDir() && !strings.HasSuffix(n, ".d.ts") {
+				switch filepath.Ext(n) {
+				case ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte", ".jsx":
+					source = true
+					return fs.SkipAll
+				}
+			}
+			return nil
+		})
+		if source {
+			return "", "含源码文件"
+		}
+		if err != nil {
+			return "", "产物依据已变化"
+		}
+	}
 	for d := parent; ; d = filepath.Dir(d) {
 		if _, err := os.Lstat(filepath.Join(d, ".git")); !os.IsNotExist(err) {
 			return "没有被 Git 忽略，可能有你自己放的文件", ""

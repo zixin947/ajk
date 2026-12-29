@@ -200,6 +200,9 @@ func checkIgnoredContents(ctx context.Context, found map[string]Item, measured m
 			if prior.Size.Status != "complete" {
 				return "内部产物统计不完整"
 			}
+			if prior.worktreeReason != "" {
+				return "内部产物：" + prior.worktreeReason
+			}
 			if prior.Protected != "" {
 				return "内部产物：" + prior.Protected
 			}
@@ -218,6 +221,9 @@ func checkIgnoredContents(ctx context.Context, found map[string]Item, measured m
 	for _, item := range missing.Items {
 		if ctx.Err() != nil || item.Size.Status != "complete" {
 			return "内部产物统计不完整"
+		}
+		if item.worktreeReason != "" {
+			return "内部产物：" + item.worktreeReason
 		}
 		if item.Protected != "" {
 			return "内部产物：" + item.Protected

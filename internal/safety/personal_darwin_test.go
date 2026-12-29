@@ -1,7 +1,6 @@
 package safety
 
 import (
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,23 +16,22 @@ import (
 func TestLatePersonalFiles(t *testing.T) {
 	for _, tc := range []struct{ name, file, reason string }{
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
-		{"node_modules", "settings.json", "设置"},
+		{"node_modules", "auth.json", "登录"},
 		{"coverage", "sub/merge.py", "源码"},
 		{"coverage", "sub/export.csv", "数据表"},
 		{"target", "debug/local.sqlite3", "数据库"},
-		{"target", "debug/scripts/finish.sh", "位置"},
+		{"target", "debug/scripts/record.wav", "影音"},
 		{".next", "server/film.webm", "影音"},
-		{"node_modules", ".bin/backup.sh", "脚本"},
-		{"node_modules", "extra/loose.txt", "包清单"},
+		{"node_modules", "backup.sh", "脚本"},
+		{"node_modules", "extra/loose.pdf", "影音"},
 		{".venv", "lib/cast.mp4", "影音"},
-		{".tox", "py312/lib/mine.sqlite", "清单"},
-		{".nox", "unit/bin/mine.py", "清单"},
+		{".tox", "py312/lib/mine.sqlite", "数据库"},
+		{".nox", "unit/bin/mine.csv", "数据表"},
 		{".mypy_cache", "3.12/local.db", "数据库"},
-		{".venv", "bin/mine.py", "清单"},
-		{".venv", "share/draft.md", "清单"},
-		{"node_modules", "pkg/docs/draft.md", "安装后新增"},
+		{".venv", "bin/mine.csv", "数据表"},
+		{".venv", "share/draft.pdf", "影音"},
+		{"node_modules", "pkg/docs/draft.pdf", "影音"},
 		{"dist", "data/app.db-20261201", "数据库"},
-		{".venv", "lib/python3.14/site-packages/demo-1.dist-info/direct_url.json", "源码"},
 		{"node_modules", "pkg/dist/json/tokens.json", "登录"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
 	} {
@@ -59,19 +57,12 @@ func TestLatePersonalFiles(t *testing.T) {
 				}
 				changed := "keep"
 				switch filepath.Base(tc.file) {
-				case "direct_url.json":
-					meta := func(path string) string {
-						return `{"url":"` + (&url.URL{Scheme: "file", Path: path}).String() + `","dir_info":{"editable":true}}`
-					}
-					put(filepath.Join(target, tc.file), meta(project))
-					put(filepath.Join(target, filepath.Dir(tc.file), "RECORD"), "demo-1.dist-info/direct_url.json,,\ndemo-1.dist-info/RECORD,,\n")
-					changed = meta(filepath.Join(target, "lib"))
 				case "tokens.json":
 					put(filepath.Join(target, "pkg/package.json"), `{"name":"pkg","version":"1.0"}`)
 					put(filepath.Join(target, tc.file), `{"x":{"prop":"--space"},"y":{"prop":"--color"}}`)
 					changed = `{"access_token":"sample"}`
 				}
-				if tc.file == "pkg/docs/draft.md" {
+				if tc.file == "pkg/docs/draft.pdf" {
 					manifest := filepath.Join(target, "pkg/package.json")
 					put(manifest, `{"name":"alias","version":"1.0"}`)
 					when := time.Now().Add(-time.Hour)

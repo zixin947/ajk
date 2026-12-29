@@ -149,9 +149,9 @@ Dependencies, build output, test output, old agent versions and caches, Cargo ca
 - **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
-On macOS, AJK checks install records, creation times and tool layouts to help spot databases, sign-in data, keys, recordings, photos, office documents, tables and archives in dependencies, builds and test outputs. A suspicious file can block the entire folder. Back up what you need, move it out of the folder and scan again.
+On macOS, AJK looks for databases, sign-in data, keys and `.env` files, photos, audio and video recordings, office documents, PDFs and data tables in dependencies, builds and test outputs. AJK protects the whole folder if a file looks personal and no identical copy will remain outside the cleanup. It recognizes files shipped with packages and known tool outputs. Common scripts and notes placed directly at the top of `node_modules` or a virtual environment also trigger protection.
 
-Files added soon after installation, copies with matching timestamps, replacements and handwritten scripts may go unnoticed. Ordinary notes, reports, JSON, CSV and archives in `test-results` or `node_modules/.cache` may be deleted with the folder. Other systems check only the top level for sensitive dependency files and build databases. Review the list and keep important files outside output folders. [See the rules and exceptions](docs/subsystems/safety.md#macos-夹带文件保护).
+**Ordinary scripts and notes inside packages may be deleted with the folder.** The same applies to logs, ordinary JSON, web pages and archives. AJK can miss personal files in copied projects, files added soon after installation and in-place replacements. Other systems check only the top level for sensitive dependency files and build databases. Review the list, back up what you need, move it out of the folder and scan again. [See the rules and exceptions](docs/subsystems/safety.md#macos-夹带文件保护).
 
 ## Questions
 

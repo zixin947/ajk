@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 // PLAYWRIGHT_BROWSERS_PATH=0 puts browsers under the local driver package.
@@ -21,21 +19,11 @@ func installedBrowser(pkg, rel string) bool {
 	if !ok || !browserRevision.MatchString(rev) {
 		return false
 	}
-	name := strings.ToLower(filepath.Base(file))
-	recognized := false
-	switch {
-	case file == "INSTALLATION_COMPLETE", file == "DEPENDENCIES_VALIDATED":
-		recognized = true
-	case file == "pw_run.sh":
-		recognized = strings.HasPrefix(rev, "webkit-")
-	case strings.Contains(file, ".app/Contents/MacOS/"), strings.Contains(file, ".app/Contents/Frameworks/"), strings.Contains(file, ".app/Contents/Resources/"), strings.HasPrefix(file, "chrome-headless-shell-mac-"):
-		recognized = personalKind(name) == "" && check.Entry(name, true) == ""
-		switch filepath.Ext(name) {
-		case "", ".js", ".mjs", ".png", ".gif", ".jpg", ".dylib", ".so":
-			recognized = true
-		}
-	case strings.HasPrefix(file, "ffmpeg-mac"):
-		recognized = strings.HasPrefix(rev, "ffmpeg-") && filepath.Ext(name) == ""
+	// Ordinary executables and scripts never reach this check.
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".png", ".gif", ".jpg":
+		return (strings.Contains(file, ".app/Contents/") || strings.HasPrefix(file, "chrome-headless-shell-mac-")) &&
+			marker(filepath.Join(pkg, ".local-browsers", rev), "INSTALLATION_COMPLETE")
 	}
-	return recognized && marker(filepath.Join(pkg, ".local-browsers", rev), "INSTALLATION_COMPLETE")
+	return false
 }

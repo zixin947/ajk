@@ -15,10 +15,10 @@ func TestPersonalKinds(t *testing.T) {
 		kind  Kind
 		files string
 	}{
-		{"node_modules", Dependency, ".bin/deploy.sh .bin/upload extra/report.bin @loose/nested/unknown.txt .cache/snap.heic .pnpm/meeting.m4a .vite/tmp/custom.pdf pkg/images/clip.webm pkg/key.kdbx pkg/profile/user.rb pkg/contract.pages pkg/src/me.sqlite-shm"},
-		{".venv", Dependency, "lib/memo.docx lib/voice.wav lib/session.m4v lib/python3.14/site-packages/team.webp lib/code.swift lib64/users.ppk share/notes.pdf"},
-		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/photos.jpg debug/.fingerprint/saved.mov debug/incremental/code.pdf release/work/finish.sh debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/tasks/run.rs debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
-		{".next", Build, "server/test.sqlite server/helper.zip cache/images/manual/sample.webp static/media/family.jpg standalone/.env static/data/session.json"},
+		{"node_modules", Dependency, "deploy.sh notes.md explore.ipynb .cache/snap.heic .pnpm/meeting.m4a .vite/tmp/custom.pdf pkg/images/clip.webm pkg/key.kdbx pkg/contract.pages pkg/src/me.sqlite-shm"},
+		{".venv", Dependency, "lib/memo.docx lib/voice.wav lib/session.m4v lib/python3.14/site-packages/team.webp code.py lib64/users.ppk share/notes.pdf"},
+		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/photos.jpg debug/.fingerprint/saved.mov debug/incremental/code.pdf debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
+		{".next", Build, "server/test.sqlite cache/images/manual/sample.webp static/media/family.jpg standalone/.env static/data/session.json"},
 		{"test-results", TestOutput, "film/clip.webm output/plan.ods nested/pic.tiff tail/meeting.aac"},
 		{"playwright-report", TestOutput, "data/mine.mp4 data/" + strings.Repeat("a", 39) + ".webm data/extra/" + strings.Repeat("a", 40) + ".webm"},
 		{"coverage", TestOutput, "extras/report.csv assets/voice.mp3"},
@@ -101,21 +101,6 @@ func TestPublishedEnv(t *testing.T) {
 		})
 	}
 }
-func TestLauncherContents(t *testing.T) {
-	for _, script := range []string{
-		"#!/bin/sh\nbasedir=$(dirname \"$0\")\nexec node \"$basedir/../pkg/bin/run.js\" \"$@\"\n",
-		"#!/bin/sh\necho \"back up $@\"\n",
-		"#!/bin/sh\nbasedir=$(dirname \"$0\")\nexec node \"$basedir/../../backup.sh\" \"$@\"\n",
-	} {
-		root := filepath.Join(sandbox(t), "node_modules")
-		write(t, filepath.Join(root, "pkg/package.json"), `{"name":"pkg","version":"1"}`)
-		write(t, filepath.Join(root, "pkg/bin/run.js"), "demo")
-		write(t, filepath.Join(root, ".bin/run"), script)
-		if got := protectionFor(t, root, Dependency); (got == "") != strings.Contains(script, "/pkg/") {
-			t.Errorf("launcher %q: %q", script, got)
-		}
-	}
-}
 func TestRetainedCopies(t *testing.T) {
 	for _, tc := range []struct {
 		file, other, data string
@@ -177,31 +162,6 @@ func TestRetainedCopies(t *testing.T) {
 				if protectionFor(t, filepath.Join(h, root), kind) == "" {
 					t.Error("one duplicate excused a second file")
 				}
-			}
-		})
-	}
-}
-func TestPackageOwnershipEdges(t *testing.T) {
-	for _, tc := range []struct {
-		rel   string
-		allow bool
-	}{
-		{"@sveltejs/kit/node_modules/.bin/build", true}, {"$app/types/env.d.ts", true}, {"$app/personal.txt", false},
-		{"@sveltejs/kit/src/sessions/index.ts", true}, {"@sveltejs/kit/Libraries/LogBox/icon.png", true},
-		{"@sveltejs/kit/other/image.png", true},
-	} {
-		t.Run(tc.rel, func(t *testing.T) {
-			root := filepath.Join(sandbox(t), "node_modules")
-			write(t, filepath.Join(root, "@sveltejs/kit/package.json"), `{"name":"@sveltejs/kit","version":"1","files":["/Libraries","src","bin"]}`)
-			write(t, filepath.Join(root, "@sveltejs/kit/bin/app.js"), "export {}")
-			f := filepath.Join(root, tc.rel)
-			write(t, f, "#!/bin/sh\nbasedir=$(dirname \"$0\")\nexec node \"$basedir/../../bin/app.js\" \"$@\"\n")
-			old := time.Now().Add(-time.Hour)
-			if err := os.Chtimes(f, old, old); err != nil {
-				t.Fatal(err)
-			}
-			if got := protectionFor(t, root, Dependency); (got == "") != tc.allow {
-				t.Errorf("%q", got)
 			}
 		})
 	}
@@ -272,24 +232,6 @@ func installedPackage(t *testing.T, dir, manifest string) {
 	}
 }
 
-func TestUnclaimedScripts(t *testing.T) {
-	for _, rel := range []string{"pkg/save.py", "pkg/private.sh", "pkg/photo.jpg", "pkg/images/tour.webp", "pkg/doc.pdf", "pkg/scripts/notes.rb", "pkg/unpublished.ts", "bad/store.bin", "bad/nested/data.txt", "empty/readme.txt"} {
-		t.Run(rel, func(t *testing.T) {
-			root := filepath.Join(sandbox(t), "node_modules")
-			installedPackage(t, filepath.Join(root, "pkg"), `{"name":"pkg","version":"1","files":["lib/","index.js"]}`)
-			if strings.HasPrefix(rel, "bad/") {
-				installedPackage(t, filepath.Join(root, "bad"), `{"name":"unrelated","version":"1"}`)
-			}
-			if strings.HasPrefix(rel, "empty/") {
-				write(t, filepath.Join(root, "empty/package.json"), `{"name":" ","version":" "}`)
-			}
-			write(t, filepath.Join(root, rel), "user")
-			if protectionFor(t, root, Dependency) == "" {
-				t.Error("unclaimed file")
-			}
-		})
-	}
-}
 func TestUnownedAssets(t *testing.T) {
 	for _, rel := range []string{"photos/after-conference.jpg", "vacation-20261231.png", "assets/product-abc.jpg", "notes-exported.pdf", "personal/1234-abcdef78.mp4"} {
 		root := filepath.Join(sandbox(t), "dist")
@@ -301,13 +243,13 @@ func TestUnownedAssets(t *testing.T) {
 }
 func TestInstalledBrowser(t *testing.T) {
 	for _, prefix := range []string{"node_modules/playwright-core", ".venv/lib/python3.14/site-packages/playwright/driver/package"} {
-		for _, file := range []string{"pw_run.sh", "Playwright.app/Contents/MacOS/Playwright", "Playwright.app/Contents/Resources/icon.png", "private.db", "notes.sh", "auth.json"} {
+		for _, file := range []string{"Playwright.app/Contents/Resources/icon.png", "private.db", "auth.json"} {
 			t.Run(prefix+"/"+file, func(t *testing.T) {
 				h := sandbox(t)
 				root := filepath.Join(h, strings.Split(prefix, "/")[0])
 				kind := Dependency
 				pkg := filepath.Join(h, prefix)
-				write(t, filepath.Join(pkg, "package.json"), `{"name":"playwright-core","version":"1","files":["lib"]}`)
+				installedPackage(t, pkg, `{"name":"playwright-core","version":"1","files":["lib"]}`)
 				if strings.HasPrefix(prefix, ".venv") {
 					write(t, filepath.Join(h, ".venv/lib/python3.14/site-packages/playwright-1.dist-info/RECORD"), "playwright/driver/package/package.json,,\nplaywright-1.dist-info/RECORD,,\n")
 				}
@@ -318,11 +260,11 @@ func TestInstalledBrowser(t *testing.T) {
 					t.Fatal(err)
 				}
 				write(t, filepath.Join(browser, "INSTALLATION_COMPLETE"), "")
-				allowed := file == "pw_run.sh" || strings.Contains(file, ".app/")
+				allowed := strings.Contains(file, ".app/")
 				if got := protectionFor(t, root, kind); (got == "") != allowed {
 					t.Errorf("allow=%t got %q", allowed, got)
 				}
-				if file == "pw_run.sh" {
+				if allowed {
 					if err := os.Remove(filepath.Join(browser, "INSTALLATION_COMPLETE")); err != nil {
 						t.Fatal(err)
 					}

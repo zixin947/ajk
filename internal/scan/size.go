@@ -113,7 +113,9 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{trackUsage: allocatedBlocks != nil && items[i].UsageKind() != "", ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
+		items[i].worktreeReason = ""
+		personal := items[i].newPersonalFiles(&items[i].worktreeReason)
+		t := &tally{trackUsage: allocatedBlocks != nil && items[i].UsageKind() != "", ctx: ctx, item: &items[i], personal: personal, shared: links{}, left: 1}
 		if items[i].Kind == AgentStorage {
 			t.exclude = mask
 		}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
@@ -17,7 +18,7 @@ func TestIgnoredWorktreeContents(t *testing.T) {
 		{".tool/node_modules", "pkg/memory.sqlite", "数据库"},
 		{"vendor/lib/node_modules", "user-data/Default/Login Data", "浏览器"},
 		{"Pods/sub/node_modules", "deploy.js", "最外层"},
-		{".tool/.venv", "bin/mine.py", "清单"},
+		{".tool/.venv", "bin/mine.csv", "数据表"},
 		{".tool/coverage", "sub/merge.py", "源码"},
 		{"vendor/lib/test-results", "sub/.auth/user.json", "登录"},
 	} {
@@ -52,7 +53,10 @@ func TestIgnoredWorktreeContents(t *testing.T) {
 				}
 			case "node_modules":
 				put(filepath.Join(root, "pkg/index.js"), "test")
-				put(filepath.Join(root, "pkg/package.json"), `{"name":"pkg","version":"1"}`)
+				manifest := filepath.Join(root, "pkg/package.json")
+				put(manifest, `{"name":"pkg","version":"1"}`)
+				old := time.Now().Add(-time.Hour)
+				must(t, os.Chtimes(manifest, old, old))
 			case "coverage":
 				put(filepath.Join(root, "lcov.info"), "test")
 			case "test-results":
@@ -120,5 +124,71 @@ func TestTrashLateFile(t *testing.T) {
 	b, e := os.ReadFile(file)
 	if !called || !strings.Contains(result.Error, "登录") || e != nil || string(b) != "keep" {
 		t.Fatal("missed final trash check", result, e)
+	}
+}
+
+func TestTrackedCopyOnlySurvivesStandaloneCleanup(t *testing.T) {
+	h := testenv.Home(t)
+	repo, tree := filepath.Join(h, "repo"), filepath.Join(h, "trees", "topic")
+	put := func(path, text string) {
+		must(t, os.MkdirAll(filepath.Dir(path), 0700))
+		must(t, os.WriteFile(path, []byte(text), 0600))
+	}
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=test", "-c", "user.email=test@example.org"}, args...)...)
+		if data, err := cmd.CombinedOutput(); err != nil {
+			t.Fatal(err, string(data))
+		}
+	}
+	put(filepath.Join(repo, ".gitignore"), "dist/\n")
+	put(filepath.Join(repo, "package.json"), "{}")
+	put(filepath.Join(repo, "public/logo.png"), "original")
+	git("init", "-b", "main")
+	git("add", "-A")
+	git("commit", "-m", "icons")
+	git("worktree", "add", "--detach", tree)
+	dist := filepath.Join(tree, "dist")
+	put(filepath.Join(dist, "icon.png"), "original")
+	read := func() (scan.Item, scan.Item, Policy) {
+		t.Helper()
+		r := scan.RunWithDiscovery(h, appdir.Config{}, []string{repo, tree}, false)
+		var child, parent scan.Item
+		for _, i := range r.Items {
+			if i.Path == dist {
+				child = i
+			}
+			if i.Path == tree && i.Kind == scan.Worktree {
+				parent = i
+			}
+		}
+		if child.Path == "" || parent.Path == "" {
+			t.Fatal(r.Items, r.Warnings)
+		}
+		return child, parent, Policy{Home: h, Roots: r.Roots}
+	}
+	child, parent, policy := read()
+	if child.Protected != "" || !strings.Contains(parent.Protected, "影音") {
+		t.Fatal(child.Protected, parent.Protected)
+	}
+	if reason := scan.CheckWorktree(t.Context(), h, &parent); !strings.Contains(reason, "影音") {
+		t.Fatalf("preflight: %q", reason)
+	}
+	git("-C", tree, "rm", "--cached", "public/logo.png")
+	if got := policy.Delete(t.Context(), child); !strings.Contains(got.Error, "影音") {
+		t.Fatalf("accepted an untracked original after scanning: %+v", got)
+	}
+	git("-C", tree, "add", "public/logo.png")
+	if got := policy.Delete(t.Context(), child); got.Error != "" {
+		t.Fatal(got)
+	}
+	if data, err := os.ReadFile(filepath.Join(tree, "public/logo.png")); err != nil || string(data) != "original" {
+		t.Fatal("lost tracked original")
+	}
+	put(filepath.Join(dist, "icon.png"), "unique")
+	put(filepath.Join(tree, "public/untracked.png"), "unique")
+	child, _, _ = read()
+	if child.Protected == "" {
+		t.Error("untracked worktree file counted as a retained copy")
 	}
 }

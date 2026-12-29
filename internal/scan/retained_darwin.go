@@ -18,6 +18,7 @@ import (
 // Keep the common path (no suspects) free of an extra project traversal.
 type retainedFiles struct {
 	root, project string
+	treeReason    *string
 	mu            sync.Mutex
 	suspects      map[string]string
 }
@@ -58,13 +59,28 @@ func (r *retainedFiles) check(ctx context.Context) string {
 	if base == "/" || !realDir(base) || excluded(base) {
 		return reason()
 	}
-	// A linked worktree, including its tracked originals, may itself be
-	// removed by Git. Never borrow evidence from anywhere in that checkout.
+	// Tracked files in a linked checkout survive a standalone cleanup.
+	// The same evidence must never authorize deleting the checkout itself.
+	var tracked map[string]bool
 	for dir := filepath.Dir(r.root); ; dir = filepath.Dir(dir) {
 		st, e := os.Lstat(filepath.Join(dir, ".git"))
 		if e == nil {
 			if !st.IsDir() {
-				return reason()
+				if r.treeReason == nil || !st.Mode().IsRegular() {
+					return reason()
+				}
+				files, err := git(ctx, dir, "ls-files", "--cached", "-z")
+				if err != nil {
+					return reason()
+				}
+				base = dir
+				tracked = make(map[string]bool)
+				for _, file := range strings.Split(files, "\x00") {
+					if filepath.IsLocal(file) {
+						tracked[filepath.Join(dir, file)] = true
+					}
+				}
+				*r.treeReason = reason()
 			}
 			break
 		}
@@ -124,7 +140,7 @@ func (r *retainedFiles) check(ctx context.Context) string {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || tracked != nil && !tracked[path] {
 			return nil
 		}
 		st, err := d.Info()

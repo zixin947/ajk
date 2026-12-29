@@ -11,22 +11,22 @@ import (
 )
 
 // One decision per item, shared by the bulk walk, preflight and staged
-// recheck. Structural failures and unverifiable manifests are never copies.
+// recheck. Package metadata can only explain an already sensitive file.
 type artifactFiles struct {
-	name       string
-	bin, cargo bool
-	files      PersonalFiles
-	copies     retainedFiles
+	name   string
+	bin    bool
+	files  PersonalFiles
+	copies retainedFiles
 }
 
-func macPersonalFiles(i Item) PersonalFiles {
+func macPersonalFiles(i Item, treeReason *string) PersonalFiles {
 	name, kind := i.contentIdentity()
 	a := &artifactFiles{name: name}
 	a.copies.root = i.Path
 	a.copies.project = i.Project.Root
+	a.copies.treeReason = treeReason
 	switch {
 	case kind == Build:
-		a.cargo = name == "target" && marker(filepath.Dir(i.Path), "Cargo.toml")
 		a.bin = name == "bin" && hasFile(filepath.Dir(i.Path), ".csproj", ".fsproj", ".vbproj")
 	case kind == TestOutput:
 		a.files = &testFiles{root: i.Path, name: name, copies: &a.copies}
@@ -63,20 +63,14 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 		if reason == "" {
 			reason = personalKind(name)
 		}
-		if reason != "" {
-			if a.buildOutput(rel, name, reason) {
-				return ""
-			}
-		} else if !finderFile(d) {
-			if a.name == "__pycache__" && !strings.HasSuffix(name, ".pyc") || a.cargo && unexpectedCargoFile(rel) {
-				reason = "文件位置不符合编译产物的目录结构"
-			}
+		if reason != "" && a.buildOutput(rel, name, reason) {
+			return ""
 		}
 	}
-	if reason == "" || reason == unknownInstall || reason == unknownSource || check.Entry(d.Name(), false) != "" {
+	if reason == "" || check.Entry(d.Name(), false) != "" {
 		return reason
 	}
-	if reason == "无法核实虚拟环境激活脚本" || reason == "虚拟环境激活脚本含密钥或密码设置" {
+	if reason == "虚拟环境激活脚本含密钥或密码设置" || reason == looseScript {
 		return reason
 	}
 	return a.copies.add(path, reason)
@@ -100,11 +94,36 @@ func (a *artifactFiles) Finish(ctx context.Context) string {
 
 const (
 	media        = "含可能由你保存的影音、照片或文档"
-	dataFile     = "含数据表或压缩包"
+	dataFile     = "含数据表"
+	loginFile    = "含登录资料或凭据"
+	looseScript  = "依赖目录最外层含脚本或笔记"
 	databaseFile = "含数据库或旁文件"
 )
 
 var dbBackup = regexp.MustCompile(`\.(db3?|sqlite[23]?|duckdb|mdb|realm)(\.(bak|backup)|[-._][0-9]{4}-?[0-9]{2}-?[0-9]{2}([_-][0-9]{6})?)$`)
+
+func looseFile(name string) string {
+	switch filepath.Ext(name) {
+	case ".py", ".ipynb", ".sh", ".js", ".ts", ".md":
+		return looseScript
+	}
+	return ""
+}
+
+// Most installed files are code. Check package metadata only for names
+// that could hold credentials, data or personal media.
+func dependencyKind(name string) string {
+	switch filepath.Ext(name) {
+	case ".js", ".mjs", ".jsx", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map", ".css", ".h", ".hpp", ".cc", ".c", ".cpp", ".go", ".py":
+		if !strings.HasPrefix(name, ".env.") && !strings.HasPrefix(name, "id_") {
+			return ""
+		}
+	}
+	if reason := check.Entry(name, true); reason != "" {
+		return reason
+	}
+	return personalKind(name)
+}
 
 func personalKind(name string) string {
 	if reason := userState(name); reason != "" {
@@ -120,10 +139,10 @@ func personalKind(name string) string {
 	}
 	switch name {
 	case ".envrc", ".netrc", ".npmrc", ".pypirc", ".pgpass", "id_dsa", "authorized_keys", "known_hosts", "service-account.json", "access_token.json", "auth-state.json", "secrets.json", "secrets.toml", "oauth.json", "login data for account-journal", "login data for account-wal", "login data for account-shm", "web data-journal", "web data-wal", "web data-shm":
-		return "含登录状态、会话或个人设置"
+		return loginFile
 	}
 	if strings.HasSuffix(name, ".json") && (strings.HasPrefix(name, "client_secret_") || strings.HasPrefix(name, "service-account-")) {
-		return "含登录状态、会话或个人设置"
+		return loginFile
 	}
 	switch filepath.Ext(name) {
 	case ".kdbx", ".kdb", ".ppk", ".gpg", ".asc", ".p8", ".jceks", ".der", ".mobileprovision", ".ovpn", ".env", ".keychain", ".keychain-db":
@@ -133,46 +152,16 @@ func personalKind(name string) string {
 		".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".apng", ".gif", ".bmp", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff", ".dng", ".raw", ".arw", ".cr2", ".cr3", ".nef", ".orf", ".raf", ".rw2", ".psd",
 		".doc", ".docx", ".docm", ".ppt", ".pptx", ".pptm", ".xls", ".xlsx", ".xlsm", ".xlsb", ".odt", ".ods", ".odp", ".rtf", ".pdf", ".pages", ".numbers", ".keynote", ".wps", ".epub":
 		return media
-	case ".csv", ".tsv", ".parquet", ".feather", ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".zst":
+	case ".csv", ".tsv", ".parquet", ".feather":
 		return dataFile
 	}
 	return ""
 }
 
-// Tool scratch space often contains copies of arbitrary web responses,
-// traces and reports. Keep the separate login and media checks.
-func transientReason(reason, name string) string {
-	if reason == dataFile || reason == "含会话或日志" && strings.HasSuffix(name, ".log") {
-		return ""
-	}
-	return reason
-}
-
-// Cargo has fixed slots inside a profile, but no fixed inventory at the top
-// of target. Only check these two profiles in a real Cargo project.
-func unexpectedCargoFile(rel string) bool {
-	profile, rest, ok := strings.Cut(rel, "/")
-	if !ok || profile != "debug" && profile != "release" {
-		return false
-	}
-	dir, _, nested := strings.Cut(rest, "/")
-	if !nested {
-		switch filepath.Ext(rest) {
-		case ".txt", ".md", ".toml", ".yaml", ".yml", ".json", ".sh", ".command", ".py", ".rs", ".js", ".ts":
-			return true
-		}
-		return false
-	}
-	switch dir {
-	case ".fingerprint", "build", "deps", "examples", "incremental", "bundle", "resources", "native", "wbuild":
-		return false
-	}
-	return !strings.HasSuffix(dir, ".dSYM") && !strings.HasSuffix(dir, ".app")
-}
-
 var (
 	imageCache = regexp.MustCompile(`^cache/images/[a-zA-Z0-9_-]{43}/[0-9]+\.[0-9]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.(avif|webp|jpg|jpeg|png|gif)$`)
 	viteAsset  = regexp.MustCompile(`[-.]([A-Za-z0-9_-]{8})\.(png|webp|avif|gif|jpe?g|mp4|webm|mp3|wav|pdf)$`)
+	imageHash  = regexp.MustCompile(`(^|[.-])[0-9a-f]{16,32}\.(png|webp|avif|gif|jpe?g|bmp|tiff?)$`)
 	astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
 )
 
@@ -187,6 +176,9 @@ func hashedAsset(rel string) bool {
 }
 
 func (a *artifactFiles) buildOutput(rel, name, reason string) bool {
+	if reason == media && imageHash.MatchString(name) {
+		return true
+	}
 	if (a.name == "target" && strings.HasPrefix(rel, "site/jacoco/")) || (a.name == "build" && strings.HasPrefix(rel, "reports/jacoco/")) {
 		return name == "jacoco.csv" || strings.Contains(rel, "/jacoco-resources/") && strings.HasSuffix(name, ".gif")
 	}
@@ -194,14 +186,17 @@ func (a *artifactFiles) buildOutput(rel, name, reason string) bool {
 	case ".build":
 		return check.DatabaseName(rel) == "build.db"
 	case "target":
-		return strings.HasPrefix(rel, "doc/static.files/favicon-") && strings.HasSuffix(name, ".png") || a.cargo && name == "config.log" && strings.Contains(rel, "/out/build/")
+		return strings.HasPrefix(rel, "doc/static.files/favicon-") && strings.HasSuffix(name, ".png") || javadocIcon(rel, "site/apidocs/")
+	case "cache":
+		return filepath.Base(filepath.Dir(a.copies.root)) == ".angular" && check.DatabaseName(name) == "angular-compiler.db"
 	case ".parcel-cache":
 		return rel == "data.mdb" || rel == "lock.mdb"
-	case ".turbo":
-		return strings.HasPrefix(rel, "turbo-") && !strings.Contains(rel, "/") && strings.HasSuffix(name, ".log")
 	case ".next":
-		return rel == "dev/logs/next-development.log" || reason == media && (imageCache.MatchString(rel) || strings.HasPrefix(rel, "static/media/") && hashedAsset(rel))
+		return reason == media && (imageCache.MatchString(rel) || strings.HasPrefix(rel, "static/media/") && hashedAsset(rel))
 	case "build":
+		if javadocIcon(rel, "docs/javadoc/") {
+			return true
+		}
 		if strings.HasPrefix(rel, "generated/res/") || strings.HasPrefix(rel, "intermediates/") {
 			switch filepath.Ext(name) {
 			case ".png", ".webp", ".jpg":
@@ -209,10 +204,18 @@ func (a *artifactFiles) buildOutput(rel, name, reason string) bool {
 			}
 		}
 		fallthrough
-	case "dist", "out", "storybook-static", ".nuxt", ".output", ".svelte-kit", "cache":
+	case "dist", "out", "storybook-static", ".nuxt", ".output", ".svelte-kit":
 		assets := strings.HasPrefix(rel, "assets/") || strings.Contains(rel, "/_app/") ||
 			strings.Contains(rel, "/_nuxt/") || strings.HasPrefix(rel, "_next/static/media/")
 		return reason == media && (astroAsset.MatchString(rel) || assets && hashedAsset(rel))
+	}
+	return false
+}
+
+func javadocIcon(rel, prefix string) bool {
+	switch rel {
+	case prefix + "resource-files/glass.png", prefix + "resource-files/x.png", prefix + "resources/glass.png", prefix + "resources/x.png":
+		return true
 	}
 	return false
 }
