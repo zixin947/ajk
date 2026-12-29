@@ -530,6 +530,10 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
 			reason = "AJK 配置或历史"
 		}
+		if safety.BusyTool(i, reason) {
+			r.Items[n].ToolBusy = true
+			reason = ""
+		}
 		r.Items[n].Protected = reason
 		ins.Attach(&r.Items[n])
 		if reason != "" {

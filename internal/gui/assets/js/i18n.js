@@ -1,4 +1,9 @@
 const zh = {
+  "tool.busy": "正在编译或安装，清理时若仍在忙就跳过",
+  "tool.inUse": "工具正在运行，清理时若仍在用就跳过",
+  "sheet.busy": "仍在使用，这次跳过 {n} 项",
+  "sheet.less": "少腾 {size}",
+  "sheet.busyLater": "原本未预估",
   "his.amounts":"{before} · 清理后约腾出 {after}", "his.noDrop":"未量到净减少。文件可能仍被引用或已经重新生成。", "his.compare":"查看每项结果", "his.pendingEstimate":"未预估", "his.selectedEstimate":"预计 {before}",
   "store.model":"本地模型", "store.withModels":"Agent 数据和本地模型", "keep.model":"仅统计默认位置。共享文件只算一次。删除后可能要重新下载，AJK 不删。",
   "grow.locations": "查看位置", "grow.largest": "这类文件中目前最大的几份，按当前大小排列",
@@ -187,6 +192,11 @@ const zh = {
 };
 
 const en = {
+  "tool.busy": "Building or installing. Skipped if still busy at cleanup.",
+  "tool.inUse": "Tool running. Skipped if still in use at cleanup.",
+  "sheet.busy": "Still in use. Skipping {n} this time",
+  "sheet.less": "{size} less",
+  "sheet.busyLater": "Not estimated",
   "his.amounts":"{before} · Freed about {after}", "his.noDrop":"No net decrease measured. Files may still be in use or already rebuilt.", "his.compare":"Review each item", "his.pendingEstimate":"No estimate", "his.selectedEstimate":"Estimate {before}",
   "store.model":"Local models", "store.withModels":"Agent data and local models", "keep.model":"Default locations only. Shared files count once. AJK keeps them to avoid another download.",
   "grow.locations": "Show locations", "grow.largest": "Largest files in this category now, sorted by current size",

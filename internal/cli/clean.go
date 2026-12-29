@@ -31,6 +31,9 @@ func cleanDetails(item scan.Item) string {
 	}
 	if item.Tool != "" {
 		agent = item.Tool + " " + item.Notice
+		if item.ToolBusy && item.Protected == "" {
+			agent += " 正在使用，清理时若仍在忙就跳过"
+		}
 	}
 	if agent == "" {
 		agent = "未知"
@@ -196,6 +199,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	}
 	ctx := context.Background()
 	policy := safety.Policy{Home: home, Roots: result.Roots}
+	p.PreviewBusy = interactive && !*safe && !explicit
 	if err := p.Prepare(ctx, paths, home, result, ids, *safe); err != nil {
 		return finish(err)
 	}
@@ -210,6 +214,22 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if !confirm(&p, in, log, interactive, func() {
 		if runtime.GOOS != "darwin" || explicit || *safe {
 			return
+		}
+		if slices.ContainsFunc(p.Items, func(c choice) bool { return c.Selected && c.Kind == scan.ToolCache }) {
+			inspector := safety.NewInspector(ctx, policy)
+			for j, c := range p.Items {
+				if !c.Selected || c.Kind != scan.ToolCache {
+					continue
+				}
+				if why := inspector.Inspect(ctx, c.Item); why != "" {
+					p.Items[j].Selected = false
+					loss := "少腾 " + formatSize(c.Size.Estimate())
+					if c.Tool == "uv" || len(c.ExtraPaths) > 0 {
+						loss = "释放量未知"
+					}
+					fmt.Fprintf(log, "%s：%s，这次跳过（%s）\n", c.Tool, why, loss)
+				}
+			}
 		}
 		needs := func(c choice) bool {
 			return c.Selected && c.DefaultSelected && (c.Kind.BuildLike() || c.Kind == scan.Dependency)

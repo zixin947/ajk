@@ -25,6 +25,7 @@ type Choice struct {
 }
 
 type Plan struct {
+	PreviewBusy         bool           `json:"-"` // interactive CLI picker only, never an execution exemption
 	PackageProgress     func(int, int) `json:"-"`
 	OccupancyIncomplete bool           `json:"-"`
 	history.Summary
@@ -113,8 +114,13 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if inspector.ProjectBusy(item) {
 			item.DefaultSelected = false
 		}
+		item.ToolBusy = safety.BusyTool(item, reasons[n])
 		item.Protected = reasons[n]
+		if item.ToolBusy && p.PreviewBusy && !safe {
+			item.Protected = ""
+		}
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, item) {
+			item.ToolBusy = false
 			item.Protected = "AJK 配置或历史"
 		}
 		if item.Kind == scan.Dependency && item.Protected == "" {

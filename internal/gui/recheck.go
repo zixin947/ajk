@@ -163,6 +163,12 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	}
 	checked := map[string]scan.Item{}
 	for _, v := range plan.Protected {
+		// A temporary skip belongs to this plan. Keep the user's choice
+		// available on the home page for another check when the job ends.
+		if v.ToolBusy {
+			v.Protected = ""
+			v.DefaultSelected = previous[v.ID].DefaultSelected
+		}
 		checked[v.ID] = v
 	}
 	plan.Items = slices.DeleteFunc(plan.Items, func(choice clean.Choice) bool {

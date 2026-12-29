@@ -75,3 +75,19 @@ func TestModulePreviewAndOwner(t *testing.T) {
 		t.Fatal(after.Items)
 	}
 }
+
+func TestBusyCannotOverrideProtection(t *testing.T) {
+	item := scan.Item{Kind: scan.ToolCache, Tool: "go", DeleteMode: scan.OwnerCommand}
+	if !BusyTool(item, errToolBusy.Error()) || BusyTool(item, errJobUnknown.Error()) || BusyTool(item, "白名单") {
+		t.Fatal("ambiguous activity")
+	}
+	item.Protected = "白名单"
+	if BusyTool(item, errToolBusy.Error()) {
+		t.Fatal("masked protection")
+	}
+	item.Protected = ""
+	item.DeleteMode = scan.ReportOnly
+	if BusyTool(item, errToolBusy.Error()) {
+		t.Fatal("masked report-only")
+	}
+}

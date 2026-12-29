@@ -199,12 +199,6 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "大小未知或不完整"
 	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
-		if err := toolJob(ctx, item); err != nil {
-			return err.Error()
-		}
-		if runtime.GOOS == "darwin" && item.Tool == "uv" && uvBusy(ctx) {
-			return errUVBusy.Error()
-		}
 		if !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}
@@ -217,8 +211,11 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if item.StorageKind == "blob" && i.Incomplete() {
 		return "占用状态未知"
 	}
-	if reason := agentProcess(ctx, item); reason != "" {
-		return reason
+	// A running tool must not mask another independent refusal. In the
+	// picker only a confirmed job can be shown as a temporary pause.
+	job := agentProcess(ctx, item)
+	if job != "" && !BusyTool(item, job) {
+		return job
 	}
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
@@ -230,6 +227,19 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	path, err := filepath.EvalSymlinks(item.Path)
 	if err != nil {
 		return "路径未知"
+	}
+	if item.Kind == scan.ToolCache && runtime.GOOS == "darwin" {
+		if job != "" {
+			return job
+		}
+		if err := toolJob(ctx, item); err != nil {
+			return err.Error()
+		}
+		if item.Tool == "uv" {
+			if err := uvJob(ctx); err != nil {
+				return err.Error()
+			}
+		}
 	}
 	if i.paths[path] || i.paths[item.Path] {
 		return "正被占用"

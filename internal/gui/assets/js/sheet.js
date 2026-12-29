@@ -1,4 +1,4 @@
-import { active, blob, branchFree, direct, downloads, estimate, kindOf, lasting, later, takes, unlocks, unpacked } from "./model.js";
+import { active, blob, branchFree, direct, downloads, estimate, kindOf, lasting, later, unsized, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
 import { t, appOf, fullName, listing, reason, reopens, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
@@ -19,7 +19,7 @@ export function confirmClean(pick, from) {
   function rest() {
     const now = pick(), ids = now.ids.filter((id) => first.ids.includes(id)), branches = now.branches.filter((id) => first.branches.includes(id)), [items, others] = found();
     const why = ({ id, kind }) => { const it = (kind === "branch" ? others : items).find((x) => x.id === id); return !it ? "已经不在了" : it.protected || (kind === "branch" && !branchFree(it) ? "未确认合并" : "扫描后有改动"); };
-    return { scanId: now.scanId, ids, branches, lost: wanted.filter((i) => !ids.includes(i.id) && !branches.includes(i.id)).map((i) => ({ ...i, reason: undefined, protected: why(i) })) };
+    return { scanId: now.scanId, ids, branches, lost: wanted.filter((i) => !ids.includes(i.id) && !branches.includes(i.id)).map((i) => ({ ...i, toolBusy: false, reason: undefined, protected: why(i) })) };
   }
   let gone = false, waiting = false;
   const asked = new AbortController(), release = hold();
@@ -75,7 +75,7 @@ export function confirmClean(pick, from) {
   function none(dropped) {
     title.textContent = t("sheet.empty");
     body.replaceChildren();
-    add(body, [dropped.length > 0 && droppedList(dropped)]);
+    add(body, [busyList(dropped), droppedList(dropped.filter((i) => !i.toolBusy))]);
     foot.replaceChildren(button(t("act.close"), close));
     foot.firstElementChild.focus();
   }
@@ -105,6 +105,7 @@ export function confirmClean(pick, from) {
     for (const i of items) if (i.restore === "none" && i.notice) notes.set(i.notice, (notes.get(i.notice) || 0) + 1);
     body.replaceChildren();
     add(body, [
+      busyList(dropped),
       (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
@@ -115,7 +116,7 @@ export function confirmClean(pick, from) {
         : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),
       twigs.length > 0 && h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("sheet.branches"))), h("p", {}, t("sheet.branchesWhy")),
         h("ul", { class: "paths" }, twigs.map((b) => h("li", {}, h("span", { class: "path", title: b.name }, b.name), h("span", { class: "num" }, b.repo.split(/[\\/]/).pop()))))),
-      dropped.length > 0 && droppedList(dropped),
+      droppedList(dropped.filter((i) => !i.toolBusy)),
     ]);
     for (const path of new Set(caches.flatMap(i => i.extraPaths || []))) {
       body.append(h("section", {class:"way"}, h("h3",{},t("sheet.also")),h("p",{class:"path whole"},tilde(path))));
@@ -194,7 +195,23 @@ function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("
   return list;
 }
 
+// A busy tool is skipped for this confirmation only. Its home-page
+// selection is retained, but its size is never added to the button.
+function busyList(items) {
+  const busy = items.filter((i) => i.toolBusy);
+  if (!busy.length) return null;
+  const known = busy.filter((i) => !unsized(i));
+  const bytes = known.reduce((sum, i) => sum + estimate(i), 0);
+  return h("section", { class: "way kept skipped-tools" },
+    h("div", { class: "way-head" }, h("h3", {}, t("sheet.busy", { n: busy.length })),
+      known.length > 0 && h("span", { class: "num" }, t("sheet.less", { size: size(bytes) }))),
+    h("ul", { class: "paths" }, busy.map((i) => h("li", {},
+      h("span", { class: "path", title: i.path }, toolName(i.tool), " · ", tilde(i.path)),
+      h("span", { class: "num" }, unsized(i) ? t("sheet.busyLater") : size(estimate(i)))))));
+}
+
 function droppedList(items) {
+  if (!items.length) return null;
   return h("section", { class: "way kept" },
     h("div", { class: "way-head" }, h("h3", {}, t("sheet.dropped", { n: items.length }))),
     items.some((i) => i.reason && i.reason !== "已经不在了") && h("p", {}, t("sheet.changed")),

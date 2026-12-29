@@ -91,8 +91,10 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		if e != nil {
 			return 0, e
 		}
-		if tool == "uv" && uvBusy(ctx) {
-			return 0, errUVBusy
+		if tool == "uv" {
+			if err := uvJob(ctx); err != nil {
+				return 0, err
+			}
 		}
 	}
 	if tool == "pnpm" && runtime.GOOS == "darwin" {
@@ -144,18 +146,18 @@ func cacheProcessBusy(ctx context.Context, path string) bool {
 var errNpxBusy = errors.New("npx 副本正在使用或占用状态未知")
 var errUVBusy = errors.New("uv 正在运行或占用状态未知")
 
-func uvBusy(ctx context.Context) bool {
+func uvJob(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "comm=").Output()
 	if err != nil || len(out) == 0 {
-		return true
+		return errUVBusy
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		switch filepath.Base(strings.TrimSpace(line)) {
 		case "uv", "uvx":
-			return true
+			return errToolBusy
 		}
 	}
-	return false
+	return nil
 }

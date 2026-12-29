@@ -15,6 +15,15 @@ import (
 var errToolBusy = errors.New("正在编译或安装")
 var errJobUnknown = errors.New("无法确认是否正在编译或安装")
 
+// BusyTool is deliberately narrow. Unknown status, invalid scope, missing
+// evidence and protected content still block selection at the first scan.
+func BusyTool(i scan.Item, why string) bool {
+	if runtime.GOOS != "darwin" || i.Kind != scan.ToolCache || i.Protected != "" || i.DeleteMode == scan.ReportOnly {
+		return false
+	}
+	return why == errToolBusy.Error() || strings.HasPrefix(i.Tool, "cargo-") && why == "Cargo 正在运行" || i.Tool == "xcode-derived" && why == "Xcode 正在运行"
+}
+
 // Match the executable and subcommand, never arbitrary substrings in a
 // terminal, an editor or a script's arguments. Do not retain process lines.
 func building(tool, line string) bool {
