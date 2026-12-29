@@ -200,7 +200,13 @@ func TestCleanRecheck(t *testing.T) {
 	dir := f.add(".turbo", "app", true)
 	var out bytes.Buffer
 	input := beforeConfirm(func() { mustClean(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("test"), 0600)) })
-	if code := runClean([]string{"--root", f.root, "--json"}, input, true, &out, &bytes.Buffer{}); code != 1 {
+	// An explicit selection exercises the final deletion guard even when
+	// interactive defaults are now withdrawn before confirmation.
+	r := scan.Run(os.Getenv("HOME"), appdir.Config{}, []string{f.root})
+	if len(r.Items) != 1 {
+		t.Fatal(r.Items)
+	}
+	if code := runClean([]string{"--root", f.root, "--id", r.Items[0].ID, "--json"}, input, true, &out, &bytes.Buffer{}); code != 1 {
 		t.Fatalf("%d %s", code, out.String())
 	}
 	var p plan

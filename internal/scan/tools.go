@@ -97,7 +97,21 @@ func NpxSupported(ctx context.Context, home, bin string) bool {
 // Keep scan defaults unchanged for scripts, reminders and unattended cleanup.
 func (r *Result) SelectInteractiveCaches() {
 	for n, i := range r.Items {
-		if i.interactiveCache(runtime.GOOS) && !i.DefaultSelected {
+		if runtime.GOOS != "darwin" {
+			return
+		}
+		idle := false
+		if i.interactiveIdle && i.Protected == "" && i.Size.Status == "complete" && i.Rebuildable && i.Restore != "none" && !i.LastActivity.IsZero() {
+			at, e := time.Parse(time.RFC3339Nano, i.ProjectActivity)
+			days := 7
+			if i.NoRecord {
+				days = 30
+			}
+			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+			idle = e == nil && !at.IsZero() && !at.After(cutoff) && !i.LastActivity.After(cutoff)
+		}
+		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
+		if (idle || agent || i.interactiveCache(runtime.GOOS)) && !i.DefaultSelected {
 			r.Items[n].DefaultSelected = true
 			r.ReclaimableBytes += i.Size.Estimate()
 		}
@@ -105,6 +119,11 @@ func (r *Result) SelectInteractiveCaches() {
 }
 
 func (i Item) interactiveCache(platform string) bool {
+	switch i.Tool {
+	case "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
+	default:
+		return false
+	}
 	return platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
 		(i.DeleteMode == OwnerCommand || i.DeleteMode == Permanent && i.DirectCleanup())
 }

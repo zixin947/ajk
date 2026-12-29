@@ -4,13 +4,16 @@ import "testing"
 
 func TestToolDefaults(t *testing.T) {
 	for _, os := range []string{"darwin", "linux", "windows"} {
-		for _, tool := range []string{"npm", "npx", "pnpm-v10", "yarn", "bun", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-src", "cargo-registry-cache", "xcode-derived"} {
+		for _, tool := range []string{"npm", "npx", "pnpm-v10", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-src", "cargo-registry-cache", "xcode-derived"} {
 			i := Item{Kind: ToolCache, Tool: tool, Rebuildable: true, DeleteMode: OwnerCommand, Size: Size{Status: "complete"}}
 			if i.DirectCleanup() {
 				i.DeleteMode = Permanent
 			}
 			if i.interactiveCache(os) != (os == "darwin") {
 				t.Error(os, tool)
+			}
+			if i.interactiveCache(os) && (Item{Tool: "bun", Kind: ToolCache, Rebuildable: true, Size: i.Size, DeleteMode: OwnerCommand}).interactiveCache(os) {
+				t.Fatal("bun needs a manual install")
 			}
 			for _, reason := range []string{"找不到所属工具", "正在运行", "最近七天仍有使用或时间未知"} {
 				blocked := i

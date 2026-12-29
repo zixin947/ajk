@@ -1,0 +1,55 @@
+package scan
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestInteractiveIdleAndCaches(t *testing.T) {
+	for _, days := range []int{29, 30, 45} {
+		at := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+		i := Item{Kind: Dependency, NoRecord: true, interactiveIdle: true, Restore: "locked", Rebuildable: true, Size: Size{Bytes: 10, Status: "complete"}, LastActivity: at, ProjectActivity: at.Format(time.RFC3339Nano)}
+		r := Result{Items: []Item{i, i, i, i, i}}
+		r.Items[1].ProjectActivity = ""
+		r.Items[2].LastActivity = time.Now()
+		r.Items[3].Protected = "busy"
+		r.Items[4].Restore = "none"
+		r.SelectInteractiveCaches()
+		for j, v := range r.Items {
+			if v.DefaultSelected != (days >= 30 && j == 0) {
+				t.Errorf("day %d row %d", days, j)
+			}
+		}
+	}
+	for _, kind := range []Kind{AgentCache, AgentVersion, AgentLog, AgentSession, AgentStorage} {
+		i := Item{Kind: kind, Rebuildable: true, DeleteMode: Permanent, Size: Size{Status: "complete"}}
+		r := Result{Items: []Item{i, i, i}}
+		r.Items[1].StorageKind = "blob"
+		r.Items[2].Protected = "busy"
+		r.SelectInteractiveCaches()
+		for j, v := range r.Items {
+			if v.DefaultSelected != (j == 0 && i.AgentCleanup()) {
+				t.Fatal(kind, j)
+			}
+		}
+	}
+}
+func TestHybridNotWebOutput(t *testing.T) {
+	p := t.TempDir()
+	d := filepath.Join(p, "build")
+	if e := os.Mkdir(d, 0700); e != nil {
+		t.Fatal(e)
+	}
+	for _, f := range []string{"package.json", "CMakeLists.txt", "build/CMakeCache.txt"} {
+		if e := os.WriteFile(filepath.Join(p, f), []byte("CMAKE_HOME_DIRECTORY:INTERNAL="+p), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	i := Item{Kind: Build, Path: d}
+	if _, why := i.Ownership(context.Background()); why == "" {
+		t.Fatal("accepted native output")
+	}
+}

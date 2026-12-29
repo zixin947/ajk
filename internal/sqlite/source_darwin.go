@@ -19,6 +19,10 @@ type Source struct {
 	Paths            []string
 	Root, Used, From string
 }
+
+var ErrLimit = errors.New("仅取最近 2048 个工作目录")
+var ErrSchema = errors.New("数据库格式无法识别")
+
 type row struct {
 	Root string
 	Used int64
@@ -30,8 +34,10 @@ func (s *Source) query(ctx context.Context, path string, activity, immutable boo
 		u.RawQuery += "&immutable=1"
 	}
 	run := func(used string) ([]row, error) {
-		query := "SELECT root, CASE WHEN min(typeof(t) = 'integer' AND t BETWEEN 946684800000 AND 9999999999999) THEN max(t) ELSE 0 END AS used FROM (SELECT " + s.Root + " AS root, " + used + " AS t FROM " + s.From + ") WHERE length(root) BETWEEN 1 AND 4096 GROUP BY root LIMIT 2049"
+		query := "SELECT root, CASE WHEN min(typeof(t) = 'integer' AND t BETWEEN 946684800000 AND 9999999999999) THEN max(t) ELSE 0 END AS used FROM (SELECT " + s.Root + " AS root, " + used + " AS t FROM " + s.From + ") WHERE length(root) BETWEEN 1 AND 4096 GROUP BY root ORDER BY used DESC, root LIMIT 2049"
 		cmd := exec.CommandContext(ctx, "/usr/bin/sqlite3", "-readonly", "-safe", "-init", os.DevNull, "-json", u.String(), query)
+		var diagnostic strings.Builder
+		cmd.Stderr = &diagnostic
 		pipe, e := cmd.StdoutPipe()
 		if e != nil || cmd.Start() != nil {
 			return nil, unavailable
@@ -39,23 +45,33 @@ func (s *Source) query(ctx context.Context, path string, activity, immutable boo
 		b, e := io.ReadAll(io.LimitReader(pipe, 1<<20))
 		pipe.Close()
 		var rows []row
-		if cmd.Wait() != nil || e != nil || len(b) >= 1<<20 || len(b) > 0 && json.Unmarshal(b, &rows) != nil {
+		if cmd.Wait() != nil {
+			if strings.Contains(diagnostic.String(), "no such table:") || strings.Contains(diagnostic.String(), "no such column:") {
+				return nil, ErrSchema
+			}
+			return nil, unavailable
+		}
+		if e != nil || len(b) >= 1<<20 || len(b) > 0 && json.Unmarshal(b, &rows) != nil {
 			return nil, unavailable
 		}
 		if len(rows) > 2048 {
-			return rows[:2048], unavailable
+			return rows[:2048], ErrLimit
 		}
 		return rows, nil
 	}
-	if activity && s.Used != "" {
+	if s.Used != "" {
 		rows, e := run(s.Used)
-		if e == nil || len(rows) > 0 || ctx.Err() != nil {
+		if !errors.Is(e, ErrSchema) || ctx.Err() != nil {
 			return rows, e
 		}
 	}
 	// Older schemas may still identify the directory. Unknown activity
 	// vetoes that project without granting any new discovery rights.
-	return run("0")
+	rows, err := run("0")
+	if activity && s.Used != "" && err == nil {
+		return rows, ErrSchema
+	}
+	return rows, err
 }
 
 func (s *Source) collect(ctx context.Context, home string, activity bool) (map[string]time.Time, error) {
@@ -67,7 +83,7 @@ func (s *Source) collect(ctx context.Context, home string, activity bool) (map[s
 	}
 	for _, file := range s.Paths {
 		rows, err := s.read(ctx, filepath.Join(real, file), activity)
-		if err != nil && !errors.Is(issue, ErrRecentWAL) {
+		if err != nil && (issue == nil || errors.Is(issue, ErrLimit) || errors.Is(err, ErrRecentWAL)) {
 			issue = err
 		}
 		for _, r := range rows {

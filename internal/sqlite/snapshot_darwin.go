@@ -148,7 +148,7 @@ func (s *Source) read(ctx context.Context, path string, activity bool) (rows []r
 	}
 	recent := false
 	defer func() {
-		if err != nil && recent {
+		if err != nil && recent && !errors.Is(err, ErrSchema) && !errors.Is(err, ErrLimit) {
 			err = ErrRecentWAL
 		}
 	}()
@@ -192,10 +192,10 @@ func (s *Source) read(ctx context.Context, path string, activity bool) (rows []r
 		}
 		local := filepath.Join(tmp.Name(), "state")
 		rows, err = s.query(ctx, local, activity, before.wal.size == 0)
-		if before.wal.size > 0 && err == nil && !indexed(local) {
+		if before.wal.size > 0 && (err == nil || errors.Is(err, ErrLimit) || errors.Is(err, ErrSchema)) && !indexed(local) {
 			err = unavailable
 		}
-		if err != nil && before.wal.size > 0 && !recent {
+		if err != nil && !errors.Is(err, ErrLimit) && before.wal.size > 0 && !recent {
 			rows, err = s.query(ctx, local, activity, true)
 		}
 		discard(tmp)

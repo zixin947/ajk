@@ -515,6 +515,11 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			r.Items[n].DefaultSelected = false
 		}
 		reason := reasons[n]
+		if reason == "" && i.DefaultSelected && i.AgentCleanup() {
+			if err := i.CheckPackages(ctx); err != nil {
+				reason = err.Error()
+			}
+		}
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
 			reason = "AJK 配置或历史"
 		}
@@ -546,7 +551,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			go a.onGrowth(a.trend.Agents)
 		}
 		a.save(paths, fresh)
-		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes, r.Items...)
+		reminder.Remember(paths, fresh, time.Now(), safeEstimate(r), r.Items...)
 	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
@@ -606,7 +611,7 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.save(paths, cfg)
 		if a.result != nil {
 			stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes, a.result.Items...)
+			reminder.Remember(paths, cfg, stamp, safeEstimate(*a.result), a.result.Items...)
 		}
 	}
 	a.rev++
@@ -852,4 +857,17 @@ func scanStamp(platform string, at time.Time) string {
 		return at.Format(time.RFC3339Nano)
 	}
 	return at.Format(time.RFC3339)
+}
+
+func safeEstimate(r scan.Result) int64 {
+	if runtime.GOOS != "darwin" {
+		return r.ReclaimableBytes
+	}
+	var n int64
+	for _, i := range r.Items {
+		if i.DefaultSelected && !i.NoRecord && !i.InteractiveOnly && i.Protected == "" && (i.Kind.BuildLike() || i.Kind == scan.Dependency) {
+			n += i.Size.Estimate()
+		}
+	}
+	return n
 }

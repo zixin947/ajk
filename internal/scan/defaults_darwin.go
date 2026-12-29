@@ -98,6 +98,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			continue
 		}
 		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
+			i.interactiveIdle = discover && i.DefaultSelected && i.Kind != Worktree
 			i.NoRecord = true
 			i.DefaultSelected = false
 		}
@@ -125,11 +126,30 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 	}
 	aliases := activityAliases{home: s.home, scope: scope, roots: roots, containers: containers}
 	for j, report := range reports {
-		if report.err != nil {
+		limited := errors.Is(report.err, sqlite.ErrLimit)
+		if limited || errors.Is(report.err, sqlite.ErrSchema) {
+			// Never extend automated selection when an older scan would veto a
+			// truncated database or an unreadable schema.
+			for _, items := range roots {
+				for _, i := range items {
+					i.InteractiveOnly = true
+					if i.DefaultSelected {
+						i.interactiveIdle = true
+						i.DefaultSelected = false
+					}
+				}
+			}
+		}
+		if limited {
+			s.warn(fmt.Errorf("%s 只核对了最近 2048 个工作目录", s.plugins[j].ID))
+		}
+		if report.err != nil && !limited {
 			id := s.plugins[j].ID
 			all := errors.Is(report.err, sqlite.ErrRecentWAL)
 			if all {
 				s.warn(fmt.Errorf("%s 近期的 SQLite WAL 无法读取，无法确认哪些项目用过，所有项目均不自动勾选", id))
+			} else if errors.Is(report.err, sqlite.ErrSchema) {
+				s.warn(fmt.Errorf("%s 数据库格式无法识别，相关项目不自动勾选", id))
 			} else {
 				s.warn(fmt.Errorf("%s 项目活动读取不完整，相关项目不自动勾选", id))
 			}
@@ -142,7 +162,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			}
 		}
 		for path, at := range report.seen {
-			if report.err != nil {
+			if report.err != nil && !limited {
 				at = time.Time{}
 			}
 			raw := filepath.Clean(path)
@@ -165,6 +185,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 func veto(items []*Item, at time.Time) {
 	for _, i := range items {
 		if at.IsZero() {
+			i.interactiveIdle = false
 			i.ProjectActivity = ""
 			i.DefaultSelected = false
 			continue

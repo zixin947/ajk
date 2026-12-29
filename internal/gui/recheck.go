@@ -230,7 +230,9 @@ func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths
 		return nil
 	}
 	stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-	refresh := fromLast && (a.stale || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
+	refresh := fromLast && (a.stale || slices.ContainsFunc(a.result.Items, func(i scan.Item) bool {
+		return i.DefaultSelected && (i.Kind.BuildLike() || i.Kind == scan.Dependency) && slices.Contains(q.IDs, i.ID)
+	}) || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
 	old := a.result
 	prev := a.check
 	if prev != nil {

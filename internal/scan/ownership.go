@@ -27,6 +27,11 @@ func (i Item) Ownership(ctx context.Context) (notice, block string) {
 	case "bin":
 		return "", checkBinFiles(ctx, i.Path)
 	case "build":
+		if runtime.GOOS == "darwin" && marker(parent, "CMakeLists.txt") {
+			if _, err := os.Lstat(filepath.Join(i.Path, "CMakeCache.txt")); !os.IsNotExist(err) {
+				return "", "可能是 CMake 构建目录，不能当作网页产物清理"
+			}
+		}
 		if marker(parent, "build.gradle") {
 			return
 		}

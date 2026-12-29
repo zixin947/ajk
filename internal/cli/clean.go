@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 
 	"slices"
 	"strconv"
@@ -45,7 +46,7 @@ func cleanDetails(item scan.Item) string {
 	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, size, age, item.Path)
 }
 
-func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {
+func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...func()) bool {
 	for _, item := range p.Protected {
 		fmt.Fprintf(out, "保护 [%s] %s\n", item.Protected, cleanDetails(item))
 	}
@@ -81,6 +82,9 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {
 		}
 	}
 	if interactive {
+		for _, check := range recheck {
+			check()
+		}
 		n := len(p.Protected)
 		p.CheckSelectedPackages(context.Background())
 		for _, item := range p.Protected[n:] {
@@ -101,9 +105,9 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool) bool {
 		fmt.Fprintln(out, "删除后，绑定该 worktree 的 Agent 会话可能无法继续。")
 	}
 	if slices.ContainsFunc(p.Items, func(c choice) bool {
-		return c.Selected && c.Kind == scan.ToolCache && c.DeleteMode == scan.OwnerCommand && c.DefaultSelected
+		return c.Selected && runtime.GOOS == "darwin" && (c.Kind == scan.ToolCache || c.AgentCleanup())
 	}) {
-		fmt.Fprintln(out, "工具缓存由所属工具的命令清理，以后可能需要重新下载。")
+		fmt.Fprintln(out, "以后可能需要重新下载或重新编译，离线时可能无法构建。")
 	}
 	fmt.Fprintln(out, "所选产物将永久删除，日志和会话不会清理。输入 yes 确认")
 	return input.Scan() && input.Text() == "yes"
@@ -183,7 +187,8 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		return finish(err)
 	}
 	result := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
-	if interactive && !*safe && len(ids) == 0 {
+	explicit := len(ids) > 0
+	if interactive && !*safe && !explicit {
 		result.SelectInteractiveCaches()
 	}
 	ctx := context.Background()
@@ -199,7 +204,29 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if slices.ContainsFunc(result.Items, func(i scan.Item) bool { return i.Kind == scan.Worktree }) {
 		fmt.Fprintln(log, "工作树远端状态仅依据本地远端跟踪分支，未联网更新")
 	}
-	if !confirm(&p, in, log, interactive) {
+	if !confirm(&p, in, log, interactive, func() {
+		if runtime.GOOS != "darwin" || explicit || *safe {
+			return
+		}
+		needs := func(c choice) bool {
+			return c.Selected && c.DefaultSelected && (c.Kind.BuildLike() || c.Kind == scan.Dependency)
+		}
+		if !slices.ContainsFunc(p.Items, needs) {
+			return
+		}
+		fresh := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+		fresh.SelectInteractiveCaches()
+		active := map[string]bool{}
+		for _, i := range fresh.Items {
+			active[i.ID] = i.DefaultSelected && i.Protected == ""
+		}
+		for j, c := range p.Items {
+			if needs(c) && !active[c.ID] {
+				p.Items[j].Selected = false
+				fmt.Fprintf(log, "项目有新活动或已无法核实，跳过 %q\n", c.Path)
+			}
+		}
+	}) {
 		fmt.Fprintln(log, "已取消")
 		return finish(nil)
 	}
