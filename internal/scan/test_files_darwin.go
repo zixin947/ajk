@@ -20,26 +20,16 @@ type testFiles struct {
 
 var (
 	mypyDB                = regexp.MustCompile(`^[0-9]+\.[0-9]+/cache(\.[0-9]+)?\.db(-wal|-shm|-journal)?$`)
-	allureAttachment      = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.(png|jpe?g|webp|webm)$`)
-	playwrightShot        = regexp.MustCompile(`^[^/]+/test-(failed|finished)-[0-9]+\.png$`)
-	coverageIcon          = regexp.MustCompile(`^(favicon_32|keybd_closed)_cb_[a-f0-9]{8}\.png$`)
-	playwrightReportAsset = regexp.MustCompile(`^data/[a-f0-9]{40}\.(webm|mp4|mov|png|jpe?g|gif|webp|wav|mp3)$`)
+	allureAttachment      = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-attachment\.webm$`)
+	playwrightReportAsset = regexp.MustCompile(`^data/[a-f0-9]{40}\.(webm|mp4|mov|wav|mp3)$`)
 )
 
-// Match tool assets at their output paths, not every image in a report.
 func (t *testFiles) generated(rel string) bool {
 	switch t.name {
-	case "coverage":
-		file := strings.TrimPrefix(rel, "lcov-report/")
-		return file == "favicon.png" || file == "sort-arrow-sprite.png"
-	case "htmlcov":
-		return coverageIcon.MatchString(rel)
 	case ".mypy_cache":
 		return mypyDB.MatchString(rel)
 	case "allure-results":
 		return allureAttachment.MatchString(rel)
-	case "test-results":
-		return playwrightShot.MatchString(rel)
 	case "playwright-report":
 		return playwrightReportAsset.MatchString(rel)
 	}
@@ -89,7 +79,7 @@ func (t *testFiles) Entry(path string, d os.DirEntry, reason string) string {
 	}
 	name := strings.ToLower(d.Name())
 	if reason == "" {
-		reason = personalKind(name)
+		reason = outputKind(name)
 		if reason == databaseFile {
 			reason = "测试产物含数据库或旁文件"
 		}

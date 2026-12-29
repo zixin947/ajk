@@ -14,7 +14,7 @@ func TestPackageRootEvidence(t *testing.T) {
 		{".pnpm-workspace-state.json", false}, {".package_versions.json", false}, {".package-map.json", false}, {"__ngcc_entry_points__.json", false},
 		{".DS_Store", false}, {".localized", false}, {"bottleneck/.env", false}, {"@scope/sdk/.env", false},
 		{"bottleneck/examples/.env", true}, {"bottleneck/deep/.env", true}, {"no-manifest/.env", true}, {"wrong-name/.env", true}, {"missing-version/.env", true},
-		{"bottleneck/.ENV", true}, {".env", true}, {"deploy.js", true}, {".localized.bak", false}, {"__ngcc_entry_points__.json.old", false},
+		{"bottleneck/.ENV", true}, {".env", true}, {"deploy.js", true}, {"credentials.mjs", true}, {"credentials.go", true}, {"credentials.css", true}, {"credentials.h", true}, {"bottleneck/credentials.h", false}, {".localized.bak", false}, {"__ngcc_entry_points__.json.old", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "node_modules")

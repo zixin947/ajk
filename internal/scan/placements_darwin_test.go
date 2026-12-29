@@ -25,6 +25,14 @@ func TestPackageAge(t *testing.T) {
 		{"alias/lib/catalog.db", -2 * time.Second, false},
 		{"alias/lib/catalog.db", time.Hour, true},
 		{"alias/lib/catalog.db", -time.Hour, true},
+		{"alias/lib/logo.png", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/logo.png", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/scores.csv", -time.Hour, false},
+		{".pnpm/slot/node_modules/pkg/logo.png", time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/data.db", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/examples/signer.key", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/manual.pdf", -time.Hour, true},
+		{".pnpm/slot/node_modules/pkg/private.mov", -time.Hour, true},
 		{"alias/examples/movie.mp4", time.Hour, true},
 		{"alias/session.json", time.Hour, true},
 		{"alias/note.md", time.Hour, false},
@@ -80,18 +88,24 @@ func TestGeneratedAndPersonalFiles(t *testing.T) {
 		generated, personal string
 	}{
 		{"node_modules", Dependency, ".cache/trace.zip .prisma/backup.zip .bin/unknown.py .pnpm/node_modules/.bin/mime @types/legacy/index.d.ts .cache/index.html .cache/data.json .vitest-cache/state.json .prisma/client/index.js .astro/assets/photo.DXChXSKX_1xxgVM.webp .deno/.setup-cache.bin", ".cache/session.json .cache/totals.csv .cache/profile.jpg .cache/.env.staging.log .cache/app.db.bak .prisma/secret.key .astro/assets/resume.pdf"},
-		{"test-results", TestOutput, "case/test-failed-1.png trace.zip steps.md data.json script.js", "export.csv case/photo.png exports/a.pdf recording.webm case/settings.db .auth/user.json"},
-		{"coverage", TestOutput, "favicon.png lcov-report/sort-arrow-sprite.png tools/merge.js", "tools/merge.py assets/photo.png documents/list.tsv"},
-		{"htmlcov", TestOutput, "keybd_closed_cb_900cfef5.png favicon_32_cb_c827f16f.png", "keybd_closed_cb_family.png"},
-		{"allure-results", TestOutput, "02f36fcd-c8dc-4361-b8b8-cb81d7d5d985-attachment.png", "my-attachment.png"},
+		{"test-results", TestOutput, "case/home-actual.png case/home-diff.png export.csv trace.zip steps.md data.json script.js helper.py", "case/IMG_1234.JPG exports/a.pdf recording.webm case/settings.db .auth/user.json"},
+		{"coverage", TestOutput, "html/amber.png assets/photo.png report.csv lcov-report/prettify.js tools/merge.js", "tools/merge.py documents/list.tsv"},
+		{"htmlcov", TestOutput, "keybd_closed_cb_family.png", "DSC01234.jpeg"},
+		{"allure-results", TestOutput, "my-attachment.png 02f36fcd-c8dc-4361-b8b8-cb81d7d5d985-attachment.webm", "my-attachment.webm"},
 		{"blob-report", TestOutput, "report-trace.zip my.zip", "my.pdf"},
-		{"target", Build, "doc/static.files/favicon-32x32-eab170b8.png site/jacoco/jacoco-resources/report.gif site/jacoco/jacoco.csv debug/build/pkg-123/out/build/config.log debug/demo.d release/bundle/app.dmg debug/example.dSYM/Contents/Info.plist debug/deps/tool.d x86_64-apple-darwin/release/custom/file.rs criterion/unit/raw.json nextest/tool/memo.txt debug/local/notes.txt release/tools/record.rs debug/notes.md debug/generated.json site/apidocs/resource-files/glass.png",
+		{"playwright-report", TestOutput, "data/" + strings.Repeat("a", 40) + ".webm", "data/mine.webm"},
+		{".parcel-cache", Build, "data.mdb lock.mdb", "private.mdb"},
+		{".build", Build, "build.db build.db-wal arm64-apple-macosx/debug/Demo.build/DerivedSources/resource_bundle_accessor.swift", "other/build.db"},
+		{".nuxt", Build, "types/plugins.d.ts", "invoice.pdf"},
+		{".svelte-kit", Build, "generated/client/app.js", "invoice.pdf"},
+		{"obj", Build, "Debug/net9.0/App.AssemblyInfo.cs", "Debug/owner.key"},
+		{"target", Build, "criterion/test/raw.csv site/images/banner.gif site/jacoco-it/jacoco.csv debug/build/app-5eb8bf8fa27c0244/out/generated.js aarch64-apple-darwin/release/build/bindings-abcdef0123456789/out/src/bindings.rs debug/build/pkg/out/generated.c debug/build/pkg-123/out/build/config.log release/bundle/app.dmg debug/notes.md debug/generated.json",
 			"debug/.envrc release/client_secret_key.json debug/service-account-prod.json debug/app.db.bak debug/other.sqlite.backup debug/deps/store.sqlite3-shm"},
-		{"__pycache__", Build, "module.cpython-314.pyc scratch.py calc.nbi calc.nbc", "draft.pdf"},
-		{"dist", Build, "index.d.cts index.d.mts launch.sh assets/logo-ABcd0123.jpg 2b3e1faf89f94a483539.png static/media/x.0123456789abcdef1234567890abcdef.jpg data/customer.tar.gz _astro/photo.DXChXSKX_1xxgVM.webp", "assets/demo-walkthrough.mp4 assets/brand-guideline.pdf assets/IMG-20260718.jpg assets/photo-abcdefgh.png data/app.db-20261201 data/seed.sqlite-2026-12-01 assets/0123456789abcde.jpg 0123456789abcdef.pdf export.csv"},
-		{"build", Build, "docs/javadoc/resource-files/x.png generated/res/icons/icon.png intermediates/res/cover.jpg reports/jacoco/html/jacoco-resources/greenbar.gif", "generated/photo.png generated/invoice-0001.jpg pgdata/PG_VERSION"},
+		{"__pycache__", Build, "credentials.cpython-314.pyc scratch.py calc.nbi calc.nbc", "credentials.json draft.pdf"},
+		{"dist", Build, "index.d.cts index.d.mts assets/entry-123Abc78.js launch.sh media/logo-55W3Q4RM.png data/customer.tar.gz avatar.jpg export.csv", "assets/demo-walkthrough.mp4 assets/brand-guideline.pdf assets/IMG-20260718.jpg data/app.db-20261201 data/seed.sqlite-2026-12-01 0123456789abcdef.pdf"},
+		{"build", Build, "generated/photo.png generated/invoice-0001.jpg reports/jacoco/test/jacocoTestReport.csv", "generated/res/IMG_1234.jpg pgdata/PG_VERSION"},
 		{".angular/cache", Build, "v/angular-compiler.db v/angular-compiler.db-wal", "v/own.db"},
-		{".next", Build, "dev/logs/next-development.log standalone/node_modules/sharp/dist/index.d.mts server/fix-orders.js", "server/export.csv server/client_secret_1234.json server/service-account-prod.json"},
+		{".next", Build, "dev/logs/next-development.log types/validator.ts server/pages/entry.js standalone/node_modules/sharp/dist/index.d.mts server/fix-orders.js static/media/layers.3muxcl8sz6330.png server/export.csv", "server/client_secret_1234.json server/service-account-prod.json"},
 	} {
 		t.Run(tc.root, func(t *testing.T) {
 			h := sandbox(t)
@@ -117,6 +131,31 @@ func TestGeneratedAndPersonalFiles(t *testing.T) {
 	}
 }
 
+func TestOutputPhotos(t *testing.T) {
+	for _, tc := range []struct {
+		root string
+		kind Kind
+	}{{"dist", Build}, {"playwright-report", TestOutput}} {
+		root := filepath.Join(sandbox(t), tc.root)
+		for _, name := range []string{"photo.png", "logo.JPG", "page.jpeg", "slide.gif", "logo.webp", "icon.svg", "favicon.ico", "banner.bmp", "bg.avif", "summary.CSV", "screenshot-1.png", "test-failed-1.png", "IMG-Button.jpg"} {
+			write(t, filepath.Join(root, name), "generated")
+		}
+		if got := protectionFor(t, root, tc.kind); got != "" {
+			t.Fatal(tc.root, got)
+		}
+		for _, name := range []string{"IMG_1234.png", "DSC01234.JPG", "截屏2026-03-01 16.20.00.png", "Screenshot 2026-03-01 at 09.41.28.png", "scan.heic", "scan.dng", "sheet.xlsx", "credentials.csv", ".env.png"} {
+			p := filepath.Join(root, "sub", name)
+			write(t, p, "private")
+			if got := protectionFor(t, root, tc.kind); got == "" {
+				t.Errorf("%s: lost %s", tc.root, name)
+			}
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestEnvironmentInventory(t *testing.T) {
 	h := sandbox(t)
 	root := filepath.Join(h, ".venv")
@@ -128,7 +167,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	write(t, filepath.Join(node, "examples/basic.png"), "asset")
 	write(t, filepath.Join(site, "demo/seed.csv"), "abc")
 	write(t, filepath.Join(site, "demo-1.dist-info/RECORD"), "demo/seed.csv,,3\ndemo-1.dist-info/RECORD,,\n")
-	write(t, filepath.Join(site, "demo/__pycache__/seed.cpython-314.pyc"), "compiled")
+	write(t, filepath.Join(site, "demo/__pycache__/credentials.cpython-314.pyc"), "compiled")
 	kernel := filepath.Join(root, "share/jupyter/kernels/mykernel")
 	write(t, filepath.Join(kernel, "kernel.json"), `{"argv":["python","-m","ipykernel_launcher"]}`)
 	write(t, filepath.Join(kernel, "logo-32x32.png"), "icon")

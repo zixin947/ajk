@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,6 +24,7 @@ type nodePackage struct {
 	Files         json.RawMessage
 	born          syscall.Timespec
 	matchingName  bool
+	pnpm          bool
 }
 
 func (n *nodeFiles) manifest(dir string) *nodePackage {
@@ -53,6 +55,7 @@ func (n *nodeFiles) readManifest(dir string) *nodePackage {
 		return &nodePackage{}
 	}
 	p.born = st.Sys().(*syscall.Stat_t).Birthtimespec
+	p.pnpm = strings.HasPrefix(dir, ".pnpm/") || strings.Contains(dir, "/node_modules/.pnpm/")
 	p.matchingName = dir == p.Name || strings.HasSuffix(dir, "/node_modules/"+p.Name)
 	return p
 }
@@ -153,13 +156,19 @@ func nearPackageTimes(f, m *syscall.Stat_t) bool {
 
 // Concurrent extractions take minutes in large projects. A later edit can
 // be a patch, so only creation (not mtime or ctime) is evidence of addition.
-func (p *nodePackage) installedTogether(d os.DirEntry) bool {
+func (p *nodePackage) installedTogether(d os.DirEntry, name, reason string) bool {
 	info, err := d.Info()
 	if err != nil || p.born.Sec <= 0 {
 		return false
 	}
 	born := info.Sys().(*syscall.Stat_t).Birthtimespec
-	return born.Sec > 0 && time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec)).Abs() <= 3*time.Minute
+	if born.Sec <= 0 {
+		return false
+	}
+	delta := time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec))
+	// pnpm can reuse unchanged images and tables from an older version.
+	reusable := reason == dataFile || reason == media && ordinaryImage(name)
+	return delta.Abs() <= 3*time.Minute || p.pnpm && delta < 0 && reusable
 }
 
 func (p *nodePackage) shipsEnv(path string) bool {
@@ -187,6 +196,8 @@ func (p *nodePackage) shipsEnv(path string) bool {
 	return packagedTogether(path, filepath.Join(filepath.Dir(path), "package.json"))
 }
 
+var astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
+
 func (*nodeFiles) Finish(context.Context) string { return "" }
 
 func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
@@ -205,7 +216,10 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		if reason := looseFile(name); reason != "" {
 			return reason
 		}
-		return dependencyKind(name)
+		if reason := check.Entry(name, true); reason != "" {
+			return reason
+		}
+		return personalKind(name)
 	}
 	reason := dependencyKind(name)
 	if reason == "" || rel == ".cache/webpack-dev-server/server.pem" || reason == media && astroAsset.MatchString(rel) {
@@ -224,7 +238,7 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if pkg.Name == "playwright-core" && installedBrowser(strings.TrimSuffix(path, file), file) {
 		return ""
 	}
-	if !pkg.installedTogether(d) {
+	if !pkg.installedTogether(d, name, reason) {
 		return reason
 	}
 	if reason == media || reason == dataFile {
