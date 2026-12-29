@@ -123,7 +123,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	safe := f.Bool("safe", false, "只清默认项")
 	dry := f.Bool("dry-run", false, "只显示计划")
 	machine := f.Bool("json", false, "输出 JSON")
-	noAgents := f.Bool("no-agent-roots", false, "关闭会话发现")
+	noAgents := f.Bool("no-agent-roots", false, discoveryHelp("关闭会话发现"))
 	var roots []string
 	ids := map[string]bool{}
 	f.Func("root", "扫描根目录，可重复", func(v string) error {

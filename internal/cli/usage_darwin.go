@@ -21,7 +21,7 @@ import (
 )
 
 func init() {
-	platformHelp = " | usage [--agent ID] [--offset N] [--limit N] [--json] | sessions [--window all|7d|30d] [--project ABS_PATH | --unassigned | --shared] [--offset N] [--limit N] [--json]"
+	platformHelp = " | usage [--agent ID] [--offset N] [--limit N] [--json] | sessions [--window all|7d|30d] [--search NAME_OR_PATH | --project ABS_PATH | --unassigned | --shared] [--offset N] [--limit N] [--json]"
 	platformCommand = func(name string, args []string, out, errs io.Writer) (int, bool) {
 		if name != "usage" && name != "sessions" {
 			return 0, false
@@ -43,6 +43,7 @@ func runUsage(name string, args []string, out, errs io.Writer) int {
 	if name == "usage" {
 		flags.StringVar(&q.Agent, "agent", "", "")
 	} else {
+		flags.StringVar(&q.Search, "search", "", "")
 		flags.StringVar(&project, "project", "", "")
 		flags.StringVar(&q.Window, "window", "all", "")
 		flags.BoolVar(&unknown, "unassigned", false, "")
@@ -73,7 +74,7 @@ func runUsage(name string, args []string, out, errs io.Writer) int {
 	} else if project != "" {
 		q.Group = "project"
 	}
-	if err != nil || flags.NArg() != 0 || !q.Valid() || shared && unknown || seen["project"] && (!filepath.IsAbs(project) || unknown || shared) ||
+	if seen["search"] && (q.Group != "" || strings.TrimSpace(q.Search) == "") || err != nil || flags.NArg() != 0 || !q.Valid() || shared && unknown || seen["project"] && (!filepath.IsAbs(project) || unknown || shared) ||
 		name == "usage" && q.Agent == "" && (seen["offset"] || seen["limit"] || seen["agent"]) {
 		return fail(usage.Args, "查询选项无效。")
 	}
@@ -106,7 +107,7 @@ func runUsage(name string, args []string, out, errs io.Writer) int {
 			return 1
 		}
 	} else {
-		printUsage(out, v)
+		printUsage(out, v, q.Search != "")
 	}
 	return 0
 }
@@ -126,11 +127,15 @@ func usageSize(s usage.Size) string {
 	return formatSize(s.Bytes)
 }
 
-func printUsage(w io.Writer, v any) {
+func printUsage(w io.Writer, v any, filtered bool) {
 	var more *int
 	switch p := v.(type) {
 	case usage.Summary:
-		fmt.Fprintln(w, "Agent 占用", usageSize(p.Size))
+		label := "Agent 占用"
+		if slices.ContainsFunc(p.Agents, func(a usage.Agent) bool { return a.Agent == "ollama" || a.Agent == "lmstudio" }) {
+			label = "Agent 和本地模型占用"
+		}
+		fmt.Fprintln(w, label, usageSize(p.Size))
 		for _, a := range p.Agents {
 			fmt.Fprint(w, a.Agent, "  ", usageSize(a.Size))
 			for _, k := range a.Kinds {
@@ -146,6 +151,9 @@ func printUsage(w io.Writer, v any) {
 	case usage.Projects:
 		more = p.NextOffset
 		title := map[string]string{"all": "全部会话现在占", "7d": "最近 7 天动过的会话，现在占", "30d": "最近 30 天动过的会话，现在占"}
+		if filtered {
+			fmt.Fprint(w, "匹配的项目 · ")
+		}
 		fmt.Fprintf(w, "%s %s（%d 个文件）\n", title[p.Window], usageSize(p.Summary.Size), p.Summary.Files)
 		if n := p.Summary.UndatedFiles; n > 0 {
 			fmt.Fprintln(w, n, "个文件时间不明或晚于扫描时间，仅列在全部会话中")
@@ -160,13 +168,17 @@ func printUsage(w io.Writer, v any) {
 			}
 			fmt.Fprintln(w)
 		}
-		fmt.Fprintln(w, "数据库（单列，不受时间筛选影响）", p.Shared.Files, "个文件", usageSize(p.Shared.Size))
+		if !filtered {
+			fmt.Fprintln(w, "数据库（单列，不受时间筛选影响）", p.Shared.Files, "个文件", usageSize(p.Shared.Size))
+		}
 	case usage.Files:
 		more = p.NextOffset
 		fmt.Fprintln(w, "共", p.Total, "个文件")
 		for _, f := range p.Rows {
 			date, why := "时间未知", ""
-			if f.ModifiedAt != nil {
+			if f.InvalidTime {
+				date = "时间异常"
+			} else if f.ModifiedAt != nil {
 				date = f.ModifiedAt.Format(time.RFC3339)
 			}
 			if f.Reason != nil {
