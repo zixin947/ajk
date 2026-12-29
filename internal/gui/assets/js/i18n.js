@@ -51,7 +51,7 @@ const zh = {
   "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.records": "正在读取 Agent 的记录，{done} / {total}", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
   "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
   "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
-  "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
+  "run.freed": "已腾出约", "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
   "run.skipped": "跳过了 {n} 项", "run.skippedAll": "跳过了 {n} 项，没有删除文件", "run.skippedWhy": "文件没有删，还在原来的位置。想清理的话，重新扫描后再选一次。",
   "left.files": "剩下的文件没有丢，现在放在这里，但可能已经不完整：", "left.filesNext": "不用了的话，重新扫描后它会出现在列表里，可以再清理一次。还要用的话，请重新安装或构建。",
   "left.tree": "里面的文件没有动，现在放在这里：", "left.treeNext": "把文件夹名改回 {name}，就能接着用。",
@@ -252,7 +252,7 @@ const en = {
   "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.records": "Reading agent records, {done} of {total}", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
   "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
   "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
-  "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
+  "run.freed": "Space freed", "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
   "run.skipped": "{n} items were skipped", "run.skippedAll": "{n} items were skipped. No files were deleted", "run.skippedWhy": "The files were not deleted and are where they were. To clean them, scan again and pick them again.",
   "left.files": "The rest is not lost. It is here now, but may be incomplete:", "left.filesNext": "If you do not need it, scan again: it will be in the list, and you can clean it once more. If you do, install or build it again.",
   "left.tree": "The files in it were not touched. They are here now:", "left.treeNext": "Name the folder {name} again, and you can carry on.",
@@ -439,6 +439,8 @@ const reasons = [
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
+  [/^工具未能清理缓存，请检查版本或占用后重试$/, "工具未能清理缓存，请检查版本或占用后重试", "The tool could not clear its cache. Check the version and close any tasks using it, then retry."],
+  [/^确认后项目有改动或无法复查$/, "确认后项目有改动或无法复查", "The project changed after review or could not be checked again"],
   [/^项目开始直接使用 Bun 缓存，需要重新确认$/, "有项目开始直接使用 Bun 缓存，请重新确认", "A project now links to the Bun cache. Check again before cleaning."],
   [/^无法检查项目是否链接到 Bun 缓存$/, "看不出是否有项目直接使用 Bun 缓存，所以不清理", "AJK could not check for links into the Bun cache, so it was left alone"],
   [/^已安装的包仍可用，离线时可能无法重装$/, "已装好的包可继续使用，离线时可能无法重装", "Installed packages keep working. Reinstalling offline may fail."],
