@@ -68,6 +68,9 @@ func TestToolGitLayout(t *testing.T) {
 			db := filepath.Join(i.Path, "git-v0/db/1234567890abcdef")
 			run("init", "-q", db)
 			run("-C", db, "fetch", "-q", filepath.Join(d, "src"), "HEAD:refs/remotes/origin/HEAD")
+			if why(repo) == "" {
+				t.Fatal("accepted checkout without completion marker")
+			}
 			if e = os.WriteFile(filepath.Join(repo, ".ok"), nil, 0600); e != nil {
 				t.Fatal(e)
 			}
