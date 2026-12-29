@@ -136,6 +136,8 @@ The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity,
 
 Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. At least one regular file in the project root must also have a status change time at least 30 days old. If there are no regular files there, the selected folder must have been created and last changed more than 30 days ago. Recent copies and extractions, unknown dates and active projects stay unchecked. A service started elsewhere also counts when its command line names the project. If a service starts or source files change after review, AJK skips that project’s selected defaults.
 
+Browsing folders in Finder usually won’t reset the idle period in the app or the interactive CLI. AJK ignores regular `.DS_Store` and `.localized` files and the containing folder’s modification time when it falls within three seconds of either file’s write time. Automatic cleanup, low-disk alerts, `--safe` and `--yes` still use the original timestamps.
+
 On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. The initial estimate includes busy caches. At confirmation, AJK lists any caches still in use and deducts their estimated savings. Clearing a cache may require a new download or build, which can fail offline.
 
 Search sessions by project name or path. **Show locations** under growth lists the three largest files in that category at scan time. History shows each estimate, how much space the cleanup appears to have freed and why an item was skipped.
@@ -154,6 +156,8 @@ On macOS, AJK checks dependencies, builds and test outputs for databases, sign-i
 Clearing npm’s cache also removes temporary clones under `_cacache/tmp/git-cloneXXXXXX`, including interrupted downloads. Keep your work elsewhere.
 
 In a Git repository, AJK looks for surviving copies up to the repository root, including originals under `vendor`. PEM files containing only public certificates can be cleaned with dependencies and build output.
+
+In build output, AJK treats resources such as document templates inside an app’s `Contents` folder as part of the app if it has an `Info.plist` file or a `MacOS` directory. Keep personal files outside app bundles.
 
 In `node_modules`, AJK compares the creation times of certificates, keys and files such as `token.json` with the creation time of the package’s valid `package.json`. A difference of up to three minutes usually means the file shipped with the package. Since pnpm reuses files during upgrades, certificates and keys inside valid packages under `.pnpm` may be older than the manifest. AJK may also remove older keys moved there, or personal keys and sign-in files added during installation or replaced in place. Keep them outside the dependency folder. Profile directories and `.env` files have separate checks.
 

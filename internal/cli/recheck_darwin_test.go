@@ -21,3 +21,21 @@ func TestInteractiveRecheckBeforeYes(t *testing.T) {
 	f.exists(dir, true)
 	f.exists(f.paths.HistoryFile(), false)
 }
+
+func TestFinderInteractiveOnly(t *testing.T) {
+	f := setupClean(t)
+	dir := f.add(".turbo", "output", true)
+	mustClean(t, os.WriteFile(filepath.Join(f.root, ".DS_Store"), []byte("finder"), 0600))
+	f.clean(0, "", "--safe", "--yes")
+	f.exists(dir, true)
+	f.clean(0, "", "--yes")
+	f.exists(dir, true)
+	input := beforeConfirm(func() {
+		mustClean(t, os.WriteFile(filepath.Join(dir, ".localized"), nil, 0600))
+	})
+	var out bytes.Buffer
+	if code := runClean([]string{"--root", f.root}, input, true, &out, &out); code != 0 || !strings.Contains(out.String(), "[x]") {
+		t.Fatal(code, out.String())
+	}
+	f.exists(dir, false)
+}

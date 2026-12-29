@@ -109,6 +109,21 @@ func (r *Result) InteractiveDefaults(manual []string) {
 		if runtime.GOOS != "darwin" {
 			return
 		}
+		if i.filterFinder {
+			i.LastActivity = i.outputWork
+			if i.ProjectActivity != "" {
+				i.ProjectActivity = ""
+				if !i.projectWork.IsZero() {
+					i.ProjectActivity = i.projectWork.UTC().Format(time.RFC3339Nano)
+				}
+			}
+			// An old Finder file may have been the only timestamp.
+			if i.DefaultSelected && (i.LastActivity.IsZero() || i.ProjectActivity == "") {
+				i.DefaultSelected = false
+				r.ReclaimableBytes -= i.Size.Estimate()
+			}
+			r.Items[n] = i
+		}
 		idle := false
 		if i.interactiveIdle && i.Protected == "" && i.Size.Status == "complete" && i.Rebuildable && i.Restore != "none" && !i.LastActivity.IsZero() {
 			at, e := time.Parse(time.RFC3339Nano, i.ProjectActivity)
@@ -122,6 +137,9 @@ func (r *Result) InteractiveDefaults(manual []string) {
 		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
 		if (idle || agent || i.interactiveCache(runtime.GOOS) && !slices.Contains(manual, i.Tool)) && !i.DefaultSelected {
 			r.Items[n].DefaultSelected = true
+			if idle {
+				r.Items[n].InteractiveOnly = true
+			}
 			r.ReclaimableBytes += i.Size.Estimate()
 		}
 	}

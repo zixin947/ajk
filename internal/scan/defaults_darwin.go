@@ -99,9 +99,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			continue
 		}
 		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
-			i.interactiveIdle = discover && i.DefaultSelected && i.Kind != Worktree && oldLocalProject(*i, time.Now())
-			i.NoRecord = true
-			i.DefaultSelected = false
+			i.markNoRecord(discover, time.Now())
 		}
 		if i.Kind == Worktree {
 			continue
@@ -203,6 +201,9 @@ func veto(items []*Item, at time.Time) {
 			i.DefaultSelected = false
 			continue
 		}
+		if i.filterFinder && !i.projectWork.IsZero() && at.After(i.projectWork) {
+			i.projectWork = at
+		}
 		if prev, err := time.Parse(time.RFC3339Nano, i.ProjectActivity); err == nil && at.After(prev) {
 			i.ProjectActivity = at.UTC().Format(time.RFC3339Nano)
 			if time.Since(at) <= 7*24*time.Hour {
@@ -220,6 +221,12 @@ func priorProjects(paths appdir.Paths) []remembered {
 	return nil
 }
 
+func (i *Item) markNoRecord(discover bool, now time.Time) {
+	i.interactiveIdle = discover && (i.DefaultSelected || i.interactiveIdle) && i.Kind != Worktree && oldLocalProject(*i, now)
+	i.NoRecord = true
+	i.DefaultSelected = false
+}
+
 // APFS can backdate both mtime and birthtime when an archive is extracted
 // or a project copied with preserved timestamps. Check metadata changes too,
 // only for the 30-day interactive fallback without an agent record.
@@ -235,7 +242,7 @@ func oldLocalProject(i Item, now time.Time) bool {
 		if err != nil {
 			return false
 		}
-		if !info.Mode().IsRegular() || e.Name() == ".DS_Store" {
+		if !info.Mode().IsRegular() || finderFile(e) {
 			continue
 		}
 		hasFiles = true

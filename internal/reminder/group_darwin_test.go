@@ -106,3 +106,49 @@ func TestNoAgentAuto(t *testing.T) {
 		}
 	}
 }
+
+func TestInteractiveOnlyArtifacts(t *testing.T) {
+	for _, mode := range []string{"idle", "finder", "bundle"} {
+		t.Run(mode, func(t *testing.T) {
+			h := testenv.Home(t)
+			root := filepath.Join(h, "code", "demo")
+			put := func(name string) {
+				p := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("{}"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put("package.json")
+			put(".next/index.js")
+			if mode == "bundle" {
+				put(".next/App.app/Contents/Info.plist")
+				put(".next/App.app/Contents/Resources/docx/templates/default.docx")
+			}
+			at := time.Now().Add(-120 * 24 * time.Hour)
+			if err := filepath.Walk(root, func(p string, _ os.FileInfo, err error) error {
+				if err != nil {
+					return err
+				}
+				return os.Chtimes(p, at, at)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			testenv.Remember(t, "fixture", root)
+			if mode == "finder" {
+				put(".next/.DS_Store")
+			}
+			r := scan.Run(h, appdir.Config{}, nil)
+			wantAuto := mode == "idle"
+			if len(r.Items) != 1 || r.Items[0].DefaultSelected != wantAuto || eligible(r.Items[0], time.Now(), 14) != wantAuto {
+				t.Fatal("unattended plan", r.Items)
+			}
+			r.InteractiveDefaults(nil)
+			if !r.Items[0].DefaultSelected || eligible(r.Items[0], time.Now(), 14) != wantAuto {
+				t.Fatal("picker", r.Items[0])
+			}
+		})
+	}
+}

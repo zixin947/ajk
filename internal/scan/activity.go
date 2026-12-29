@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -17,14 +19,21 @@ import (
 type activity struct {
 	projectMarker bool
 	visible       bool
-	latest        time.Time
+	latest, work  time.Time
 	bad           bool
 	unavailable   bool
 }
 
 func (a *activity) add(t time.Time) {
-	if t.After(a.latest) {
-		a.latest = t
+	a.include(t, t)
+}
+
+func (a *activity) include(raw, work time.Time) {
+	if raw.After(a.latest) {
+		a.latest = raw
+	}
+	if work.After(a.work) {
+		a.work = work
 	}
 }
 func (a *activity) git(ctx context.Context, root string) {
@@ -77,7 +86,7 @@ func (s *scanner) activity() {
 		}
 		for d := dir; filepath.Dir(d) != d; d = filepath.Dir(d) {
 			a := totals[d]
-			a.add(v.latest)
+			a.include(v.latest, v.work)
 			a.bad = a.bad || v.bad
 			totals[d] = a
 		}
@@ -115,7 +124,7 @@ func (s *scanner) activity() {
 			for d := filepath.Dir(root); len(s.sessionContainers) > 0 && d != filepath.Dir(d); d = filepath.Dir(d) {
 				if s.sessionContainers[d] {
 					parent := s.times[d]
-					a.add(parent.latest)
+					a.include(parent.latest, parent.work)
 					a.bad = a.bad || parent.bad
 				}
 			}
@@ -143,7 +152,14 @@ func (s *scanner) activity() {
 		if i.Kind == Dependency {
 			i.Restore, i.RestoreCommand, i.RestoreDir = restore(i.Path, root)
 		}
-		if i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
+		if runtime.GOOS == "darwin" && i.Kind != Worktree && i.ProjectActivity != "" {
+			i.projectWork = a.work
+			i.filterFinder = !a.latest.Equal(a.work) || !i.LastActivity.Equal(i.outputWork)
+			if i.filterFinder || i.InteractiveOnly {
+				i.interactiveIdle = true // the picker still applies age, recovery and protection checks
+			}
+		}
+		if i.InteractiveOnly || i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
 			i.DefaultSelected = false
 		}
 	}
@@ -412,7 +428,7 @@ func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time
 				}
 			}
 			info, e := d.Info()
-			if e != nil || info.ModTime().After(i.ReviewedAt) && !info.ModTime().Equal(afterRemoval[path]) {
+			if e != nil || !info.ModTime().Equal(afterRemoval[path]) && i.ChangedAfterReview(path, info) {
 				return os.ErrInvalid
 			}
 			return localDirectory(path)
@@ -422,11 +438,45 @@ func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time
 		}
 		if d.Type().IsRegular() {
 			f, e := d.Info()
-			if e != nil || f.ModTime().After(i.ReviewedAt) {
+			if e != nil || i.ChangedAfterReview(path, f) {
 				return os.ErrInvalid
 			}
 		}
 		return nil
 	})
 	return err == nil
+}
+
+// Finder updates a folder and its metadata file in separate writes. Match
+// only siblings, and never use this tolerance for regular project files.
+func finderTime(dir, file time.Time) bool {
+	return !dir.IsZero() && !file.IsZero() && dir.Sub(file).Abs() <= 3*time.Second
+}
+
+// FinderDirectoryChange only applies to a reviewed interactive default.
+// Callers must independently verify the directory's identity.
+func (i *Item) FinderDirectoryChange(path string, info os.FileInfo) bool {
+	if runtime.GOOS != "darwin" || i.ReviewedAt.IsZero() || !info.IsDir() || !(i.Kind.BuildLike() || i.Kind == Dependency) {
+		return false
+	}
+	for _, name := range []string{".DS_Store", ".localized"} {
+		f, err := os.Lstat(filepath.Join(path, name))
+		if err == nil && f.Mode().IsRegular() && finderTime(info.ModTime(), f.ModTime()) &&
+			(!info.ModTime().After(i.ReviewedAt) || f.ModTime().After(i.ReviewedAt)) {
+			return true
+		}
+	}
+	return false
+}
+
+// ChangedAfterReview applies the same Finder exception to the source walk
+// and to the output, including its final inspection after staging.
+func (i *Item) ChangedAfterReview(path string, info os.FileInfo) bool {
+	if !info.ModTime().After(i.ReviewedAt) {
+		return false
+	}
+	if runtime.GOOS == "darwin" && !i.ReviewedAt.IsZero() && (i.Kind.BuildLike() || i.Kind == Dependency) && finderFile(fs.FileInfoToDirEntry(info)) {
+		return false
+	}
+	return !i.FinderDirectoryChange(path, info)
 }

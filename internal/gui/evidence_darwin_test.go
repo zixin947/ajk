@@ -93,9 +93,15 @@ func TestEvidenceChoice(t *testing.T) {
 }
 
 func TestDefaultAfterReview(t *testing.T) {
-	for _, mode := range []string{"source", "removed", "output", "argv", "quiet"} {
+	for _, mode := range []string{"source", "removed", "output", "argv", "quiet", "finder", "finderAndSource", "finderAndOutput"} {
 		t.Run(mode, func(t *testing.T) {
 			a, d, q := cachedV(t)
+			finder := strings.HasPrefix(mode, "finder")
+			if finder {
+				// Refresh the project before showing the plan.
+				mustV(t, os.WriteFile(filepath.Join(d, ".DS_Store"), nil, 0600))
+				mustV(t, os.WriteFile(filepath.Join(d, "node_modules/a/.localized"), nil, 0600))
+			}
 			script := filepath.Join(d, "server.js")
 			if mode == "source" || mode == "removed" {
 				mustV(t, os.WriteFile(script, []byte("old"), 0600))
@@ -107,12 +113,21 @@ func TestDefaultAfterReview(t *testing.T) {
 				t.Fatal(code, res)
 			}
 			output := filepath.Join(d, "node_modules/a/b/c")
+			if finder {
+				if safeEstimate(*a.result) != 0 {
+					t.Fatal("low-disk estimate grew")
+				}
+				// Finder changes the project root, output root and a nested folder.
+				for _, name := range []string{".localized", "node_modules/.DS_Store", "node_modules/a/b/.DS_Store"} {
+					mustV(t, os.WriteFile(filepath.Join(d, name), []byte("view"), 0600))
+				}
+			}
 			switch mode {
-			case "source":
+			case "source", "finderAndSource":
 				mustV(t, os.WriteFile(script, []byte("start"), 0600))
 			case "removed":
 				mustV(t, os.Remove(script))
-			case "output":
+			case "output", "finderAndOutput":
 				mustV(t, os.WriteFile(output, []byte("changed"), 0600))
 			case "argv":
 				cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "echo ready; read -r line", filepath.Join(d, "server.js"))
@@ -138,7 +153,7 @@ func TestDefaultAfterReview(t *testing.T) {
 			_, state := post(t, a, "/api/state", nil)
 			run := state["run"].(map[string]any)
 			_, e := os.Stat(output)
-			if mode == "quiet" {
+			if mode == "quiet" || mode == "finder" {
 				if !os.IsNotExist(e) || run["success"] != float64(1) {
 					t.Fatal(run)
 				}

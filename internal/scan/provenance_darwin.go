@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	"github.com/zixin947/ajk/internal/safety/check"
 )
@@ -17,6 +18,7 @@ type artifactFiles struct {
 	bin    bool
 	files  PersonalFiles
 	copies retainedFiles
+	bundle atomic.Bool
 }
 
 func macPersonalFiles(i Item, treeReason *string) PersonalFiles {
@@ -69,6 +71,12 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 			reason = dependencyKind(name)
 		} else if reason == "" {
 			reason = outputKind(name)
+			// Only waive the additional personal-file heuristics. Existing
+			// build, ownership, key and nested repository checks still apply.
+			if reason != "" && bundledResource(strings.TrimPrefix(path, a.copies.root+"/"), a.copies.root) {
+				a.bundle.Store(true)
+				return ""
+			}
 		}
 		if reason == databaseFile && a.buildDatabase(strings.TrimPrefix(path, a.copies.root+"/")) {
 			return ""
@@ -81,6 +89,22 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 		return reason
 	}
 	return a.copies.add(path, reason)
+}
+
+func (a *artifactFiles) interactiveOnly() bool { return a.bundle.Load() }
+
+func bundledResource(rel, root string) bool {
+	app, _, ok := strings.Cut(rel, ".app/Contents/")
+	if !ok || app == "" || strings.HasSuffix(app, "/") {
+		return false
+	}
+	for _, dir := range strings.Split(app, "/") {
+		if dir == "node_modules" || environmentName(dir) {
+			return false
+		}
+	}
+	contents := filepath.Join(root, app+".app", "Contents")
+	return marker(contents, "Info.plist") || realDir(filepath.Join(contents, "MacOS"))
 }
 
 func (a *artifactFiles) Finish(ctx context.Context) string {

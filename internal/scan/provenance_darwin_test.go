@@ -292,3 +292,55 @@ func TestTauriRepositoryCopy(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildAppResources(t *testing.T) {
+	for _, tc := range []struct {
+		base  string
+		kind  Kind
+		allow bool
+	}{
+		{"dist/mac-arm64/编辑器.app/Contents", Build, true},
+		{"target/release/bundle/macos/App.app/Contents", Build, true},
+		{"dist/app/Contents", Build, false},
+		{"dist/.app/Contents", Build, false},
+		{"dist/App.app/Other", Build, false},
+		{"node_modules/pkg/App.app/Contents", Dependency, false},
+		{".venv/lib/App.app/Contents", Dependency, false},
+		{"coverage/App.app/Contents", TestOutput, false},
+		{"dist/sub/node_modules/pkg/App.app/Contents", Build, false},
+		{"dist/.venv/lib/App.app/Contents", Build, false},
+	} {
+		t.Run(tc.base, func(t *testing.T) {
+			h := sandbox(t)
+			root := filepath.Join(h, strings.Split(tc.base, "/")[0])
+			contents := filepath.Join(h, tc.base)
+			for _, file := range []string{"docx/templates/default.docx", "pptx/templates/default.pptx"} {
+				write(t, filepath.Join(contents, "Resources/python", file), "sample")
+			}
+			check := func(want bool) {
+				t.Helper()
+				if got := protectionFor(t, root, tc.kind); (got == "") != want {
+					t.Fatalf("want allowed=%t, got %q", want, got)
+				}
+			}
+			check(false)
+			marker := filepath.Join(contents, "Info.plist")
+			if err := os.Symlink("Resources/python/docx/templates/default.docx", marker); err != nil {
+				t.Fatal(err)
+			}
+			check(false)
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			write(t, marker, "<plist/>")
+			check(tc.allow)
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			mkdir(t, filepath.Join(contents, "MacOS"))
+			check(tc.allow)
+			write(t, filepath.Join(contents, "Resources/.env"), "secret")
+			check(false)
+		})
+	}
+}

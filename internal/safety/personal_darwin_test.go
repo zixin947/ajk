@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 )
@@ -197,4 +198,60 @@ func TestTauriAssetRechecked(t *testing.T) {
 	if string(got) != "sound" {
 		t.Fatal("original changed and the only copy was lost")
 	}
+}
+
+func TestFinderFingerprint(t *testing.T) {
+	root := filepath.Join(testenv.Home(t), "node_modules")
+	must(t, os.Mkdir(root, 0700))
+	old := time.Now().Add(-24 * time.Hour)
+	must(t, os.Chtimes(root, old, old))
+	i := scan.Item{Path: root, Kind: scan.Dependency}
+	fp, e := check.Capture(root)
+	must(t, e)
+	i.Fingerprint = fp
+	must(t, os.WriteFile(filepath.Join(root, ".DS_Store"), nil, 0600))
+	if verify(i) == nil {
+		t.Fatal("unattended fingerprint accepted a change")
+	}
+	i.ReviewedAt = fp.Modified
+	must(t, verify(i))
+	i.Fingerprint.Inode++
+	if verify(i) == nil {
+		t.Fatal("accepted a different directory")
+	}
+	i.Fingerprint = fp
+	at := time.Now().Add(-time.Hour)
+	must(t, os.Chtimes(filepath.Join(root, ".DS_Store"), at, at))
+	if verify(i) == nil {
+		t.Fatal("unrelated directory change ignored")
+	}
+}
+
+func TestBundleRecheck(t *testing.T) {
+	h := testenv.Home(t)
+	project := filepath.Join(h, "code", "demo")
+	contents := filepath.Join(project, "dist", "mac", "Demo.app", "Contents")
+	file := filepath.Join(contents, "Resources/python/pptx/templates/default.pptx")
+	must(t, os.MkdirAll(filepath.Dir(file), 0700))
+	must(t, exec.Command("git", "init", "-q", project).Run())
+	must(t, os.WriteFile(filepath.Join(project, ".gitignore"), []byte("dist/\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(project, "package.json"), []byte("{}"), 0600))
+	must(t, os.WriteFile(file, []byte("sample"), 0600))
+	marker := filepath.Join(contents, "Info.plist")
+	must(t, os.WriteFile(marker, []byte("<plist/>"), 0600))
+	r := scan.Run(h, appdir.Config{}, []string{project})
+	if len(r.Items) != 1 || r.Items[0].Protected != "" {
+		t.Fatal(r.Items)
+	}
+	b := (Policy{Home: h, Roots: r.Roots}).NewBatch()
+	b.rename = func(parent *os.Root, src, dst string) error {
+		must(t, parent.Rename(src, dst))
+		return os.Remove(filepath.Join(project, dst, "mac/Demo.app/Contents/Info.plist"))
+	}
+	result := b.DeleteRecorded(t.Context(), r.Items[0], func(Result) error { return nil })
+	if result.Bytes != 0 || !strings.Contains(result.Error, "文档") || result.StagingPath != "" {
+		t.Fatal(result)
+	}
+	_, err := os.Stat(file)
+	must(t, err)
 }

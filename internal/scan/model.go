@@ -135,6 +135,11 @@ type Item struct {
 	DefaultSelected        bool              `json:"defaultSelected"`
 	Protected              string            `json:"protected"`
 	DeleteMode             DeleteMode        `json:"deleteMode"`
+
+	// Separate clocks keep Finder activity in unattended plans and snapshots.
+	outputWork   time.Time
+	projectWork  time.Time
+	filterFinder bool
 }
 
 func (r Result) Remember() {

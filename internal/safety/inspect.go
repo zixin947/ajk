@@ -288,7 +288,10 @@ func verify(item scan.Item) error {
 		return errors.New("不是目录")
 	}
 	if fp != item.Fingerprint {
-		return errors.New("扫描后有改动")
+		if item.ReviewedAt.IsZero() || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode ||
+			!fp.Modified.Equal(info.ModTime()) || !item.FinderDirectoryChange(item.Path, info) {
+			return errors.New("扫描后有改动")
+		}
 	}
 	return nil
 }
@@ -313,7 +316,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		if !item.ReviewedAt.IsZero() && path != item.Path {
 			info, e := d.Info()
-			if e != nil || info.ModTime().After(item.ReviewedAt) {
+			if e != nil || item.ChangedAfterReview(path, info) {
 				return errors.New(projectChanged)
 			}
 		}

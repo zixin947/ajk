@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,6 +70,8 @@ type tally struct {
 	left                 int
 	bytes                footprint
 	newest               time.Time
+	work, directory      time.Time
+	child                time.Time
 }
 
 var allocatedBlocks func(string, os.FileInfo) (int64, error)
@@ -253,9 +256,10 @@ func (result *Result) Recount() {
 }
 
 type walk struct {
-	t      *tally
-	depth  int
-	finish func()
+	t        *tally
+	depth    int
+	finish   func()
+	modified time.Time
 }
 
 func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, start func(int, []walk), end func()) {
@@ -312,6 +316,9 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 			item.Protected = t.reason
 			if item.Protected == "" && t.personal != nil {
 				item.Protected = t.personal.Finish(t.ctx)
+				if p, ok := t.personal.(interface{ interactiveOnly() bool }); ok && p.interactiveOnly() {
+					item.InteractiveOnly = true
+				}
 			}
 		}
 		if t.incomplete {
@@ -333,7 +340,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		if part.entry(item.Path, fs.FileInfoToDirEntry(info), 0) {
 			t.merge(&part)
-			parents = append(parents, walk{t, 0, finish})
+			parents = append(parents, walk{t, 0, finish, info.ModTime()})
 			return
 		}
 		t.merge(&part)
@@ -357,7 +364,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{trackUsage: w.t.trackUsage, exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{directory: w.modified, trackUsage: w.t.trackUsage, exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
 		if !active[j] {
 			parts[j].issue = "limit"
 		}
@@ -409,7 +416,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 			var sub []walk
 			for j, w := range walks {
 				if active[j] && parts[j].entry(path, d, w.depth+1) {
-					sub = append(sub, walk{w.t, w.depth + 1, w.finish})
+					sub = append(sub, walk{w.t, w.depth + 1, w.finish, parts[j].child})
 					pending[j]++
 				}
 			}
@@ -447,6 +454,12 @@ func (t *tally) merge(part *tally) {
 	t.allocated += part.allocated
 	for _, f := range part.largest {
 		t.largest.Add(f)
+	}
+	if part.directory.After(part.work) {
+		part.work = part.directory
+	}
+	if part.work.After(t.item.outputWork) {
+		t.item.outputWork = part.work
 	}
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
@@ -508,7 +521,16 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		t.newest = info.ModTime()
 	}
 	if d.IsDir() {
+		// Defer the directory clock until its own entries have been seen.
+		t.child = info.ModTime()
 		return true
+	}
+	if runtime.GOOS == "darwin" && finderFile(d) {
+		if finderTime(t.directory, info.ModTime()) {
+			t.directory = time.Time{}
+		}
+	} else if info.ModTime().After(t.work) {
+		t.work = info.ModTime()
 	}
 	if info.Mode().IsRegular() {
 		k, count, err := linkKey(info, path)

@@ -275,7 +275,11 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 				case "package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "pubspec.yaml":
 					a.projectMarker = true
 				}
-				a.add(f.ModTime())
+				if runtime.GOOS == "darwin" && finderFile(e) {
+					a.include(f.ModTime(), time.Time{})
+				} else {
+					a.add(f.ModTime())
+				}
 			} else {
 				a.bad = true
 			}
