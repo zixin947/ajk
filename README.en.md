@@ -123,7 +123,7 @@ ajk web                  # the same interface in your browser
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
 | Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches. Choose Bun manually if a project links into its cache. The estimate excludes uv and pnpm | With each tool's own command |
 | Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Yes, when eligible. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
-| Homebrew downloads (macOS) | Files in the default downloads folder and direct links to them | Yes when verified. Busy downloads are skipped | Installed software stays. Files are downloaded again when needed, unless an old version is no longer available upstream |
+| Homebrew downloads (macOS) | Downloads named with a 64-digit hex prefix and `--` in the default folder, plus direct links to them | Yes when verified. Busy downloads are skipped | Installed software stays. Files are downloaded again when needed, unless an old version is no longer available upstream |
 | Tool caches shown for their size (macOS) | Gradle, Playwright browsers | Cannot be ticked | Size only |
 | Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
@@ -134,7 +134,7 @@ Idle means that neither the project nor the item has changed. The full rules are
 
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
-Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Recent copies and extractions, unknown dates and active projects stay unchecked. A service started elsewhere also counts when its command line names the project. If a service starts or source files change after review, AJK skips that project’s selected defaults.
+Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. At least one regular file in the project root must also have a status change time at least 30 days old. Recent copies and extractions, unknown dates and active projects stay unchecked. A service started elsewhere also counts when its command line names the project. If a service starts or source files change after review, AJK skips that project’s selected defaults.
 
 On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. The initial estimate includes busy caches. At confirmation, AJK lists any caches still in use and deducts their estimated savings. Clearing a cache may require a new download or build, which can fail offline.
 
@@ -150,6 +150,8 @@ Dependencies, build output, test output, old agent versions and caches, Cargo ca
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
 On macOS, AJK checks dependencies, builds and test outputs for databases, sign-in data, keys and `.env` files, audio and video recordings, office documents, PDFs and spreadsheets. AJK protects the whole folder if a file looks personal and no identical copy will remain outside the cleanup. Common scripts and notes placed directly at the top of `node_modules` or a virtual environment also trigger protection.
+
+Clearing npm’s cache also removes temporary clones under `_cacache/tmp/git-cloneXXXXXX`, including interrupted downloads. Keep your work elsewhere.
 
 In `node_modules`, AJK normally treats certificates and keys created within three minutes of their package’s valid `package.json` as part of the package. This can include personal keys added just after installation. Keep them outside the dependency folder. Sign-in data and `.env` files have separate checks.
 

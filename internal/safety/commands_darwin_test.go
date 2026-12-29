@@ -59,3 +59,34 @@ esac`, map[string]int{"Library/pnpm/store/v10": 900})
 		t.Fatal(e)
 	}
 }
+
+func TestRelativeService(t *testing.T) {
+	home, e := filepath.EvalSymlinks(t.TempDir())
+	must(t, e)
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "echo ready; read -r line", "code/app/server.js")
+	cmd.Dir = home
+	in, e := cmd.StdinPipe()
+	must(t, e)
+	out, e := cmd.StdoutPipe()
+	must(t, e)
+	must(t, cmd.Start())
+	defer func() { in.Close(); cmd.Wait() }()
+	if !bufio.NewScanner(out).Scan() {
+		t.Fatal("fixture stopped")
+	}
+	i := scan.Item{ActivityRoot: filepath.Join(home, "code/app"), Kind: scan.Dependency}
+	j := scan.Item{ActivityRoot: i.ActivityRoot + "2", Kind: scan.Build}
+	ins := NewProjectInspector(t.Context(), Policy{Home: home}, []scan.Item{i, j})
+	if !ins.ProjectBusy(i) || ins.ProjectBusy(j) {
+		t.Fatal("relative argument")
+	}
+}
+func TestUnrelatedMissingRoot(t *testing.T) {
+	p, i := fixture(t)
+	p.Roots = append([]string{filepath.Join(p.Home, "gone")}, p.Roots...)
+	must(t, p.Validate(i.Path))
+	p.Roots = append(p.Roots, filepath.Join(i.Path, "missing"))
+	if p.Validate(i.Path) == nil {
+		t.Fatal("ignored nested registration")
+	}
+}

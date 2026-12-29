@@ -62,7 +62,7 @@ func projectRoot(item scan.Item) string {
 
 // Read command lines once for the entire candidate set. Keep only matching
 // project roots. Never store arguments in the scan result or in history.
-func projectCommands(ctx context.Context, items []scan.Item) map[string]bool {
+func projectCommands(ctx context.Context, items []scan.Item, dirs <-chan map[int]string) map[string]bool {
 	if runtime.GOOS != "darwin" {
 		return nil
 	}
@@ -82,6 +82,7 @@ func projectCommands(ctx context.Context, items []scan.Item) map[string]bool {
 	cmd := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "pid=,command=")
 	cmd.Dir = "/"
 	out, err := cmd.Output()
+	cwd := <-dirs
 	var commands strings.Builder
 	self := strconv.Itoa(os.Getpid())
 	for line := range strings.SplitSeq(string(out), "\n") {
@@ -89,6 +90,22 @@ func projectCommands(ctx context.Context, items []scan.Item) map[string]bool {
 		if ok && pid != self {
 			commands.WriteString(" ")
 			commands.WriteString(args)
+			id, _ := strconv.Atoi(pid)
+			if dir := cwd[id]; dir != "" {
+				// ps flattens argv. Only resolve path-like words, never bare
+				// command names or flags that happen to name a project.
+				for word := range strings.FieldsSeq(args) {
+					if strings.HasPrefix(word, "-") {
+						_, word, _ = strings.Cut(word, "=")
+					}
+					word = strings.Trim(word, "\"'")
+					if !strings.Contains(word, "/") || filepath.IsAbs(word) || strings.Contains(word, "://") {
+						continue
+					}
+					commands.WriteByte(' ')
+					commands.WriteString(filepath.Join(dir, word))
+				}
+			}
 			commands.WriteString(" ")
 		}
 	}

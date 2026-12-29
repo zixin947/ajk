@@ -191,6 +191,10 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		return fail(errors.New("不支持的清理方式"))
 	}
 	if err := p.validateItem(item); err != nil {
+		if runtime.GOOS == "darwin" && errors.Is(err, os.ErrNotExist) {
+			result.Skipped = true
+			return fail(errors.New("已经不在了"))
+		}
 		return fail(err)
 	}
 	if err := verify(item); err != nil {

@@ -225,17 +225,23 @@ func priorProjects(paths appdir.Paths) []remembered {
 // only for the 30-day interactive fallback without an agent record.
 func oldLocalProject(i Item, now time.Time) bool {
 	cutoff := now.Add(-30 * 24 * time.Hour)
-	for _, dir := range []string{i.ActivityRoot, i.Path} {
-		info, err := os.Lstat(dir)
-		if err != nil || !info.IsDir() {
+	old := false
+	entries, err := os.ReadDir(i.ActivityRoot)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil {
 			return false
 		}
+		if !info.Mode().IsRegular() || e.Name() == ".DS_Store" {
+			continue
+		}
 		s := info.Sys().(*syscall.Stat_t)
-		for _, ts := range []syscall.Timespec{s.Birthtimespec, s.Ctimespec} {
-			if ts.Sec <= 0 || time.Unix(ts.Sec, ts.Nsec).After(cutoff) {
-				return false
-			}
+		if s.Ctimespec.Sec > 0 && !time.Unix(s.Ctimespec.Sec, s.Ctimespec.Nsec).After(cutoff) {
+			old = true
 		}
 	}
-	return true
+	return old
 }

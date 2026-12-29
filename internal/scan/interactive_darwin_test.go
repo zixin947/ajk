@@ -66,6 +66,16 @@ func TestPreservedCopyAge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	future := time.Now().Add(31 * 24 * time.Hour)
+	write(t, filepath.Join(d, ".DS_Store"), "finder")
+	if oldLocalProject(i, future) {
+		t.Fatal("directory or Finder data counted")
+	}
+	marker := filepath.Join(d, "package.json")
+	write(t, marker, "{}")
+	if err := os.Chtimes(marker, old, old); err != nil {
+		t.Fatal(err)
+	}
 	if oldLocalProject(i, time.Now()) || !oldLocalProject(i, time.Now().Add(31*24*time.Hour)) {
 		t.Fatal("preserved directory dates")
 	}

@@ -41,17 +41,21 @@ func NewProjectInspector(ctx context.Context, p Policy, projects []scan.Item) *I
 	// ps and lsof are independent snapshots. Overlap their cost and join
 	// before any candidate is considered, even if one query failed.
 	ready := make(chan map[string]bool, 1)
-	go func() { ready <- projectCommands(ctx, projects) }()
-	i := NewInspector(ctx, p)
+	dirs := make(chan map[int]string, 1)
+	go func() { ready <- projectCommands(ctx, projects, dirs) }()
+	cwd := map[int]string{}
+	i := newInspector(ctx, p, cwd)
+	dirs <- cwd
 	i.commands = <-ready
 	return i
 }
 
-func NewInspector(ctx context.Context, p Policy) *Inspector {
+func NewInspector(ctx context.Context, p Policy) *Inspector { return newInspector(ctx, p, nil) }
+func newInspector(ctx context.Context, p Policy, cwd map[int]string) *Inspector {
 	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
 	defer cancel()
 	owners := map[string][]int{}
-	paths, denied, err := snapshotPaths(ctx, owners)
+	paths, denied, err := snapshotPaths(ctx, owners, cwd)
 	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
 	if denied > 0 {
 		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
