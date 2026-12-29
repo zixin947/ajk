@@ -79,7 +79,9 @@ func projectCommands(ctx context.Context, items []scan.Item) map[string]bool {
 	}
 	c, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "pid=,command=").Output()
+	cmd := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "pid=,command=")
+	cmd.Dir = "/"
+	out, err := cmd.Output()
 	var commands strings.Builder
 	self := strconv.Itoa(os.Getpid())
 	for line := range strings.SplitSeq(string(out), "\n") {

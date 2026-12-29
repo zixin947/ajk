@@ -35,8 +35,15 @@ type Inspector struct {
 var occupancyTimeout = 5 * time.Second
 
 func NewProjectInspector(ctx context.Context, p Policy, projects []scan.Item) *Inspector {
+	if runtime.GOOS != "darwin" || len(projects) == 0 {
+		return NewInspector(ctx, p)
+	}
+	// ps and lsof are independent snapshots. Overlap their cost and join
+	// before any candidate is considered, even if one query failed.
+	ready := make(chan map[string]bool, 1)
+	go func() { ready <- projectCommands(ctx, projects) }()
 	i := NewInspector(ctx, p)
-	i.commands = projectCommands(ctx, projects)
+	i.commands = <-ready
 	return i
 }
 

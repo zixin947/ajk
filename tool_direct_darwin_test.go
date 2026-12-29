@@ -21,7 +21,7 @@ func checkToolDefaults(t *testing.T, home string, r scan.Result) {
 			t.Fatalf("unattended default: %s", i.Tool)
 		}
 	}
-	r.SelectInteractiveCaches()
+	r.InteractiveDefaults(nil)
 	for _, i := range r.Items {
 		if i.DefaultSelected != (i.Protected == "" && i.DeleteMode == scan.Permanent) {
 			t.Fatal(i)
