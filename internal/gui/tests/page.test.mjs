@@ -1094,7 +1094,7 @@ test("nobody is said to be unknown where nobody has looked", async () => {
 test("a project no agent worked in is shown, says so, and is left for the user to tick", async () => {
   const { page, done } = await visit({ items: sourced() });
   try {
-    const group = page.locator(".group", { hasText: "toolbox" }), why = "没有找到 Agent 的使用记录，所以没有替你勾选";
+    const group = page.locator(".group", { hasText: "toolbox" }), why = "没有 Agent 来过的记录，所以没有替你勾选";
     await group.locator(".group-head").getByText(why).waitFor();
     assert.equal(await page.getByRole("checkbox", { name: "选择 toolbox 的全部项" }).isChecked(), false);
     await group.locator(".group-head").click();

@@ -239,7 +239,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if p.Planned > 0 {
 		err = p.Execute(ctx, paths, policy, log, nil)
 	}
-	fmt.Fprintf(log, "预计释放 %s，成功 %d，失败 %d，跳过 %d\n", formatSize(p.Bytes), p.Success, p.Failed, p.Skipped)
+	fmt.Fprintf(log, "清理后约释放 %s，成功 %d，失败 %d，跳过 %d\n", formatSize(p.Bytes), p.Success, p.Failed, p.Skipped)
 	for _, w := range p.Warnings {
 		fmt.Fprintln(log, "警告", w)
 	}

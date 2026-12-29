@@ -1,4 +1,5 @@
 const zh = {
+  "his.amounts":"{before} · 清理后约腾出 {after}", "his.noDrop":"未量到净减少。文件可能仍被引用或已经重新生成。", "his.compare":"查看每项结果", "his.pendingEstimate":"未预估", "his.selectedEstimate":"预计 {before}",
   "store.model":"本地模型", "store.withModels":"Agent 数据和本地模型", "keep.model":"仅统计默认位置。共享文件只算一次。删除后可能要重新下载，AJK 不删。",
   "grow.locations": "查看位置", "grow.largest": "这类文件中目前最大的几份，按当前大小排列",
   "tool.manual": "每次先不勾", "tool.restore": "恢复默认勾选", "set.manualTools": "每次先不勾的工具", "set.manualHint": "仍可单独勾选。恢复后，只预选通过检查的缓存。",
@@ -184,6 +185,7 @@ const zh = {
 };
 
 const en = {
+  "his.amounts":"{before} · Freed about {after}", "his.noDrop":"No net decrease measured. Files may still be in use or already rebuilt.", "his.compare":"Review each item", "his.pendingEstimate":"No estimate", "his.selectedEstimate":"Estimate {before}",
   "store.model":"Local models", "store.withModels":"Agent data and local models", "keep.model":"Default locations only. Shared files count once. AJK keeps them to avoid another download.",
   "grow.locations": "Show locations", "grow.largest": "Largest files in this category now, sorted by current size",
   "tool.manual": "Start unchecked", "tool.restore": "Use defaults", "set.manualTools": "Tools left unchecked", "set.manualHint": "You can still select them. Only eligible caches are selected by default.",
@@ -407,9 +409,9 @@ const reasons = [
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
-  [/^正在编译或安装/, "Building or installing"],
-  [/^无法确认是否正在编译或安装/, "Could not check for a build or install"],
-  [/^可能是 CMake 构建目录，不能当作网页产物清理/, "May be a CMake folder, so it is kept out of web cleanup"],
+  [/^正在编译或安装/, "正在编译或安装", "Building or installing"],
+  [/^无法确认是否正在编译或安装/, "无法确认是否正在编译或安装", "Could not check for a build or install"],
+  [/^可能是 CMake 构建目录，不能当作网页产物清理/, "可能是 CMake 构建目录，不能当作网页产物清理", "May be a CMake folder, so it is kept out of web cleanup"],
   [/^恢复依据已变化或不可读[^]*/, "你确认之后，依赖清单或锁文件变了，或者读不出来了", "Its list of dependencies or lock file changed after you confirmed, or could not be read"],
   [/^操作未确认完成[^]*/, "清理中断了，不确定有没有删掉", "It was cut short, so AJK cannot tell whether it was deleted"],
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],

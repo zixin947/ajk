@@ -43,7 +43,7 @@ const elsewhere = new Set([
   // Progress, and errors that are answered with another reason or a code.
   "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
   // Said by the command line, and by the history when something is put back.
-  "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"", "分支记录无效", "回收站来源异常", "回收站文件不可用", "原路径异常", "原目录不存在或已改变", "无法还原，不覆盖已有文件: X", "文件已恢复，但回收站元数据未清除: X",
+  "预计 X，清理后 X", "（未量到净减少，可能仍被引用或已重新生成）", "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"", "分支记录无效", "回收站来源异常", "回收站文件不可用", "原路径异常", "原目录不存在或已改变", "无法还原，不覆盖已有文件: X", "文件已恢复，但回收站元数据未清除: X",
 ]);
 const main = [...["internal/scan", "internal/safety", "internal/clean", "internal/trash"].flatMap(sources), ..."api cache recheck".split(" ").map((f) => `internal/gui/${f}.go`)];
 // Warnings of a scan are not drawn. Of the page's own server only what it says
@@ -114,7 +114,7 @@ test("a reason says what is wrong, plainly", () => {
   assert.notEqual(reason("没有 Agent 使用记录了")[0], reason("项目正在使用")[0]);
   assert.deepEqual(reason("项目正在使用"), ["项目正在使用"]);
   // The list only says what was not found, and promises nothing for later.
-  assert.deepEqual([dictionaries.zh["list.noRecord"], dictionaries.en["list.noRecord"]], ["没有找到 Agent 的使用记录，所以没有替你勾选", "No record of an agent using it was found, so it is not ticked for you"]);
+  assert.deepEqual([dictionaries.zh["list.noRecord"], dictionaries.en["list.noRecord"]], ["没有 Agent 来过的记录，所以没有替你勾选", "No record of an agent here, so nothing is ticked for you"]);
 });
 
 test("what a clean-up left half done keeps its reason and what to do about it, inside a worktree too", () => {

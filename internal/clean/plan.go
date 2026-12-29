@@ -220,6 +220,11 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		r := safety.Result{Mode: c.DeleteMode, Error: "白名单已更新"}
 		event := history.Event{Tool: c.Tool, ProjectRoot: c.Project.Root, Kind: c.Kind, RestoreDir: c.RestoreDir, RestoreCommand: c.RestoreCommand, Type: "item", ID: c.ID, Path: c.Path, Result: &r}
+		if runtime.GOOS == "darwin" && c.Kind != "branch" {
+			planned := c.Size.Estimate()
+			event.PlannedBytes = &planned
+			event.Unestimated = c.Tool == "uv" || len(c.ExtraPaths) > 0
+		}
 		if c.Kind == "branch" {
 			event.Repo = c.Path
 			event.Branch = c.Branch
@@ -281,6 +286,16 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		p.warn(r.Warning)
 		status := "成功 " + formatSize(r.Bytes)
+		if event.PlannedBytes != nil {
+			estimate := formatSize(*event.PlannedBytes)
+			if event.Unestimated {
+				estimate = "未知"
+			}
+			status = fmt.Sprintf("预计 %s，清理后 %s", estimate, formatSize(r.Bytes))
+			if r.Bytes == 0 {
+				status += "（未量到净减少，可能仍被引用或已重新生成）"
+			}
+		}
 		if r.Skipped {
 			status = "跳过 " + r.Error
 		} else if r.Error != "" {
