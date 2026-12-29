@@ -257,6 +257,9 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 					break
 				}
 			}
+		} else if why := c.CheckScope(policy.Home, cfg.Protect); why != "" {
+			r.Skipped = true
+			r.Error = why
 		} else if !scan.Protected(cfg.Protect, c.Item) {
 			if !c.RecoveryMatches(c.Path) {
 				r.Skipped = true

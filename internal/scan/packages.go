@@ -36,6 +36,9 @@ func (i *Item) packageRoot() string {
 // Package files may have names that would be sensitive outside a verified
 // distribution. CheckPackages independently validates the whole boundary.
 func (i *Item) EntryReasonAt(path, name string) string {
+	if name == ".git" && i.managedClone(path) {
+		return ""
+	}
 	if root := i.packageRoot(); root != "" && path != root && strings.HasPrefix(path, root+string(filepath.Separator)) {
 		return ""
 	}

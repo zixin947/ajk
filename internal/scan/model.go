@@ -76,7 +76,8 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
-	InteractiveOnly        bool `json:"interactiveOnly,omitempty"`
+	ExtraPaths             []string `json:"extraPaths,omitempty"`
+	InteractiveOnly        bool     `json:"interactiveOnly,omitempty"`
 	interactiveIdle        bool
 	BlobState              string `json:"blobState,omitempty"`
 	blobProof, blobVersion string

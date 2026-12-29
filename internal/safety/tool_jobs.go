@@ -1,0 +1,95 @@
+package safety
+
+import (
+	"context"
+	"errors"
+	"github.com/zixin947/ajk/internal/scan"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+)
+
+var errToolBusy = errors.New("正在编译或安装")
+var errJobUnknown = errors.New("无法确认是否正在编译或安装")
+
+// Match the executable and subcommand, never arbitrary substrings in a
+// terminal, an editor or a script's arguments. Do not retain process lines.
+func building(tool, line string) bool {
+	a := strings.Fields(line)
+	if len(a) == 0 {
+		return false
+	}
+	base := func(s string) string { return strings.ToLower(filepath.Base(s)) }
+	exe := base(a[0])
+	a = a[1:]
+	if exe == "node" || strings.HasPrefix(exe, "python") {
+		if len(a) >= 2 && a[0] == "-m" {
+			a = a[1:]
+		}
+		if len(a) == 0 {
+			return false
+		}
+		exe = base(a[0])
+		a = a[1:]
+	}
+	exe = strings.TrimSuffix(strings.TrimSuffix(exe, ".js"), ".cjs")
+	exe = strings.TrimSuffix(exe, "-cli")
+	if exe == "corepack" && len(a) > 0 {
+		exe = base(a[0])
+		a = a[1:]
+	}
+	family, _, _ := strings.Cut(tool, "-")
+	if family == "npx" {
+		family = "npm"
+	}
+	if exe == "npx" {
+		return family == "npm"
+	}
+	if family == "go" && slices.Contains([]string{"compile", "link", "cgo"}, exe) && strings.Contains(line, "/pkg/tool/") {
+		return true
+	}
+	if family == "pip" && strings.HasPrefix(exe, "pip3") {
+		exe = "pip"
+	}
+	if family != exe {
+		return false
+	}
+	for len(a) > 0 && strings.HasPrefix(a[0], "-") {
+		if len(a) > 1 && slices.Contains([]string{"-C", "--dir", "--cwd", "--prefix", "--cache"}, a[0]) {
+			a = a[1:]
+		}
+		a = a[1:]
+	}
+	if len(a) == 0 {
+		return exe == "yarn" || exe == "pnpm"
+	}
+	switch family {
+	case "go":
+		return slices.Contains([]string{"build", "test", "install", "run", "get", "generate", "mod", "work", "vet", "list", "clean"}, a[0])
+	case "pip":
+		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
+	case "npm", "pnpm", "bun", "yarn":
+		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "exec", "dlx", "fetch", "pack", "prune", "build", "x", "cache", "store"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
+	}
+	return false
+}
+func toolJob(ctx context.Context, i scan.Item) error {
+	if runtime.GOOS != "darwin" || i.Kind != scan.ToolCache || i.DeleteMode != scan.OwnerCommand {
+		return nil
+	}
+	c, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	b, e := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "command=").Output()
+	if e != nil || len(b) == 0 {
+		return errJobUnknown
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if building(i.Tool, line) {
+			return errToolBusy
+		}
+	}
+	return nil
+}

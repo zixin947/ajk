@@ -172,7 +172,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 		if item.Kind == ToolCache && item.DirectCleanup() && (item.Protected != "" || item.Size.Status != "complete") {
 			item.DeleteMode = ReportOnly
 		}
-		if item.Kind == ToolCache && (item.Tool == "uv" || item.DeleteMode == ReportOnly) {
+		if item.Kind == ToolCache && (item.Tool == "uv" || len(item.ExtraPaths) > 0 || item.DeleteMode == ReportOnly) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)
 		}

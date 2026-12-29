@@ -464,6 +464,9 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 			if i.Kind != ToolCache || i.DirectCleanup() {
 				continue
 			}
+			if why := i.CheckScope(home, config.Protect); why != "" {
+				i.Protected = why
+			}
 			old := prior[i.Path]
 			age := time.Since(old.MeasuredAt)
 			if old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {

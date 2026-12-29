@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -62,6 +63,9 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		if tool == "npm" && (strings.Contains(i.Tool, "-t3") || strings.HasPrefix(args, "cache ")) {
 			argv = append(argv, "--cache", root)
 		}
+		if runtime.GOOS == "darwin" && tool == "pnpm" && args == "store prune" {
+			argv = append(argv, "--cache-dir="+scan.PnpmCache(home))
+		}
 		if tool == "uv" && args == "cache prune" {
 			argv = append(argv, "--offline", "--cache-dir", root)
 		}
@@ -82,14 +86,30 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return 0, errNpxBusy
 	}
 	before := i.Size.Estimate()
-	if tool == "uv" {
+	if tool == "uv" || len(i.ExtraPaths) > 0 {
 		before, e = scan.CacheRemaining(i.Path)
 		if e != nil {
 			return 0, e
 		}
-		if uvBusy(ctx) {
+		if tool == "uv" && uvBusy(ctx) {
 			return 0, errUVBusy
 		}
+	}
+	if tool == "pnpm" && runtime.GOOS == "darwin" {
+		paths, e := appdir.Resolve()
+		if e != nil {
+			return 0, e
+		}
+		cfg, e := paths.ReadConfig()
+		if e != nil {
+			return 0, e
+		}
+		if why := i.CheckScope(home, cfg.Protect); why != "" {
+			return 0, errors.New(why)
+		}
+	}
+	if e := toolJob(ctx, i); e != nil {
+		return 0, e
 	}
 	if err := verify(i); err != nil {
 		return 0, err

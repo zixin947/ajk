@@ -40,7 +40,10 @@ func cleanDetails(item scan.Item) string {
 		age = formatAge(time.Since(item.LastActivity))
 	}
 	size := formatSize(item.Size.Estimate())
-	if item.Tool == "uv" || item.Tool == "brew" {
+	if len(item.ExtraPaths) > 0 {
+		agent += fmt.Sprintf(" 另含元数据和过期执行缓存 %q，释放量待清理后确认", item.ExtraPaths)
+	}
+	if len(item.ExtraPaths) > 0 || item.Tool == "uv" || item.Tool == "brew" {
 		size = "总占用 " + formatSize(item.Size.Bytes)
 	}
 	return fmt.Sprintf("%s %s %s 最近活动 %s %q", item.Kind, agent, size, age, item.Path)

@@ -198,6 +198,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "大小未知或不完整"
 	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
+		if err := toolJob(ctx, item); err != nil {
+			return err.Error()
+		}
 		if !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}

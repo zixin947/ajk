@@ -32,6 +32,9 @@ func (s *scanner) tools() {
 			continue
 		}
 		i := Item{Kind: ToolCache, Tool: tool, Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Project: Project{Name: "开发工具缓存", Root: home}, Rebuildable: true, DeleteMode: OwnerCommand}
+		if runtime.GOOS == "darwin" && strings.HasPrefix(tool, "pnpm-") {
+			i.ExtraPaths = []string{PnpmCache(home)}
+		}
 		if tool == "go-mod" {
 			i.Notice = "Go 模块缓存清理后需重新下载，离线构建可能失败"
 		}

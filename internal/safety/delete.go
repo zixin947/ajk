@@ -48,7 +48,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
 		if reason := ins.Inspect(ctx, item); reason != "" {
-			result.Skipped = strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
+			result.Skipped = reason == errToolBusy.Error() || reason == errJobUnknown.Error() || strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
 			return fail(errors.New(reason))
 		}
 		if err := inspectTree(ctx, item); err != nil {
@@ -58,7 +58,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			return fail(e)
 		}
 		n, err := owner(ctx, p.Home, item)
-		result.Skipped = errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
+		result.Skipped = errors.Is(err, errToolBusy) || errors.Is(err, errJobUnknown) || errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
 		if err != nil {
 			return fail(err)
 		}
