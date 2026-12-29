@@ -63,6 +63,6 @@ test("the result link shares the text baseline", async () => {
         text.selectNodeContents(node);
         return text.getBoundingClientRect().top;
       }));
-    assert.ok(Math.abs(tops[0] - tops[1]) < 1.5, tops);
+    assert.ok(Math.abs(tops[0] - tops[1]) < 1.5, `text tops: ${tops.join(", ")}`);
   } finally { await done(); }
 });
