@@ -14,7 +14,7 @@
 | [Go](https://pkg.go.dev/cmd/go) | go env GOCACHE 或 GOMODCACHE | go clean -cache 或 -modcache |
 | [pip](https://pip.pypa.io/en/stable/cli/pip_cache/) | pip cache dir | pip cache purge |
 
-工具决定实际清理范围。pnpm 只裁剪无引用内容，也可能清理元数据。Bun 全局存储变化可能需重装依赖。Go 模块需重新下载。按目录前后大小估算释放量。验证用 go test ./internal/safety -run TestCacheSelection 和 ajk clean --dry-run。
+工具决定实际清理范围。pnpm 只裁剪无引用内容，也可能清理元数据。Bun 直接链接到缓存的项目可能需重装依赖。Go 模块需重新下载。按目录前后大小估算释放量。验证用 go test ./internal/safety -run TestCacheSelection 和 ajk clean --dry-run。
 
 T3 专用 npm 缓存按 [Agent 目录依据](agents.md) 验证位置。通过单独的参数指定 `--cache`，先核实 npm 报告的位置再清理，不递归删除整个 T3 缓存父目录。
 
@@ -62,7 +62,11 @@ Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQu
 
 ## macOS 交互确认
 
-普通 Node 服务和 gopls 不代表安装。识别构建、安装和缓存写入子命令，在检查时保护并在运行命令前复检。pnpm 只移除无引用包，还会处理元数据和过期执行缓存。预览列出 store 和锁定的缓存根，有受保护的子路径就跳过整项。pnpm、uv 不累计到预计释放，Bun 可能要手动重装，只手选。
+普通 Node 服务和 gopls 不代表安装。识别构建、安装和缓存写入子命令，只影响临时占用的项目仍保留在首页候选中。确认时重新检查，仍在忙就从本次计划扣除并列明原因。执行前再查，新启动的任务仍能阻止清理。状态读不出、白名单或其他保护仍会直接阻止勾选。pnpm 只移除无引用包，还会处理元数据和过期执行缓存。预览列出 store 和锁定的缓存根，有受保护的子路径就跳过整项。pnpm、uv 不累计到预计释放，跳过时也不把全部占用当成少腾的空间。
+
+[Bun 默认在 macOS 上克隆包](https://bun.com/docs/pm/global-cache)，清掉缓存不影响已安装的克隆，离线重装可能失败。[全局链接存储](https://bun.com/docs/pm/global-store)和显式软链接安装不同。AJK 在发现的项目中只读 node_modules 的链接目标，包括 .bun 内的目录链接和单文件链接。指向缓存的项需要手选，项目内部的本地链接以及空的 links 目录不会阻止预选。确认时在正常扫描范围重新发现项目，执行前再检查这次发现的目录。扫描范围外的项目、经过外部链接多次转向的路径无法保证覆盖。已知有这类项目时可设为每次先不勾。
+
+[Homebrew 现行手册](https://docs.brew.sh/Manpage#cleanup-options-formulacask-) 对已安装软件的下载建议使用 `--prune=all`，没有直接移除缓存根的指示。本版继续只显示占用。
 
 只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。有额外文件或核对失败仍保护。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。Homebrew 的下载可能仍被引用、占锁或尚未完成，不直接删除。
 

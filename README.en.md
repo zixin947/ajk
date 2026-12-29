@@ -121,7 +121,7 @@ ajk web                  # the same interface in your browser
 | Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
-| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches except Bun. The estimate excludes uv and pnpm | With each tool's own command |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches. Choose Bun manually if a project links into its cache. The estimate excludes uv and pnpm | With each tool's own command |
 | Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Yes, when eligible. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
 | Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
 | Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
@@ -135,7 +135,7 @@ The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity,
 
 Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Unknown times and active projects stay unchecked.
 
-On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. AJK skips caches used by a build or installation. Clearing a cache may require a new download or build, which can fail offline.
+On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. The initial estimate includes busy caches. At confirmation, AJK lists any caches still in use and deducts their estimated savings. Clearing a cache may require a new download or build, which can fail offline.
 
 Search sessions by project name or path. **Show locations** under growth lists the three largest files in that category at scan time. History shows each estimate, how much space the cleanup appears to have freed and why an item was skipped.
 
