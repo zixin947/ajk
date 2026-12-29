@@ -15,21 +15,21 @@ func TestPersonalKinds(t *testing.T) {
 		kind  Kind
 		files string
 	}{
-		{"node_modules", Dependency, ".bin/deploy.sh .bin/upload extra/report.bin @loose/nested/unknown.txt .cache/snap.heic .pnpm/meeting.m4a .vite/tmp/custom.py pkg/images/clip.webm pkg/key.kdbx pkg/profile/user.rb pkg/contract.pages pkg/src/me.sqlite-shm"},
+		{"node_modules", Dependency, ".bin/deploy.sh .bin/upload extra/report.bin @loose/nested/unknown.txt .cache/snap.heic .pnpm/meeting.m4a .vite/tmp/custom.pdf pkg/images/clip.webm pkg/key.kdbx pkg/profile/user.rb pkg/contract.pages pkg/src/me.sqlite-shm"},
 		{".venv", Dependency, "lib/memo.docx lib/voice.wav lib/session.m4v lib/python3.14/site-packages/team.webp lib/code.swift lib64/users.ppk share/notes.pdf"},
-		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/photos.jpg debug/.fingerprint/saved.mov debug/incremental/code.py release/work/finish.sh debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/tasks/run.rs debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
-		{".next", Build, "server/test.sqlite server/helper.sh cache/images/manual/sample.webp static/media/family.jpg standalone/.env static/data/session.json"},
+		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/photos.jpg debug/.fingerprint/saved.mov debug/incremental/code.pdf release/work/finish.sh debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/tasks/run.rs debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
+		{".next", Build, "server/test.sqlite server/helper.zip cache/images/manual/sample.webp static/media/family.jpg standalone/.env static/data/session.json"},
 		{"test-results", TestOutput, "film/clip.webm output/plan.ods nested/pic.tiff tail/meeting.aac"},
 		{"playwright-report", TestOutput, "data/mine.mp4 data/" + strings.Repeat("a", 39) + ".webm data/extra/" + strings.Repeat("a", 40) + ".webm"},
-		{"coverage", TestOutput, "extras/report.rb assets/voice.mp3"},
-		{".target.ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA", Build, "nested/run.sh nested/hold.sqlite3"},
+		{"coverage", TestOutput, "extras/report.csv assets/voice.mp3"},
+		{".target.ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA", Build, "nested/run.csv nested/hold.sqlite3"},
 	} {
 		for _, rel := range strings.Fields(tc.files) {
 			t.Run(tc.root+"/"+rel, func(t *testing.T) {
 				h := sandbox(t)
 				root := filepath.Join(h, tc.root)
 				if tc.root == "node_modules" {
-					write(t, filepath.Join(root, "pkg/package.json"), `{"name":"pkg","version":"1"}`)
+					installedPackage(t, filepath.Join(root, "pkg"), `{"name":"pkg","version":"1"}`)
 				}
 				write(t, filepath.Join(h, "Cargo.toml"), "[package]")
 				write(t, filepath.Join(root, rel), "personal")
@@ -188,7 +188,7 @@ func TestPackageOwnershipEdges(t *testing.T) {
 	}{
 		{"@sveltejs/kit/node_modules/.bin/build", true}, {"$app/types/env.d.ts", true}, {"$app/personal.txt", false},
 		{"@sveltejs/kit/src/sessions/index.ts", true}, {"@sveltejs/kit/Libraries/LogBox/icon.png", true},
-		{"@sveltejs/kit/other/image.png", false},
+		{"@sveltejs/kit/other/image.png", true},
 	} {
 		t.Run(tc.rel, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "node_modules")
@@ -259,13 +259,26 @@ func TestPackageClocks(t *testing.T) {
 		}
 	}
 }
+
+// Use a real age difference. Package aliases and the files field alone
+// cannot establish when a source file was added.
+func installedPackage(t *testing.T, dir, manifest string) {
+	t.Helper()
+	path := filepath.Join(dir, "package.json")
+	write(t, path, manifest)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUnclaimedScripts(t *testing.T) {
 	for _, rel := range []string{"pkg/save.py", "pkg/private.sh", "pkg/photo.jpg", "pkg/images/tour.webp", "pkg/doc.pdf", "pkg/scripts/notes.rb", "pkg/unpublished.ts", "bad/store.bin", "bad/nested/data.txt", "empty/readme.txt"} {
 		t.Run(rel, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "node_modules")
-			write(t, filepath.Join(root, "pkg/package.json"), `{"name":"pkg","version":"1","files":["lib/","index.js"]}`)
+			installedPackage(t, filepath.Join(root, "pkg"), `{"name":"pkg","version":"1","files":["lib/","index.js"]}`)
 			if strings.HasPrefix(rel, "bad/") {
-				write(t, filepath.Join(root, "bad/package.json"), `{"name":"unrelated","version":"1"}`)
+				installedPackage(t, filepath.Join(root, "bad"), `{"name":"unrelated","version":"1"}`)
 			}
 			if strings.HasPrefix(rel, "empty/") {
 				write(t, filepath.Join(root, "empty/package.json"), `{"name":" ","version":" "}`)

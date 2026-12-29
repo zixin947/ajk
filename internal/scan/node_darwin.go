@@ -25,8 +25,8 @@ type nodeFiles struct {
 type nodePackage struct {
 	Name, Version string
 	Files         json.RawMessage
-	listed        []string
-	simple        bool
+	born          syscall.Timespec
+	matchingName  bool
 }
 
 func (n *nodeFiles) manifest(dir string) *nodePackage {
@@ -49,19 +49,15 @@ func (n *nodeFiles) readManifest(dir string) *nodePackage {
 			n, err := io.ReadFull(f, b)
 			f.Close()
 			if err != io.ErrUnexpectedEOF || int64(n) != st.Size() || json.Unmarshal(b[:n], p) != nil {
-				p = &nodePackage{}
+				return &nodePackage{}
 			}
 		}
 	}
-	if len(p.Files) > 0 && json.Unmarshal(p.Files, &p.listed) == nil {
-		p.simple = true
-		for _, pattern := range p.listed {
-			if strings.ContainsAny(pattern, "*?[{!") {
-				p.simple = false
-				break
-			}
-		}
+	if strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Version) == "" {
+		return &nodePackage{}
 	}
+	p.born = st.Sys().(*syscall.Stat_t).Birthtimespec
+	p.matchingName = dir == p.Name || strings.HasSuffix(dir, "/node_modules/"+p.Name)
 	return p
 }
 
@@ -75,8 +71,14 @@ func (n *nodeFiles) owner(rel string) (*nodePackage, string) {
 		if !ok {
 			return nil, ""
 		}
-		if first == ".pnpm" || first == ".store" || first == ".bun" {
+		if first == ".pnpm" || first == ".store" || first == ".bun" || first == ".deno" {
 			slot, tail, ok := strings.Cut(rest, "/")
+			if file, yarn := strings.CutPrefix(tail, "package/"); yarn && first == ".store" {
+				pkg := n.manifest(prefix + first + "/" + slot + "/package")
+				if pkg.Name != "" {
+					return pkg, file
+				}
+			}
 			if !ok || !strings.HasPrefix(tail, "node_modules/") {
 				return nil, ""
 			}
@@ -96,7 +98,7 @@ func (n *nodeFiles) owner(rel string) (*nodePackage, string) {
 			rest = tail
 		}
 		pkg := n.manifest(prefix + first)
-		if strings.TrimSpace(pkg.Version) == "" || pkg.Name != first {
+		if pkg.Name == "" {
 			return nil, ""
 		}
 		if tail, nested := strings.CutPrefix(rest, "node_modules/"); nested {
@@ -153,26 +155,21 @@ func nearPackageTimes(f, m *syscall.Stat_t) bool {
 	return close(f.Birthtimespec, m.Birthtimespec) && close(f.Mtimespec, m.Mtimespec)
 }
 
-// The npm files field can name entire trees as well as individual files.
-// Only use simple affirmative paths, never infer inclusion from a glob.
-func (p *nodePackage) lists(file string) bool {
-	match := false
-	for _, item := range p.listed {
-		raw, neg := strings.CutPrefix(item, "!")
-		raw = strings.Trim(strings.TrimPrefix(raw, "./"), "/")
-		if raw == "" {
-			continue
-		}
-		if file == raw || strings.HasPrefix(file, raw+"/") {
-			if neg {
-				return false
-			}
-			match = true
-		}
+// Concurrent extractions take minutes in large projects. A later edit can
+// be a patch, so only creation (not mtime or ctime) is evidence of addition.
+func (p *nodePackage) addedLater(d os.DirEntry) bool {
+	info, err := d.Info()
+	if err != nil || p.born.Sec <= 0 {
+		return false
 	}
-	return match
+	born := info.Sys().(*syscall.Stat_t).Birthtimespec
+	return born.Sec > 0 && time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec)) > 3*time.Minute
 }
+
 func (p *nodePackage) shipsEnv(path string) bool {
+	if !p.matchingName {
+		return false
+	}
 	if len(p.Files) != 0 {
 		var files []string
 		if json.Unmarshal(p.Files, &files) != nil {
@@ -220,10 +217,32 @@ func (n *nodeFiles) launcher(path string) bool {
 	}
 	target := filepath.Join(filepath.Dir(path), "..", match[1])
 	if !contains(n.root, target) {
-		return false
+		// pnpm can link a sibling workspace or a hoisted .pnpm store.
+		// Match the target recorded by cmd-shim without following a path
+		// supplied by a script outside the directory being checked.
+		return strings.HasPrefix(match[1], "../") && strings.HasSuffix(strings.TrimSpace(s), "# cmd-shim-target=../"+match[1])
 	}
 	pkg, file := n.owner(strings.TrimPrefix(target, n.root+"/"))
 	return pkg != nil && file != "" && marker(filepath.Dir(target), filepath.Base(target))
+}
+
+// The most frequent bundle entries cannot be databases, archives or media.
+// They still need an owner and a creation-time check.
+func nodeFileReason(name string) string {
+	switch filepath.Ext(name) {
+	case ".js", ".mjs", ".cjs", ".ts", ".tsx", ".map", ".css":
+		if !strings.HasPrefix(name, ".env.") && !strings.HasPrefix(name, "id_") && !strings.HasPrefix(name, "credentials") {
+			return ""
+		}
+	}
+	if reason := check.Entry(name, true); reason != "" {
+		return reason
+	}
+	reason := personalKind(name)
+	if reason == databaseFile {
+		return "依赖目录含数据库或旁文件"
+	}
+	return reason
 }
 
 func (*nodeFiles) Finish(context.Context) string { return "" }
@@ -267,7 +286,7 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		if pkg, _ := n.owner("@sveltejs/kit/package.json"); pkg != nil && pkg.Name == "@sveltejs/kit" {
 			return ""
 		}
-	case ".cache/webpack-dev-server/server.pem", ".cache/nx/d/daemon.log", ".cache/nx-workspace-data/d/daemon.log", ".pnpm/lock.yaml":
+	case ".cache/webpack-dev-server/server.pem", ".pnpm/lock.yaml":
 		return ""
 	}
 	if strings.HasPrefix(rel, ".bin/") || strings.Contains(rel, "/node_modules/.bin/") {
@@ -276,57 +295,28 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		}
 		return unownedLauncher
 	}
-	// JS modules account for most entries. They need a package boundary
-	// but cannot be mistaken for media, a state file or a database.
-	if javascript(name) && dir[0] != '.' && !strings.HasPrefix(name, "credentials") && !strings.HasPrefix(name, ".env.") && !strings.HasPrefix(name, "id_") {
-		if pkg, _ := n.owner(rel); pkg != nil {
+	reason := nodeFileReason(name)
+	switch dir {
+	case ".cache":
+		return transientReason(reason, name)
+	case ".vite", ".vite-temp", ".tmp", ".vitest-cache", ".prisma":
+		return reason
+	case ".astro":
+		if reason == media && astroAsset.MatchString(rel) {
 			return ""
 		}
-		return unownedFolder
-	}
-	reason := check.Entry(name, true)
-	if reason == "" {
-		reason = personalKind(name)
-	}
-	if reason == databaseFile {
-		reason = "依赖目录含数据库或旁文件"
-	}
-	switch dir {
-	case ".cache", ".vite", ".vite-temp", ".tmp", ".pnpm", ".bun", ".store":
-		if !strings.Contains(rel, "/node_modules/") {
-			if javascript(name) && (dir == ".vite" || dir == ".vite-temp" || dir == ".cache") {
-				return ""
-			}
+		return reason
+	case ".pnpm", ".bun", ".store", ".deno":
+		if !strings.Contains(rel, "/node_modules/") && !strings.Contains(rel, "/package/") {
 			return reason
 		}
 	}
 	pkg, file := n.owner(rel)
 	if pkg == nil {
-		if reason != "" && reason != sourceCode {
+		if reason != "" {
 			return reason
 		}
 		return unownedFolder
-	}
-	if reason == "" {
-		return ""
-	}
-	if pkg.Name == "playwright-core" && strings.HasPrefix(file, ".local-browsers/") {
-		if installedBrowser(strings.TrimSuffix(path, file), file) {
-			return ""
-		}
-		return reason
-	}
-	// A simple publication list provides stronger negative evidence than
-	// matching timestamps, especially after a whole-tree date restoration.
-	if (reason == sourceCode || reason == media) && pkg.simple && !pkg.lists(file) && !javascript(name) && !strings.HasSuffix(name, ".d.ts") {
-		return reason
-	}
-	// SDKs contain source trees named sessions, logs and default.
-	if reason == sourceCode && (javascript(name) || strings.HasSuffix(name, ".ts") || strings.HasSuffix(name, ".tsx") || strings.HasSuffix(name, ".mts") || strings.HasSuffix(name, ".cts")) {
-		return ""
-	}
-	if file == "" || personalLocation(file) {
-		return reason
 	}
 	if name == ".env" {
 		if file == ".env" && pkg.shipsEnv(path) {
@@ -334,11 +324,36 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		}
 		return reason
 	}
-	if strings.HasPrefix(name, "credentials") {
-		switch filepath.Ext(name) {
-		case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map":
+	if pkg.Name == "playwright-core" && strings.HasPrefix(file, ".local-browsers/") {
+		if installedBrowser(strings.TrimSuffix(path, file), file) {
 			return ""
 		}
+		if reason != "" {
+			return reason
+		}
+		return "无法核实依赖包中的浏览器文件"
+	}
+	if pkg.addedLater(d) {
+		// Native postinstall scripts unpack sources as well as binaries.
+		if reason == "" && strings.HasPrefix(file, "build/") && marker(strings.TrimSuffix(path, file), "binding.gyp") {
+			return ""
+		}
+		if reason != "" {
+			return reason
+		}
+		return "依赖包中有安装后新增的文件"
+	}
+	if reason == "" || reason == media || reason == dataFile {
+		return ""
+	}
+	if strings.HasPrefix(name, "credentials") {
+		switch filepath.Ext(name) {
+		case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map", ".h", ".hpp", ".cc", ".c", ".cpp", ".go", ".py":
+			return ""
+		}
+		return reason
+	}
+	if personalLocation(file) {
 		return reason
 	}
 	if state := userState(name); state != "" {
@@ -355,22 +370,9 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		}
 		return state
 	}
-	if file == ".env.example" || file == ".env.sample" || exampleFile(file) {
+	template := strings.HasSuffix(name, ".env") && strings.Contains("/"+file, "/templates/")
+	if file == ".env.example" || file == ".env.sample" || exampleFile(file) || strings.HasSuffix(name, ".keychain") || template {
 		return ""
-	}
-	if reason == sourceCode {
-		if pkg.lists(file) || packagedTogether(path, strings.TrimSuffix(path, file)+"package.json") {
-			return ""
-		}
-		return reason
-	}
-	if reason == media {
-		switch filepath.Ext(name) {
-		case ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".bmp", ".pdf":
-			if pkg.lists(file) || packagedTogether(path, strings.TrimSuffix(path, file)+"package.json") {
-				return ""
-			}
-		}
 	}
 	return reason
 }

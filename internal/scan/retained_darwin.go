@@ -95,7 +95,7 @@ func (r *retainedFiles) check(ctx context.Context) string {
 	}
 	device := root.Sys().(*syscall.Stat_t).Dev
 	left := 100000
-	budget := int64(1 << 30)
+	budget := int64(2 << 30) // one GiB per side, including short comparisons
 	_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, e error) error {
 		left--
 		if ctx.Err() != nil || left < 0 || len(r.suspects) == 0 || budget <= 0 {
@@ -132,9 +132,8 @@ func (r *retainedFiles) check(ctx context.Context) string {
 			return nil
 		}
 		for _, c := range bySize[st.Size()] {
-			if _, pending := r.suspects[c.path]; pending && st.Size() <= budget {
-				budget -= st.Size()
-				if equalFiles(ctx, path, st, c.path, c.info) {
+			if _, pending := r.suspects[c.path]; pending && st.Size() <= budget/2 {
+				if equalFiles(ctx, path, st, c.path, c.info, &budget) {
 					delete(r.suspects, c.path)
 				}
 			}
@@ -160,7 +159,7 @@ func openRegular(path string, st os.FileInfo) *os.File {
 	return f
 }
 
-func equalFiles(ctx context.Context, x string, a os.FileInfo, y string, b os.FileInfo) bool {
+func equalFiles(ctx context.Context, x string, a os.FileInfo, y string, b os.FileInfo, budget *int64) bool {
 	if a.Size() != b.Size() {
 		return false
 	}
@@ -180,10 +179,14 @@ func equalFiles(ctx context.Context, x string, a os.FileInfo, y string, b os.Fil
 		if ctx.Err() != nil {
 			return false
 		}
-		if _, err := io.ReadFull(f, u[:n]); err != nil {
+		read, err := io.ReadFull(f, u[:n])
+		*budget -= int64(read)
+		if err != nil {
 			return false
 		}
-		if _, err := io.ReadFull(g, v[:n]); err != nil || !bytes.Equal(u[:n], v[:n]) {
+		read, err = io.ReadFull(g, v[:n])
+		*budget -= int64(read)
+		if err != nil || !bytes.Equal(u[:n], v[:n]) {
 			return false
 		}
 		left -= n

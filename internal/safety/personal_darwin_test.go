@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
@@ -18,8 +19,9 @@ func TestLatePersonalFiles(t *testing.T) {
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
 		{"node_modules", "settings.json", "设置"},
 		{"coverage", "sub/merge.py", "源码"},
+		{"coverage", "sub/export.csv", "数据表"},
 		{"target", "debug/local.sqlite3", "数据库"},
-		{"target", "debug/scripts/finish.sh", "源码"},
+		{"target", "debug/scripts/finish.sh", "位置"},
 		{".next", "server/film.webm", "影音"},
 		{"node_modules", ".bin/backup.sh", "脚本"},
 		{"node_modules", "extra/loose.txt", "包清单"},
@@ -28,6 +30,9 @@ func TestLatePersonalFiles(t *testing.T) {
 		{".nox", "unit/bin/mine.py", "清单"},
 		{".mypy_cache", "3.12/local.db", "数据库"},
 		{".venv", "bin/mine.py", "清单"},
+		{".venv", "share/draft.md", "清单"},
+		{"node_modules", "pkg/docs/draft.md", "安装后新增"},
+		{"dist", "data/app.db-20261201", "数据库"},
 		{".venv", "lib/python3.14/site-packages/demo-1.dist-info/direct_url.json", "源码"},
 		{"node_modules", "pkg/dist/json/tokens.json", "登录"},
 		{".pytest_cache", "files/private.sqlite-wal", "数据库"},
@@ -66,13 +71,23 @@ func TestLatePersonalFiles(t *testing.T) {
 					put(filepath.Join(target, tc.file), `{"x":{"prop":"--space"},"y":{"prop":"--color"}}`)
 					changed = `{"access_token":"sample"}`
 				}
+				if tc.file == "pkg/docs/draft.md" {
+					manifest := filepath.Join(target, "pkg/package.json")
+					put(manifest, `{"name":"alias","version":"1.0"}`)
+					when := time.Now().Add(-time.Hour)
+					must(t, os.Chtimes(manifest, when, when))
+				}
 				switch tc.name {
 				case "target":
 					put(filepath.Join(project, "Cargo.toml"), "[package]")
-				case "coverage":
+				case "coverage", "dist":
 					must(t, exec.Command("git", "init", "-q", project).Run())
-					put(filepath.Join(project, ".gitignore"), "coverage/\n")
-					put(filepath.Join(target, "lcov.info"), "test")
+					put(filepath.Join(project, ".gitignore"), tc.name+"/\n")
+					if tc.name == "coverage" {
+						put(filepath.Join(target, "lcov.info"), "test")
+					} else {
+						put(filepath.Join(target, "index.js"), "test")
+					}
 				case ".tox":
 					put(filepath.Join(project, "tox.ini"), "[tox]")
 					put(filepath.Join(target, "py312/pyvenv.cfg"), "virtualenv = 20")

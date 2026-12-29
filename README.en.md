@@ -139,11 +139,13 @@ Dependencies and build output left by other agents are found as well, only witho
 Dependencies, build output, test output, old agent versions and caches, Cargo caches and Xcode build data are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
-- **Never deleted:** Git-tracked files, nested repositories, and build or dependency folders with detected keys, environment files or databases. AJK also keeps Electron packaging icons and signing files, system folders, synced folders and projects you marked to keep.
+- **AJK keeps** Git-tracked files, nested repositories, Electron packaging icons and signing files, system folders, synced folders and projects you marked to keep.
 - **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
-On macOS, AJK checks dependencies, builds and test outputs at every depth. It keeps the whole folder when it finds unaccounted databases, sign-in data, keys, recordings, photos, documents or scripts, unless an identical copy will remain in the project. Replaced tool files, archive contents and ordinary scripts in Playwright’s default output folder can still go unnoticed. Other systems check only the top level for sensitive dependency files and build databases. Review the list and keep important files outside output folders.
+On macOS, AJK checks install records, creation times and tool layouts to help spot databases, sign-in data, keys, recordings, photos, office documents, tables and archives in dependencies, builds and test outputs. A suspicious file can block the entire folder. Back up what you need, move it out of the folder and scan again.
+
+Files added soon after installation, copies with matching timestamps, replacements and handwritten scripts may go unnoticed. Ordinary notes, reports, JSON, CSV and archives in `test-results` or `node_modules/.cache` may be deleted with the folder. Other systems check only the top level for sensitive dependency files and build databases. Review the list and keep important files outside output folders. [See the rules and exceptions](docs/subsystems/safety.md#macos-夹带文件保护).
 
 ## Questions
 

@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 const unknownInstall = "无法核实虚拟环境安装清单"
@@ -86,23 +84,25 @@ func (v *environmentFiles) Entry(path string, d os.DirEntry, inherited string) s
 	if !d.Type().IsRegular() {
 		return ""
 	}
-	state := personalKind(name)
+	if finderFile(d) || !marked && strings.HasSuffix(name, ".pyc") {
+		return ""
+	}
 	switch rel {
+	case "pyvenv.cfg", ".gitignore", ".lock", "CACHEDIR.TAG", ".Python":
+		return ""
 	case "bin/activate":
 		return activationReason(path)
-	case "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py", "bin/.DS_Store", "bin/.localized":
+	case "bin/activate.csh", "bin/activate.fish", "bin/Activate.ps1", "bin/activate.nu", "bin/activate.ps1", "bin/activate.bat", "bin/deactivate.bat", "bin/activate_this.py":
 		return ""
 	}
 	if interpreter.MatchString(rel) {
 		return ""
 	}
-	candidate := marked || state != "" || strings.HasPrefix(rel, "bin/") || check.Entry(name, true) != "" || strings.HasSuffix(name, ".pth")
+	// RECORD is a positive inventory. Include every remaining regular file,
+	// even a suffixless file or a format unknown to the scanner.
 	st, e := d.Info()
 	if e != nil {
 		return unknownInstall
-	}
-	if !candidate && (st.Mode().Perm()&0111 == 0 || !strings.HasPrefix(rel, "lib/") && !strings.HasPrefix(rel, "lib64/")) {
-		return ""
 	}
 	v.mu.Lock()
 	if v.candidates == nil {
@@ -151,7 +151,7 @@ func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
 	if len(v.candidates) != 0 {
 		creator := environmentCreator(v.root)
 		for rel := range v.candidates {
-			if v.linkedPaths(rel) || v.browser(rel) {
+			if v.linkedPaths(rel) || v.browser(rel) || v.kernelFile(rel) {
 				continue
 			}
 			if creator != "" && virtualenvBootstrap.MatchString(rel) {
@@ -166,7 +166,7 @@ func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
 			}
 			reason := userState(name)
 			if reason == "" {
-				reason = "虚拟环境含清单外的脚本、密钥或数据库"
+				reason = "虚拟环境含安装清单外的文件"
 			}
 			if personalKind(name) == media {
 				reason = media
@@ -177,6 +177,20 @@ func (v *environmentFiles) Finish(ctx context.Context) (reason string) {
 		}
 	}
 	return ""
+}
+
+// ipykernel install writes a named kernel spec and copies its own icons.
+func (v *environmentFiles) kernelFile(rel string) bool {
+	tail, ok := strings.CutPrefix(rel, "share/jupyter/kernels/")
+	kernel, file, sub := strings.Cut(tail, "/")
+	if !ok || !sub {
+		return false
+	}
+	switch file {
+	case "kernel.json", "logo-32x32.png", "logo-64x64.png", "logo-svg.svg":
+		return containsText(filepath.Join(v.root, "share/jupyter/kernels", kernel), "kernel.json", `"ipykernel_launcher"`)
+	}
+	return false
 }
 
 // Only allow unrecorded bootstrap files in the precise locations used by
