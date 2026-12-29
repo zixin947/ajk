@@ -437,3 +437,22 @@ for (const name of ["normal", "partial"]) test(`the places read well in both lan
     if (lang === "en") for (const text of await area.locator(".item .path, .say, .why").all()) assert.equal(await text.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, "all of it is there");
   });
 });
+
+test("a session-only search survives switching from a matching agent to projects", async () => {
+  const data = sample("normal");
+  data.state.result.usage.projectSearch = true;
+  data.state.result.items = [];
+  const projects = data.calls.find((c) => c.path === "/api/usage/projects" && c.body.window === "all" && c.status === 200);
+  projects.body.search = "codex";
+  projects.response.rows = [{ ...projects.response.rows[0], name: "codex-demo", root: "/code/codex-demo" }];
+  const { page, server, done } = await visit({ usage: data });
+  try {
+    await page.locator("#search").fill("codex");
+    await still(page);
+    await unfold(page, head(page));
+    await press(page, page.locator('[data-keep="choose project"]'));
+    await page.locator('[data-row="records in /code/codex-demo"]').waitFor();
+    assert.equal(asks(server).at(-1).body.search, "codex");
+    assert.equal(await box(page).locator("input").count(), 0);
+  } finally { await done(); }
+});

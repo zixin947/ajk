@@ -62,7 +62,7 @@ function trail(at) {
 // rest is how the page folds lines, writes sizes, opens folders and leads to a row.
 export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) {
   const all = usage(), agents = query ? agentsFor(query) : all.agents, panes = new Set();
-  const filtering = Boolean(query && all.projectSearch && (ui.view === "project" || !agents.length));
+  const filtering = Boolean(query && all.projectSearch);
   let lost = document.activeElement?.closest('.card[data-row="records"]') ? trail(document.activeElement) : []; // the card is made anew, and the keyboard may be on the old one
   onUsage((list) => { for (const p of [...panes]) if (p.list === list && p.box.isConnected) p.draw(); });
   const num = (of) => h("span", { class: "num" }, said(of));
@@ -199,7 +199,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
 
   function fillCard(box) {
     const sum = h("p", { role: "status" }), apart = h("p", { class: "say" }), told = h("div", { class: "item still told" }, h("div", { class: "what" }, sum, apart));
-    const source = () => [`projects ${ui.window}${filtering ? " " + query : ""}`, "projects", { window: ui.window, ...(filtering && {search:query}) }];
+    const source = () => [`projects ${ui.window}${filtering ? " " + query : ""}`, "projects", { window: ui.window, ...(filtering && { search: query }) }];
     const head = (d, text) => {
       const { bytes, status, files: n, undatedFiles } = d?.summary || {}, how = status === "complete" ? "takes" : bytes > 0 ? "least" : "blank";
       // The days are counted back from the scan, which can be a while ago. So it
@@ -231,7 +231,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
       panes.clear();
       show(to);
     }, t("usage.how")));
-    if (filtering) { choose.replaceChildren(); box.replaceChildren(choose); return show("project"); }
+    if (filtering && !agents.length) { choose.replaceChildren(); box.replaceChildren(choose); return show("project"); }
     if (query && !all.projectSearch) return add(box, agents.map(agentRow));
     box.replaceChildren(choose);
     show(ui.view);
@@ -242,7 +242,7 @@ export function usageCard({ ui, query, folded, quietCard, said, reveal, seek }) 
     h("div", { class: "group-head" }, h("span", { class: "team none", "aria-hidden": "true" }, icon("eye", 18)), h("span", { class: "what" }, h("span", { class: "name" }, t("store.title")), sub(t("usage.none")))))));
   const total = query && !filtering ? { bytes: agents.reduce((n, a) => n + a.bytes, 0), status: measured(agents) } : all;
   let inside, folding = 0;
-  return quietCard("records", "eye", [t(agents.some(a=>a.kinds.some(k=>k.kind==="model")) ? "store.withModels" : "store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
+  return quietCard("records", "eye", [t(agents.some((a) => a.kinds.some((k) => k.kind === "model")) ? "store.withModels" : "store.title"), h("em", {}, t("usage.view"))], sub(t(total.status === "complete" ? "usage.sub" : "usage.subLeast")), (box) => { inside = box; fillCard(box); }, null, {
     side: filtering ? null : num(total),
     // Thousands of rows may have been opened. They are let go once it is shut, and read anew the next time.
     onfold: (now) => {
