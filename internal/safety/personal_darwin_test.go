@@ -18,7 +18,7 @@ func TestLatePersonalFiles(t *testing.T) {
 		{"node_modules", "profile/Default/Login Data", "浏览器"},
 		{"node_modules", "auth.json", "登录"},
 		{"coverage", "sub/merge.py", "源码"},
-		{"coverage", "sub/export.csv", "数据表"},
+		{"coverage", "sub/Screenshot 2026-12-01.png", "影音"},
 		{"target", "debug/local.sqlite3", "数据库"},
 		{"target", "debug/scripts/record.wav", "影音"},
 		{".next", "server/film.webm", "影音"},

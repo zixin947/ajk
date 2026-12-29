@@ -59,11 +59,12 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 		reason = a.files.Entry(path, d, reason)
 	} else {
 		name := strings.ToLower(d.Name())
-		rel := strings.TrimPrefix(strings.TrimPrefix(path, a.copies.root), "/")
-		if reason == "" {
-			reason = personalKind(name)
+		if a.name == "__pycache__" && strings.HasSuffix(name, ".pyc") {
+			reason = dependencyKind(name)
+		} else if reason == "" {
+			reason = outputKind(name)
 		}
-		if reason != "" && a.buildOutput(rel, name, reason) {
+		if reason == databaseFile && a.buildDatabase(strings.TrimPrefix(path, a.copies.root+"/")) {
 			return ""
 		}
 	}
@@ -114,7 +115,7 @@ func looseFile(name string) string {
 // that could hold credentials, data or personal media.
 func dependencyKind(name string) string {
 	switch filepath.Ext(name) {
-	case ".js", ".mjs", ".jsx", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map", ".css", ".h", ".hpp", ".cc", ".c", ".cpp", ".go", ".py":
+	case ".js", ".mjs", ".jsx", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map", ".css", ".h", ".hpp", ".cc", ".c", ".cpp", ".go", ".py", ".pyc":
 		if !strings.HasPrefix(name, ".env.") && !strings.HasPrefix(name, "id_") {
 			return ""
 		}
@@ -158,64 +159,41 @@ func personalKind(name string) string {
 	return ""
 }
 
-var (
-	imageCache = regexp.MustCompile(`^cache/images/[a-zA-Z0-9_-]{43}/[0-9]+\.[0-9]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.(avif|webp|jpg|jpeg|png|gif)$`)
-	viteAsset  = regexp.MustCompile(`[-.]([A-Za-z0-9_-]{8})\.(png|webp|avif|gif|jpe?g|mp4|webm|mp3|wav|pdf)$`)
-	imageHash  = regexp.MustCompile(`(^|[.-])[0-9a-f]{16,32}\.(png|webp|avif|gif|jpe?g|bmp|tiff?)$`)
-	astroAsset = regexp.MustCompile(`^(_astro|\.astro/assets)/[^/]+\.[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]+\.(png|webp|avif|gif|jpe?g)$`)
-)
-
-func hashedAsset(rel string) bool {
-	base := filepath.Base(rel)
-	m := viteAsset.FindStringSubmatch(base)
-	if m == nil || strings.HasPrefix(strings.ToUpper(base), "IMG-") {
-		return false
-	}
-	hash := m[1]
-	return strings.ContainsAny(hash, "0123456789") || strings.ToUpper(hash) != hash && strings.ToLower(hash) != hash
-}
-
-func (a *artifactFiles) buildOutput(rel, name, reason string) bool {
-	if reason == media && imageHash.MatchString(name) {
+func ordinaryImage(name string) bool {
+	switch filepath.Ext(name) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".bmp", ".avif":
 		return true
-	}
-	if (a.name == "target" && strings.HasPrefix(rel, "site/jacoco/")) || (a.name == "build" && strings.HasPrefix(rel, "reports/jacoco/")) {
-		return name == "jacoco.csv" || strings.Contains(rel, "/jacoco-resources/") && strings.HasSuffix(name, ".gif")
-	}
-	switch a.name {
-	case ".build":
-		return check.DatabaseName(rel) == "build.db"
-	case "target":
-		return strings.HasPrefix(rel, "doc/static.files/favicon-") && strings.HasSuffix(name, ".png") || javadocIcon(rel, "site/apidocs/")
-	case "cache":
-		return filepath.Base(filepath.Dir(a.copies.root)) == ".angular" && check.DatabaseName(name) == "angular-compiler.db"
-	case ".parcel-cache":
-		return rel == "data.mdb" || rel == "lock.mdb"
-	case ".next":
-		return reason == media && (imageCache.MatchString(rel) || strings.HasPrefix(rel, "static/media/") && hashedAsset(rel))
-	case "build":
-		if javadocIcon(rel, "docs/javadoc/") {
-			return true
-		}
-		if strings.HasPrefix(rel, "generated/res/") || strings.HasPrefix(rel, "intermediates/") {
-			switch filepath.Ext(name) {
-			case ".png", ".webp", ".jpg":
-				return true
-			}
-		}
-		fallthrough
-	case "dist", "out", "storybook-static", ".nuxt", ".output", ".svelte-kit":
-		assets := strings.HasPrefix(rel, "assets/") || strings.Contains(rel, "/_app/") ||
-			strings.Contains(rel, "/_nuxt/") || strings.HasPrefix(rel, "_next/static/media/")
-		return reason == media && (astroAsset.MatchString(rel) || assets && hashedAsset(rel))
 	}
 	return false
 }
 
-func javadocIcon(rel, prefix string) bool {
-	switch rel {
-	case prefix + "resource-files/glass.png", prefix + "resource-files/x.png", prefix + "resources/glass.png", prefix + "resources/x.png":
-		return true
+// Camera counters and dated system screenshots are more specific than a
+// word like "screenshot" in an automated test's output.
+var photoName = regexp.MustCompile(`^((_?dsc[fn]?|img|pxl)[ _-]?[0-9]{4,}|(截屏|屏幕截图|屏幕快照|screen ?shot)[ _-]?20[0-9]{2,})[ ._年-]`)
+
+// Builds and reports routinely emit images and CSVs. Dependencies keep
+// their separate package checks, including for these formats.
+func outputKind(name string) string {
+	if ordinaryImage(name) {
+		if photoName.MatchString(name) {
+			return media
+		}
+		return ""
+	}
+	if strings.HasSuffix(name, ".csv") {
+		return ""
+	}
+	return personalKind(name)
+}
+
+func (a *artifactFiles) buildDatabase(rel string) bool {
+	switch a.name {
+	case ".build":
+		return check.DatabaseName(rel) == "build.db"
+	case "cache":
+		return filepath.Base(filepath.Dir(a.copies.root)) == ".angular" && check.DatabaseName(strings.ToLower(filepath.Base(rel))) == "angular-compiler.db"
+	case ".parcel-cache":
+		return rel == "data.mdb" || rel == "lock.mdb"
 	}
 	return false
 }

@@ -143,13 +143,14 @@ func TestTrackedCopyOnlySurvivesStandaloneCleanup(t *testing.T) {
 	}
 	put(filepath.Join(repo, ".gitignore"), "dist/\n")
 	put(filepath.Join(repo, "package.json"), "{}")
-	put(filepath.Join(repo, "public/logo.png"), "original")
+	put(filepath.Join(repo, "public/guide.pdf"), "original")
+	put(filepath.Join(repo, "public/logo.png"), "logo")
 	git("init", "-b", "main")
 	git("add", "-A")
 	git("commit", "-m", "icons")
 	git("worktree", "add", "--detach", tree)
 	dist := filepath.Join(tree, "dist")
-	put(filepath.Join(dist, "icon.png"), "original")
+	put(filepath.Join(dist, "logo.png"), "logo")
 	read := func() (scan.Item, scan.Item, Policy) {
 		t.Helper()
 		r := scan.RunWithDiscovery(h, appdir.Config{}, []string{repo, tree}, false)
@@ -167,6 +168,11 @@ func TestTrackedCopyOnlySurvivesStandaloneCleanup(t *testing.T) {
 		}
 		return child, parent, Policy{Home: h, Roots: r.Roots}
 	}
+	child, parent, _ := read()
+	if child.Protected != "" || parent.Protected != "" {
+		t.Fatal("ordinary logo blocked cleanup", child.Protected, parent.Protected)
+	}
+	put(filepath.Join(dist, "guide.pdf"), "original")
 	child, parent, policy := read()
 	if child.Protected != "" || !strings.Contains(parent.Protected, "影音") {
 		t.Fatal(child.Protected, parent.Protected)
@@ -174,19 +180,19 @@ func TestTrackedCopyOnlySurvivesStandaloneCleanup(t *testing.T) {
 	if reason := scan.CheckWorktree(t.Context(), h, &parent); !strings.Contains(reason, "影音") {
 		t.Fatalf("preflight: %q", reason)
 	}
-	git("-C", tree, "rm", "--cached", "public/logo.png")
+	git("-C", tree, "rm", "--cached", "public/guide.pdf")
 	if got := policy.Delete(t.Context(), child); !strings.Contains(got.Error, "影音") {
 		t.Fatalf("accepted an untracked original after scanning: %+v", got)
 	}
-	git("-C", tree, "add", "public/logo.png")
+	git("-C", tree, "add", "public/guide.pdf")
 	if got := policy.Delete(t.Context(), child); got.Error != "" {
 		t.Fatal(got)
 	}
-	if data, err := os.ReadFile(filepath.Join(tree, "public/logo.png")); err != nil || string(data) != "original" {
+	if data, err := os.ReadFile(filepath.Join(tree, "public/guide.pdf")); err != nil || string(data) != "original" {
 		t.Fatal("lost tracked original")
 	}
-	put(filepath.Join(dist, "icon.png"), "unique")
-	put(filepath.Join(tree, "public/untracked.png"), "unique")
+	put(filepath.Join(dist, "guide.pdf"), "unique")
+	put(filepath.Join(tree, "public/untracked.pdf"), "unique")
 	child, _, _ = read()
 	if child.Protected == "" {
 		t.Error("untracked worktree file counted as a retained copy")

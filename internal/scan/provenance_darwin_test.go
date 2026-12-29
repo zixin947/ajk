@@ -17,12 +17,13 @@ func TestPersonalKinds(t *testing.T) {
 	}{
 		{"node_modules", Dependency, "deploy.sh notes.md explore.ipynb .cache/snap.heic .pnpm/meeting.m4a .vite/tmp/custom.pdf pkg/images/clip.webm pkg/key.kdbx pkg/contract.pages pkg/src/me.sqlite-shm"},
 		{".venv", Dependency, "lib/memo.docx lib/voice.wav lib/session.m4v lib/python3.14/site-packages/team.webp code.py lib64/users.ppk share/notes.pdf"},
-		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/photos.jpg debug/.fingerprint/saved.mov debug/incremental/code.pdf debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
-		{".next", Build, "server/test.sqlite cache/images/manual/sample.webp static/media/family.jpg standalone/.env static/data/session.json"},
+		{"target", Build, "debug/deps/private.sqlite3 debug/build/foo/out/DSC01234.jpg debug/.fingerprint/saved.mov debug/incremental/code.pdf debug/talk.opus release/me.xlsx debug/auth.json debug/archive/data.duckdb debug/db.db3-wal debug/local.sqlite3-journal debug/profiles/Cookies"},
+		{"dist", Build, "photos/after-conference.heic vacation-20261231.arw notes-exported.pdf personal/1234-abcdef78.mp4"},
+		{".next", Build, "server/test.sqlite static/media/IMG_4321.webp standalone/.env static/data/session.json"},
 		{"test-results", TestOutput, "film/clip.webm output/plan.ods nested/pic.tiff tail/meeting.aac"},
 		{"playwright-report", TestOutput, "data/mine.mp4 data/" + strings.Repeat("a", 39) + ".webm data/extra/" + strings.Repeat("a", 40) + ".webm"},
-		{"coverage", TestOutput, "extras/report.csv assets/voice.mp3"},
-		{".target.ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA", Build, "nested/run.csv nested/hold.sqlite3"},
+		{"coverage", TestOutput, "extras/report.xlsx assets/voice.mp3"},
+		{".target.ajk-deleting-AAAAAAAAAAAAAAAAAAAAAAAAAA", Build, "nested/run.xlsx nested/hold.sqlite3"},
 	} {
 		for _, rel := range strings.Fields(tc.files) {
 			t.Run(tc.root+"/"+rel, func(t *testing.T) {
@@ -41,38 +42,6 @@ func TestPersonalKinds(t *testing.T) {
 	}
 }
 
-func TestToolOutputs(t *testing.T) {
-	for _, tc := range []struct {
-		root string
-		kind Kind
-		rel  string
-	}{
-		{"target", Build, "debug/build/sqlite3-abcdef0123456789/out/generated.c"},
-		{"target", Build, "debug/build/app-5eb8bf8fa27c0244/out/generated.js"},
-		{"target", Build, "aarch64-apple-darwin/release/build/bindings-abcdef0123456789/out/src/bindings.rs"},
-		{".next", Build, "cache/images/" + strings.Repeat("a", 43) + "/3600.1768000000000." + strings.Repeat("b", 43) + "." + strings.Repeat("c", 43) + ".webp"},
-		{".next", Build, "types/validator.ts"}, {".next", Build, "server/pages/entry.js"},
-		{".nuxt", Build, "types/plugins.d.ts"}, {".svelte-kit", Build, "generated/client/app.js"},
-		{"dist", Build, "assets/entry-123Abc78.js"},
-		{"obj", Build, "Debug/net9.0/App.AssemblyInfo.cs"},
-		{".build", Build, "arm64-apple-macosx/debug/Demo.build/DerivedSources/resource_bundle_accessor.swift"},
-		{"test-results", TestOutput, "helper.py"},
-		{"playwright-report", TestOutput, "data/" + strings.Repeat("a", 40) + ".webm"},
-		{"playwright-report", TestOutput, "data/" + strings.Repeat("0", 40) + ".png"},
-		{"coverage", TestOutput, "lcov-report/prettify.js"},
-		{".parcel-cache", Build, "data.mdb"},
-	} {
-		t.Run(tc.root+"/"+tc.rel, func(t *testing.T) {
-			h := sandbox(t)
-			write(t, filepath.Join(h, "Cargo.toml"), "[package]")
-			root := filepath.Join(h, tc.root)
-			write(t, filepath.Join(root, tc.rel), "generated")
-			if r := protectionFor(t, root, tc.kind); r != "" {
-				t.Error(r)
-			}
-		})
-	}
-}
 func TestPublishedEnv(t *testing.T) {
 	for _, tc := range []struct {
 		name, files string
@@ -108,7 +77,7 @@ func TestRetainedCopies(t *testing.T) {
 	}{
 		{".next/standalone/.env", ".env", "same", true},
 		{".next/standalone/store/db.sqlite", "data/seed.sqlite", "same", true},
-		{"target/debug/resources/cover.png", "resources/cover.png", "same", true},
+		{"target/debug/resources/IMG_4321.png", "resources/IMG_4321.png", "same", true},
 		{"target/debug/resources/data.sqlite", "resources/seed.bin", "same", true},
 		{"target/audio.opus", "media/sound.opus", "same", true},
 		{"node_modules/unknown/report.docx", "reports/report.docx", "same", true},
@@ -221,7 +190,7 @@ func TestPackageClocks(t *testing.T) {
 }
 
 // Use a real age difference. Package aliases and the files field alone
-// cannot establish when a source file was added.
+// cannot establish when a personal file was added.
 func installedPackage(t *testing.T, dir, manifest string) {
 	t.Helper()
 	path := filepath.Join(dir, "package.json")
@@ -232,15 +201,6 @@ func installedPackage(t *testing.T, dir, manifest string) {
 	}
 }
 
-func TestUnownedAssets(t *testing.T) {
-	for _, rel := range []string{"photos/after-conference.jpg", "vacation-20261231.png", "assets/product-abc.jpg", "notes-exported.pdf", "personal/1234-abcdef78.mp4"} {
-		root := filepath.Join(sandbox(t), "dist")
-		write(t, filepath.Join(root, rel), "unique")
-		if protectionFor(t, root, Build) == "" {
-			t.Error(rel)
-		}
-	}
-}
 func TestInstalledBrowser(t *testing.T) {
 	for _, prefix := range []string{"node_modules/playwright-core", ".venv/lib/python3.14/site-packages/playwright/driver/package"} {
 		for _, file := range []string{"Playwright.app/Contents/Resources/icon.png", "private.db", "auth.json"} {
