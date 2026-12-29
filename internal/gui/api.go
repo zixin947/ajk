@@ -519,6 +519,9 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			r.Items[n].DefaultSelected = false
 		}
 		reason := reasons[n]
+		if runtime.GOOS == "darwin" && reason == "" && i.Kind == scan.Dependency && clean.SafeDefault(i) {
+			_, reason = i.RecoveryEvidence()
+		}
 		if reason == "" && i.DefaultSelected && i.AgentCleanup() {
 			if err := i.CheckPackages(ctx); err != nil {
 				reason = err.Error()
@@ -890,7 +893,7 @@ func safeEstimate(r scan.Result) int64 {
 	}
 	var n int64
 	for _, i := range r.Items {
-		if i.DefaultSelected && !i.NoRecord && !i.InteractiveOnly && i.Protected == "" && (i.Kind.BuildLike() || i.Kind == scan.Dependency) {
+		if clean.SafeDefault(i) {
 			n += i.Size.Estimate()
 		}
 	}

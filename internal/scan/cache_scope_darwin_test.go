@@ -17,6 +17,10 @@ func TestPnpmScope(t *testing.T) {
 	if i.CheckScope(h, appdir.Protection{}) != "" || i.CheckScope(h, appdir.Protection{Paths: []string{filepath.Join(root, "v12/metadata/test")}}) == "" {
 		t.Fatal("secondary path")
 	}
+	i.Path = filepath.Join(h, "Library/pnpm/store/v11")
+	if !Protected(appdir.Protection{Paths: []string{filepath.Join(root, "v12/metadata")}}, i) || Protected(appdir.Protection{Paths: []string{filepath.Join(h, "other")}}, i) {
+		t.Fatal("protection updated after scan")
+	}
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	if i.CheckScope(h, appdir.Protection{}) == "" {
 		t.Fatal("changed root")

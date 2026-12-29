@@ -12,6 +12,7 @@ func TestReminderEstimateSeparatesInteractive(t *testing.T) {
 	for _, kind := range []scan.Kind{scan.Dependency, scan.Build, scan.Worktree, scan.AgentCache, scan.ToolCache, scan.TestOutput} {
 		r.Items = append(r.Items, scan.Item{Kind: kind, Size: scan.Size{Bytes: 100, Status: "complete"}, DefaultSelected: true, NoRecord: kind == scan.Build})
 	}
+	r.Items = append(r.Items, scan.Item{Kind: scan.Dependency, Restore: "none", DefaultSelected: true, Size: scan.Size{Bytes: 300}}, scan.Item{Kind: scan.Build, InteractiveOnly: true, DefaultSelected: true, Size: scan.Size{Bytes: 400}})
 	if safeEstimate(r) != 200 {
 		t.Fatal(safeEstimate(r))
 	}

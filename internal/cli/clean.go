@@ -219,9 +219,10 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		}
 		fresh := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
 		fresh.InteractiveDefaults(cfg.Preferences.ManualTools)
+		ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: fresh.Roots})
 		active := map[string]bool{}
 		for _, i := range fresh.Items {
-			active[i.ID] = i.DefaultSelected && i.Protected == ""
+			active[i.ID] = i.DefaultSelected && i.Protected == "" && !ins.ProjectBusy(i)
 		}
 		for j, c := range p.Items {
 			if needs(c) && !active[c.ID] {

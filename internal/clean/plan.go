@@ -71,6 +71,18 @@ func (p *Plan) Total() {
 	p.Skipped = len(p.Protected) + len(p.Items) - p.Planned
 }
 
+// SafeDefault is shared by unattended plans and the low-disk estimate.
+// Call only after the same occupancy, protection and recovery checks.
+func SafeDefault(item scan.Item) bool {
+	if !item.DefaultSelected || item.Protected != "" || item.Kind == scan.Worktree {
+		return false
+	}
+	if runtime.GOOS != "darwin" {
+		return true
+	}
+	return !item.NoRecord && !item.InteractiveOnly && (item.Kind.BuildLike() || item.Kind == scan.Dependency && item.Restore != "none")
+}
+
 func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, result scan.Result, ids map[string]bool, safe bool) error {
 	p.Warnings = append([]string{}, result.Warnings...)
 	policy := safety.Policy{Home: home, Roots: result.Roots}
@@ -119,7 +131,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 			p.Protected = append(p.Protected, item)
 			continue
 		}
-		if safe && (runtime.GOOS == "darwin" && (item.Kind == scan.ToolCache || item.AgentCleanup() || item.NoRecord || item.InteractiveOnly) || item.Kind == scan.Worktree || !item.DefaultSelected) {
+		if safe && !SafeDefault(item) {
 			continue
 		}
 		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
