@@ -46,7 +46,7 @@ func building(tool, line string) bool {
 		family = "npm"
 	}
 	if exe == "npx" {
-		return family == "npm"
+		return tool == "npx" || strings.HasPrefix(tool, "npx-")
 	}
 	if family == "go" && slices.Contains([]string{"compile", "link", "cgo"}, exe) && strings.Contains(line, "/pkg/tool/") {
 		return true
@@ -72,7 +72,7 @@ func building(tool, line string) bool {
 	case "pip":
 		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
 	case "npm", "pnpm", "bun", "yarn":
-		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "exec", "dlx", "fetch", "pack", "prune", "build", "x", "cache", "store"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
+		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "dlx", "fetch", "pack", "prune", "build", "x", "cache", "store"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
 	}
 	return false
 }
