@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bufio"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -41,4 +43,39 @@ esac
 		t.Fatal(out)
 	}
 	f.exists(file, false)
+}
+
+func TestBusyInteractiveCache(t *testing.T) {
+	f := setupClean(t)
+	h := filepath.Dir(f.root)
+	dir := filepath.Join(h, "Library/Caches/pip")
+	mustClean(t, os.MkdirAll(dir, 0700))
+	file := filepath.Join(dir, "fixture")
+	mustClean(t, os.WriteFile(file, []byte("data"), 0600))
+	mustClean(t, os.WriteFile(filepath.Join(h, "pip"), []byte("#!/bin/sh\ntouch ran\nexit 1\n"), 0700))
+	t.Setenv("PATH", h+":"+os.Getenv("PATH"))
+	mustClean(t, os.WriteFile(filepath.Join(h, "install"), []byte("echo ready; read -r stop\n"), 0600))
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "install")
+	cmd.Args[0] = "pip"
+	cmd.Dir = h
+	in, err := cmd.StdinPipe()
+	mustClean(t, err)
+	out, err := cmd.StdoutPipe()
+	mustClean(t, err)
+	mustClean(t, cmd.Start())
+	defer func() { in.Close(); cmd.Wait() }()
+	if !bufio.NewScanner(out).Scan() {
+		t.Fatal("fixture not running")
+	}
+	var text strings.Builder
+	if code := runClean(nil, strings.NewReader("\nyes\n"), true, &text, &text); code != 0 {
+		t.Fatal(code, text.String())
+	}
+	for _, want := range []string{"[x] tool-cache pip", "这次跳过（少腾 4.0 B）", "计划清理 0 项"} {
+		if !strings.Contains(text.String(), want) {
+			t.Fatal(want, text.String())
+		}
+	}
+	f.exists(file, true)
+	f.exists(filepath.Join(h, "ran"), false)
 }

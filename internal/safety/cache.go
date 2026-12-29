@@ -93,7 +93,7 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		}
 		if tool == "uv" {
 			if err := uvJob(ctx); err != nil {
-				return 0, err
+				return 0, errUVBusy
 			}
 		}
 	}

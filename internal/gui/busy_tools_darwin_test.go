@@ -67,3 +67,42 @@ func TestToolBusyBetweenPickerAndPlan(t *testing.T) {
 		t.Fatal(free.plan, free.result.Items)
 	}
 }
+
+func TestBunLinkAppearsBeforeConfirmation(t *testing.T) {
+	home, err := filepath.EvalSymlinks(testenv.Home(t))
+	mustV(t, err)
+	p, err := appdir.Resolve()
+	mustV(t, err)
+	cfg, err := p.ReadConfig()
+	mustV(t, err)
+	cache := appdir.ToolCaches(home)["bun"]
+	mustV(t, os.MkdirAll(cache, 0700))
+	mustV(t, os.WriteFile(filepath.Join(cache, "demo"), []byte("data"), 0600))
+	mustV(t, os.WriteFile(filepath.Join(home, "bun"), []byte("#!/bin/sh\nexit 1\n"), 0700))
+	t.Setenv("PATH", home+":"+os.Getenv("PATH"))
+	project := filepath.Join(home, "code/demo")
+	mustV(t, os.MkdirAll(project, 0700))
+	mustV(t, os.WriteFile(filepath.Join(project, "package.json"), []byte("{}"), 0600))
+	r := scan.Run(home, cfg, nil)
+	r.SelectInteractiveCaches()
+	if len(r.Items) != 1 || !r.Items[0].DefaultSelected {
+		t.Fatal(r.Items)
+	}
+	check := func(r scan.Result) *reviewed {
+		v, code := review(t.Context(), p, cfg, home, r, request{IDs: []string{r.Items[0].ID}}, false, time.Now(), func(int, int) {})
+		if code != "" {
+			t.Fatal(code)
+		}
+		return v
+	}
+	mustV(t, os.Symlink(cache, filepath.Join(project, "node_modules")))
+	v := check(r)
+	if len(v.changed) != 1 || v.plan.Planned != 0 || !v.result.Items[0].BunLinked || v.result.Items[0].DefaultSelected {
+		t.Fatal(v.plan, v.changed, v.result.Items)
+	}
+	// After seeing the warning the user can still choose the linked cache explicitly.
+	v = check(v.result)
+	if v.plan.Planned != 1 || !v.plan.Items[0].BunLinked {
+		t.Fatal(v.plan)
+	}
+}
