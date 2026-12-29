@@ -2,6 +2,7 @@ package safety
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -52,7 +53,7 @@ func (f brewFixture) row() scan.Item {
 	if len(r.Items) != 1 || r.Items[0].Tool != "brew" || r.Items[0].DefaultSelected || r.ReclaimableBytes != 0 {
 		f.t.Fatal(r.Items)
 	}
-	r.SelectInteractiveCaches()
+	r.InteractiveDefaults(nil)
 	return r.Items[0]
 }
 func (f brewFixture) exists(p string, want bool) {
@@ -207,11 +208,11 @@ func TestBrewActivity(t *testing.T) {
 				writer := exec.CommandContext(t.Context(), "/bin/sh", "-c", `exec 3>>"$1"; echo ready; read -r end`, "fixture", part)
 				waitForBrew(t, writer)
 			} else {
-				f.file("install", "echo ready; read -r end\n")
-				cmd := exec.CommandContext(t.Context(), "/bin/sh", "install")
-				cmd.Dir = f.root
-				cmd.Args[0] = "brew"
-				waitForBrew(t, cmd)
+				// A fake process called brew install would also block real ps
+				// checks in the CLI test running in another package.
+				old := toolProcesses
+				t.Cleanup(func() { toolProcesses = old })
+				toolProcesses = func(context.Context) ([]byte, error) { return []byte("brew install example\n"), nil }
 			}
 			ins := NewInspector(t.Context(), Policy{Home: f.home})
 			if why := ins.Inspect(t.Context(), i); !BusyTool(i, why) {

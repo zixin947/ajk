@@ -99,14 +99,9 @@ func NpxSupported(ctx context.Context, home, bin string) bool {
 	defer cancel()
 	cmd := quiet.Run(exec.CommandContext(ctx, bin, "cache", "--help"))
 	cmd.Dir = home
-	cmd.Env = append(os.Environ(), "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false")
-	out, err := cmd.Output()
+	out, err := quiet.NpmOutput(cmd)
 	return err == nil && strings.Contains(string(out), "npm cache npx rm")
 }
-
-// SelectInteractiveCaches is only for fresh scans presented for confirmation.
-// Keep scan defaults unchanged for scripts, reminders and unattended cleanup.
-func (r *Result) SelectInteractiveCaches() { r.InteractiveDefaults(nil) }
 
 // InteractiveDefaults is intentionally separate from scan defaults and auto.
 func (r *Result) InteractiveDefaults(manual []string) {
@@ -122,7 +117,7 @@ func (r *Result) InteractiveDefaults(manual []string) {
 				days = 30
 			}
 			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
-			idle = e == nil && !at.IsZero() && !at.After(cutoff) && !i.LastActivity.After(cutoff)
+			idle = e == nil && at.Unix() > 0 && i.LastActivity.Unix() > 0 && !at.After(cutoff) && !i.LastActivity.After(cutoff)
 		}
 		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
 		if (idle || agent || i.interactiveCache(runtime.GOOS) && !slices.Contains(manual, i.Tool)) && !i.DefaultSelected {

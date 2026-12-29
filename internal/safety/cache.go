@@ -64,15 +64,21 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 			argv = append(argv, "--cache", root)
 		}
 		if runtime.GOOS == "darwin" && tool == "pnpm" && args == "store prune" {
-			argv = append(argv, "--cache-dir="+scan.PnpmCache(home))
+			argv = append(argv, "--config.cache-dir="+scan.PnpmCache(home))
 		}
 		if tool == "uv" && args == "cache prune" {
 			argv = append(argv, "--offline", "--cache-dir", root)
 		}
 		cmd := quiet.Run(exec.CommandContext(c, bin, argv...))
 		cmd.Dir = home
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
-		b, e := cmd.Output()
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
+		var b []byte
+		var e error
+		if tool == "npm" {
+			b, e = quiet.NpmOutput(cmd)
+		} else {
+			b, e = cmd.Output()
+		}
 		return strings.TrimSpace(string(b)), e
 	}
 	target, e := run(args[tool], 10*time.Second)
@@ -127,7 +133,10 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return 0, err
 	}
 	if _, err := run(clean[tool], 30*time.Minute); err != nil {
-		return 0, err
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, errors.New("工具未能清理缓存，请检查版本或占用后重试")
 	}
 	left, err := scan.CacheRemaining(i.Path)
 	if err != nil {
@@ -143,7 +152,7 @@ func cacheProcessBusy(ctx context.Context, path string) bool {
 	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "command=").Output()
 	// macOS also exposes /private/tmp and /private/var without /private.
 	commands := string(out)
-	return err != nil || len(out) == 0 || strings.Contains(commands, strings.TrimPrefix(path, "/private")+"/")
+	return err != nil || len(out) == 0 || mentionsMacPath(strings.ToLower(strings.ReplaceAll(commands, "\n", " ")), strings.ToLower(path))
 }
 
 var errNpxBusy = errors.New("npx 副本正在使用或占用状态未知")

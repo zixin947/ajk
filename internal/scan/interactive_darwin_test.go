@@ -17,7 +17,7 @@ func TestInteractiveIdleAndCaches(t *testing.T) {
 		r.Items[2].LastActivity = time.Now()
 		r.Items[3].Protected = "busy"
 		r.Items[4].Restore = "none"
-		r.SelectInteractiveCaches()
+		r.InteractiveDefaults(nil)
 		for j, v := range r.Items {
 			if v.DefaultSelected != (days >= 30 && j == 0) {
 				t.Errorf("day %d row %d", days, j)
@@ -29,7 +29,7 @@ func TestInteractiveIdleAndCaches(t *testing.T) {
 		r := Result{Items: []Item{i, i, i}}
 		r.Items[1].StorageKind = "blob"
 		r.Items[2].Protected = "busy"
-		r.SelectInteractiveCaches()
+		r.InteractiveDefaults(nil)
 		for j, v := range r.Items {
 			if v.DefaultSelected != (j == 0 && i.AgentCleanup()) {
 				t.Fatal(kind, j)
@@ -51,5 +51,22 @@ func TestHybridNotWebOutput(t *testing.T) {
 	i := Item{Kind: Build, Path: d}
 	if _, why := i.Ownership(context.Background()); why == "" {
 		t.Fatal("accepted native output")
+	}
+}
+
+func TestPreservedCopyAge(t *testing.T) {
+	d := t.TempDir()
+	i := Item{ActivityRoot: d, Path: filepath.Join(d, "node_modules")}
+	if err := os.Mkdir(i.Path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-60 * 24 * time.Hour)
+	for _, path := range []string{d, i.Path} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if oldLocalProject(i, time.Now()) || !oldLocalProject(i, time.Now().Add(31*24*time.Hour)) {
+		t.Fatal("preserved directory dates")
 	}
 }

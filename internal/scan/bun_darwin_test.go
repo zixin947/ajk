@@ -42,7 +42,7 @@ func TestBunReferenceSelection(t *testing.T) {
 	get := func(sel *Selection) Item {
 		t.Helper()
 		r := RunContext(t.Context(), home, appdir.Config{}, nil, sel)
-		r.SelectInteractiveCaches()
+		r.InteractiveDefaults(nil)
 		for _, i := range r.Items {
 			if i.Tool == "bun" {
 				return i

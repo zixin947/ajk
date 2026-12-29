@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -188,6 +189,54 @@ func TestMissingNpmReadOnly(t *testing.T) {
 	for _, key := range []string{"npm", "npx"} {
 		if i := items[key]; i.DeleteMode != scan.ReportOnly || i.Protected == "" || i.DefaultSelected {
 			t.Fatal(key, i)
+		}
+	}
+}
+
+func TestPrivateNpmLogs(t *testing.T) {
+	h, items := toolFixture(t, "npm", `
+[ -n "$npm_config_logs_dir" ] && [ -d "$npm_config_logs_dir" ] && [ "$npm_config_logs_dir" != "$HOME/.npm/_logs" ] || exit 4
+echo "$npm_config_logs_dir" >> "$HOME/log-paths"
+case "$*" in
+ "config get cache") echo "$HOME/.npm";;
+ "cache --help") echo 'npm cache npx rm';;
+ *) exit 1;;
+esac`, map[string]int{".npm/_cacache": 900, ".npm/_npx": 300})
+	if items["npx"].Protected != "" {
+		t.Fatal("help not isolated")
+	}
+	_, err := owner(t.Context(), h, items["npm"])
+	if err == nil || err.Error() != "工具未能清理缓存，请检查版本或占用后重试" {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(h, "log-paths"))
+	must(t, err)
+	paths := strings.Fields(string(data))
+	if len(paths) < 3 {
+		t.Fatal("missing help/config/clean")
+	}
+	for _, p := range paths {
+		if _, e := os.Stat(p); !os.IsNotExist(e) {
+			t.Fatal("temporary logs left behind")
+		}
+	}
+}
+
+func TestPnpmPinnedPrune(t *testing.T) {
+	h, items := toolFixture(t, "pnpm", `
+case "$*" in
+ "store path") echo "$HOME/Library/pnpm/store/v10";;
+ "store prune --config.cache-dir=$XDG_CACHE_HOME/pnpm") exit 0;;
+ *) exit 1;;
+esac`, map[string]int{"Library/pnpm/store/v10": 900})
+	i := items["pnpm-v10"]
+	if _, e := owner(t.Context(), h, i); e != nil {
+		t.Fatal(e)
+	}
+	for _, dir := range []string{"dlx", "v12/dlx"} {
+		p := filepath.Join(scan.PnpmCache(h), dir)
+		if !usesRunner(i, "node "+p+"/task/bin/start.js") || usesRunner(i, "node "+p+"-else/start.js") {
+			t.Fatal(dir)
 		}
 	}
 }

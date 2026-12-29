@@ -58,7 +58,7 @@ func TestModulePreviewAndOwner(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\nif [ \"$1\" = env ]; then touch \"$HOME/go/pkg/mod/example.test/one@v1.0.0/notes.pdf\"; echo \"$HOME/go/pkg/mod\"; else touch called; fi\n"), 0700))
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	r := scan.RunWithDiscovery(h, appdir.Config{}, nil, false)
-	r.SelectInteractiveCaches()
+	r.InteractiveDefaults(nil)
 	if len(r.Items) != 1 || !r.Items[0].DefaultSelected || r.Items[0].Tool != "go-mod" {
 		t.Fatal(r.Items)
 	}
@@ -70,7 +70,7 @@ func TestModulePreviewAndOwner(t *testing.T) {
 		t.Fatal("clean called")
 	}
 	after := scan.RunDisplay(t.Context(), h, appdir.Config{}, nil, map[string]scan.Item{root: r.Items[0]})
-	after.SelectInteractiveCaches()
+	after.InteractiveDefaults(nil)
 	if len(after.Items) != 1 || after.Items[0].DefaultSelected || after.Items[0].Protected != why {
 		t.Fatal(after.Items)
 	}

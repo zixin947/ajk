@@ -84,7 +84,7 @@ func TestBunLinkAppearsBeforeConfirmation(t *testing.T) {
 	mustV(t, os.MkdirAll(project, 0700))
 	mustV(t, os.WriteFile(filepath.Join(project, "package.json"), []byte("{}"), 0600))
 	r := scan.Run(home, cfg, nil)
-	r.SelectInteractiveCaches()
+	r.InteractiveDefaults(nil)
 	if len(r.Items) != 1 || !r.Items[0].DefaultSelected {
 		t.Fatal(r.Items)
 	}

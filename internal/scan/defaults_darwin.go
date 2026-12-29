@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -98,7 +99,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			continue
 		}
 		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
-			i.interactiveIdle = discover && i.DefaultSelected && i.Kind != Worktree
+			i.interactiveIdle = discover && i.DefaultSelected && i.Kind != Worktree && oldLocalProject(*i, time.Now())
 			i.NoRecord = true
 			i.DefaultSelected = false
 		}
@@ -217,4 +218,24 @@ func priorProjects(paths appdir.Paths) []remembered {
 		return prior
 	}
 	return nil
+}
+
+// APFS can backdate both mtime and birthtime when an archive is extracted
+// or a project copied with preserved timestamps. Check metadata changes too,
+// only for the 30-day interactive fallback without an agent record.
+func oldLocalProject(i Item, now time.Time) bool {
+	cutoff := now.Add(-30 * 24 * time.Hour)
+	for _, dir := range []string{i.ActivityRoot, i.Path} {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return false
+		}
+		s := info.Sys().(*syscall.Stat_t)
+		for _, ts := range []syscall.Timespec{s.Birthtimespec, s.Ctimespec} {
+			if ts.Sec <= 0 || time.Unix(ts.Sec, ts.Nsec).After(cutoff) {
+				return false
+			}
+		}
+	}
+	return true
 }

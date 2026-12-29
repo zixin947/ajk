@@ -61,8 +61,20 @@ func building(tool, line string) bool {
 		return len(a) > 0 && slices.Contains([]string{"install", "reinstall", "upgrade", "fetch", "download", "update", "bundle", "cleanup", "cask"}, a[0])
 	}
 	if exe == "node" || strings.HasPrefix(exe, "python") {
-		if len(a) >= 2 && a[0] == "-m" {
+		for len(a) > 0 && strings.HasPrefix(a[0], "-") {
+			arg := a[0]
 			a = a[1:]
+			if arg == "-m" || arg == "--" {
+				break
+			}
+			switch arg {
+			case "-e", "--eval", "-c", "-p", "--print":
+				return false
+			case "-r", "--require", "--import", "--loader", "-X", "-W":
+				if len(a) > 0 {
+					a = a[1:]
+				}
+			}
 		}
 		if len(a) == 0 {
 			return false
@@ -70,11 +82,22 @@ func building(tool, line string) bool {
 		exe = base(a[0])
 		a = a[1:]
 	}
-	exe = strings.TrimSuffix(strings.TrimSuffix(exe, ".js"), ".cjs")
-	exe = strings.TrimSuffix(exe, "-cli")
+	normalize := func(name string) string {
+		for _, ext := range []string{".js", ".cjs", ".mjs"} {
+			name = strings.TrimSuffix(name, ext)
+		}
+		return strings.TrimSuffix(name, "-cli")
+	}
+	exe = normalize(exe)
 	if exe == "corepack" && len(a) > 0 {
-		exe = base(a[0])
+		exe = normalize(base(a[0]))
 		a = a[1:]
+	}
+	switch exe {
+	case "pn", "pnpm-native":
+		exe = "pnpm"
+	case "pnx", "pnpx":
+		return strings.HasPrefix(tool, "pnpm-")
 	}
 	family, _, _ := strings.Cut(tool, "-")
 	if family == "npx" {
@@ -93,7 +116,11 @@ func building(tool, line string) bool {
 		return false
 	}
 	for len(a) > 0 && strings.HasPrefix(a[0], "-") {
-		if len(a) > 1 && slices.Contains([]string{"-C", "--dir", "--cwd", "--prefix", "--cache"}, a[0]) {
+		hasValue := slices.Contains([]string{"-C", "--dir", "--cwd", "--prefix", "--cache", "--filter", "-F", "--filter-prod", "--registry", "--userconfig", "--store-dir", "--config-dir", "--location", "--loglevel"}, a[0])
+		if family == "npm" && (a[0] == "-w" || a[0] == "--workspace") {
+			hasValue = true
+		}
+		if len(a) > 1 && hasValue {
 			a = a[1:]
 		}
 		a = a[1:]
@@ -106,7 +133,7 @@ func building(tool, line string) bool {
 		if a[0] == "mod" || a[0] == "work" {
 			return len(a) > 1 && slices.Contains([]string{"download", "tidy", "vendor", "sync", "verify"}, a[1])
 		}
-		return slices.Contains([]string{"build", "test", "install", "run", "get", "generate", "vet", "clean"}, a[0])
+		return slices.Contains([]string{"build", "list", "test", "install", "run", "get", "generate", "vet", "clean"}, a[0])
 	case "uv":
 		if a[0] == "pip" || a[0] == "tool" || a[0] == "python" {
 			a = a[1:]
@@ -115,6 +142,9 @@ func building(tool, line string) bool {
 	case "pip":
 		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
 	case "npm", "pnpm", "bun", "yarn":
+		if family == "npm" && (a[0] == "init" || a[0] == "audit" && slices.Contains(a[1:], "fix")) {
+			return true
+		}
 		if a[0] == "cache" || a[0] == "store" {
 			return len(a) > 1 && slices.Contains([]string{"add", "clean", "prune", "rm", "verify"}, a[1])
 		}
@@ -122,18 +152,23 @@ func building(tool, line string) bool {
 	}
 	return false
 }
+
+var toolProcesses = func(ctx context.Context) ([]byte, error) {
+	return exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "command=").Output()
+}
+
 func toolJob(ctx context.Context, i scan.Item) error {
 	if runtime.GOOS != "darwin" || i.Kind != scan.ToolCache || i.DeleteMode != scan.OwnerCommand && i.Tool != "brew" {
 		return nil
 	}
 	c, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	b, e := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "command=").Output()
+	b, e := toolProcesses(c)
 	if e != nil || len(b) == 0 {
 		return errJobUnknown
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		if building(i.Tool, line) {
+		if building(i.Tool, line) || usesRunner(i, line) {
 			return errToolBusy
 		}
 	}
