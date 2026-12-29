@@ -49,7 +49,7 @@ var uvClone = regexp.MustCompile("^git-v0/checkouts/[0-9a-f]{16}/[0-9a-f]{7,40}/
 
 // A matching name alone is not evidence. Reject altered checkouts, extra
 // files, linked worktrees, local commits and clones still being written.
-func (i Item) managedClone(path string) bool {
+func (i *Item) managedClone(path string) bool {
 	if runtime.GOOS != "darwin" || i.Kind != ToolCache {
 		return false
 	}
