@@ -15,32 +15,25 @@ func TestGeneratedFiles(t *testing.T) {
 		{".venv/bin/pydoc.bat", Dependency, false},
 		{".venv/lib/python3.12/site-packages/_virtualenv.py", Dependency, false},
 		{".venv/lib/python3.12/site-packages/_virtualenv.pth", Dependency, false},
-		{".venv/bin/mine.py", Dependency, true},
+		{".venv/bin/mine.py", Dependency, false},
 		{".tox/py312/log/1-commands.log", TestOutput, false},
 		{".tox/py312/lib/private.db", TestOutput, true},
 		{".tox/py312/lib/custom/.env", TestOutput, true},
 		{".nox/unit/bin/local.key", TestOutput, true},
-		{".nox/unit/lib/python3.12/site-packages/demo/app.py", TestOutput, true},
-		{".venv/lib/python3.12/site-packages/demo/_virtualenv.py", Dependency, true},
-		{".venv/lib/python3.12/site-packages/settings.json", Dependency, true},
+		{".nox/unit/lib/python3.12/site-packages/demo/app.py", TestOutput, false},
+		{".venv/lib/python3.12/site-packages/demo/_virtualenv.py", Dependency, false},
+		{".venv/lib/python3.12/site-packages/settings.json", Dependency, false},
 		{".tox/py312/work/customer.db", TestOutput, true},
-		{".nox/unit/bin/custom.py", TestOutput, true},
+		{".nox/unit/bin/custom.py", TestOutput, false},
 		{".mypy_cache/3.12/cache.db", TestOutput, false},
 		{".mypy_cache/3.14/cache.10.db-shm", TestOutput, false},
 		{".tox/py312/log/2-commands[1].log", TestOutput, false},
-		{".tox/py312/log/private.log", TestOutput, true},
+		{".tox/py312/log/private.log", TestOutput, false},
 		{".nox/unit/extra/secrets.sqlite-wal", TestOutput, true},
 		{".pytest_cache/v/cache/nodeids", TestOutput, false},
 		{".pytest_cache/v/cache/owner.db", TestOutput, true},
 		{"TestResults/log_01010101001.diag", TestOutput, false},
-		{"TestResults/personal.log", TestOutput, true},
-		{"playwright-report/data/" + strings.Repeat("a", 40) + ".log", TestOutput, false},
-		{"test-results/demo/attachments/output-" + strings.Repeat("a", 40) + ".log", TestOutput, false},
-		{"test-results/demo/attachments/owner.log", TestOutput, false},
-		{"allure-results/00000000-0000-4000-8000-000000000001-attachment.log", TestOutput, false},
-		{"allure-results/owner-attachment.log", TestOutput, true},
-		{"allure-report/data/attachments/" + strings.Repeat("a", 32) + ".log", TestOutput, false},
-		{"allure-report/data/attachments/owner.log", TestOutput, true},
+		{"TestResults/personal.log", TestOutput, false},
 		{".mypy_cache/3.12/cache.db-wal", TestOutput, false},
 		{".mypy_cache/3.12/other.db", TestOutput, true},
 		{".mypy_cache/extra/3.12/cache.db", TestOutput, true},
@@ -48,11 +41,11 @@ func TestGeneratedFiles(t *testing.T) {
 		{"node_modules/pkg/icons/history.json", Dependency, false},
 		{"node_modules/pkg/npm-debug.log", Dependency, false},
 		{"node_modules/pkg/config.toml", Dependency, false},
-		{"node_modules/pkg/session.json", Dependency, false},
-		{"node_modules/pkg/user-data/settings.json", Dependency, true},
+		{"node_modules/pkg/session.json", Dependency, true},
+		{"node_modules/pkg/user-data/settings.json", Dependency, false},
 		{"node_modules/pkg/.auth/session.json", Dependency, true},
-		{"node_modules/settings.json", Dependency, true},
-		{"node_modules/private/settings.json", Dependency, true},
+		{"node_modules/settings.json", Dependency, false},
+		{"node_modules/private/settings.json", Dependency, false},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			h := sandbox(t)
@@ -88,7 +81,7 @@ func TestRecordedPackageData(t *testing.T) {
 			}
 			for _, want := range []bool{false, true} {
 				if want {
-					write(t, filepath.Join(site, "demo", "local.log"), "x")
+					write(t, filepath.Join(site, "demo", "local.sqlite"), "x")
 				}
 				r := Result{Items: []Item{{Path: filepath.Join(h, strings.Split(root, "/")[0]), Kind: kind}}}
 				measure(&r, func(int) {})

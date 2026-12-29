@@ -14,13 +14,23 @@ type PersonalFiles interface {
 	Finish(ctx context.Context) string
 }
 
-var personalFiles func(Item) PersonalFiles
+var personalFiles func(Item, *string) PersonalFiles
 
 func (i Item) PersonalFiles() PersonalFiles {
+	// Only a standalone item that relied on a tracked copy at scan time
+	// can recheck that evidence. A late file during worktree removal must
+	// stop the operation before any further Git command, even after unlock.
+	if i.worktreeReason != "" {
+		return i.newPersonalFiles(&i.worktreeReason)
+	}
+	return i.newPersonalFiles(nil)
+}
+
+func (i Item) newPersonalFiles(treeReason *string) PersonalFiles {
 	if personalFiles == nil {
 		return nil
 	}
-	return personalFiles(i)
+	return personalFiles(i, treeReason)
 }
 
 // Finder creates both names. Never grant this exception to links or

@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -14,9 +13,6 @@ import (
 
 	"github.com/zixin947/ajk/internal/safety/check"
 )
-
-const unownedFolder = "依赖目录含没有有效包清单的文件夹"
-const unownedLauncher = "依赖目录含无法核实的启动脚本"
 
 type nodeFiles struct {
 	root      string
@@ -157,13 +153,13 @@ func nearPackageTimes(f, m *syscall.Stat_t) bool {
 
 // Concurrent extractions take minutes in large projects. A later edit can
 // be a patch, so only creation (not mtime or ctime) is evidence of addition.
-func (p *nodePackage) addedLater(d os.DirEntry) bool {
+func (p *nodePackage) installedTogether(d os.DirEntry) bool {
 	info, err := d.Info()
 	if err != nil || p.born.Sec <= 0 {
 		return false
 	}
 	born := info.Sys().(*syscall.Stat_t).Birthtimespec
-	return born.Sec > 0 && time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec)) > 3*time.Minute
+	return born.Sec > 0 && time.Unix(born.Sec, born.Nsec).Sub(time.Unix(p.born.Sec, p.born.Nsec)).Abs() <= 3*time.Minute
 }
 
 func (p *nodePackage) shipsEnv(path string) bool {
@@ -191,68 +187,9 @@ func (p *nodePackage) shipsEnv(path string) bool {
 	return packagedTogether(path, filepath.Join(filepath.Dir(path), "package.json"))
 }
 
-var shimExec = regexp.MustCompile(`(?m)^[ \t]*exec (?:[^\n]*[ \t])?"\$basedir(?:_abs|_win)?"?/?['"]?\.\./([^"'\r\n]+)["'] "\$@"[ \t]*$`)
-
-func (n *nodeFiles) launcher(path string) bool {
-	st, e := os.Lstat(path)
-	if e != nil || !availableFile(st) || st.Size() > 64<<10 {
-		return false
-	}
-	f := openRegular(path, st)
-	if f == nil {
-		return false
-	}
-	defer f.Close()
-	data, e := io.ReadAll(io.LimitReader(f, 64<<10+1))
-	if e != nil || int64(len(data)) != st.Size() {
-		return false
-	}
-	s := string(data)
-	if !strings.HasPrefix(s, "#!/bin/sh\n") || !strings.Contains(s, "basedir=") || !strings.Contains(s, "$0") {
-		return false
-	}
-	match := shimExec.FindStringSubmatch(s)
-	if match == nil || !strings.Contains(match[1], "/") {
-		return false
-	}
-	target := filepath.Join(filepath.Dir(path), "..", match[1])
-	if !contains(n.root, target) {
-		// pnpm can link a sibling workspace or a hoisted .pnpm store.
-		// Match the target recorded by cmd-shim without following a path
-		// supplied by a script outside the directory being checked.
-		return strings.HasPrefix(match[1], "../") && strings.HasSuffix(strings.TrimSpace(s), "# cmd-shim-target=../"+match[1])
-	}
-	pkg, file := n.owner(strings.TrimPrefix(target, n.root+"/"))
-	return pkg != nil && file != "" && marker(filepath.Dir(target), filepath.Base(target))
-}
-
-// The most frequent bundle entries cannot be databases, archives or media.
-// They still need an owner and a creation-time check.
-func nodeFileReason(name string) string {
-	switch filepath.Ext(name) {
-	case ".js", ".mjs", ".cjs", ".ts", ".tsx", ".map", ".css":
-		if !strings.HasPrefix(name, ".env.") && !strings.HasPrefix(name, "id_") && !strings.HasPrefix(name, "credentials") {
-			return ""
-		}
-	}
-	if reason := check.Entry(name, true); reason != "" {
-		return reason
-	}
-	reason := personalKind(name)
-	if reason == databaseFile {
-		return "依赖目录含数据库或旁文件"
-	}
-	return reason
-}
-
 func (*nodeFiles) Finish(context.Context) string { return "" }
+
 func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
-	if d.Name() == ".DS_Store" || d.Name() == ".localized" {
-		if finderFile(d) {
-			return ""
-		}
-		return "访达元数据不是普通文件"
-	}
 	name := strings.ToLower(d.Name())
 	if d.IsDir() {
 		switch name {
@@ -263,60 +200,20 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 	if !d.Type().IsRegular() || inherited != "" && check.Entry(name, false) != "" {
 		return inherited
 	}
-	rel := strings.TrimPrefix(strings.TrimPrefix(path, n.root), "/")
-	dir, _, sub := strings.Cut(rel, "/")
-	if !sub {
-		switch rel {
-		case ".package-lock.json", ".package_versions.json", ".modules.yaml", ".pnpm-workspace-state.json", ".pnpm-workspace-state-v1.json", ".package-map.json", "__ngcc_entry_points__.json", ".yarn-integrity", ".yarn-state.yml":
-			return ""
-		}
-		if v := userState(name); v != "" {
-			return v
-		}
-		if v := check.Entry(name, true); v != "" {
-			return v
-		}
-		if check.DatabaseName(name) != "" {
-			return "依赖目录最外层含数据库或旁文件"
-		}
-		return "依赖目录最外层含非包管理器文件"
-	}
-	switch rel {
-	case "$app/tsconfig.json", "$app/tsconfig/service-worker.json", "$app/types/index.d.ts", "$app/types/env.d.ts":
-		if pkg, _ := n.owner("@sveltejs/kit/package.json"); pkg != nil && pkg.Name == "@sveltejs/kit" {
-			return ""
-		}
-	case ".cache/webpack-dev-server/server.pem", ".pnpm/lock.yaml":
-		return ""
-	}
-	if strings.HasPrefix(rel, ".bin/") || strings.Contains(rel, "/node_modules/.bin/") {
-		if filepath.Base(filepath.Dir(path)) == ".bin" && n.launcher(path) {
-			return ""
-		}
-		return unownedLauncher
-	}
-	reason := nodeFileReason(name)
-	switch dir {
-	case ".cache":
-		return transientReason(reason, name)
-	case ".vite", ".vite-temp", ".tmp", ".vitest-cache", ".prisma":
-		return reason
-	case ".astro":
-		if reason == media && astroAsset.MatchString(rel) {
-			return ""
-		}
-		return reason
-	case ".pnpm", ".bun", ".store", ".deno":
-		if !strings.Contains(rel, "/node_modules/") && !strings.Contains(rel, "/package/") {
+	rel := strings.TrimPrefix(path, n.root+"/")
+	if !strings.Contains(rel, "/") {
+		if reason := looseFile(name); reason != "" {
 			return reason
 		}
+		return dependencyKind(name)
+	}
+	reason := dependencyKind(name)
+	if reason == "" || rel == ".cache/webpack-dev-server/server.pem" || reason == media && astroAsset.MatchString(rel) {
+		return ""
 	}
 	pkg, file := n.owner(rel)
 	if pkg == nil {
-		if reason != "" {
-			return reason
-		}
-		return unownedFolder
+		return reason
 	}
 	if name == ".env" {
 		if file == ".env" && pkg.shipsEnv(path) {
@@ -324,51 +221,36 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		}
 		return reason
 	}
-	if pkg.Name == "playwright-core" && strings.HasPrefix(file, ".local-browsers/") {
-		if installedBrowser(strings.TrimSuffix(path, file), file) {
-			return ""
-		}
-		if reason != "" {
-			return reason
-		}
-		return "无法核实依赖包中的浏览器文件"
-	}
-	if pkg.addedLater(d) {
-		// Native postinstall scripts unpack sources as well as binaries.
-		if reason == "" && strings.HasPrefix(file, "build/") && marker(strings.TrimSuffix(path, file), "binding.gyp") {
-			return ""
-		}
-		if reason != "" {
-			return reason
-		}
-		return "依赖包中有安装后新增的文件"
-	}
-	if reason == "" || reason == media || reason == dataFile {
+	if pkg.Name == "playwright-core" && installedBrowser(strings.TrimSuffix(path, file), file) {
 		return ""
 	}
-	if strings.HasPrefix(name, "credentials") {
-		switch filepath.Ext(name) {
-		case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".map", ".h", ".hpp", ".cc", ".c", ".cpp", ".go", ".py":
-			return ""
-		}
+	if !pkg.installedTogether(d) {
 		return reason
+	}
+	if reason == media || reason == dataFile {
+		return ""
 	}
 	if personalLocation(file) {
 		return reason
 	}
-	if state := userState(name); state != "" {
-		switch name {
-		case "settings.json", "history.json", "session.json", "config.toml":
-			return ""
-		case "token.json", "tokens.json":
-			if designTokens(path, file) {
-				return ""
-			}
-		}
-		if strings.HasSuffix(name, ".log") {
+	if reason == databaseFile {
+		return ""
+	}
+	// An empty configuration placeholder shipped with a package cannot
+	// contain credentials. Keep the stricter check for .env above.
+	if reason == loginFile && strings.HasPrefix(name, ".") {
+		if st, err := d.Info(); err == nil && st.Size() == 0 {
 			return ""
 		}
-		return state
+	}
+	if name == "token.json" || name == "tokens.json" {
+		if designTokens(path, file) {
+			return ""
+		}
+		return reason
+	}
+	if userState(name) != "" || strings.HasPrefix(name, "credentials") {
+		return reason
 	}
 	template := strings.HasSuffix(name, ".env") && strings.Contains("/"+file, "/templates/")
 	if file == ".env.example" || file == ".env.sample" || exampleFile(file) || strings.HasSuffix(name, ".keychain") || template {

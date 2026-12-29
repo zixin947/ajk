@@ -81,6 +81,7 @@ type Item struct {
 	lockPath               string
 	lockIdentity           check.Fingerprint
 	projectLogPrefix       string
+	worktreeReason         string            // a tracked copy protects this item only outside whole-tree removal
 	WorkspaceState         string            `json:"workspaceState,omitempty"`
 	LockReason             string            `json:"lockReason,omitempty"`
 	ProgramState           string            `json:"programState,omitempty"`

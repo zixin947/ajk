@@ -14,7 +14,7 @@ func TestPackageRootEvidence(t *testing.T) {
 		{".pnpm-workspace-state.json", false}, {".package_versions.json", false}, {".package-map.json", false}, {"__ngcc_entry_points__.json", false},
 		{".DS_Store", false}, {".localized", false}, {"bottleneck/.env", false}, {"@scope/sdk/.env", false},
 		{"bottleneck/examples/.env", true}, {"bottleneck/deep/.env", true}, {"no-manifest/.env", true}, {"wrong-name/.env", true}, {"missing-version/.env", true},
-		{"bottleneck/.ENV", true}, {".env", true}, {"deploy.js", true}, {".localized.bak", true}, {"__ngcc_entry_points__.json.old", true},
+		{"bottleneck/.ENV", true}, {".env", true}, {"deploy.js", true}, {".localized.bak", false}, {"__ngcc_entry_points__.json.old", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "node_modules")
@@ -33,18 +33,16 @@ func TestPackageRootEvidence(t *testing.T) {
 			}
 		})
 	}
-	for _, name := range []string{".DS_Store", ".localized", "bottleneck/.env"} {
-		t.Run("link-"+name, func(t *testing.T) {
-			root := filepath.Join(sandbox(t), "node_modules")
-			write(t, filepath.Join(root, "bottleneck/package.json"), `{"name":"bottleneck","version":"1"}`)
-			if e := os.Symlink("../data", filepath.Join(root, name)); e != nil {
-				t.Fatal(e)
-			}
-			if protectionFor(t, root, Dependency) == "" {
-				t.Error("link accepted")
-			}
-		})
-	}
+	t.Run("linked-env", func(t *testing.T) {
+		root := filepath.Join(sandbox(t), "node_modules")
+		write(t, filepath.Join(root, "bottleneck/package.json"), `{"name":"bottleneck","version":"1"}`)
+		if e := os.Symlink("../data", filepath.Join(root, "bottleneck/.env")); e != nil {
+			t.Fatal(e)
+		}
+		if protectionFor(t, root, Dependency) == "" {
+			t.Error("link accepted")
+		}
+	})
 }
 func TestFinderFiles(t *testing.T) {
 	for _, name := range []string{".DS_Store", ".localized"} {

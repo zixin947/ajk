@@ -96,7 +96,9 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
+		items[i].worktreeReason = ""
+		personal := items[i].newPersonalFiles(&items[i].worktreeReason)
+		t := &tally{ctx: ctx, item: &items[i], personal: personal, shared: links{}, left: 1}
 		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
 	}
 	var small []int

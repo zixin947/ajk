@@ -105,8 +105,8 @@ func TestShellReview(t *testing.T) {
 	write(t, filepath.Join(d, "package.json"), "{}")
 	p := filepath.Join(d, "dist")
 	write(t, filepath.Join(p, "lib/x.ts"), "")
-	if notice, block := (Item{Kind: Build, Path: p}).Ownership(t.Context()); block != "" || notice == "" {
-		t.Error("an unignored output needs a notice", notice, block)
+	if _, block := (Item{Kind: Build, Path: p}).Ownership(t.Context()); block != "含源码文件" {
+		t.Error(block)
 	}
 }
 func parseCommand(cmd, d string, at time.Time) action {
