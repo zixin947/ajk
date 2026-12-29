@@ -79,31 +79,23 @@ test("what the backend tells about a place an agent keeps data in has English wo
 
 // Those of this round, and whether their words say the same thing.
 const fresh = {
-  "依赖目录最外层含非包管理器文件": [/不是包管理器放的/, /no package manager put there/],
-  "无法核实虚拟环境激活脚本": [/activate.*读不出来/, /could not be read/],
+  "依赖目录最外层含脚本或笔记": [/脚本或笔记/, /scripts or notes/],
+  "含数据表": [/数据表/, /spreadsheet/],
+  "含登录资料或凭据": [/登录资料或凭据/, /credentials/],
+  "含源码文件": [/源代码/, /source code/],
+  "依赖目录最外层含数据库或旁文件": [/有数据库/, /database/],
   "虚拟环境激活脚本含密钥或密码设置": [/密钥或密码/, /key or a password/],
   "内部产物统计不完整": [/没量完/, /in full/],
   "内部产物路径已变化": [/变了，或者不见了/, /changed or went away/],
   "没有 Agent 使用记录了": [/没有找到 Agent 的使用记录/, /No record of an agent/],
-  "依赖目录含数据库或旁文件": [/有数据库/, /database/],
-  "可编辑安装的源码在清理目录内或位置未知": [/源码/, /source/],
-  "含登录状态、会话或个人设置": [/登录信息、对话或个人设置/, /sign-ins, conversations or personal settings/],
   "扫描后 HEAD 或分支变化": [/换了分支或者有了新提交/, /new commit or another branch/],
   "Git 操作进行中 rebase-merge": [/没做完的 Git 操作/, /not finished/],
   "rebase-merge 状态未知": [/看不出/, /could not tell/],
   "包含仅报告文件": [/Agent 自己写的文件/, /files an agent wrote/],
-  "依赖目录含没有有效包清单的文件夹": [/不像是装包装进来的/, /does not look like an installed package/],
-  "依赖目录含无法核实的启动脚本": [/看不出是哪个包带来的/, /could not tell which package/],
   "含可能由你保存的影音、照片或文档": [/视频、照片或文档/, /videos, pictures or documents/],
   "含数据库或旁文件": [/有数据库/, /database/],
-  "依赖包中有安装后新增的文件": [/装好以后/, /after installation/],
-  "无法核实依赖包中的浏览器文件": [/浏览器文件/, /browser files/],
-  "文件位置不符合编译产物的目录结构": [/编译时生成/, /build folders/],
-  "含数据表或压缩包": [/数据表或压缩包/, /spreadsheet or archive/],
   "无法核实 Go 模块文件权限": [/文件权限/, /permissions/],
   "Go 模块内含可写文件，可能是后来添加或改过的": [/可写文件/, /writable files/],
-  "虚拟环境含安装清单外的文件": [/安装清单以外/, /install list/],
-  "含源码文件或脚本": [/源代码或脚本/, /source code or scripts/],
   "暂存失败，可能被占用: rename /a /b: resource busy": [/在用/, /using it/],
 };
 test("a reason says what is wrong, plainly", () => {
@@ -125,7 +117,7 @@ test("a reason says what is wrong, plainly", () => {
 });
 
 test("what a clean-up left half done keeps its reason and what to do about it, inside a worktree too", () => {
-  const inner = "虚拟环境含安装清单外的文件", half = `这是上次没删完的目录，${inner}。请先检查并备份需要的文件，再手动处理该目录`;
+  const inner = "依赖目录最外层含脚本或笔记", half = `这是上次没删完的目录，${inner}。请先检查并备份需要的文件，再手动处理该目录`;
   for (const lang of ["zh", "en"]) {
     setLang(lang);
     const why = reason(inner)[0], [said, ...more] = reason(half);
