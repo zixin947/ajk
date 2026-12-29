@@ -25,6 +25,8 @@ for (const lang of ["zh", "en"]) {
       const header = dialog.locator(".way-head").filter({ hasText: "pnpm" }).first();
       assert.match(await header.innerText(), /24\.0 MB/);
       assert.ok(await header.evaluate(el => el.scrollWidth <= el.clientWidth &&
+        el.querySelector(".num").getBoundingClientRect().top >= el.querySelector("h3").getBoundingClientRect().bottom &&
+        getComputedStyle(el.querySelector(".num")).whiteSpace !== "nowrap" &&
         el.querySelector("h3").clientHeight <= 2 * parseFloat(getComputedStyle(el.querySelector("h3")).lineHeight) + 1 &&
         el.querySelector(".num").scrollWidth <= el.clientWidth));
     } finally { await done(); }
