@@ -23,8 +23,9 @@ func snapshotFormat() int {
 }
 
 type snapshot struct {
-	AgentTrend                []trend.AgentGrowth `json:",omitempty"`
-	Meter                     *scan.Meter         `json:",omitempty"`
+	Largest                   map[string]scan.Largest `json:",omitempty"`
+	AgentTrend                []trend.AgentGrowth     `json:",omitempty"`
+	Meter                     *scan.Meter             `json:",omitempty"`
 	Unread                    []string
 	Measurements              map[string]time.Time
 	Format                    int
@@ -78,6 +79,14 @@ func (a *api) restore() {
 		a.result.Recount()
 	}
 	for k, i := range a.result.Items {
+		if runtime.GOOS == "darwin" && i.Agent != "" && i.UsageKind() != "" && filepath.IsAbs(i.Path) {
+			for _, f := range s.Largest[i.ID] {
+				rel, err := filepath.Rel(i.Path, f.Path)
+				if err == nil && filepath.IsLocal(rel) && filepath.Clean(f.Path) == f.Path && f.Bytes <= i.Size.Bytes {
+					a.result.Items[k].Largest.Add(scan.LargeFile{Path: f.Path, Bytes: f.Bytes})
+				}
+			}
+		}
 		if i.Kind == scan.ToolCache {
 			i.MeasuredAt = s.Measurements[i.Path]
 			a.result.Items[k] = i
@@ -134,6 +143,7 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 	s := snapshot{Unread: a.result.Unread, Measurements: times, Format: snapshotFormat(), Version: a.opts.Version, Scope: scope(c), ScannedAt: a.scannedAt, Result: *a.result, Roots: a.result.Roots, Found: a.found}
 	if runtime.GOOS == "darwin" {
 		s.Meter = &a.result.Meter
+		s.Largest = largestFiles(a.result)
 		if a.trend != nil {
 			s.AgentTrend = a.trend.Agents
 		}
@@ -145,4 +155,34 @@ func (a *api) save(paths appdir.Paths, c appdir.Config) {
 	if err := f.Close(); e == nil && err == nil {
 		_ = os.Rename(f.Name(), paths.LastScan())
 	}
+}
+
+// Only retain the three visible files per agent and category, keyed by their
+// original item. Reveal IDs are minted again for each in-memory usage index.
+func largestFiles(r *scan.Result) map[string]scan.Largest {
+	type group struct{ agent, kind string }
+	top := map[group]scan.Largest{}
+	for c := range r.Occupancy {
+		if c.Item == nil || c.Kind == "model" || len(c.Item.Largest) == 0 {
+			continue
+		}
+		key := group{c.Agent, c.Kind}
+		list := top[key]
+		for _, f := range c.Item.Largest {
+			list.Add(scan.LargeFile{Path: f.Path, Bytes: f.Bytes})
+		}
+		top[key] = list
+	}
+	out := map[string]scan.Largest{}
+	for c := range r.Occupancy {
+		if c.Item == nil || len(c.Item.Largest) == 0 {
+			continue
+		}
+		for _, f := range top[group{c.Agent, c.Kind}] {
+			if slices.ContainsFunc(c.Item.Largest, func(v scan.LargeFile) bool { return v.Path == f.Path }) {
+				out[c.Item.ID] = append(out[c.Item.ID], f)
+			}
+		}
+	}
+	return out
 }

@@ -31,7 +31,7 @@ type Updates struct {
 	Auto bool `json:"auto"`
 }
 type Preferences struct {
-	ManualTools     []string        `json:"manualTools"`
+	ManualTools     []string        `json:"manualTools,omitempty"`
 	PersonalFolders bool            `json:"personalFolders,omitempty"`
 	Updates         Updates         `json:"updates"`
 	AutoClean       AutoClean       `json:"autoClean"`
@@ -196,6 +196,9 @@ func mergeSettings(old json.RawMessage, p Preferences) (json.RawMessage, error) 
 	}
 	if e = json.Unmarshal(data, &src); e != nil {
 		return nil, e
+	}
+	if len(p.ManualTools) == 0 {
+		delete(dest, "manualTools")
 	}
 	for k, v := range src {
 		if k == "updates" || k == "reminder" {

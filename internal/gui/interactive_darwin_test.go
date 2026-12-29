@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/testenv"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -52,5 +55,27 @@ func TestRememberToolChoice(t *testing.T) {
 		if r.Items[0].DefaultSelected != test.picked {
 			t.Fatal(cfg.Preferences)
 		}
+	}
+}
+
+func TestPreferencesChangedDuringScan(t *testing.T) {
+	h := testenv.Home(t)
+	path := appdir.ToolCaches(h)["npm"]
+	mustV(t, os.MkdirAll(path, 0700))
+	mustV(t, os.WriteFile(filepath.Join(path, "data"), []byte("cache"), 0600))
+	mustV(t, os.WriteFile(filepath.Join(h, "npm"), []byte("#!/bin/sh\nexit 1\n"), 0700))
+	t.Setenv("PATH", h+":"+os.Getenv("PATH"))
+	p, err := appdir.Resolve()
+	mustV(t, err)
+	cfg, err := p.ReadConfig()
+	mustV(t, err)
+	initial := cfg
+	initial.Preferences.ManualTools = []string{"npm"}
+	mustV(t, p.SaveConfig(initial))
+	mustV(t, p.SaveConfig(cfg))
+	_, a := newHandler(Options{})
+	a.start(t.Context(), p, initial, h, nil)
+	if len(a.result.Items) != 1 || !a.result.Items[0].DefaultSelected {
+		t.Fatal(a.result.Items)
 	}
 }

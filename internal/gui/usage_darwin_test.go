@@ -211,3 +211,36 @@ func TestUsageCachedBaselineIsNotNewGrowth(t *testing.T) {
 		t.Fatal("invented growth", b.trend.Agents)
 	}
 }
+
+func TestLargestAfterRestart(t *testing.T) {
+	h := testenv.Home(t)
+	a := scanned(h)
+	a.scannedAt = now()
+	r := &scan.Result{Schema: 1}
+	for n, name := range []string{"a", "b", "c", "d"} {
+		path := h + "/logs/" + name
+		r.Items = append(r.Items, scan.Item{Agent: "pi", Kind: scan.AgentLog, ID: name, Path: path, Size: scan.Size{Status: "complete", Bytes: 9}, Largest: scan.Largest{{Path: path, Bytes: int64(n + 1), RevealID: "old"}}})
+	}
+	a.result = r
+	p, err := appdir.Resolve()
+	mustV(t, err)
+	cfg, err := p.ReadConfig()
+	mustV(t, err)
+	a.save(p, cfg)
+	_, b := newHandler(a.opts)
+	if !b.stale || len(b.result.Items[0].Largest) != 0 {
+		t.Fatal("unbounded snapshot")
+	}
+	x := b.usageIndex()
+	files := x.Summary.Agents[0].Kinds[0].Largest
+	if len(files) != 3 || files[0].Path != h+"/logs/d" || files[0].RevealID == "old" || x.RevealFolder(files[0].RevealID) != files[0].Path {
+		t.Fatal(files)
+	}
+	// A saved row can never add a reveal target outside its measured path.
+	r.Items[3].Largest[0].Path = h + "/other"
+	a.save(p, cfg)
+	_, b = newHandler(a.opts)
+	if len(b.result.Items[3].Largest) != 0 {
+		t.Fatal("accepted forged location")
+	}
+}

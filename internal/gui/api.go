@@ -557,7 +557,7 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.found = found
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
-		a.result.ApplyToolPreferences(fresh.Preferences.ManualTools, false)
+		a.result.ApplyToolPreferences(fresh.Preferences.ManualTools, true)
 		a.trend = trend.Record(paths, r, time.Now(), true)
 		if a.onGrowth != nil && a.trend != nil && len(a.trend.Agents) > 0 {
 			go a.onGrowth(a.trend.Agents)
