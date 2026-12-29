@@ -80,7 +80,10 @@ func building(tool, line string) bool {
 	case "pip":
 		return slices.Contains([]string{"install", "download", "wheel"}, a[0])
 	case "npm", "pnpm", "bun", "yarn":
-		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "dlx", "fetch", "pack", "prune", "build", "x", "cache", "store"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
+		if a[0] == "cache" || a[0] == "store" {
+			return len(a) > 1 && slices.Contains([]string{"add", "clean", "prune", "rm", "verify"}, a[1])
+		}
+		return slices.Contains([]string{"install", "i", "ci", "add", "remove", "uninstall", "update", "upgrade", "rebuild", "dlx", "fetch", "pack", "prune", "build", "x"}, a[0]) || a[0] == "run" && len(a) > 1 && a[1] == "build"
 	}
 	return false
 }
