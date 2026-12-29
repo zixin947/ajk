@@ -50,6 +50,9 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	// Resolve the category once before workers start. Calling a value
+	// receiver on the item while merging a sibling would copy mutable fields.
+	trackUsage           bool
 	largest              Largest
 	allocated            int64
 	issue                string
@@ -110,12 +113,12 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
+		t := &tally{trackUsage: allocatedBlocks != nil && items[i].UsageKind() != "", ctx: ctx, item: &items[i], personal: items[i].PersonalFiles(), shared: links{}, left: 1}
 		if items[i].Kind == AgentStorage {
 			t.exclude = mask
 		}
 		t.weigh(pool, parents, nestedRoots, start, func() {
-			if allocatedBlocks != nil && items[i].UsageKind() != "" {
+			if t.trackUsage {
 				n := t.allocated
 				items[i].Allocated = &n
 				items[i].Largest = t.largest
@@ -308,7 +311,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 	case err != nil:
 		t.incomplete = true
 	case info.IsDir():
-		part := tally{item: item, shared: links{}}
+		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		if part.entry(item.Path, fs.FileInfoToDirEntry(info), 0) {
 			t.merge(&part)
 			parents = append(parents, walk{t, 0, finish})
@@ -316,7 +319,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		}
 		t.merge(&part)
 	case IsRecord(*item) || item.Kind == AgentFile || item.Kind == AgentVersion:
-		part := tally{item: item, shared: links{}}
+		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		part.entry(item.Path, fs.FileInfoToDirEntry(info), 0)
 		t.merge(&part)
 		t.observed = false
@@ -335,7 +338,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{trackUsage: w.t.trackUsage, exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
 		if !active[j] {
 			parts[j].issue = "limit"
 		}
@@ -504,13 +507,13 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		} else if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
 			f.delta = m.privateSize() - f.content
 		}
-		allocated := info.Size()
-		if allocatedBlocks != nil {
+		var allocated int64
+		if t.trackUsage {
 			allocated = allocatedBlocks(info)
 		}
 		if k == (key{}) {
 			t.allocated += allocated
-			if allocatedBlocks != nil && item.UsageKind() != "" {
+			if t.trackUsage {
 				t.largest.Add(LargeFile{Path: path, Bytes: f.content})
 			}
 			t.files++
