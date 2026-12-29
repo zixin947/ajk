@@ -64,6 +64,14 @@ func (i Item) UsageKind() string {
 	case AgentLog:
 		return "log"
 	case AgentStorage:
+		if i.StorageKind == "other" {
+			switch {
+			case i.Agent == "codex" && filepath.Base(i.Path) == "rollout-images":
+				return "images"
+			case i.Agent == "opencode" && filepath.Base(i.Path) == "tool-output":
+				return "output"
+			}
+		}
 		// The directory remainder includes attachments, not individual sessions.
 		if i.StorageKind == "session" && i.Path != "" {
 			return "other"

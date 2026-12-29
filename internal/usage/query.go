@@ -7,6 +7,7 @@ import (
 )
 
 type Query struct {
+	Search    string `json:"search,omitempty"`
 	ScanID    string `json:"scanId"`
 	UsageID   string `json:"usageId"`
 	Agent     string `json:"agent"`
@@ -35,6 +36,10 @@ func Parse(route string, body []byte) (Query, string) {
 		}
 		switch k {
 		case "scanId", "usageId", "offset", "limit":
+		case "search":
+			if route != "projects" {
+				return q, Args
+			}
 		case "agent":
 			if route != "locations" {
 				return q, Args
@@ -79,7 +84,7 @@ func Parse(route string, body []byte) (Query, string) {
 	return q, ""
 }
 func (q Query) Valid() bool {
-	return q.Offset >= 0 && q.Offset <= 2147483647 && q.Limit >= 1 && q.Limit <= 50 &&
+	return len(q.Search) <= 4096 && q.Offset >= 0 && q.Offset <= 2147483647 && q.Limit >= 1 && q.Limit <= 50 &&
 		(q.Window == "all" || q.Window == "7d" || q.Window == "30d") && (q.Group != "shared" || q.Window == "all")
 }
 
@@ -168,6 +173,27 @@ func (x *Index) Read(route string, q Query) (any, string) {
 		}
 		return Locations{page(x, q, rows), q.Agent}, ""
 	case "projects":
+		if q.Search != "" {
+			var rows []Project
+			var total Sessions
+			words := strings.Fields(strings.ToLower(q.Search))
+			for _, p := range w.projects {
+				root := strings.ToLower(p.Root)
+				match := true
+				for _, part := range words {
+					if !strings.Contains(root, strings.TrimPrefix(part, "~")) {
+						match = false
+						break
+					}
+				}
+				if match {
+					rows = append(rows, p)
+					total.add(p.Total)
+				}
+			}
+			total.finish()
+			return Projects{page(x, q, rows), q.Window, w.from, total, Unassigned{Total: Total{Size: Size{Status: "complete"}}}, Total{Size: Size{Status: "complete"}}}, ""
+		}
 		return Projects{page(x, q, w.projects), q.Window, w.from, w.summary, w.unknown, x.shared}, ""
 	case "files":
 		var files []*File

@@ -86,3 +86,27 @@ func TestStablePages(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSearchBeforePagingAndFuture(t *testing.T) {
+	at := time.Now()
+	r := scan.Result{}
+	for j, name := range []string{"red/app", "blue/app", "red/app"} {
+		modified := at.Add(-time.Hour)
+		if j == 2 {
+			modified = at.Add(time.Hour)
+		}
+		r.Items = append(r.Items, scan.Item{ID: fmt.Sprint(j), Kind: scan.AgentSession, Agent: "demo", Path: filepath.Join(t.TempDir(), "secret"), Project: scan.Project{Root: filepath.Join(t.TempDir(), "unused")}, LastActivity: modified, Size: scan.Size{Bytes: 3, Status: "complete"}})
+		r.Items[j].Project.Root = filepath.Join(filepath.VolumeName(r.Items[j].Path)+string(filepath.Separator), name)
+	}
+	x := New(&r, "s", at, true)
+	for q, count := range map[string]int{"app": 2, "BLUE": 1, "secret": 0} {
+		got, code := x.Local(Query{Window: "all", Search: q, Limit: 1}, "")
+		if code != "" || got.(Projects).Total != count {
+			t.Fatal(q, got)
+		}
+	}
+	p := x.windows["all"].projects[0]
+	if p.InvalidTime || p.LastModifiedAt == nil || !p.LastModifiedAt.Before(at) || !x.windows["all"].files[p.ID][0].InvalidTime || x.windows["7d"].summary.Files != 2 {
+		t.Fatal(p)
+	}
+}

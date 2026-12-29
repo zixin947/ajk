@@ -13,6 +13,7 @@ import (
 )
 
 func init() {
+	allocatedBlocks = func(st os.FileInfo) int64 { return st.Sys().(*syscall.Stat_t).Blocks * 512 }
 	collectStorage = func(s *scanner) {
 		home, err := filepath.EvalSymlinks(s.home)
 		if err != nil {

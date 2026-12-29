@@ -19,6 +19,7 @@ type footprint struct{ content, delta int64 }
 type linkCount struct {
 	footprint
 	found, total uint64
+	allocated    int64
 }
 type links map[key]linkCount
 
@@ -45,6 +46,7 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	allocated            int64
 	issue                string
 	exclude              map[string]bool
 	files                int
@@ -61,6 +63,7 @@ type tally struct {
 	newest               time.Time
 }
 
+var allocatedBlocks func(os.FileInfo) int64
 var readFolder = os.ReadDir
 var cancellableRead func(context.Context, string) ([]os.DirEntry, error)
 
@@ -106,7 +109,16 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 		if items[i].Kind == AgentStorage {
 			t.exclude = mask
 		}
-		t.weigh(pool, parents, nestedRoots, start, func() { issues[i] = t.issue; counts[i] = t.files; shared[i] = t.shared; done(i, int(finished.Add(1))) })
+		t.weigh(pool, parents, nestedRoots, start, func() {
+			if allocatedBlocks != nil && items[i].UsageKind() != "" {
+				n := t.allocated
+				items[i].Allocated = &n
+			}
+			issues[i] = t.issue
+			counts[i] = t.files
+			shared[i] = t.shared
+			done(i, int(finished.Add(1)))
+		})
 	}
 	var small []int
 	for i := len(items) - 1; i >= 0; i-- {
@@ -156,6 +168,9 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			if !seen[k] {
 				seen[k] = true
 				counts[i]++
+				if item.Allocated != nil {
+					*item.Allocated += n.allocated
+				}
 				content = n.content
 			}
 			if n.found == n.total {
@@ -400,6 +415,7 @@ func (t *tally) merge(part *tally) {
 	}
 	t.files += part.files
 	t.item.Size.add(part.bytes)
+	t.allocated += part.allocated
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
 	}
@@ -478,12 +494,17 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		} else if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
 			f.delta = m.privateSize() - f.content
 		}
+		allocated := info.Size()
+		if allocatedBlocks != nil {
+			allocated = allocatedBlocks(info)
+		}
 		if k == (key{}) {
+			t.allocated += allocated
 			t.files++
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {
-			t.shared.record(k, linkCount{f, 1, count})
+			t.shared.record(k, linkCount{f, 1, count, allocated})
 		}
 	}
 	t.observed = true

@@ -52,6 +52,7 @@ type Issue struct {
 	Code  string `json:"code"`
 }
 type Summary struct {
+	ProjectSearch bool `json:"projectSearch"`
 	Size
 	Version      int     `json:"version"`
 	UsageID      string  `json:"usageId"`
@@ -70,11 +71,12 @@ type Location struct {
 }
 type File struct {
 	Size
-	Agent      string     `json:"agent"`
-	Path       string     `json:"path"`
-	ModifiedAt *time.Time `json:"modifiedAt"`
-	Reason     *string    `json:"reason"`
-	RevealID   *string    `json:"revealId"`
+	Agent       string     `json:"agent"`
+	Path        string     `json:"path"`
+	InvalidTime bool       `json:"invalidTime,omitempty"`
+	ModifiedAt  *time.Time `json:"modifiedAt"`
+	Reason      *string    `json:"reason"`
+	RevealID    *string    `json:"revealId"`
 }
 type Project struct {
 	Total
@@ -82,6 +84,7 @@ type Project struct {
 	Root           string     `json:"root"`
 	Name           string     `json:"name"`
 	Agents         []string   `json:"agents"`
+	InvalidTime    bool       `json:"invalidTime,omitempty"`
 	LastModifiedAt *time.Time `json:"lastModifiedAt"`
 }
 type Reason struct {
@@ -117,7 +120,7 @@ type Index struct {
 
 func New(r *scan.Result, scanID string, at time.Time, links bool) *Index {
 	x := &Index{
-		Summary: Summary{Version: 1, UsageID: rand.Text(), Agents: []Agent{}, Issues: []Issue{}},
+		Summary: Summary{ProjectSearch: true, Version: 1, UsageID: rand.Text(), Agents: []Agent{}, Issues: []Issue{}},
 		scanID:  scanID, asOf: at, locations: map[string][]Location{}, projectIDs: map[string]string{}, windows: map[string]*window{},
 	}
 	for name, days := range map[string]int{"all": 0, "7d": 7, "30d": 30} {
@@ -286,7 +289,8 @@ func (x *Index) addSession(root string, f *File, v Total) {
 		}
 		id = x.projectIDs[root]
 	}
-	undated := f.ModifiedAt == nil || f.ModifiedAt.After(x.asOf)
+	f.InvalidTime = f.ModifiedAt != nil && f.ModifiedAt.After(x.asOf)
+	undated := f.ModifiedAt == nil || f.InvalidTime
 	for _, w := range x.windows {
 		if undated {
 			w.summary.UndatedFiles++
@@ -344,12 +348,18 @@ func (w *window) finish(ids map[string]string) {
 		p := Project{Root: root, Name: filepath.Base(root), ID: id}
 		for _, f := range files {
 			p.add(Total{f.Size, 1})
-			if f.ModifiedAt != nil && (p.LastModifiedAt == nil || f.ModifiedAt.After(*p.LastModifiedAt)) {
+			if f.InvalidTime {
+				p.InvalidTime = true
+			}
+			if !f.InvalidTime && f.ModifiedAt != nil && (p.LastModifiedAt == nil || f.ModifiedAt.After(*p.LastModifiedAt)) {
 				p.LastModifiedAt = f.ModifiedAt
 			}
 			if !slices.Contains(p.Agents, f.Agent) {
 				p.Agents = append(p.Agents, f.Agent)
 			}
+		}
+		if p.LastModifiedAt != nil {
+			p.InvalidTime = false
 		}
 		slices.Sort(p.Agents)
 		w.projects = append(w.projects, p)

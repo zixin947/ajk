@@ -137,6 +137,20 @@ func TestGrowthLinkScope(t *testing.T) {
 				}
 				r := scan.Run(h, appdir.Config{}, nil)
 				at = at.Add(time.Hour)
+				// The sparse fixture alone must never trigger a disk spike.
+				if tr := trend.Record(p, r, at, false); tr != nil {
+					for _, a := range tr.Agents {
+						if a.Spike {
+							t.Fatal("sparse spike", a)
+						}
+					}
+				}
+				// Simulate a fully allocated file to exercise the separate link-scope rule.
+				for j := range r.Items {
+					if r.Items[j].Path == file {
+						r.Items[j].Allocated = &size
+					}
+				}
 				tr := trend.Record(p, r, at, true)
 				var got bool
 				if tr != nil {

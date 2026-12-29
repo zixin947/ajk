@@ -76,6 +76,8 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	Allocated              *int64   `json:"-"`
+	BlobBatch              string   `json:"blobBatch,omitempty"`
 	ExtraPaths             []string `json:"extraPaths,omitempty"`
 	InteractiveOnly        bool     `json:"interactiveOnly,omitempty"`
 	interactiveIdle        bool

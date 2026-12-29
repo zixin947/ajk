@@ -20,14 +20,16 @@ import (
 var AppVersion string
 
 type AgentGrowth struct {
-	Agent       string `json:"agent"`
-	Bytes       int64  `json:"bytes"`
-	Net         int64  `json:"net"`
-	Days        int    `json:"days"`
-	Spike       bool   `json:"spike"`
-	StorageKind string `json:"storageKind,omitempty"`
+	Since       time.Time `json:"since"`
+	Agent       string    `json:"agent"`
+	Bytes       int64     `json:"bytes"`
+	Net         int64     `json:"net"`
+	Days        int       `json:"days"`
+	Spike       bool      `json:"spike"`
+	StorageKind string    `json:"storageKind,omitempty"`
 }
 type usage struct {
+	Allocated  int64
 	Bytes      int64
 	Kinds      map[string]int64
 	Incomplete bool
@@ -88,6 +90,11 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 			a.Incomplete = true
 		}
 		a.Bytes += item.Bytes
+		n := item.Bytes
+		if item.Item != nil && item.Item.Allocated != nil {
+			n = *item.Item.Allocated
+		}
+		a.Allocated += n
 		a.Kinds[item.Kind] += item.Bytes
 		row.Agents[item.Agent] = a
 	}
@@ -109,7 +116,7 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 	if err != nil {
 		return nil
 	}
-	key, _ := json.Marshal([]any{3, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
+	key, _ := json.Marshal([]any{4, AppVersion, cfg.Roots, cfg.Preferences.Agents, cfg.Preferences.PersonalFolders})
 	scope := fmt.Sprintf("%x", sha256.Sum256(key))
 	if save {
 		release, e := clean.UsageLock(p)
@@ -143,11 +150,11 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 				break
 			}
 			delta := current.Bytes - prev.Bytes
-			spike := dt <= 24*time.Hour && (delta >= 5<<30 || delta >= 2<<30 && delta >= prev.Bytes/2+prev.Bytes%2)
+			spike := dt <= 24*time.Hour && spikeSize(delta, prev.Bytes) && spikeSize(current.Allocated-prev.Allocated, prev.Allocated)
 			if chosen.Spike && !spike {
 				continue
 			}
-			chosen = AgentGrowth{Agent: id, Bytes: current.Bytes, Net: delta, Days: max(1, int((dt+12*time.Hour)/(24*time.Hour))), Spike: spike}
+			chosen = AgentGrowth{Since: rows[j].At, Agent: id, Bytes: current.Bytes, Net: delta, Days: max(1, int((dt+12*time.Hour)/(24*time.Hour))), Spike: spike}
 			var largest int64
 			for kind, n := range current.Kinds {
 				if diff := n - prev.Kinds[kind]; diff > largest || diff == largest && kind < chosen.StorageKind {
@@ -173,4 +180,8 @@ func agentChanges(p appdir.Paths, r scan.Result, now time.Time, save bool) []Age
 	}
 	slices.SortFunc(out, func(a, b AgentGrowth) int { return cmp.Or(cmp.Compare(b.Net, a.Net), cmp.Compare(a.Agent, b.Agent)) })
 	return out
+}
+
+func spikeSize(delta, previous int64) bool {
+	return delta >= 5<<30 || delta >= 2<<30 && delta >= previous/2+previous%2
 }

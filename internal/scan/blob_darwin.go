@@ -172,6 +172,7 @@ func init() {
 			i.Rebuildable = false
 		} else {
 			i.blobProof = proof
+			i.BlobBatch = proof
 			i.BlobState = "ready"
 		}
 		return &i
