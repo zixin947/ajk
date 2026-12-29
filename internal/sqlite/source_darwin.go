@@ -83,7 +83,7 @@ func (s *Source) collect(ctx context.Context, home string, activity bool) (map[s
 	}
 	for _, file := range s.Paths {
 		rows, err := s.read(ctx, filepath.Join(real, file), activity)
-		if err != nil && (issue == nil || errors.Is(issue, ErrLimit) || errors.Is(err, ErrRecentWAL)) {
+		if err != nil && (issue == nil || errors.Is(issue, ErrLimit) || errors.Is(err, ErrRecentWAL) && !errors.Is(issue, ErrRecentWAL)) {
 			issue = err
 		}
 		for _, r := range rows {

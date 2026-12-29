@@ -148,8 +148,12 @@ func (s *Source) read(ctx context.Context, path string, activity bool) (rows []r
 	}
 	recent := false
 	defer func() {
-		if err != nil && recent && !errors.Is(err, ErrSchema) && !errors.Is(err, ErrLimit) {
-			err = ErrRecentWAL
+		if err != nil && recent && !(errors.Is(err, ErrSchema) && len(rows) > 0) {
+			if errors.Is(err, ErrSchema) || errors.Is(err, ErrLimit) {
+				err = errors.Join(err, ErrRecentWAL)
+			} else {
+				err = ErrRecentWAL
+			}
 		}
 	}()
 	for range 3 {

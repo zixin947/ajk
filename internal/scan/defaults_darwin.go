@@ -127,7 +127,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 	aliases := activityAliases{home: s.home, scope: scope, roots: roots, containers: containers}
 	for j, report := range reports {
 		limited := errors.Is(report.err, sqlite.ErrLimit)
-		if limited || errors.Is(report.err, sqlite.ErrSchema) {
+		if errors.Is(report.err, sqlite.ErrRecentWAL) && (limited || errors.Is(report.err, sqlite.ErrSchema)) {
 			// Never extend automated selection when an older scan would veto a
 			// truncated database or an unreadable schema.
 			for _, items := range roots {
@@ -141,11 +141,23 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			}
 		}
 		if limited {
-			s.warn(fmt.Errorf("%s 只核对了最近 2048 个工作目录", s.plugins[j].ID))
+			id := s.plugins[j].ID
+			s.warn(fmt.Errorf("%s 只核对了最近 2048 个工作目录", id))
+			for _, items := range roots {
+				for _, i := range items {
+					if i.Agent == id || slices.Contains(i.Project.Agents, id) || slices.Contains(remembered[i.Project.Root], id) {
+						if i.DefaultSelected {
+							i.interactiveIdle = true
+							i.DefaultSelected = false
+						}
+						i.InteractiveOnly = true
+					}
+				}
+			}
 		}
 		if report.err != nil && !limited {
 			id := s.plugins[j].ID
-			all := errors.Is(report.err, sqlite.ErrRecentWAL)
+			all := errors.Is(report.err, sqlite.ErrRecentWAL) && !errors.Is(report.err, sqlite.ErrSchema)
 			if all {
 				s.warn(fmt.Errorf("%s 近期的 SQLite WAL 无法读取，无法确认哪些项目用过，所有项目均不自动勾选", id))
 			} else if errors.Is(report.err, sqlite.ErrSchema) {
