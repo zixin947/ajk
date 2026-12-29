@@ -278,6 +278,11 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		return finish(nil)
 	}
 	if p.Planned > 0 {
+		if *yes {
+			for n := range p.Items {
+				p.Items[n].Unattended = true
+			}
+		}
 		err = p.Execute(ctx, paths, policy, log, nil)
 	}
 	summary := "预计释放"

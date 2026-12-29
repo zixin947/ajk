@@ -459,14 +459,8 @@ func (i *Item) FinderDirectoryChange(path string, info os.FileInfo) bool {
 	if runtime.GOOS != "darwin" || i.ReviewedAt.IsZero() || !info.IsDir() || !(i.Kind.BuildLike() || i.Kind == Dependency) {
 		return false
 	}
-	for _, name := range []string{".DS_Store", ".localized"} {
-		f, err := os.Lstat(filepath.Join(path, name))
-		if err == nil && f.Mode().IsRegular() && finderTime(info.ModTime(), f.ModTime()) &&
-			(!info.ModTime().After(i.ReviewedAt) || f.ModTime().After(i.ReviewedAt)) {
-			return true
-		}
-	}
-	return false
+	at, matched := finderActivity(path, info.ModTime(), i.ReviewedAt)
+	return matched && !at.After(i.ReviewedAt)
 }
 
 // ChangedAfterReview applies the same Finder exception to the source walk

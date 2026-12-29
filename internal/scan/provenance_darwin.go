@@ -14,16 +14,17 @@ import (
 // One decision per item, shared by the bulk walk, preflight and staged
 // recheck. Package metadata can only explain an already sensitive file.
 type artifactFiles struct {
-	name   string
-	bin    bool
-	files  PersonalFiles
-	copies retainedFiles
-	bundle atomic.Bool
+	name         string
+	bin          bool
+	files        PersonalFiles
+	copies       retainedFiles
+	confirmation atomic.Bool
+	unattended   bool
 }
 
 func macPersonalFiles(i Item, treeReason *string) PersonalFiles {
 	name, kind := i.contentIdentity()
-	a := &artifactFiles{name: name}
+	a := &artifactFiles{name: name, unattended: i.Unattended}
 	a.copies.root = i.Path
 	a.copies.project = i.Project.Root
 	a.copies.treeReason = treeReason
@@ -60,6 +61,14 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 	switch strings.ToLower(filepath.Ext(d.Name())) {
 	case ".pem", ".cer", ".crt":
 		if (reason == "" || reason == "密钥或环境文件") && publicCertificate(path, strings.TrimPrefix(path, a.copies.root+"/")) {
+			// Main checks key names throughout build/test output, but only
+			// at the top level of a dependency. Never expand unattended plans.
+			if reason != "" || filepath.Dir(path) == a.copies.root && check.Entry(d.Name(), true) != "" {
+				if a.unattended {
+					return "证书需要手动确认"
+				}
+				a.confirmation.Store(true)
+			}
 			return ""
 		}
 	}
@@ -73,9 +82,14 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 			reason = outputKind(name)
 			// Only waive the additional personal-file heuristics. Existing
 			// build, ownership, key and nested repository checks still apply.
-			if reason != "" && bundledResource(strings.TrimPrefix(path, a.copies.root+"/"), a.copies.root) {
-				a.bundle.Store(true)
-				return ""
+			if (reason == media || strings.HasSuffix(name, ".csv")) && bundledResource(strings.TrimPrefix(path, a.copies.root+"/"), a.copies.root) {
+				if bundledMaterial(name) {
+					a.confirmation.Store(true)
+					return ""
+				}
+				if reason == "" {
+					reason = dataFile // do not treat a CSV in a bundle as a generated report
+				}
 			}
 		}
 		if reason == databaseFile && a.buildDatabase(strings.TrimPrefix(path, a.copies.root+"/")) {
@@ -91,7 +105,7 @@ func (a *artifactFiles) Entry(path string, d os.DirEntry, reason string) string 
 	return a.copies.add(path, reason)
 }
 
-func (a *artifactFiles) interactiveOnly() bool { return a.bundle.Load() }
+func (a *artifactFiles) interactiveOnly() bool { return a.confirmation.Load() }
 
 func bundledResource(rel, root string) bool {
 	app, _, ok := strings.Cut(rel, ".app/Contents/")
@@ -178,15 +192,26 @@ func personalKind(name string) string {
 	switch filepath.Ext(name) {
 	case ".crt", ".cer", ".kdbx", ".kdb", ".ppk", ".gpg", ".asc", ".p8", ".jceks", ".der", ".mobileprovision", ".ovpn", ".env", ".keychain", ".keychain-db":
 		return "密钥或环境文件"
-	case ".mp3", ".m4a", ".ogg", ".oga", ".aac", ".wav", ".flac", ".opus", ".wma", ".aiff", ".aif", ".amr", ".caf", ".m4b",
-		".avi", ".mp4", ".webm", ".mkv", ".m4v", ".mov", ".mpg", ".mpeg", ".3gp", ".flv", ".wmv", ".m2ts",
-		".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".apng", ".gif", ".bmp", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff", ".dng", ".raw", ".arw", ".cr2", ".cr3", ".nef", ".orf", ".raf", ".rw2", ".psd",
-		".doc", ".docx", ".docm", ".ppt", ".pptx", ".pptm", ".xls", ".xlsx", ".xlsm", ".xlsb", ".odt", ".ods", ".odp", ".rtf", ".pdf", ".pages", ".numbers", ".keynote", ".wps", ".epub":
+	case ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".apng", ".gif", ".bmp", ".webp", ".heic", ".heif", ".avif", ".tif", ".tiff", ".dng", ".raw", ".arw", ".cr2", ".cr3", ".nef", ".orf", ".raf", ".rw2", ".psd",
+		".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".numbers":
 		return media
 	case ".csv", ".tsv", ".parquet", ".feather":
 		return dataFile
 	}
+	if bundledMaterial(name) {
+		return media
+	}
 	return ""
+}
+
+func bundledMaterial(name string) bool {
+	switch filepath.Ext(name) {
+	case ".mp3", ".m4a", ".ogg", ".oga", ".aac", ".wav", ".flac", ".opus", ".wma", ".aiff", ".aif", ".amr", ".caf", ".m4b",
+		".avi", ".mp4", ".webm", ".mkv", ".m4v", ".mov", ".mpg", ".mpeg", ".3gp", ".flv", ".wmv", ".m2ts",
+		".doc", ".docx", ".docm", ".ppt", ".pptx", ".pptm", ".odt", ".odp", ".rtf", ".pdf", ".pages", ".keynote", ".wps", ".epub":
+		return true
+	}
+	return false
 }
 
 func ordinaryImage(name string) bool {
@@ -201,7 +226,7 @@ func ordinaryImage(name string) bool {
 // bundler hash or image width after the counter doesn't look like an original.
 var photoName = regexp.MustCompile(
 	`^((_?dsc[fn]?|img_e|img|mvimg|pxl|dji|gopr)[ _-]?\d{4,}|p\d{7}` +
-		`|((mvimg|img|pxl)[ _-]?)?20\d{6}(_\d{6,9}|-wa\d+))( ?\(\d+\))?\.[^.]+$` +
+		`|((mvimg|img|pxl)[ _-]?)?20\d{6}(_\d{6,9}|-wa\d+))( ?\(\d+\)| copy| 拷贝|副本|-edited|~\d+|\.mp|_\d+|-collage)?\.[^.]+$` +
 		`|^(截屏|屏幕截图|屏幕快照|screen ?shot)[ _-]?20\d{2,}[ ._年-]`)
 
 // Builds and reports routinely emit images and CSVs. Dependencies keep

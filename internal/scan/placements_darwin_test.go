@@ -198,6 +198,7 @@ func TestOutputPhotos(t *testing.T) {
 		}
 		for _, name := range []string{
 			"IMG_1234.png", "DSC01234.JPG",
+			"IMG_1234 copy.jpg", "IMG_1234 拷贝.jpg", "IMG_1234副本.jpg", "IMG_1234-edited.jpg", "IMG_1234~2.jpg", "PXL_20260101_120000123.MP.jpg", "IMG_20250101_120000_1.jpg", "IMG_20250101_120000-COLLAGE.jpg",
 			"IMG_E1234.jpg", "IMG_1234(1).jpg", "IMG_1234 (2).jpeg", "DJI_0001.JPG",
 			"PXL_20260101_120000.jpg", "IMG-20260101-WA0001.jpg", "MVIMG_20260101.jpg",
 			"GOPR0001.JPG", "P1010001.JPG", "20260101_120000.jpg",

@@ -198,3 +198,49 @@ func TestAutoBuildDatabase(t *testing.T) {
 		t.Fatal(e, p.Items[0].Result)
 	}
 }
+
+func TestLatePublicCertificate(t *testing.T) {
+	for _, when := range []string{"before", "staged"} {
+		t.Run(when, func(t *testing.T) {
+			plan, paths, policy := fixture(t)
+			item := plan.Items[0].Item
+			file := filepath.Join(item.Path, "roots.pem")
+			normal, _ := testenv.Certificates(t)
+			replace := func() error {
+				if err := os.WriteFile(file, normal, 0600); err != nil {
+					return err
+				}
+				return os.Chtimes(item.Path, item.Fingerprint.Modified, item.Fingerprint.Modified)
+			}
+			r := scan.RunWithDiscovery(policy.Home, appdir.Config{}, policy.Roots, false)
+			if len(r.Items) != 1 || r.Items[0].Protected != "" || r.Items[0].InteractiveOnly {
+				t.Fatal(r.Items)
+			}
+			// Supply the eligibility established separately by TestCertificateDefaults.
+			r.Items[0].DefaultSelected = true
+			r.Items[0].NoRecord = false
+			var safe Plan
+			checked(t, safe.Prepare(t.Context(), paths, policy.Home, r, nil, true))
+			if safe.Planned != 1 {
+				t.Fatal(safe.Items)
+			}
+			if when == "before" {
+				checked(t, replace())
+			}
+			got := policy.NewBatch().DeleteRecorded(t.Context(), safe.Items[0].Item, func(safety.Result) error {
+				if when == "staged" {
+					return replace()
+				}
+				return nil
+			})
+			if !strings.Contains(got.Error, "手动确认") || got.Bytes != 0 || got.StagingPath != "" {
+				t.Fatal(got)
+			}
+			data, err := os.ReadFile(file)
+			checked(t, err)
+			if !bytes.Equal(data, normal) {
+				t.Fatal("replacement was lost")
+			}
+		})
+	}
+}

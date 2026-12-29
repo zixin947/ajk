@@ -99,8 +99,15 @@ func TestDefaultAfterReview(t *testing.T) {
 			finder := strings.HasPrefix(mode, "finder")
 			if finder {
 				// Refresh the project before showing the plan.
-				mustV(t, os.WriteFile(filepath.Join(d, ".DS_Store"), nil, 0600))
-				mustV(t, os.WriteFile(filepath.Join(d, "node_modules/a/.localized"), nil, 0600))
+				// Chtimes leaves ctime fresh. Use empty folders so the
+				// pre-plan refresh sees no newly imported sibling files.
+				for _, parent := range []string{d, filepath.Join(d, "node_modules/a")} {
+					quiet := filepath.Join(parent, "quiet")
+					mustV(t, os.Mkdir(quiet, 0700))
+					old := time.Now().Add(-30 * 24 * time.Hour)
+					mustV(t, os.Chtimes(parent, old, old))
+					mustV(t, os.WriteFile(filepath.Join(quiet, ".DS_Store"), nil, 0600))
+				}
 			}
 			script := filepath.Join(d, "server.js")
 			if mode == "source" || mode == "removed" {

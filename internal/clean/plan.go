@@ -141,6 +141,7 @@ func (p *Plan) Prepare(ctx context.Context, paths appdir.Paths, home string, res
 		if safe && !SafeDefault(item) {
 			continue
 		}
+		item.Unattended = safe || item.Unattended
 		p.Items = append(p.Items, Choice{Item: item, Selected: explicit || (item.Kind != scan.Worktree && item.DefaultSelected)})
 	}
 	if len(ids) > 0 {
@@ -247,8 +248,9 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		if scope != "" {
 			c.StrictOccupancy = true
+			c.Unattended = true
 			eligible := c.Kind.BuildLike() || c.Kind == scan.Dependency && (c.Restore == "listed" || c.Restore == "locked")
-			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.DeleteMode != scan.Permanent || !eligible {
+			if cfg.Scope() != scope || !cfg.Preferences.AutoClean.Enabled || !c.DefaultSelected || c.InteractiveOnly || c.DeleteMode != scan.Permanent || !eligible {
 				return fmt.Errorf("自动清理条件已变化")
 			}
 		}

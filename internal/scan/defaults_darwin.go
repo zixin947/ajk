@@ -268,3 +268,77 @@ func oldDirectory(birth, change syscall.Timespec, cutoff time.Time) bool {
 		time.Unix(birth.Sec, birth.Nsec).Before(cutoff) &&
 		time.Unix(change.Sec, change.Nsec).Before(cutoff)
 }
+
+// Finder may rewrite its file long after creating it. The same timestamp
+// must explain the directory change and, when applicable, pass review.
+func finderWrite(dir time.Time, file os.FileInfo, reviewed time.Time) bool {
+	matches := func(at time.Time) bool {
+		return finderTime(dir, at) && (!dir.After(reviewed) || at.After(reviewed))
+	}
+	if matches(file.ModTime()) {
+		return true
+	}
+	st, ok := file.Sys().(*syscall.Stat_t)
+	if !ok || st == nil || st.Birthtimespec.Sec <= 0 {
+		return false
+	}
+	return matches(time.Unix(st.Birthtimespec.Sec, st.Birthtimespec.Nsec))
+}
+
+// finderActivity is shared by source discovery, output measurement and the
+// final check. A Finder write can mask a rename preserving the old mtime.
+// Only inspect siblings when the directory clock would otherwise be ignored.
+func finderActivity(path string, dir, reviewed time.Time) (time.Time, bool) {
+	if !realDir(path) {
+		return time.Now(), false
+	}
+	if dir.IsZero() {
+		st, err := os.Lstat(path)
+		if err != nil || !st.IsDir() {
+			return time.Now(), false
+		}
+		dir = st.ModTime()
+	}
+	matched := false
+	for _, name := range []string{".DS_Store", ".localized"} {
+		f, err := os.Lstat(filepath.Join(path, name))
+		if err == nil && f.Mode().IsRegular() && finderWrite(dir, f, reviewed) {
+			matched = true
+			break
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return time.Now(), false
+		}
+	}
+	if !matched {
+		return dir, false
+	}
+	// The bulk directory reader doesn't return ctime. Read fresh metadata
+	// without following links, only for direct entries in this directory.
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return time.Now(), false
+	}
+	var newest time.Time
+	for _, e := range entries {
+		if finderFile(e) {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return time.Now(), false
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || st == nil || st.Ctimespec.Sec <= 0 {
+			return time.Now(), false
+		}
+		changed := time.Unix(st.Ctimespec.Sec, st.Ctimespec.Nsec)
+		if info.IsDir() && finderTime(changed, info.ModTime()) {
+			continue
+		}
+		if changed.After(newest) {
+			newest = changed
+		}
+	}
+	return newest, true
+}

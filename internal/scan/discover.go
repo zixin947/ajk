@@ -276,7 +276,8 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 					a.projectMarker = true
 				}
 				if runtime.GOOS == "darwin" && finderFile(e) {
-					a.include(f.ModTime(), time.Time{})
+					work, _ := finderActivity(dir, time.Time{}, time.Time{})
+					a.include(f.ModTime(), work)
 				} else {
 					a.add(f.ModTime())
 				}

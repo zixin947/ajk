@@ -117,11 +117,6 @@ func (r *Result) InteractiveDefaults(manual []string) {
 					i.ProjectActivity = i.projectWork.UTC().Format(time.RFC3339Nano)
 				}
 			}
-			// An old Finder file may have been the only timestamp.
-			if i.DefaultSelected && (i.LastActivity.IsZero() || i.ProjectActivity == "") {
-				i.DefaultSelected = false
-				r.ReclaimableBytes -= i.Size.Estimate()
-			}
 			r.Items[n] = i
 		}
 		idle := false
@@ -133,6 +128,12 @@ func (r *Result) InteractiveDefaults(manual []string) {
 			}
 			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 			idle = e == nil && at.Unix() > 0 && i.LastActivity.Unix() > 0 && !at.After(cutoff) && !i.LastActivity.After(cutoff)
+		}
+		// A move can be newer than all the modification times. Withdraw
+		// that default, but keep an unchanged safe choice eligible as before.
+		if i.filterFinder && i.DefaultSelected && !idle {
+			r.Items[n].DefaultSelected = false
+			r.ReclaimableBytes -= i.Size.Estimate()
 		}
 		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
 		if (idle || agent || i.interactiveCache(runtime.GOOS) && !slices.Contains(manual, i.Tool)) && !i.DefaultSelected {

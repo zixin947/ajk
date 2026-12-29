@@ -1,35 +1,74 @@
 package scan
 
 import (
-	"crypto/ed25519"
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/pem"
-	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/zixin947/ajk/internal/testenv"
 )
 
 func TestPublicCertificate(t *testing.T) {
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	normal, legacy := testenv.Certificates(t)
+	cert := string(normal)
+	block, _ := pem.Decode(normal)
+	der := block.Bytes
+	wrap := func(data []byte) string {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: data}))
+	}
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Unix(1, 0), NotAfter: time.Unix(100, 0)}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, pub, priv)
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(rsaKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ec, err := x509.MarshalECPrivateKey(ecKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope asn1.RawValue
+	if _, err = asn1.Unmarshal(der, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	envelope.FullBytes = nil
+	envelope.Bytes = append(bytes.Clone(envelope.Bytes), asn1.NullBytes...)
+	extra, err := asn1.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noise := make([]byte, 64)
+	if _, err = rand.Read(noise); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		file, body string
 		allow      bool
 	}{
 		{"dist/Demo.app/Contents/Resources/certifi/cacert.pem", "# Issuer: test\n" + cert + "\n" + cert, true},
 		{"dist/Demo.app/Contents/Resources/grpc/_cython/_credentials/roots.pem", "# test\nCertificate:\n    Data:\n        Version: 3\n" + cert, true},
+		{"dist/Legacy.app/Contents/Resources/grpc/_cython/_credentials/roots.pem", strings.Repeat(cert, 129) + string(legacy), true},
+		{"dist/pkcs1.pem", wrap(x509.MarshalPKCS1PrivateKey(rsaKey)), false},
+		{"dist/pkcs8.pem", wrap(pkcs8), false},
+		{"dist/ec.pem", wrap(ec), false},
+		{"dist/random.pem", wrap(noise), false},
+		{"dist/trailing.pem", wrap(append(bytes.Clone(der), 0)), false},
+		{"dist/extra.pem", wrap(extra), false},
+		{"dist/combined.pem", string(legacy) + string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})), false},
 		{"node_modules/root.CRT", cert, true},
 		{"node_modules/roots.pem", cert, true},
 		{"node_modules/roots.pem", cert + "PRIVATE KEY", false},

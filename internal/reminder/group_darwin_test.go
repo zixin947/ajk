@@ -3,6 +3,7 @@ package reminder
 import (
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 	"os"
@@ -123,6 +124,9 @@ func TestInteractiveOnlyArtifacts(t *testing.T) {
 			}
 			put("package.json")
 			put(".next/index.js")
+			if err := os.Mkdir(filepath.Join(root, ".next/quiet"), 0700); err != nil {
+				t.Fatal(err)
+			}
 			if mode == "bundle" {
 				put(".next/App.app/Contents/Info.plist")
 				put(".next/App.app/Contents/Resources/docx/templates/default.docx")
@@ -138,7 +142,7 @@ func TestInteractiveOnlyArtifacts(t *testing.T) {
 			}
 			testenv.Remember(t, "fixture", root)
 			if mode == "finder" {
-				put(".next/.DS_Store")
+				put(".next/quiet/.DS_Store")
 			}
 			r := scan.Run(h, appdir.Config{}, nil)
 			wantAuto := mode == "idle"
@@ -148,6 +152,46 @@ func TestInteractiveOnlyArtifacts(t *testing.T) {
 			r.InteractiveDefaults(nil)
 			if !r.Items[0].DefaultSelected || eligible(r.Items[0], time.Now(), 14) != wantAuto {
 				t.Fatal("picker", r.Items[0])
+			}
+		})
+	}
+}
+
+func TestCertificateDefaults(t *testing.T) {
+	normal, legacy := testenv.Certificates(t)
+	for _, tc := range []struct {
+		name, ext  string
+		data       []byte
+		unattended bool
+	}{
+		{"normal", ".pem", normal, false}, {"legacy", ".pem", legacy, false}, {"crt", ".crt", normal, true}, {"cer", ".cer", legacy, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := testenv.Home(t)
+			root := filepath.Join(h, "code/demo")
+			if err := os.MkdirAll(filepath.Join(root, ".next"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			for name, body := range map[string][]byte{"package.json": []byte("{}"), ".next/roots" + tc.ext: tc.data} {
+				if err := os.WriteFile(filepath.Join(root, name), body, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			at := time.Now().Add(-90 * 24 * time.Hour)
+			for _, name := range []string{"package.json", ".next/roots" + tc.ext, ".next"} {
+				if err := os.Chtimes(filepath.Join(root, name), at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			testenv.Remember(t, "fixture", root)
+			r := scan.Run(h, appdir.Config{}, nil)
+			if len(r.Items) != 1 || r.Items[0].DefaultSelected != tc.unattended || eligible(r.Items[0], time.Now(), 14) != tc.unattended {
+				t.Fatal("unexpected automatic selection", r.Items)
+			}
+			r.InteractiveDefaults(nil)
+			i := r.Items[0]
+			if !i.DefaultSelected || i.Protected != "" || clean.SafeDefault(i) != tc.unattended || eligible(i, time.Now(), 14) != tc.unattended {
+				t.Fatal("picker, low disk or auto mismatch", i)
 			}
 		})
 	}

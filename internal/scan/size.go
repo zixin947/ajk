@@ -526,7 +526,11 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		return true
 	}
 	if runtime.GOOS == "darwin" && finderFile(d) {
-		if finderTime(t.directory, info.ModTime()) {
+		if !t.directory.IsZero() {
+			at, _ := finderActivity(filepath.Dir(path), t.directory, time.Time{})
+			if at.After(t.work) {
+				t.work = at
+			}
 			t.directory = time.Time{}
 		}
 	} else if info.ModTime().After(t.work) {

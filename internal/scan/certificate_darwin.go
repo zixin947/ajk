@@ -2,7 +2,8 @@ package scan
 
 import (
 	"bytes"
-	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"io"
 	"os"
@@ -55,7 +56,7 @@ func certificateBundle(data []byte) bool {
 			if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(tail) != 0 {
 				return false
 			}
-			if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			if !certificateDER(block.Bytes) {
 				return false
 			}
 			found, description = true, false
@@ -71,4 +72,30 @@ func certificateBundle(data []byte) bool {
 		data = rest
 	}
 	return found && !description
+}
+
+// Recognize the three fields of an X.509 Certificate without interpreting
+// the TBS fields. Legacy roots can have a negative serial number.
+func certificateDER(der []byte) bool {
+	sequence := func(v asn1.RawValue) bool {
+		return v.Class == asn1.ClassUniversal && v.Tag == asn1.TagSequence && v.IsCompound && len(v.Bytes) > 0
+	}
+	var cert, tbs asn1.RawValue
+	rest, err := asn1.Unmarshal(der, &cert)
+	if err != nil || len(rest) != 0 || !sequence(cert) {
+		return false
+	}
+	// Decode individually: unmarshalling into a struct allows extra fields.
+	rest, err = asn1.Unmarshal(cert.Bytes, &tbs)
+	if err != nil || !sequence(tbs) {
+		return false
+	}
+	var algorithm pkix.AlgorithmIdentifier
+	rest, err = asn1.Unmarshal(rest, &algorithm)
+	if err != nil {
+		return false
+	}
+	var signature asn1.BitString
+	rest, err = asn1.Unmarshal(rest, &signature)
+	return err == nil && len(rest) == 0 && signature.BitLength > 0
 }

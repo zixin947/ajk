@@ -314,7 +314,7 @@ func TestBuildAppResources(t *testing.T) {
 			h := sandbox(t)
 			root := filepath.Join(h, strings.Split(tc.base, "/")[0])
 			contents := filepath.Join(h, tc.base)
-			for _, file := range []string{"docx/templates/default.docx", "pptx/templates/default.pptx"} {
+			for _, file := range []string{"docx/templates/default.docx", "pptx/templates/default.pptx", "sounds/theme.mp3", "video/demo.mp4"} {
 				write(t, filepath.Join(contents, "Resources/python", file), "sample")
 			}
 			check := func(want bool) {
@@ -341,6 +341,20 @@ func TestBuildAppResources(t *testing.T) {
 			check(tc.allow)
 			write(t, filepath.Join(contents, "Resources/.env"), "secret")
 			check(false)
+		})
+	}
+}
+
+func TestAppBundlePersonalData(t *testing.T) {
+	for _, name := range []string{"local.db", "local.db-wal", "local.db-shm", "login.json", "token.json", "user.key", "orders.csv", "data.tsv", "data.parquet", "numbers.xlsx", "IMG_1234.jpg", "photo.heic", "IMG_1234 copy.jpg"} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(sandbox(t), "dist")
+			app := filepath.Join(root, "Demo.app/Contents")
+			write(t, filepath.Join(app, "Info.plist"), "<plist/>")
+			write(t, filepath.Join(app, "Resources", name), "keep")
+			if protectionFor(t, root, Build) == "" {
+				t.Fatal("app marker hid personal data")
+			}
 		})
 	}
 }

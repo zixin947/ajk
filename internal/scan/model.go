@@ -109,6 +109,7 @@ type Item struct {
 	LinkedRoot, LinkedMain string            `json:"-"`
 	ActivityRoot           string            `json:"-"`
 	ReviewedAt             time.Time         `json:"-"` // interactive project defaults only
+	Unattended             bool              `json:"-"` // safe plans and --yes, including explicit IDs
 	StrictOccupancy        bool              `json:"-"`
 	Merged                 string            `json:"merged,omitempty"`
 	MergedInto             string            `json:"mergedInto,omitempty"`
