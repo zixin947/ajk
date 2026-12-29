@@ -97,7 +97,7 @@ macOS 在 .venv*、venv*、env、virtualenv 中同时检查 pyvenv.cfg、bin/act
 
 默认完整扫描把会话和编辑器发现的路径、来源和时间原子写入状态目录 projects.json，最多 4096 条。恢复时重新验证路径，忽略已关闭的 Agent。显式指定根、禁用发现和清理预演不写入。
 
-macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时，递归检查 TS、JSX、Vue 和 Svelte 源码，命中则保护。声明文件 .d.ts 不参与。
+macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时只可手选，仍需通过夹带文件检查。build 旁有 CMakeLists.txt 且目录里有 CMakeCache.txt 时，整项保留。
 
 ## macOS 的占用计量
 

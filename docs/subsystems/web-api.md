@@ -96,7 +96,7 @@ macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按
 
 macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database、blob 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
 
-macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组、默认不勾选，使用 permanent，不能撤销。旧快照没有这些字段时不得据缺省值推断授权。
+macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组，可重建且通过检查的项可预选，使用 permanent，不能撤销。blob 例外，须手选，blobBatch 变化时撤销手选。旧快照没有这些字段时不得据缺省值推断授权。
 
 trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net、days、spike 及增量最大的 storageKind。没有可比基线时不返回对应行；项目趋势尚无日基线而 Agent 可以比较时，trend.days 为 0，projects 和 points 为空。显示突增与实际系统通知分开，后者还受提醒开关、冷却和系统权限限制。
 
@@ -121,9 +121,16 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 三个 POST 沿用同源、令牌、JSON 和 1 MiB 限制。必传 scanId、usageId，可传 offset（默认 0）和 limit（默认 25，最大 50）。每页返回 asOf、两个 ID、offset、limit、total、nextOffset 与 rows。按 nextOffset 续取，为 null 时结束。大小为字节，完整性为 complete、partial、unknown。
 
 - `/api/usage/locations` 必传 agent。各位置按大小降序，再按 kind、path 升序。会话目录的其他内容完整且文件数和字节数都为零时省略该行，total 和 locations 同步扣除。不完整或含零字节文件的行仍保留。session 位置的 revealId 定位该目录。没有独立目录行时使用本次快照专用 ID。revealId 只可定位，cacheItemId 关联现有手选行。symlink 表示跳过了符号链接来源。
-- `/api/usage/projects` 可传 window（all、7d、30d）。项目按大小降序、root 升序。summary 含未归属，unassigned 单列原因，shared 为全部共用数据库。7 天和 30 天为截至 asOf 的连续 24 小时区间。
-- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。project 先按 bytes 降序，同大小按 modifiedAt 降序，时间未知的排在同大小的末尾，再按 agent、path 升序。lastModifiedAt 取项目内最新的文件时间。unassigned 和 shared 沿用修改时间降序、未知最后，再按 agent、path 升序。只返回文件元数据。
+- `/api/usage/projects` 可传 window（all、7d、30d）。projectSearch 为真时，可传 search 按路径或项目名先搜索再分页，忽略大小写，空白分词全部匹配。过滤时只汇总匹配项目。项目按大小降序、root 升序。没有过滤时 summary 含未归属，unassigned 单列原因，shared 为全部共用数据库。7 天和 30 天为截至 asOf 的连续 24 小时区间。
+- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。project 先按 bytes 降序，同大小按 modifiedAt 降序，时间未知的排在同大小的末尾，再按 agent、path 升序。lastModifiedAt 取项目内最新的有效文件时间，invalidTime 表示时间晚于快照。unassigned 和 shared 沿用修改时间降序、未知最后，再按 agent、path 升序。只返回文件元数据。
 
 清理中返回 409 busy，换快照、改范围或复核后旧 ID 返回 409 usage_expired。选项错误返回 400 usage_args，格式错误返回 400 json。无该 Agent 或项目返回 404 usage_not_found。已知空组返回 200 和空数组。读不全仍返回 200 和状态，索引不可用返回 500 usage。
 
 位置行的 blobState 在普通位置为 null。未经核实的临时位置为 unverified，cacheItemId 为 null。已核实的 Cursor 缓存仅保留一条 agent-cache 行，storageKind 为 blob，不重复加总。状态依保护优先级为 protected、invalid、unknown、running、busy 或 ready。只有 ready 可手动加入现有确认计划。核对或执行改动后重取精简 state，新旧 usageId 不可混用。详见[临时文件安全检查](safety.md#macos-的-cursor-桌面临时文件)。
+
+### macOS 交互偏好和对账
+
+- `POST /api/settings` 可传 `{"manualTool":{"tool":"go","manual":true}}`。只接受可预选的工具 ID。设置页读取 `settings.manualTools`，传 false 恢复。改变设置会使旧计划失效，旧快照只会取消已有勾选。
+- `extraPaths` 列出工具命令会另外处理的根。pnpm 的附带目录也要显示和保护。工具只裁剪部分内容时不把总大小计入计划。
+- 占用类别的 `largest` 最多三行，只在当前界面快照有效。每行含 path、bytes 和仅用于定位的 revealId。没有删除入口。增长比较的起点是 since。
+- 清理明细的 `plannedBytes` 是确认时预计值，`unestimated` 为真时没有可靠预报。结果读 `result.bytes`，跳过读 `result.skipped` 和 `result.error`。旧记录没有预报字段时只显示原结果。

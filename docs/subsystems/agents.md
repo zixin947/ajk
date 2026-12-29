@@ -78,7 +78,7 @@
 以下线索只在项目发现、归组结束后用于核对活动。它们不增加项目、扫描范围、安装者、清理权限或持久化的项目来源。只在原本满足条件时保留预选。每个补充来源限时 3 秒，文件来源最多 20,000 个条目和 2,048 个文件头。
 
 - OpenCode、ZCode、Devin、Hermes、Antigravity、MiniMax、CatPaw 和 T3 的 SQLite 项目和活动查询只取路径、时间。OpenCode 对同目录取最新的 [time_updated 毫秒值](https://github.com/anomalyco/opencode/issues/25392)。没有可用时间列、时间单位异常或同一项目含无效值时，不自动勾选该项目。
-- macOS 用 clonefile 将主库及非空 WAL 克隆到权限 0700 的临时子目录。克隆前后复核设备、文件编号、大小、修改和状态变更时间，有变化最多试三次。只读打开副本，由 [SQLite](https://sqlite.org/wal.html) 在临时目录重建共享内存，并检查 [WAL 索引](https://sqlite.org/walformat.html)是否读到已提交帧。不复制原共享内存，不在来源目录写入。用完立即清理，启动时只清掉未被其他进程锁定的遗留副本。近期非空 WAL 无法核实时，会给出警告，所有项目均不自动勾选。没有非空 WAL 或 WAL 早于七天且不能克隆时，沿用主库 immutable 只读查询。手选仍要通过其他检查。
+- macOS 用 clonefile 将主库及非空 WAL 克隆到权限 0700 的临时子目录。克隆前后复核设备、文件编号、大小、修改和状态变更时间，有变化最多试三次。只读打开副本，由 [SQLite](https://sqlite.org/wal.html) 在临时目录重建共享内存，并检查 [WAL 索引](https://sqlite.org/walformat.html)是否读到已提交帧。不复制原共享内存，不在来源目录写入。用完立即清理，启动时只清掉未被其他进程锁定的遗留副本。超过限制时每库按最近活动取前 2,048 个目录并提示。表或字段不认识时，交互预选只避开能关联到这个 Agent 的项目。近期非空 WAL 本身读不出，无法判断受影响项目时，仍警告并取消全部项目预选。没有非空 WAL 或 WAL 早于七天且不能克隆时，沿用主库 immutable 只读查询。手选仍要通过其他检查。
 - Copilot 补读[启动事件](https://github.com/github/copilot-cli/issues/2000)的 `data.context.cwd`，与旧字段冲突则双方都不预选。WorkBuddy 另外检查两个已登记 projects 路径下子目录的 JSONL。
 - Gemini 只用 [项目标记](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/projectRegistry.ts) `.project_root` 关联同项目 chats 内会话的修改时间。没有标记的旧哈希不能反推目录。
 

@@ -65,3 +65,7 @@ Xcode 单个项目的直接子项只允许普通 info.plist、scm.plist、OpenQu
 普通 Node 服务和 gopls 不代表安装。识别构建、安装和缓存写入子命令，在检查时保护并在运行命令前复检。pnpm 只移除无引用包，还会处理元数据和过期执行缓存。预览列出 store 和锁定的缓存根，有受保护的子路径就跳过整项。pnpm、uv 不累计到预计释放，Bun 可能要手动重装，只手选。
 
 只认可 npm 的 `tmp/git-cloneXXXXXX` 和 uv 的 `git-v0/checkouts/<标识>/<提交>` 结构，还要核对 Git 版本、索引、文件和本地提交。有额外文件或核对失败仍保护。参考 [pacote](https://github.com/npm/pacote/blob/main/lib/git.js)、[uv](https://github.com/astral-sh/uv/blob/main/crates/uv-git/src/source.rs)、[pnpm](https://pnpm.io/cli/store)。Homebrew 的下载可能仍被引用、占锁或尚未完成，不直接删除。
+
+设置「每次先不勾」只影响该工具标识对应的交互预选，不等于保护目录。以后仍可手选。若要始终保留，使用白名单。取消这项设置不会给上次扫描的旧快照新增勾选。
+
+Go 模块缓存预览不复用旧大小。扫描和执行前均遍历解包模块，普通文件有写权限或权限读不出就保护整项。目录可写不代表文件改过。顶层 cache/、下载元数据和只读替换文件不能靠这个信号识别。uv 的完整检出须有完成标记、同一镜像的远端提交和干净文件树，未完成或有额外内容仍保护。

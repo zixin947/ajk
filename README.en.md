@@ -126,6 +126,7 @@ ajk web                  # the same interface in your browser
 | Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
 | Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
+| Local models (macOS) | Standard Ollama and LM Studio folders | Cannot be ticked | Size only. Hard links to the same file count once |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
 Idle means that neither the project nor the item has changed. The full rules are in the [scan notes](docs/subsystems/scan.md) (in Chinese).
@@ -133,6 +134,10 @@ Idle means that neither the project nor the item has changed. The full rules are
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
 Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. Unknown times and active projects stay unchecked.
+
+On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. AJK skips caches used by a build or installation. Clearing a cache may require a new download or build, which can fail offline.
+
+Search sessions by project name or path. **Show locations** under growth lists the three largest files in that category at scan time. History shows each estimate, how much space the cleanup appears to have freed and why an item was skipped.
 
 ## Safety
 

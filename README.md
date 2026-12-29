@@ -130,6 +130,7 @@ ajk web                  # 在浏览器里用同样的界面
 | 只看大小的工具缓存（macOS） | Homebrew、Gradle、Playwright 浏览器 | 不能勾选 | 只显示占用 |
 | Agent 的旧版本和缓存（macOS） | Claude Code、Codex、Cursor 的旧版程序和桌面版网页缓存，OpenCode 自己下载的依赖。Cursor 的旧版程序只显示占用，不清理 | 可核实且未使用的旧版本和可重建缓存预选，Cursor 图片临时文件只手选 | 直接删除，正在用的和前一个版本会留着 |
 | Agent 自己的数据 | 会话和日志，macOS 上还有文件快照、数据库、虚拟机 | 不能勾选 | 只显示占用 |
+| 本地模型（macOS） | Ollama 和 LM Studio 标准目录 | 不能勾选 | 只看大小，同一文件的硬链接只算一次 |
 | Agent 写的文件 | 没有纳入 Git 的脚本和测试文件 | 不能勾选 | 只列出 |
 
 “闲置”要求整个项目和这一项都没动过。完整规则见[扫描规则](docs/subsystems/scan.md)。
@@ -137,6 +138,10 @@ ajk web                  # 在浏览器里用同样的界面
 认识的 26 种 Agent：Claude Code、Codex、Cursor、T3 Code、Orca、Antigravity、OpenCode、Copilot CLI、Droid、Devin、Cline、Kimi Code、Qoder、Grok Build、Kiro、Gemini CLI、DeepSeek Harness、Hermes、Pi、oh-my-pi、OpenClaw、ZCode、WorkBuddy、MiniMax Code、Step Code、CatPaw。在 macOS 上，Kiro 和 Gemini CLI 只能看到会话占多大，看不出在哪个项目里工作过。
 
 别的 Agent 留下的依赖和产物同样能找到，只是不会标出是谁。macOS 上没有 Agent 记录的项目也会列出来。只有项目文件、Git 活动和产物都至少 30 天没动，才在界面和交互式清理中预选。时间不明、正在使用或无法核实的项目不预选。
+
+在 macOS 上，点缓存行的「每次先不勾」就能一直保留这个工具的缓存。仍可手动选，也能在设置里恢复默认勾选。正在编译或安装时先跳过对应缓存。清理后可能要重新下载或编译，离线时可能编不了。
+
+按项目名或路径搜索会话，点占用增长里的「查看位置」可看这类文件里目前最大的三份。清理后打开历史，可逐项核对预计值、清理后估算值和跳过原因。详见[这次的 macOS 变化](docs/releases/interactive-macos.md)。
 
 ## 安全
 
