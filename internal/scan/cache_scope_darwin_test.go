@@ -47,121 +47,101 @@ func TestToolGitLayout(t *testing.T) {
 	run("-C", "src", "add", "example")
 	run("-C", "src", "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "demo")
 	head := run("-C", "src", "rev-parse", "HEAD")
-	for _, tool := range []string{"npm", "uv"} {
-		i := Item{Path: filepath.Join(d, tool), Kind: ToolCache, Tool: tool}
-		if e = os.MkdirAll(filepath.Join(i.Path, "content-v2"), 0700); e != nil {
-			t.Fatal(e)
-		}
-		if e = os.WriteFile(filepath.Join(i.Path, "CACHEDIR.TAG"), []byte(cacheSignature), 0600); e != nil {
-			t.Fatal(e)
-		}
-		repo := filepath.Join(i.Path, "tmp/git-cloneabc123")
-		if tool == "uv" {
-			repo = filepath.Join(i.Path, "git-v0/checkouts/1234567890abcdef", head[:12])
-		}
-		run("clone", "-q", "src", repo)
-		why := func(s string) string { return i.EntryReasonAt(filepath.Join(s, ".git"), ".git") }
-		if tool == "uv" {
-			if why(repo) == "" {
-				t.Fatal("missing checkout evidence")
-			}
-			db := filepath.Join(i.Path, "git-v0/db/1234567890abcdef")
-			run("init", "-q", db)
-			run("-C", db, "fetch", "-q", filepath.Join(d, "src"), "HEAD:refs/remotes/origin/HEAD")
-			if why(repo) == "" {
-				t.Fatal("accepted checkout without completion marker")
-			}
-			if e = os.WriteFile(filepath.Join(repo, ".ok"), nil, 0600); e != nil {
-				t.Fatal(e)
-			}
-			if why(db) != "" {
-				t.Fatal("uv db")
-			}
-			if e = os.WriteFile(filepath.Join(db, "mine"), nil, 0600); e != nil {
-				t.Fatal(e)
-			}
-			if why(db) == "" {
-				t.Fatal("accepted extra db file")
-			}
-			if e = os.Remove(filepath.Join(db, "mine")); e != nil {
-				t.Fatal(e)
-			}
-		}
-		if why(repo) != "" || why(filepath.Join(d, "src")) == "" {
-			t.Fatal(tool, "layout")
-		}
-		if e = os.WriteFile(filepath.Join(repo, "private.txt"), []byte("keep"), 0600); e != nil {
-			t.Fatal(e)
-		}
-		if why(repo) == "" {
-			t.Fatal(tool, "foreign")
-		}
-	}
-}
-
-func TestNpmGitClones(t *testing.T) {
-	root, e := filepath.EvalSymlinks(t.TempDir())
-	if e != nil {
+	tool := "uv"
+	i := Item{Path: filepath.Join(d, tool), Kind: ToolCache, Tool: tool}
+	if e = os.MkdirAll(filepath.Join(i.Path, "content-v2"), 0700); e != nil {
 		t.Fatal(e)
 	}
-	run := func(dir string, args ...string) string {
-		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=test", "-c", "user.email=test@example.org"}, args...)...)
-		out, e := cmd.CombinedOutput()
-		if e != nil {
-			t.Fatal(e, string(out))
-		}
-		return strings.TrimSpace(string(out))
+	if e = os.WriteFile(filepath.Join(i.Path, "CACHEDIR.TAG"), []byte(cacheSignature), 0600); e != nil {
+		t.Fatal(e)
 	}
-	run(root, "init", "-q", "src")
-	src := filepath.Join(root, "src")
-	write := func(repo, value string) {
-		if err := os.WriteFile(filepath.Join(repo, "example"), []byte(value), 0600); err != nil {
-			t.Fatal(err)
-		}
+	repo := filepath.Join(i.Path, "git-v0/checkouts/1234567890abcdef", head[:12])
+	run("clone", "-q", "src", repo)
+	why := func(s string) string { return i.EntryReasonAt(filepath.Join(s, ".git"), ".git") }
+
+	if why(repo) == "" {
+		t.Fatal("missing checkout evidence")
 	}
-	write(src, "original")
-	run(src, "add", ".")
-	run(src, "commit", "-qm", "original")
-	first := run(src, "rev-parse", "HEAD")
-	write(src, "next")
-	run(src, "commit", "-qam", "next")
-	for _, mode := range []string{"mirror", "shallow"} {
-		t.Run(mode, func(t *testing.T) {
-			i := Item{Path: filepath.Join(root, mode), Tool: "npm", Kind: ToolCache}
-			repo := filepath.Join(i.Path, "tmp/git-cloneAbC123")
-			for _, d := range []string{repo, filepath.Join(i.Path, "content-v2")} {
-				if err := os.MkdirAll(d, 0700); err != nil {
-					t.Fatal(err)
+	db := filepath.Join(i.Path, "git-v0/db/1234567890abcdef")
+	run("init", "-q", db)
+	run("-C", db, "fetch", "-q", filepath.Join(d, "src"), "HEAD:refs/remotes/origin/HEAD")
+	if why(repo) == "" {
+		t.Fatal("accepted checkout without completion marker")
+	}
+	if e = os.WriteFile(filepath.Join(repo, ".ok"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if why(db) != "" {
+		t.Fatal("uv db")
+	}
+	if e = os.WriteFile(filepath.Join(db, "mine"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if why(db) == "" {
+		t.Fatal("accepted extra db file")
+	}
+	if e = os.Remove(filepath.Join(db, "mine")); e != nil {
+		t.Fatal(e)
+	}
+	if why(repo) != "" || why(filepath.Join(d, "src")) == "" {
+		t.Fatal(tool, "layout")
+	}
+	if e = os.WriteFile(filepath.Join(repo, "private.txt"), []byte("keep"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if why(repo) == "" {
+		t.Fatal(tool, "foreign")
+	}
+}
+func TestNpmScratch(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		block bool
+	}{
+		{"tmp/git-cloneAB12xy", false},
+		{"tmp/git-cloneAB12xy/.git/HEAD", false},
+		{"tmp/git-cloneAB12xy/.git/objects/pack/data", false},
+		{"tmp/git-cloneAB12xy/.git/index", false},
+		{"tmp/git-cloneAB12x/.git/HEAD", true},
+		{"tmp/git-cloneAB12xyz/.git/HEAD", true},
+		{"tmp/git-cloneAB12xy/sub/.git/HEAD", true},
+		{"other/git-cloneAB12xy/.git/HEAD", true},
+		{"linked-tmp", true}, {"linked-clone", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := sandbox(t)
+			root := filepath.Join(d, ".npm/_cacache")
+			path := filepath.Join(root, tc.name)
+			switch tc.name {
+			case "linked-tmp", "linked-clone":
+				link := filepath.Join(root, "tmp")
+				if tc.name == "linked-clone" {
+					link = filepath.Join(link, "git-cloneAB12xy")
+				}
+				if e := os.MkdirAll(filepath.Dir(link), 0700); e != nil {
+					t.Fatal(e)
+				}
+				if e := os.Symlink(d, link); e != nil {
+					t.Fatal(e)
+				}
+			case "tmp/git-cloneAB12xy":
+				if e := os.MkdirAll(path, 0700); e != nil {
+					t.Fatal(e)
+				}
+			default:
+				write(t, path, "partial")
+				write(t, filepath.Join(strings.Split(path, "/.git/")[0], "src/demo.js"), "source")
+			}
+			if !tc.block {
+				if why, ok := npmScratchFor(root, filepath.Join(root, "tmp/git-cloneAB12xy"), os.Getuid()+1); !ok || why == "" {
+					t.Fatal("wrong owner")
 				}
 			}
-			meta := filepath.Join(repo, ".git")
-			if mode == "mirror" {
-				run(root, "clone", "-q", "--mirror", "file://"+src, meta)
-				run(repo, "init", "-q")
-				run(repo, "checkout", "-q", first)
-			} else {
-				run(root, "clone", "--depth=1", "-q", "file://"+src, repo)
-				if verifyCheckout(t.Context(), repo, false) == nil {
-					t.Fatal("accepted shallow outside npm")
-				}
-			}
-			if !i.managedClone(meta) {
-				t.Fatal("rejected clean clone")
-			}
-			write(repo, "mine")
-			if i.managedClone(meta) {
-				t.Fatal("accepted user edit")
-			}
-			run(repo, "stash", "-q")
-			if i.managedClone(meta) {
-				t.Fatal("accepted stash")
-			}
-			run(repo, "stash", "drop", "stash@{0}")
-			run(repo, "checkout", "-qb", "new-work")
-			write(repo, "private")
-			run(repo, "commit", "-qam", "mine")
-			if i.managedClone(meta) {
-				t.Fatal("accepted local branch")
+			r := Result{Items: []Item{{Path: root, Kind: ToolCache, Tool: "npm", DeleteMode: OwnerCommand, Rebuildable: true}}}
+			measure(&r, func(int) {})
+			r.InteractiveDefaults(nil)
+			if (r.Items[0].Protected != "") != tc.block || r.Items[0].DefaultSelected == tc.block {
+				t.Fatal(r.Items)
 			}
 		})
 	}

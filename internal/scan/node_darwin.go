@@ -222,6 +222,9 @@ func (n *nodeFiles) Entry(path string, d os.DirEntry, inherited string) string {
 		return inherited
 	}
 	rel := strings.TrimPrefix(path, n.root+"/")
+	if rel == ".cache/webpack-dev-server/server.pem" || rel == ".vite/basic-ssl/_cert.pem" {
+		return ""
+	}
 	cert := nodeCertificate(name)
 	if !strings.Contains(rel, "/") {
 		if cert {

@@ -26,7 +26,7 @@ func TestReviewedNodeFiles(t *testing.T) {
 		{"bad/credentials.js", false}, {"bad/test/example.pem", true}, {"demo/credentials", true}, {"demo/credentials.csv", true}, {"demo/credentials.yaml", true}, {"demo/credentials.json", true}, {"demo/credentials.ini", true},
 		{"demo/examples/.env", true}, {"demo/.env.example", false}, {"demo/.env.sample", false},
 		{"bad/.env.example", true}, {"demo/not-example/.env.sample", true},
-		{".cache/webpack-dev-server/server.pem", true}, {".cache/webpack-dev-server/personal.pem", true},
+		{".vite/basic-ssl/_cert.pem", false}, {".vite/basic-ssl/custom.pem", true}, {"other/.vite/basic-ssl/_cert.pem", true}, {".cache/webpack-dev-server/server.pem", false}, {".cache/webpack-dev-server/personal.pem", true},
 		{".cache/mine.pem", true}, {".cache/customer.log", false}, {".cache/nx/d/daemon.log", false}, {".cache/nx/daemon.log", false},
 		{"deploy.js", true}, {"notes.txt", false}, {"package.json", false}, {".hidden", false}, {".package-lock.json", false}, {".modules.yaml", false}, {".yarn-integrity", false}, {".yarn-state.yml", false},
 	} {

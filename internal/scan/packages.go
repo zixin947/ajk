@@ -36,6 +36,11 @@ func (i *Item) packageRoot() string {
 // Package files may have names that would be sensitive outside a verified
 // distribution. CheckPackages independently validates the whole boundary.
 func (i *Item) EntryReasonAt(path, name string) string {
+	if npmCacheEntry != nil && i.Kind == ToolCache && (i.Tool == "npm" || i.Tool == "npm-t3" || i.Tool == "npm-t3-codex") && (name == ".git" || name == "tmp" || strings.HasPrefix(name, "git-clone")) {
+		if reason, handled := npmCacheEntry(i.Path, path); handled {
+			return reason
+		}
+	}
 	if name == ".git" && i.managedClone(path) {
 		return ""
 	}
