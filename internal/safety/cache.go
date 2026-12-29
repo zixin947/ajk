@@ -117,6 +117,9 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 			return 0, e
 		}
 	}
+	if err := i.RecheckBun(ctx); err != nil {
+		return 0, err
+	}
 	if e := toolJob(ctx, i); e != nil {
 		return 0, e
 	}

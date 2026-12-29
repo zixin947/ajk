@@ -221,7 +221,13 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 				if !c.Selected || c.Kind != scan.ToolCache {
 					continue
 				}
-				if why := inspector.Inspect(ctx, c.Item); why != "" {
+				why := inspector.Inspect(ctx, c.Item)
+				if why == "" {
+					if err := c.RecheckBun(ctx); err != nil {
+						why = err.Error()
+					}
+				}
+				if why != "" {
 					p.Items[j].Selected = false
 					loss := "少腾 " + formatSize(c.Size.Estimate())
 					if c.Tool == "uv" || len(c.ExtraPaths) > 0 {

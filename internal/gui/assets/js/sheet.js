@@ -106,6 +106,7 @@ export function confirmClean(pick, from) {
     body.replaceChildren();
     add(body, [
       busyList(dropped),
+      caches.some((i) => i.bunLinked) && h("section", { class: "way care" }, h("h3", {}, toolName("bun")), h("p", {}, t("tool.bunLinked"))),
       (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),

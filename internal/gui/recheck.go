@@ -43,6 +43,8 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
+	case i.Tool == "bun" && i.BunLinked && !old.BunLinked:
+		return "项目开始直接使用 Bun 缓存，需要重新确认"
 	case !old.NoRecord && i.NoRecord:
 		return "没有 Agent 使用记录了"
 	case i.Kind != scan.Dependency && i.Notice != "":
@@ -167,7 +169,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		// available on the home page for another check when the job ends.
 		if v.ToolBusy {
 			v.Protected = ""
-			v.DefaultSelected = previous[v.ID].DefaultSelected
+			v.DefaultSelected = previous[v.ID].DefaultSelected && !v.BunLinked
 		}
 		checked[v.ID] = v
 	}
@@ -175,7 +177,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		v := choice.Item
 		before := previous[v.ID]
 		checked[v.ID] = v
-		if before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
+		if v.BunLinked && !before.BunLinked || before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
 			v.DefaultSelected = false
 			checked[v.ID] = v
 			changed = append(changed, change{v, reason(before, v)})

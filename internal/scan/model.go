@@ -76,6 +76,10 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	// A linked Bun package requires explicit confirmation. The directories
+	// for a final check come only from discovery, never a stored snapshot.
+	BunLinked bool `json:"bunLinked,omitempty"`
+	bunRoots  []string
 	// ToolBusy is advisory in the picker. Plans and execution check again.
 	ToolBusy               bool     `json:"toolBusy,omitempty"`
 	Largest                Largest  `json:"-"`

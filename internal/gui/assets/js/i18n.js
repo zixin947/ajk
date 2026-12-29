@@ -1,4 +1,6 @@
 const zh = {
+  "tool.bunLocal": "已装好的包可继续使用，离线时可能无法重装",
+  "tool.bunLinked": "有项目直接链接到 Bun 缓存。清理后要重新安装依赖才能运行。",
   "tool.busy": "正在编译或安装，清理时若仍在忙就跳过",
   "tool.inUse": "工具正在运行，清理时若仍在用就跳过",
   "sheet.busy": "仍在使用，这次跳过 {n} 项",
@@ -192,6 +194,8 @@ const zh = {
 };
 
 const en = {
+  "tool.bunLocal": "Installed packages keep working. Reinstalling offline may fail.",
+  "tool.bunLinked": "A project links to the Bun cache. After cleanup, reinstall its dependencies before running it.",
   "tool.busy": "Building or installing. Skipped if still busy at cleanup.",
   "tool.inUse": "Tool running. Skipped if still in use at cleanup.",
   "sheet.busy": "Still in use. Skipping {n} this time",
@@ -423,6 +427,10 @@ const reasons = [
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
+  [/^项目开始直接使用 Bun 缓存，需要重新确认$/, "有项目开始直接使用 Bun 缓存，请重新确认", "A project now links to the Bun cache. Check again before cleaning."],
+  [/^无法检查项目是否链接到 Bun 缓存$/, "看不出是否有项目直接使用 Bun 缓存，所以不清理", "AJK could not check for links into the Bun cache, so it was left alone"],
+  [/^已安装的包仍可用，离线时可能无法重装$/, "已装好的包可继续使用，离线时可能无法重装", "Installed packages keep working. Reinstalling offline may fail."],
+  [/^项目直接链接到 Bun 缓存，清理后需重新安装依赖才能运行$/, "有项目直接使用 Bun 缓存，清理后要重新安装依赖才能运行", "A project links to the Bun cache. Reinstall dependencies after cleaning."],
   [/^正在编译或安装/, "正在编译或安装", "Building or installing"],
   [/^无法确认是否正在编译或安装/, "无法确认是否正在编译或安装", "Could not check for a build or install"],
   [/^可能是 CMake 构建目录，不能当作网页产物清理/, "可能是 CMake 构建目录，不能当作网页产物清理", "May be a CMake folder, so it is kept out of web cleanup"],

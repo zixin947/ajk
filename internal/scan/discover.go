@@ -43,6 +43,7 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
+	bunRoots          []string
 	usageOnly         bool
 	actions           []action
 	newSource         func(string) bool
@@ -262,6 +263,11 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 			return
 		}
 		name := e.Name()
+		if runtime.GOOS == "darwin" && name == "node_modules" && (e.IsDir() || e.Type()&os.ModeSymlink != 0) {
+			s.mu.Lock()
+			s.bunRoots = append(s.bunRoots, filepath.Join(dir, name))
+			s.mu.Unlock()
+		}
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
 				a.visible = a.visible || !strings.HasPrefix(name, ".")
@@ -414,6 +420,15 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 	s.pool = crew.New()
 	s.linkedDirs = map[string]string{}
 	s.result.Found = s.roots(home, config, roots, discover)
+	// A Bun cache is shared across projects. Checking only its own path
+	// would miss links from unselected projects. Rediscover the same roots
+	// but keep the normal selection filter before measuring.
+	allRoots := sel == nil
+	if runtime.GOOS == "darwin" && sel != nil {
+		if h, err := filepath.EvalSymlinks(home); err == nil {
+			allRoots = sel.IDs[fmt.Sprintf("%x", sha256.Sum256([]byte(appdir.ToolCaches(h)["bun"])))]
+		}
+	}
 	if sel != nil {
 		// Hints may prune a walk but never authorize an access. Only enter
 		// directories reached from current roots through normal discovery.
@@ -433,8 +448,8 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 		}
 	}
 	for _, r := range s.result.Found {
-		if sel == nil || s.routes[r.Path] {
-			s.pool.Add(func() { s.visitPath(r.Path, 0, sel == nil) })
+		if allRoots || s.routes[r.Path] {
+			s.pool.Add(func() { s.visitPath(r.Path, 0, allRoots) })
 		}
 	}
 	s.pool.RunContext(ctx, crew.Size())
@@ -457,7 +472,7 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 			s.recentEvidence(sel.Since)
 		}
 		s.evidence()
-		s.tools()
+		s.tools(allRoots)
 		s.agentCleanup()
 		for k := range s.result.Items {
 			i := &s.result.Items[k]
@@ -469,7 +484,7 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 			}
 			old := prior[i.Path]
 			age := time.Since(old.MeasuredAt)
-			if !(runtime.GOOS == "darwin" && i.Tool == "go-mod") && old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
+			if !(runtime.GOOS == "darwin" && (i.Tool == "go-mod" || i.Tool == "bun")) && old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
 				i.Size, i.LastActivity, i.MeasuredAt = old.Size, old.LastActivity, old.MeasuredAt
 			}
 		}

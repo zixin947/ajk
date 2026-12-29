@@ -62,7 +62,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			return fail(e)
 		}
 		n, err := owner(ctx, p.Home, item)
-		result.Skipped = errors.Is(err, errToolBusy) || errors.Is(err, errJobUnknown) || errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
+		result.Skipped = errors.Is(err, scan.ErrBunChanged) || errors.Is(err, errToolBusy) || errors.Is(err, errJobUnknown) || errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
 		if err != nil {
 			return fail(err)
 		}

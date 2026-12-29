@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-func (s *scanner) tools() {
+func (s *scanner) tools(checkBun bool) {
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		return
@@ -41,6 +41,12 @@ func (s *scanner) tools() {
 		}
 		if tool == "bun" {
 			i.Notice = "清理 Bun 全局存储后可能需要重新安装依赖"
+			if runtime.GOOS == "darwin" && checkBun {
+				i.bunRoots = append([]string{}, s.bunRoots...)
+				if err := i.checkBun(s.ctx); err != nil {
+					i.Protected = err.Error()
+				}
+			}
 		}
 		bin, _, _ := strings.Cut(tool, "-")
 		if tool == "uv" {
@@ -127,14 +133,14 @@ func (r *Result) InteractiveDefaults(manual []string) {
 
 func DefaultTool(name string) bool {
 	switch name {
-	case "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
+	case "bun", "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
 		return true
 	default:
 		return false
 	}
 }
 func (i Item) interactiveCache(platform string) bool {
-	return DefaultTool(i.Tool) && platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
+	return !i.BunLinked && DefaultTool(i.Tool) && platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
 		(i.DeleteMode == OwnerCommand || i.DeleteMode == Permanent && i.DirectCleanup())
 }
 
