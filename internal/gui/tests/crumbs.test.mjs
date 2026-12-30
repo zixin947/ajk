@@ -225,6 +225,29 @@ test("nothing flies while the window is hidden, on another page, or without an a
   } finally { await done(); }
 });
 
+test("coming back to the page without an answer sends none out, and the next answer does", async () => {
+  const { page, server, done } = await cleaning();
+  const go = async (name, view) => {
+    await page.evaluate((name) => { location.hash = name; }, name);
+    await page.locator(view).waitFor();
+    await page.clock.runFor(1000); // longer than they wait after they were taken back
+  };
+  try {
+    server.step();
+    await some(page);
+    await cut(page);
+    const { length } = await flown(page);
+    for (let n = 0; n < 3; n++) {
+      await go("history", "#view:not(.clean)");
+      await go("clean", "#view.clean");
+      assert.equal((await flown(page)).length, length, "what it shows is from before, and nobody knows whether it is still at it");
+    }
+    await page.getByText("连不上 AJK").waitFor();
+    await mend(page);
+    await some(page);
+  } finally { await done(); }
+});
+
 test("with reduced motion nothing flies, and the mark fades in and out for as long as it takes", async () => {
   const { page, server, done } = await cleaning({}, { reducedMotion: "reduce" });
   try {

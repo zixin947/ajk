@@ -803,7 +803,7 @@ export function cleanView() {
       gone.add(done.id);
     }
     if (n) for (const row of rows) row.update();
-    if (run.done < run.total) bin.crumble(turn(run), OFTEN);
+    if (run.done < run.total && !store.offline) bin.crumble(turn(run), OFTEN);
   }
 
   const draw = () => glide(el, list, redraw);
