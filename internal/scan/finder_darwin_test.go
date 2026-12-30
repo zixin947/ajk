@@ -12,7 +12,7 @@ import (
 )
 
 func TestFinderActivity(t *testing.T) {
-	testenv.AgedDirectories(t, &OutputDirectoryTime)
+	testenv.AgedOutputs(t, &OutputEntryTime)
 	for _, tc := range []struct {
 		path   string
 		recent string
@@ -129,7 +129,7 @@ func TestFinderOnlyHasNoIdleEvidence(t *testing.T) {
 }
 
 func TestFinderRewrite(t *testing.T) {
-	testenv.AgedDirectories(t, &OutputDirectoryTime)
+	testenv.AgedOutputs(t, &OutputEntryTime)
 	for _, name := range []string{".DS_Store", ".localized"} {
 		t.Run(name, func(t *testing.T) {
 			h := sandbox(t)
@@ -296,6 +296,45 @@ func TestOutputDirectoryClock(t *testing.T) {
 		measure(&r, func(int) {})
 		if !r.Items[0].outputWork.After(old) {
 			t.Errorf("lost directory ctime, both=%v", both)
+		}
+	}
+}
+
+func TestOutputInPlace(t *testing.T) {
+	root := sandbox(t)
+	file := filepath.Join(root, "app.js")
+	write(t, file, "old")
+	old := time.Now().Add(-45 * 24 * time.Hour)
+	item := Item{Kind: Build, Path: root, ReviewedAt: time.Now().Add(-time.Second)}
+	write(t, file, "new")
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	for _, count := range []int{1, 2} {
+		if count == 2 {
+			if err := os.Link(file, filepath.Join(root, "other")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, read := range []func(string) ([]os.DirEntry, error){bulkRead, os.ReadDir} {
+			entries, e := read(root)
+			if e != nil {
+				t.Fatal(e)
+			}
+			for _, d := range entries {
+				if d.Name() != "app.js" {
+					continue
+				}
+				info, e := d.Info()
+				if e != nil {
+					t.Fatal(e)
+				}
+				part := tally{item: &item, shared: links{}}
+				part.entry(file, d, 1)
+				if part.work.After(item.ReviewedAt) != (count == 1) || item.ChangedAfterReview(info) != (count == 1) {
+					t.Errorf("links=%d scan=%v review=%v", count, part.work, item.ChangedAfterReview(info))
+				}
+			}
 		}
 	}
 }

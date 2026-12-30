@@ -13,7 +13,7 @@ import (
 )
 
 func TestInteractiveRecheckBeforeYes(t *testing.T) {
-	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
+	testenv.AgedOutputs(t, &scan.OutputEntryTime)
 	f := setupClean(t)
 	dir := f.add(".turbo", "app", true)
 	var out bytes.Buffer
@@ -28,7 +28,7 @@ func TestInteractiveRecheckBeforeYes(t *testing.T) {
 }
 
 func TestFinderInteractiveOnly(t *testing.T) {
-	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
+	testenv.AgedOutputs(t, &scan.OutputEntryTime)
 	f := setupClean(t)
 	dir := f.add(".turbo", "output", true)
 	mustClean(t, os.Mkdir(filepath.Join(f.root, "quiet"), 0700))
@@ -52,7 +52,7 @@ func TestFinderInteractiveOnly(t *testing.T) {
 }
 
 func TestCertificatePlans(t *testing.T) {
-	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
+	testenv.AgedOutputs(t, &scan.OutputEntryTime)
 	normal, legacy := testenv.Certificates(t)
 	for _, mode := range []string{"safe", "yes", "interactive"} {
 		t.Run(mode, func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestCertificatePlans(t *testing.T) {
 }
 
 func TestConfirmRecordsReadOnly(t *testing.T) {
-	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
+	testenv.AgedOutputs(t, &scan.OutputEntryTime)
 	f := setupClean(t)
 	f.add("node_modules", ".package-lock.json", true)
 	out := f.clean(0, "\nyes\n")

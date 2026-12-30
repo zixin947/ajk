@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -293,7 +294,13 @@ func changeTime(info os.FileInfo) time.Time {
 	return time.Unix(st.Ctimespec.Sec, st.Ctimespec.Nsec)
 }
 
-func directoryTime(info os.FileInfo) time.Time {
+func outputTime(info os.FileInfo) time.Time {
+	if !info.IsDir() {
+		st, _ := info.Sys().(*syscall.Stat_t)
+		if !info.Mode().IsRegular() || st != nil && st.Nlink > 1 || finderFile(fs.FileInfoToDirEntry(info)) {
+			return info.ModTime()
+		}
+	}
 	if at := changeTime(info); at.After(info.ModTime()) {
 		return at
 	}

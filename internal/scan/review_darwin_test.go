@@ -78,8 +78,8 @@ func TestReviewedEnvironment(t *testing.T) {
 			}
 		})
 	}
-	for _, stmt := range []string{"export API_KEY=sample", " export ACCESS_TOKEN='sample'", "export mySecret=sample", "export DB_PASSWORD=sample", "export KEY=sample", "export -x API_TOKEN=sample", "export PATH=x CLIENT_SECRET=x"} {
-		t.Run(strings.Fields(stmt)[1], func(t *testing.T) {
+	for _, stmt := range []string{"API_KEY=sample\nexport API_KEY", "TOKEN=x", "foo_SECRET=x", "db_password=x", "export API_KEY=sample", " export ACCESS_TOKEN='sample'", "export mySecret=sample", "export DB_PASSWORD=sample", "export KEY=sample", "export -x API_TOKEN=sample", "export PATH=x CLIENT_SECRET=x"} {
+		t.Run(strings.Split(stmt, "=")[0], func(t *testing.T) {
 			root := filepath.Join(sandbox(t), ".venv")
 			write(t, filepath.Join(root, "bin/activate"), "export VIRTUAL_ENV\n"+stmt+"\n")
 			if r := protectionFor(t, root, Dependency); r == "" || strings.Contains(r, "sample") {

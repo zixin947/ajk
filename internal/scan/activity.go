@@ -470,16 +470,9 @@ func (i *Item) finderDirectoryChange(path string, info os.FileInfo) bool {
 	return matched && !at.After(i.ReviewedAt)
 }
 
-// ChangedAfterReview checks outputs. Hard-link removal changes regular file
-// ctime, so only directories use both clocks.
+// Always use live metadata during review, including after staging.
 func (i Item) ChangedAfterReview(info os.FileInfo) bool {
-	if i.ReviewedAt.IsZero() {
-		return false
-	}
-	if info.IsDir() {
-		return directoryTime(info).After(i.ReviewedAt)
-	}
-	return info.ModTime().After(i.ReviewedAt)
+	return !i.ReviewedAt.IsZero() && outputTime(info).After(i.ReviewedAt)
 }
 
 func (i *Item) sourceChanged(path string, info os.FileInfo) bool {

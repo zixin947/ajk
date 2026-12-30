@@ -13,5 +13,5 @@ func sourceContext(_ context.Context, path string) ([]os.DirEntry, error) { retu
 func localDirectory(string) error { return nil }
 func sameVolume(a, b string) bool { return false }
 
-func directoryTime(info os.FileInfo) time.Time                                   { return info.ModTime() }
+func outputTime(info os.FileInfo) time.Time                                      { return info.ModTime() }
 func folderActivity(_ []os.DirEntry, dir, _ time.Time, _ bool) (time.Time, bool) { return dir, false }

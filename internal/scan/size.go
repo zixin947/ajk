@@ -74,8 +74,8 @@ type tally struct {
 	child                time.Time
 }
 
-// OutputDirectoryTime is the interactive measurement clock. Execution always reads the real timestamps.
-var OutputDirectoryTime = directoryTime
+// OutputEntryTime is the interactive measurement clock. Execution always reads the real timestamps.
+var OutputEntryTime = outputTime
 
 var allocatedBlocks func(string, os.FileInfo) (int64, error)
 var readFolder = os.ReadDir
@@ -532,11 +532,13 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	}
 	if d.IsDir() {
 		// Defer the directory clock until its own entries have been seen.
-		t.child = OutputDirectoryTime(info)
+		t.child = OutputEntryTime(info)
 		return true
 	}
-	if !(runtime.GOOS == "darwin" && finderFile(d)) && info.ModTime().After(t.work) {
-		t.work = info.ModTime()
+	if !(runtime.GOOS == "darwin" && finderFile(d)) {
+		if at := OutputEntryTime(info); at.After(t.work) {
+			t.work = at
+		}
 	}
 	if info.Mode().IsRegular() {
 		k, count, err := linkKey(info, path)

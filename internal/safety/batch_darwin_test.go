@@ -132,17 +132,11 @@ func TestReviewedStageClocks(t *testing.T) {
 			if !renamed {
 				t.Fatal(got)
 			}
-			if mode == "unlink" {
-				if got.Error != "" || got.Skipped {
-					t.Fatal(got)
-				}
-			} else {
-				if !got.Skipped || got.StagingPath != "" {
-					t.Fatal(got)
-				}
-				_, err := os.Stat(file)
-				must(t, err)
+			if !got.Skipped || got.StagingPath != "" {
+				t.Fatal(got)
 			}
+			_, err := os.Stat(file)
+			must(t, err)
 		})
 	}
 }

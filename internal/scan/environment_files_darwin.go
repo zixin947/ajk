@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-var secretExport = regexp.MustCompile(`(?i)(^|[;&|]|\s)export[ \t]+([^;#\r\n]*[ \t]+)?[A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[ \t]*=`)
+var secretAssignment = regexp.MustCompile(`(?i)(^|[;&|]|\s)[A-Za-z0-9_]*(KEY|TOKEN|SECRET|PASSWORD)[ \t]*=`)
 
 // Activation scripts normally export PATH and VIRTUAL_ENV. Look only for
 // additional secret assignments. Never return the line or the variable.
@@ -34,7 +34,7 @@ func activationReason(path string) string {
 		return unreadable
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "#") && secretExport.MatchString(line) {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") && secretAssignment.MatchString(line) {
 			return "虚拟环境激活脚本含密钥或密码设置"
 		}
 	}
