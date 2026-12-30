@@ -19,9 +19,11 @@ import (
 // Packed order from sys/attr.h and getattrlist(2). FSOPT_PACK_INVAL_ATTRS
 // fixes offsets within a group, but directory and file groups are exclusive.
 const (
-	commonMask = 0xa204040b // returned, error, name, device, type, mtime, flags, file ID
+	commonMask = 0xa2060e0b // returned, error, name, device, type, birth, mtime, ctime, mode, flags, file ID
 	fileMask   = 0x201      // link count and data length
 	dirMask    = 4          // mount status
+	dirRecord  = 112        // smallest record: a folder with its mount status
+	fileRecord = 128        // a file adds its length and extended flags
 )
 
 var unsupported = errors.New("unsupported directory attributes")
@@ -47,12 +49,12 @@ func (m *metadata) ModTime() time.Time         { return time.Unix(m.stat.Mtimesp
 
 func decodeEntry(b []byte) (*metadata, error) {
 	le := binary.LittleEndian
-	if len(b) < 76 || le.Uint32(b[4:])&commonMask != commonMask || le.Uint32(b[24:]) != 0 {
+	if len(b) < dirRecord || le.Uint32(b[4:])&commonMask != commonMask || le.Uint32(b[24:]) != 0 {
 		return nil, unsupported
 	}
 	off := 28 + int(int32(le.Uint32(b[28:])))
 	size := int(le.Uint32(b[32:]))
-	if off < 76 || size < 2 || off+size > len(b) || b[off+size-1] != 0 {
+	if off < dirRecord || size < 2 || off+size > len(b) || b[off+size-1] != 0 {
 		return nil, unsupported
 	}
 	name := string(b[off : off+size-1])
@@ -61,34 +63,37 @@ func decodeEntry(b []byte) (*metadata, error) {
 	}
 	m := &metadata{name: name}
 	m.stat.Dev = int32(le.Uint32(b[36:]))
-	m.stat.Mtimespec = syscall.Timespec{Sec: int64(le.Uint64(b[44:])), Nsec: int64(le.Uint64(b[52:]))}
-	m.stat.Flags = le.Uint32(b[60:])
-	m.stat.Ino = le.Uint64(b[64:])
+	m.stat.Birthtimespec = syscall.Timespec{Sec: int64(le.Uint64(b[44:])), Nsec: int64(le.Uint64(b[52:]))}
+	m.stat.Mtimespec = syscall.Timespec{Sec: int64(le.Uint64(b[60:])), Nsec: int64(le.Uint64(b[68:]))}
+	m.stat.Ctimespec = syscall.Timespec{Sec: int64(le.Uint64(b[76:])), Nsec: int64(le.Uint64(b[84:]))}
+	m.mode = fs.FileMode(le.Uint32(b[92:])).Perm()
+	m.stat.Flags = le.Uint32(b[96:])
+	m.stat.Ino = le.Uint64(b[100:])
 	switch le.Uint32(b[40:]) {
 	case 1:
-		if off < 92 || le.Uint32(b[16:])&fileMask != fileMask {
+		if off < fileRecord || le.Uint32(b[16:])&fileMask != fileMask {
 			return nil, unsupported
 		}
-		n := le.Uint32(b[72:])
+		n := le.Uint32(b[108:])
 		if n == 0 || n > 65535 {
 			return nil, unsupported
 		}
 		m.stat.Nlink = uint16(n)
 		m.private = -1
 		if le.Uint32(b[20:])&0x200 != 0 {
-			m.shared = le.Uint64(b[84:])&1 != 0 // EF_MAY_SHARE_BLOCKS
+			m.shared = le.Uint64(b[120:])&1 != 0 // EF_MAY_SHARE_BLOCKS
 		}
-		m.stat.Size = int64(le.Uint64(b[76:]))
+		m.stat.Size = int64(le.Uint64(b[112:]))
 		if m.stat.Size < 0 {
 			return nil, unsupported
 		}
 	case 2:
-		if le.Uint32(b[12:])&dirMask == 0 || le.Uint32(b[72:])&1 != 0 {
+		if le.Uint32(b[12:])&dirMask == 0 || le.Uint32(b[108:])&1 != 0 {
 			return nil, unsupported
 		}
-		m.mode = fs.ModeDir
+		m.mode |= fs.ModeDir
 	case 5:
-		m.mode = fs.ModeSymlink
+		m.mode |= fs.ModeSymlink
 	default:
 		return nil, unsupported
 	}
@@ -154,7 +159,7 @@ func readMetadata(ctx context.Context, path string, beforeCheck func(), estimate
 				return nil, unsupported
 			}
 			length := int(binary.LittleEndian.Uint32(b))
-			if length < 76 || length > len(b) {
+			if length < dirRecord || length > len(b) {
 				return nil, unsupported
 			}
 			m, e := decodeEntry(b[:length])

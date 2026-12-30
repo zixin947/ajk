@@ -1,6 +1,6 @@
-import { active, direct, downloads, estimate, kindOf, later, takes, unlocks, unpacked } from "./model.js";
+import { active, blob, branchFree, direct, downloads, estimate, kindOf, lasting, later, unsized, takes, unlocks, unpacked } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
-import { t, fullName, listing, reason, sentences, toolName } from "./i18n.js";
+import { t, appOf, fullName, listing, reason, reopens, sentences, toolName } from "./i18n.js";
 import { size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
@@ -8,8 +8,19 @@ import { appear, fade, grow } from "./motion.js";
 
 // The one place a clean-up starts. It always shows the result of a fresh
 // check, and only that exact plan can be confirmed. The list may be from an
-// earlier day: pick says what is ticked in it now.
+// earlier day: pick says what is ticked in it now. What was ticked when the
+// button was pressed is all there is to clean. A newer list can take from it,
+// and never adds to it.
 export function confirmClean(pick, from) {
+  const first = pick(), found = () => [store.state.result?.items || [], store.state.result?.branches || []], [things, twigs] = found();
+  if (!first.ids.length && !first.branches.length) return;
+  const wanted = [...things.filter((i) => first.ids.includes(i.id)), ...twigs.filter((b) => first.branches.includes(b.id)).map((b) => ({ id: b.id, kind: "branch", branch: b.name, path: b.repo, size: { bytes: 0 } }))];
+  // What is left of it in the list there is now, and why the rest is not.
+  function rest() {
+    const now = pick(), ids = now.ids.filter((id) => first.ids.includes(id)), branches = now.branches.filter((id) => first.branches.includes(id)), [items, others] = found();
+    const why = ({ id, kind }) => { const it = (kind === "branch" ? others : items).find((x) => x.id === id); return !it ? "已经不在了" : it.protected || (kind === "branch" && !branchFree(it) ? "未确认合并" : "扫描后有改动"); };
+    return { scanId: now.scanId, ids, branches, lost: wanted.filter((i) => !ids.includes(i.id) && !branches.includes(i.id)).map((i) => ({ ...i, toolBusy: false, reason: undefined, protected: why(i) })) };
+  }
   let gone = false, waiting = false;
   const asked = new AbortController(), release = hold();
   const { title, body, foot, close, dialog } = sheet(async () => {
@@ -21,7 +32,8 @@ export function confirmClean(pick, from) {
   }, from);
 
   const check = async (note, again) => {
-    const { scanId, ids, branches } = pick();
+    const { scanId, ids, branches, lost } = rest();
+    if (!ids.length && !branches.length) return none(lost);
     const fill = h("i"), count = h("span", { class: "num" }), bar = h("div", { class: "measure", vars: { visibility: "hidden" } }, h("div", { class: "progress" }, fill), count);
     title.textContent = t("sheet.checking", { n: ids.length + branches.length });
     const sources = (store.state.result?.items || []).some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
@@ -41,30 +53,36 @@ export function confirmClean(pick, from) {
       const plan = await answer;
       waiting = false;
       // What has changed starts over: ticked only if the user ticks it again.
-      for (const item of plan.changed || []) store.overrides.delete(item.id);
+      for (const item of [...(plan.changed || []), ...(plan.protected || []).filter((i) => !lasting(i))]) store.overrides.delete(item.id);
       if (!gone) load();
-      if (!gone) { grow(dialog, () => show(plan), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
+      if (!gone) { grow(dialog, () => show(plan, lost), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
     } catch (error) {
       if (gone) return;
       waiting = false;
       // The list was replaced between the last look and the click.
-      if (error.code === "scan_expired" && !again) { await load(); if (!gone && pick().scanId) return check(note, true); }
+      const expired = error.code === "scan_expired";
+      if (expired && !again) { await load(); if (!gone && pick().scanId) return check(note || t("sheet.renewed"), true); }
       if (gone) return;
+      if (expired) { for (const i of wanted) if (!lasting(i)) store.overrides.delete(i.id); load(); }
       title.textContent = t("err.http");
-      body.replaceChildren(h("p", { class: "note bad" }, icon("warn"), h("span", {}, explain(error))));
-      foot.replaceChildren(button(t("act.close"), close), button(t("act.retry"), () => check(), { kind: "ink" }));
+      body.replaceChildren(h("p", { class: "note bad" }, icon("warn"), h("span", {}, expired ? t("sheet.moved") : explain(error))));
+      foot.replaceChildren(button(t("act.close"), close), ...(expired ? [] : [button(t("act.retry"), () => check(), { kind: "ink" })]));
+      foot.firstElementChild.focus();
     }
   };
 
-  const show = (plan) => {
-    const dropped = [...(plan.changed || []), ...(plan.protected || [])], twigs = plan.branches || [], items = plan.items || [];
-    if (!items.length && !twigs.length) {
-      title.textContent = t("sheet.empty");
-      body.replaceChildren();
-      add(body, [dropped.length > 0 && droppedList(dropped)]);
-      foot.replaceChildren(button(t("act.close"), close));
-      return;
-    }
+  // Nothing of it can go. There is nothing to ask the backend for either.
+  function none(dropped) {
+    title.textContent = t("sheet.empty");
+    body.replaceChildren();
+    add(body, [busyList(dropped), droppedList(dropped.filter((i) => !i.toolBusy))]);
+    foot.replaceChildren(button(t("act.close"), close));
+    foot.firstElementChild.focus();
+  }
+
+  const show = (plan, lost) => {
+    const dropped = [...lost, ...(plan.changed || []), ...(plan.protected || [])], twigs = plan.branches || [], items = plan.items || [];
+    if (!items.length && !twigs.length) return none(dropped);
     // How much these free is only known once they are done. No sum speaks for them.
     const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
     title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(!open.length ? "sheet.title" : plan.plannedBytes ? "sheet.titleAlso" : "sheet.titleLater", { n, size: size(plan.plannedBytes), names });
@@ -75,7 +93,8 @@ export function confirmClean(pick, from) {
     // Sources that were ticked too go along, or have just been found unfit.
     const alone = cargo.some(downloads) && unpacked(store.state.result?.items || []) && !unpacked([...items, ...dropped]);
     const total = (of) => of.reduce((sum, i) => sum + estimate(i), 0), cacheBytes = total(caches);
-    const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...own];
+    const brew = items.filter((i) => direct(i) && i.tool === "brew");
+    const own = items.filter((i) => kindOf(i) === "agent"), apart = [...worktrees, ...caches, ...cargo, ...xcode, ...brew, ...own];
     const others = items.filter((i) => !apart.includes(i));
     const rest = Math.max(0, plan.permanentBytes - total(apart));
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
@@ -87,18 +106,24 @@ export function confirmClean(pick, from) {
     for (const i of items) if (i.restore === "none" && i.notice) notes.set(i.notice, (notes.get(i.notice) || 0) + 1);
     body.replaceChildren();
     add(body, [
+      busyList(dropped),
+      caches.some((i) => i.bunLinked) && h("section", { class: "way care" }, h("h3", {}, toolName("bun")), h("p", {}, t("tool.bunLinked"))),
       (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
       way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
-      way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache") && t("sheet.ownCaches")), size(total(own)), own, ""),
+      way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache" && !blob(i)) && t("sheet.ownCaches"), ...[["sheet.ownBlob", own.filter(blob)], ["sheet.ownReopen", own.filter((i) => blob(i) && reopens(i))]].map(([key, some]) => some.length > 0 && t(key, { app: listing([...new Set(some.map(appOf))]) }))), size(total(own)), own, ""),
+      way(t("sheet.brew"), sentences(t("sheet.brewWhy"), brew[0]?.brewLinks && t(brew[0].brewLinks === 1 ? "sheet.brewLink" : "sheet.brewLinks", { n: brew[0].brewLinks })), size(total(brew)), brew, ""),
       way(t("sheet.cargo"), sentences(t("sheet.cargoWhy"), alone && t("cargo.both")), size(total(cargo)), cargo, ""),
       way(t("sheet.xcode"), t("sheet.xcodeWhy"), size(total(xcode)), xcode, ""),
       open.length === caches.length ? way(t("sheet.cachePart"), sentences(t("sheet.cacheOwn", { names }), t("sheet.cacheLater", { names })), t("later.known"), caches, "")
         : way(t("sheet.cache"), sentences(t("sheet.cacheWhy"), open.length > 0 && t("sheet.cacheLater", { names })), open.length ? t("later.sum", { size: size(cacheBytes), names }) : size(cacheBytes), caches, ""),
       twigs.length > 0 && h("section", { class: "way" }, h("div", { class: "way-head" }, h("h3", {}, t("sheet.branches"))), h("p", {}, t("sheet.branchesWhy")),
         h("ul", { class: "paths" }, twigs.map((b) => h("li", {}, h("span", { class: "path", title: b.name }, b.name), h("span", { class: "num" }, b.repo.split(/[\\/]/).pop()))))),
-      dropped.length > 0 && droppedList(dropped),
+      droppedList(dropped.filter((i) => !i.toolBusy)),
     ]);
+    for (const path of new Set(caches.flatMap(i => i.extraPaths || []))) {
+      body.append(h("section", {class:"way"}, h("h3",{},t("sheet.also")),h("p",{class:"path whole"},tilde(path))));
+    }
     const go = button(open.length ? t("sheet.goLater", { n }) : items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
       go.disabled = true;
       foot.querySelector(".foot-error")?.remove();
@@ -107,6 +132,9 @@ export function confirmClean(pick, from) {
     }, { kind: "danger" });
     const cancel = button(t("act.cancel"), close);
     foot.replaceChildren(cancel, go);
+    if (store.state.result?.usage?.projectSearch && (caches.length || brew.length || cargo.length || xcode.length || own.some(i => !blob(i)))) {
+      foot.prepend(h("span", {class:"cache-cost"}, t("sheet.cost")));
+    }
     // It appears where Cancel was a moment ago. A click already on its way must not hit it.
     go.style.pointerEvents = "none";
     setTimeout(() => { go.style.pointerEvents = ""; }, 400);
@@ -160,16 +188,33 @@ export function showList(name, items, from) {
 function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : [unlocks(i) && t("sheet.unlockFirst"), size(estimate(i))].filter(Boolean).join(" · "))) {
   const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
+  const limit = items.some(i => i.extraPaths?.length) ? items.length : 4;
   const row = (i) => h("li", {}, h("span", { class: "path", title: i.path }, i.kind === "branch" ? i.branch : kindOf(i) === "agent" ? fullName(i) : i.tool === "xcode-derived" ? i.path.split("/").pop() : tilde(i.path)), side(i));
-  add(list, sorted.slice(0, 4).map(row));
-  if (sorted.length > 4) {
+  add(list, sorted.slice(0, limit).map(row));
+  if (sorted.length > limit) {
     const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));
     list.append(h("li", {}, more));
   }
   return list;
 }
 
+// A busy tool is skipped for this confirmation only. Its home-page
+// selection is retained, but its size is never added to the button.
+function busyList(items) {
+  const busy = items.filter((i) => i.toolBusy);
+  if (!busy.length) return null;
+  const known = busy.filter((i) => !unsized(i));
+  const bytes = known.reduce((sum, i) => sum + estimate(i), 0);
+  return h("section", { class: "way kept skipped-tools" },
+    h("div", { class: "way-head" }, h("h3", {}, t("sheet.busy", { n: busy.length })),
+      known.length > 0 && h("span", { class: "num" }, t("sheet.less", { size: size(bytes) }))),
+    h("ul", { class: "paths" }, busy.map((i) => h("li", {},
+      h("span", { class: "path", title: i.path }, toolName(i.tool), " · ", tilde(i.path)),
+      h("span", { class: "num" }, unsized(i) ? t("sheet.busyLater") : size(estimate(i)))))));
+}
+
 function droppedList(items) {
+  if (!items.length) return null;
   return h("section", { class: "way kept" },
     h("div", { class: "way-head" }, h("h3", {}, t("sheet.dropped", { n: items.length }))),
     items.some((i) => i.reason && i.reason !== "已经不在了") && h("p", {}, t("sheet.changed")),

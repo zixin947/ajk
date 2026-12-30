@@ -17,12 +17,12 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 	return readOpenPaths(ctx, "-u", fmt.Sprint(os.Getuid()))
 }
 func readOpenPaths(ctx context.Context, flag, value string) (map[string]bool, int, error) {
-	return collect(ctx, flag, value, nil)
+	return collect(ctx, flag, value, nil, nil)
 }
-func snapshotPaths(ctx context.Context, owners map[string][]int) (map[string]bool, int, error) {
-	return collect(ctx, "-u", fmt.Sprint(os.Getuid()), owners)
+func snapshotPaths(ctx context.Context, owners map[string][]int, cwd map[int]string) (map[string]bool, int, error) {
+	return collect(ctx, "-u", fmt.Sprint(os.Getuid()), owners, cwd)
 }
-func collect(ctx context.Context, flag, value string, owners map[string][]int) (map[string]bool, int, error) {
+func collect(ctx context.Context, flag, value string, owners map[string][]int, cwd map[int]string) (map[string]bool, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-nP", flag, value, "-Fpfatn0")
@@ -67,6 +67,9 @@ func collect(ctx context.Context, flag, value string, owners map[string][]int) (
 				if systemReader(exe, fd, access, kind) {
 					continue
 				}
+			}
+			if cwd != nil && fd == "cwd" && filepath.IsAbs(name) {
+				cwd[current] = name
 			}
 			mark(target, name)
 			if owners != nil && filepath.IsAbs(name) && current != cmd.Process.Pid {

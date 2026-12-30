@@ -55,6 +55,7 @@ func TestAutoCycle(t *testing.T) {
 					}
 					age(d)
 					age(src)
+					testenv.Remember(t, "fixture", root)
 					var selected []string
 					tickAt := func(at time.Time) *Auto {
 						var event *Auto
@@ -213,5 +214,16 @@ func TestAutoExcludesStorage(t *testing.T) {
 	old := now.Add(-90 * 24 * time.Hour)
 	if eligible(scan.Item{Kind: scan.AgentStorage, DefaultSelected: true, Rebuildable: true, DeleteMode: scan.Permanent, Size: scan.Size{Status: "complete"}, LastActivity: old, ProjectActivity: stamp(old)}, now, 7) {
 		t.Fatal("storage in auto clean")
+	}
+}
+
+func TestInteractiveCachesNeverEligible(t *testing.T) {
+	now := time.Now()
+	old := now.Add(-60 * 24 * time.Hour)
+	for _, tool := range []string{"cargo-registry-src", "xcode-derived", "npm"} {
+		i := scan.Item{Kind: scan.ToolCache, Tool: tool, DefaultSelected: true, Rebuildable: true, DeleteMode: scan.Permanent, Size: scan.Size{Status: "complete"}, ProjectActivity: old.Format(time.RFC3339Nano), LastActivity: old}
+		if eligible(i, now, 7) {
+			t.Fatal(tool)
+		}
 	}
 }

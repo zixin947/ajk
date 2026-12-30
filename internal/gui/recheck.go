@@ -43,6 +43,10 @@ type reviewed struct {
 
 func reason(old, i scan.Item) string {
 	switch {
+	case i.Tool == "bun" && i.BunLinked && !old.BunLinked:
+		return "项目开始直接使用 Bun 缓存，需要重新确认"
+	case !old.NoRecord && i.NoRecord:
+		return "没有 Agent 使用记录了"
 	case i.Kind != scan.Dependency && i.Notice != "":
 		return i.Notice
 	case i.Kind == scan.Dependency && (old.Restore == "locked" && i.Restore != "locked" || i.Restore == "none"):
@@ -99,6 +103,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	if len(previous) != len(ids) || len(known) != len(branches) {
 		return nil, "id"
 	}
+	reviewStarted := time.Now()
 	disk := next
 	if refresh {
 		var hints, projects []string
@@ -115,6 +120,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		if ctx.Err() != nil {
 			return nil, "superseded"
 		}
+		disk.InteractiveDefaults(c.Preferences.ManualTools)
 		next.Roots = disk.Roots
 	}
 	plan := &clean.Plan{PackageProgress: progress, Summary: history.Summary{RunID: rand.Text(), Time: time.Now()}, Schema: 1, Items: []clean.Choice{}, Protected: []scan.Item{}, Branches: []scan.Branch{}}
@@ -134,6 +140,9 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 			v.Protected = "白名单"
 		}
 		if before, ok := previous[v.ID]; ok {
+			if before.StorageKind == "blob" && !before.SameBlob(v) {
+				return nil, "scan_expired"
+			}
 			if before.Path != v.Path || before.Kind != v.Kind {
 				return nil, "scan_expired"
 			}
@@ -147,18 +156,29 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		disk.Items[j] = v
 	}
+	for id, v := range previous {
+		if v.StorageKind == "blob" && !valid[id] {
+			return nil, "scan_expired"
+		}
+	}
 	if len(valid) > 0 && plan.Prepare(ctx, p, home, disk, maps.Clone(valid), false) != nil {
 		return nil, "id"
 	}
 	checked := map[string]scan.Item{}
 	for _, v := range plan.Protected {
+		// A temporary skip belongs to this plan. Keep the user's choice
+		// available on the home page for another check when the job ends.
+		if v.ToolBusy {
+			v.Protected = ""
+			v.DefaultSelected = previous[v.ID].DefaultSelected && !v.BunLinked
+		}
 		checked[v.ID] = v
 	}
 	plan.Items = slices.DeleteFunc(plan.Items, func(choice clean.Choice) bool {
 		v := choice.Item
 		before := previous[v.ID]
 		checked[v.ID] = v
-		if before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
+		if v.BunLinked && !before.BunLinked || before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
 			v.DefaultSelected = false
 			checked[v.ID] = v
 			changed = append(changed, change{v, reason(before, v)})
@@ -166,6 +186,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 		}
 		return false
 	})
+	plan.GuardDefaults(reviewStarted)
 	next.Items = slices.DeleteFunc(next.Items, func(v scan.Item) bool {
 		if ids[v.ID] && !valid[v.ID] {
 			changed = append(changed, change{v, "已经不在了"})
@@ -219,7 +240,9 @@ func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths
 		return nil
 	}
 	stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-	refresh := fromLast && (a.stale || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
+	refresh := fromLast && (a.stale || slices.ContainsFunc(a.result.Items, func(i scan.Item) bool {
+		return i.DefaultSelected && (i.Kind.BuildLike() || i.Kind == scan.Dependency) && slices.Contains(q.IDs, i.ID)
+	}) || !stamp.IsZero() && time.Since(stamp) > 10*time.Minute)
 	old := a.result
 	prev := a.check
 	if prev != nil {
@@ -251,7 +274,7 @@ func (a *api) checkPlan(w http.ResponseWriter, r *http.Request, q request, paths
 		return nil
 	}
 	cfg, e := paths.ReadConfig()
-	if e != nil || c.Scope() != cfg.Scope() || a.result != old || a.scanID != q.ScanID || errCode == "scan_expired" || a.scopeKey != "" && scope(cfg) != a.scopeKey {
+	if e != nil || c.Scope() != cfg.Scope() || !slices.Equal(c.Preferences.ManualTools, cfg.Preferences.ManualTools) || a.result != old || a.scanID != q.ScanID || errCode == "scan_expired" || a.scopeKey != "" && scope(cfg) != a.scopeKey {
 		problem(w, 409, "scan_expired", "扫描范围或项目已变化")
 		return nil
 	}

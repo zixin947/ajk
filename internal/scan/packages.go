@@ -36,6 +36,14 @@ func (i *Item) packageRoot() string {
 // Package files may have names that would be sensitive outside a verified
 // distribution. CheckPackages independently validates the whole boundary.
 func (i *Item) EntryReasonAt(path, name string) string {
+	if npmCacheEntry != nil && i.Kind == ToolCache && (i.Tool == "npm" || i.Tool == "npm-t3" || i.Tool == "npm-t3-codex") && (name == ".git" || name == "tmp" || strings.HasPrefix(name, "git-clone")) {
+		if reason, handled := npmCacheEntry(i.Path, path); handled {
+			return reason
+		}
+	}
+	if name == ".git" && i.managedClone(path) {
+		return ""
+	}
 	if root := i.packageRoot(); root != "" && path != root && strings.HasPrefix(path, root+string(filepath.Separator)) {
 		return ""
 	}
@@ -108,7 +116,7 @@ func (i *Item) CheckPackagesWithProgress(ctx context.Context, progress func(int,
 			packages = append(packages, path)
 			return filepath.SkipDir
 		}
-		if i.checkoutRoot(root, path) {
+		if d.IsDir() && i.checkoutRoot(root, path) {
 			repos = append(repos, path)
 		}
 		return nil
@@ -230,6 +238,9 @@ func checkoutStructure(path string) error {
 	return nil
 }
 func (i *Item) packageEntry(root, path string, d fs.DirEntry) error {
+	if finderFile(d) {
+		return nil
+	}
 	swift := i.Tool == "xcode-derived"
 	rel := strings.TrimPrefix(path, root+string(filepath.Separator))
 	parts := strings.SplitN(filepath.ToSlash(rel), "/", 4)

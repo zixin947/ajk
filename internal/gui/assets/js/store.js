@@ -1,6 +1,8 @@
 import { api } from "./api.js";
 import { t, setLang } from "./i18n.js";
 import { toast } from "./dom.js";
+import { setHome } from "./format.js";
+import { lapse } from "./model.js";
 
 // One state object. Views subscribe and redraw what they own.
 // checking: the clean-up sheet is open, so nothing else may start.
@@ -21,13 +23,24 @@ export function explain(error) {
   return error.message || t("err.http");
 }
 
+// Where the user's own home is, on the Mac: the folders AJK looks in by itself
+// are right inside it, and so is what belongs to no project.
+function home({ platform, settings, result }) {
+  if (platform !== "darwin") return "";
+  const root = (settings?.roots || []).find((r) => !r.removable && r.sources?.includes("默认"));
+  return root ? root.path.replace(/\/[^/]*$/, "") : (result?.items || []).map((i) => i.project?.root || "").find((path) => /^\/Users\/[^/]+$/.test(path)) || "";
+}
+
 export function accept(state) {
   const before = store.state;
   store.state = state;
   store.offline = false;
-  const settings = state.settings || {};
+  lapse(store.overrides, before?.result?.items || [], state.result?.items || []); // whichever page is open
+  const settings = state.settings || {}, own = home(state);
+  if (own) setHome(own);
   if (settings.language !== before?.settings?.language) setLang(settings.language);
   const root = document.documentElement;
+  root.toggleAttribute("data-extended", state.platform==="darwin" && state.result?.usage?.version===1);
   if (settings.theme === "light" || settings.theme === "dark") root.dataset.theme = settings.theme;
   else delete root.dataset.theme;
   emit({ full: true, before });

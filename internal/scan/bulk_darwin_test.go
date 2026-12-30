@@ -3,7 +3,6 @@ package scan
 import (
 	"encoding/binary"
 	"fmt"
-	"golang.org/x/sys/unix"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -11,6 +10,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/zixin947/ajk/internal/testenv"
 )
@@ -51,6 +53,32 @@ func TestBulkMatchesPlain(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The package checks use both clocks and the write bits in both walks.
+func TestBulkClocks(t *testing.T) {
+	root := testenv.Home(t)
+	write(t, filepath.Join(root, "file"), "data")
+	mkdir(t, filepath.Join(root, "dir"))
+	old := time.Now().Add(-90 * 24 * time.Hour)
+	if e := os.Chtimes(filepath.Join(root, "file"), old, old); e != nil {
+		t.Fatal(e)
+	}
+	entries, e := bulkRead(root)
+	if e != nil || len(entries) != 2 {
+		t.Fatal(entries, e)
+	}
+	for _, d := range entries {
+		var want syscall.Stat_t
+		if e := syscall.Lstat(filepath.Join(root, d.Name()), &want); e != nil {
+			t.Fatal(e)
+		}
+		got := d.(*metadata).stat
+		if got.Ctimespec != want.Ctimespec || got.Birthtimespec != want.Birthtimespec || got.Mtimespec != want.Mtimespec || d.(*metadata).Mode().Perm() != os.FileMode(want.Mode).Perm() || got.Ino != want.Ino || got.Flags != want.Flags {
+			t.Fatalf("%s: got %+v want %+v", d.Name(), got, want)
+		}
+	}
+}
+
 func TestBulkLarge(t *testing.T) {
 	root := testenv.Home(t)
 	for i := range 20000 {
@@ -88,18 +116,18 @@ func TestBulkBadRecords(t *testing.T) {
 	if directoryStatus(syscall.Stat_t{Mode: syscall.S_IFDIR, Flags: 0x40000000}) == nil {
 		t.Fatal("would list iCloud placeholder")
 	}
-	b := make([]byte, 100)
+	b := make([]byte, 132)
 	put := func(offset int, n uint32) { binary.LittleEndian.PutUint32(b[offset:], n) }
 	put(4, commonMask)
 	put(12, dirMask)
-	put(28, 68)
+	put(28, 100)
 	put(32, 2)
 	put(40, 2)
-	b[96] = 'a'
+	b[128] = 'a'
 	if _, e := decodeEntry(b); e != nil {
 		t.Fatal(e)
 	}
-	for _, pair := range [][2]uint32{{72, 1}, {24, 13}, {28, 0xffffffff}, {32, 1024}, {4, 0}} {
+	for _, pair := range [][2]uint32{{108, 1}, {24, 13}, {28, 0xffffffff}, {32, 1024}, {4, 0}} {
 		i := pair[0]
 		old := binary.LittleEndian.Uint32(b[i:])
 		put(int(i), pair[1])
@@ -108,7 +136,7 @@ func TestBulkBadRecords(t *testing.T) {
 		}
 		put(int(i), old)
 	}
-	for i := range 98 {
+	for i := range 130 {
 		if _, e := decodeEntry(b[:i]); e == nil {
 			t.Fatal(i)
 		}

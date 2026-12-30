@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { blobNote, blobWhy, cacheNote, dictionaries, fullName, itemName, reason, setLang, spot, storeName, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
 import { AWKWARD, caches, deepResult, fixture, spares, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
@@ -68,6 +68,19 @@ test("nothing agents keep can be chosen, or is part of a total", () => {
   const chosen = model.selection(everything, new Map(everything.map((i) => [i.id, true])));
   assert.equal(everything.some((i) => i.kind === "agent-storage" && chosen.has(i.id)), false, "not even when it is sent without a word of protection");
   assert.deepEqual(model.totals(everything, chosen, model.index(everything)), model.totals(items, chosen, idx));
+});
+
+test("temporary files can only be picked by hand, and only once they are ready", () => {
+  const blob = { id: "b", kind: "agent-cache", agent: "cursor", storageKind: "blob", blobState: "ready", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", project: { root: "/Users/demo", name: "" }, size: { status: "complete", bytes: 5 }, deleteMode: "permanent", defaultSelected: true };
+  assert.equal(model.selectable(blob), true);
+  assert.equal(model.selection([blob], new Map()).size, 0, "whatever the backend would have ticked");
+  assert.deepEqual([...model.selection([blob], new Map([["b", true]]))], ["b"]);
+  for (const blobState of ["running", "busy", "unknown", "invalid", "protected", "unverified", "later", undefined]) assert.equal(model.selection([{ ...blob, blobState }], new Map([["b", true]])).size, 0, blobState);
+  assert.equal(model.selectable({ ...blob, protected: "Cursor 正在运行" }), false);
+  assert.equal(model.selectable({ ...blob, deleteMode: "report-only" }), false);
+  // Any other cache of a desktop app is as it was.
+  const { blobState, storageKind, ...cache } = blob;
+  assert.deepEqual([...model.selection([cache], new Map())], ["b"]);
 });
 
 test("a sum of what was only half measured says so", () => {
@@ -178,6 +191,43 @@ test("what the backend says about a place is put plainly, in both languages", ()
   setLang("zh");
   assert.equal(storeNote("other", "以后新增的说明"), "以后新增的说明");
   assert.equal(storeNote("vm"), t("store.note.vm"));
+});
+
+test("every place says what it is and why it stays, each kind that is not known too", () => {
+  const known = [["codex", "other", ".codex/rollout-images"], ["opencode", "other", ".local/share/opencode/tool-output"], ["gemini", "other", ".gemini/tmp"], ["codex", "database", ".codex/state_5.sqlite"], ["codex", "database", ".codex/state_5.sqlite-wal"], ["cursor", "database", "Library/Application Support/Cursor/User/globalStorage/state.vscdb"]];
+  const said = { zh: new Set(), en: new Set() };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const [agent, kind, path] of known) {
+      const [name, why] = spot({ kind, path: `/Users/demo/${path}` }, agent), plain = spot({ kind, path: "/Users/demo/somewhere" }, agent);
+      assert.notEqual(name, plain[0], path);
+      said[lang].add(name);
+      if (lang === "en") assert.doesNotMatch(name + why, /[一-鿿]/); else assert.match(why, /AJK 不删$/);
+    }
+    for (const kind of ["session", "log", "snapshot", "vm", "database", "other", "later"]) {
+      const [name, why] = spot({ kind, path: "/Users/demo/somewhere" }, "newcomer");
+      assert.doesNotMatch(name + why, /^(store|keep)\.|undefined/);
+      assert.ok(name && why, kind);
+    }
+  }
+  assert.deepEqual([said.zh.size, said.en.size], [known.length, known.length]);
+  setLang("zh");
+  assert.deepEqual([storeName("blob"), storeName("later")], ["临时文件", storeName("other")]);
+});
+
+test("temporary files are named, and each state of theirs has a reason of its own", () => {
+  const blob = { kind: "agent-cache", agent: "cursor", storageKind: "blob", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", notice: "重开 Cursor 通常也会清掉上次留下的临时文件。", protected: "", project: {} };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const states = ["ready", "running", "busy", "unknown", "invalid", "protected", "unverified"], all = states.map((blobState) => blobWhy({ ...blob, blobState }));
+    assert.equal(new Set(all).size, states.length);
+    for (const why of [...all, blobNote(blob), itemName(blob)]) assert.doesNotMatch(why, lang === "en" ? /[一-鿿]|\{/ : /\{|^blob\./);
+    assert.equal(blobWhy({ ...blob, blobState: "later" }), blobWhy({ ...blob, blobState: "unknown" }));
+    assert.notEqual(blobNote(blob), blobNote({ ...blob, notice: "" }), "it only promises what the backend does");
+    assert.equal(cacheNote(blob), blobNote(blob));
+    assert.match(fullName(blob), /^Cursor · .+blob_storage/);
+  }
+  setLang("zh");
 });
 
 test("search looks at project, path, agent and branch, all words together", () => {
@@ -346,4 +396,11 @@ test("what a deep check answers is said in the page's language", () => {
   setLang("zh");
   for (const text of all) assert.doesNotMatch(reason(text).join().replace("AJK", "").replace("Agent", "").replace("Git", ""), /[a-z]{3}/i, text);
   assert.deepEqual(reason("没有移入回收站: SHFileOperationW code=32 aborted=0"), ["没有移入回收站：里面有文件正在使用，或者不允许删除"]);
+});
+
+test("a different ready batch does not inherit a tick even with the same size", () => {
+ const a={id:"id",kind:"agent-cache",storageKind:"blob",blobState:"ready",blobBatch:"one",size:{bytes:7}};
+ const m=new Map([[a.id,true]]);
+ model.lapse(m,[a],[{...a}]); assert.equal(m.get(a.id),true);
+ model.lapse(m,[a],[{...a,blobBatch:"two"}]);assert.equal(m.has(a.id),false);
 });

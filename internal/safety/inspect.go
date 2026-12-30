@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"strings"
 	"time"
@@ -22,21 +23,39 @@ import (
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
 	holderCache
-	owners  map[string][]int
-	Items   []scan.Item
-	Policy  Policy
-	paths   map[string]bool
-	unknown bool
-	Warning string
+	owners   map[string][]int
+	Items    []scan.Item
+	Policy   Policy
+	commands map[string]bool
+	paths    map[string]bool
+	unknown  bool
+	Warning  string
 }
 
 var occupancyTimeout = 5 * time.Second
 
-func NewInspector(ctx context.Context, p Policy) *Inspector {
+func NewProjectInspector(ctx context.Context, p Policy, projects []scan.Item) *Inspector {
+	if runtime.GOOS != "darwin" || len(projects) == 0 {
+		return NewInspector(ctx, p)
+	}
+	// ps and lsof are independent snapshots. Overlap their cost and join
+	// before any candidate is considered, even if one query failed.
+	ready := make(chan map[string]bool, 1)
+	dirs := make(chan map[int]string, 1)
+	go func() { ready <- projectCommands(ctx, projects, dirs) }()
+	cwd := map[int]string{}
+	i := newInspector(ctx, p, cwd)
+	dirs <- cwd
+	i.commands = <-ready
+	return i
+}
+
+func NewInspector(ctx context.Context, p Policy) *Inspector { return newInspector(ctx, p, nil) }
+func newInspector(ctx context.Context, p Policy, cwd map[int]string) *Inspector {
 	ctx, cancel := context.WithTimeout(ctx, occupancyTimeout)
 	defer cancel()
 	owners := map[string][]int{}
-	paths, denied, err := snapshotPaths(ctx, owners)
+	paths, denied, err := snapshotPaths(ctx, owners, cwd)
 	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
 	if denied > 0 {
 		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
@@ -59,11 +78,8 @@ func (i *Inspector) ProjectBusy(item scan.Item) bool {
 	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
-	root := item.ActivityRoot
-	if root == "" {
-		root = item.Project.Root
-	}
-	return i.paths[root] && !i.paths["\x00"+root]
+	root := projectRoot(item)
+	return i.commands[root] || i.paths[root] && !i.paths["\x00"+root]
 }
 func mark(paths map[string]bool, path string) {
 	if !filepath.IsAbs(path) {
@@ -198,7 +214,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "大小未知或不完整"
 	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
-		if !cacheValid(i.Policy.Home, item) {
+		if !item.BrewDownloads(i.Policy.Home) && !cacheValid(i.Policy.Home, item) {
 			return "缓存路径异常"
 		}
 	} else if err := i.Policy.validateItem(item); err != nil {
@@ -207,8 +223,14 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if err := verify(item); err != nil {
 		return err.Error()
 	}
-	if reason := agentProcess(ctx, item); reason != "" {
-		return reason
+	if item.StorageKind == "blob" && i.Incomplete() {
+		return "占用状态未知"
+	}
+	// A running tool must not mask another independent refusal. In the
+	// picker only a confirmed job can be shown as a temporary pause.
+	job := agentProcess(ctx, item)
+	if job != "" && !BusyTool(item, job) {
+		return job
 	}
 	if reason := gitStatus(ctx, item.Path); reason != "" {
 		return reason
@@ -221,7 +243,25 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if err != nil {
 		return "路径未知"
 	}
+	if item.Kind == scan.ToolCache && runtime.GOOS == "darwin" {
+		if job != "" {
+			return job
+		}
+		if err := toolJob(ctx, item); err != nil {
+			return err.Error()
+		}
+		if item.Tool == "uv" {
+			if err := uvJob(ctx); err != nil {
+				return err.Error()
+			}
+		}
+	}
 	if i.paths[path] || i.paths[item.Path] {
+		// lsof marks the ancestors of open files too. A live download
+		// (including curl writing a .incomplete) is a temporary skip.
+		if item.BrewDownloads(i.Policy.Home) {
+			return errToolBusy.Error()
+		}
 		return "正被占用"
 	}
 	return ""
@@ -235,7 +275,10 @@ func (i *Inspector) InspectAll(ctx context.Context, items []scan.Item) []string 
 	return reasons
 }
 
-func verify(item scan.Item) error {
+func verify(item scan.Item) error { return verifyRoot(item, false) }
+
+// Renaming into staging updates only the outer directory's ctime.
+func verifyRoot(item scan.Item, staged bool) error {
 	fp, err := check.Capture(item.Path)
 	if err != nil {
 		return err
@@ -247,18 +290,21 @@ func verify(item scan.Item) error {
 	if !info.IsDir() && !(item.Kind == scan.AgentVersion && item.Agent == "claudecode" && info.Mode().IsRegular()) {
 		return errors.New("不是目录")
 	}
-	if fp != item.Fingerprint {
-		return errors.New("扫描后有改动")
+	if fp != item.Fingerprint || !staged && item.ChangedAfterReview(info) {
+		return errors.New("扫描后有改动，请重新扫描")
 	}
 	return nil
 }
+
+const projectChanged = "确认后项目有改动或无法复查"
 
 func inspectTree(ctx context.Context, item scan.Item) error {
 	if e := item.CheckPackages(ctx); e != nil {
 		return e
 	}
 	checkRoot := item.ChecksRootFiles()
-	return filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
+	personal := item.PersonalFiles()
+	err := filepath.WalkDir(item.Path, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -268,18 +314,24 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		if item.Kind == scan.Worktree && path == filepath.Join(item.Path, ".git") {
 			return nil
 		}
+		if !item.ReviewedAt.IsZero() && path != item.Path {
+			info, e := d.Info()
+			if e != nil || item.ChangedAfterReview(info) {
+				return errors.New(projectChanged)
+			}
+		}
 		if item.Tool == "xcode-derived" {
 			info, e := d.Info()
 			if e != nil || time.Since(info.ModTime()) < 7*24*time.Hour {
 				return errors.New("Xcode 构建数据最近七天有变化")
 			}
 		}
-		if checkRoot && filepath.Dir(path) == item.Path {
+		if checkRoot && personal == nil && filepath.Dir(path) == item.Path {
 			if reason := item.RootFileReason(d); reason != "" {
 				return errors.New(reason)
 			}
 		}
-		if reason := item.EntryReasonAt(path, d.Name()); reason != "" {
+		if reason := item.ContentReason(path, d, personal); reason != "" {
 			return errors.New(reason)
 		}
 		if d.IsDir() {
@@ -293,6 +345,12 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		return nil
 	})
+	if err == nil && personal != nil {
+		if reason := personal.Finish(ctx); reason != "" {
+			return errors.New(reason)
+		}
+	}
+	return err
 }
 
 func (p Policy) validateItem(i scan.Item) error {

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,13 +18,18 @@ import (
 type key struct{ device, inode uint64 }
 type footprint struct{ content, delta int64 }
 type linkCount struct {
+	path string
 	footprint
 	found, total uint64
+	allocated    int64
 }
 type links map[key]linkCount
 
 func (l links) record(k key, v linkCount) {
 	if old, ok := l[k]; ok {
+		if old.path < v.path {
+			v.path = old.path
+		}
 		v.found += old.found
 		if old.total != v.total || old.content != v.content {
 			v.total = 0
@@ -45,6 +51,15 @@ func (s *Size) add(f footprint) {
 // tally gathers one item's size. Folders of the same item are read side by
 // side, so every change to it goes through the lock.
 type tally struct {
+	// Resolve the category once before workers start. Calling a value
+	// receiver on the item while merging a sibling would copy mutable fields.
+	trackUsage           bool
+	largest              Largest
+	allocated            int64
+	issue                string
+	exclude              map[string]bool
+	files                int
+	personal             PersonalFiles
 	ctx                  context.Context
 	mu                   sync.Mutex
 	item                 *Item
@@ -55,8 +70,14 @@ type tally struct {
 	left                 int
 	bytes                footprint
 	newest               time.Time
+	work, directory      time.Time
+	child                time.Time
 }
 
+// OutputEntryTime is the interactive measurement clock. Execution always reads the real timestamps.
+var OutputEntryTime = outputTime
+
+var allocatedBlocks func(string, os.FileInfo) (int64, error)
 var readFolder = os.ReadDir
 var cancellableRead func(context.Context, string) ([]os.DirEntry, error)
 
@@ -72,6 +93,9 @@ func measureLive(result *Result, done func(int, int)) {
 func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	items := result.Items
 	shared := make([]links, len(items))
+	order, mask := result.meterOrder()
+	counts := make([]int, len(items))
+	issues := make([]string, len(items))
 	pool := crew.New()
 	var finished atomic.Int64
 	nestedRoots := map[string]int{}
@@ -95,8 +119,23 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			}
 			return
 		}
-		t := &tally{ctx: ctx, item: &items[i], shared: links{}, left: 1}
-		t.weigh(pool, parents, nestedRoots, start, func() { shared[i] = t.shared; done(i, int(finished.Add(1))) })
+		items[i].worktreeReason = ""
+		personal := items[i].newPersonalFiles(&items[i].worktreeReason)
+		t := &tally{trackUsage: allocatedBlocks != nil && items[i].UsageKind() != "", ctx: ctx, item: &items[i], personal: personal, shared: links{}, left: 1}
+		if items[i].Kind == AgentStorage {
+			t.exclude = mask
+		}
+		t.weigh(pool, parents, nestedRoots, start, func() {
+			if t.trackUsage {
+				n := t.allocated
+				items[i].Allocated = &n
+				items[i].Largest = t.largest
+			}
+			issues[i] = t.issue
+			counts[i] = t.files
+			shared[i] = t.shared
+			done(i, int(finished.Add(1)))
+		})
 	}
 	var small []int
 	for i := len(items) - 1; i >= 0; i-- {
@@ -138,13 +177,18 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 	// Assign hard links in stable item order, independent of worker scheduling.
 	seen := map[key]bool{}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
-	for i := range items {
+	for _, i := range order {
 		item := &items[i]
 		for k, n := range shared[i] {
 			// Content has one global owner. Reclaimability depends on this item's scope.
 			var content, estimate int64
 			if !seen[k] {
 				seen[k] = true
+				counts[i]++
+				if item.Allocated != nil {
+					*item.Allocated += n.allocated
+					item.Largest.Add(LargeFile{Path: n.path, Bytes: n.content})
+				}
 				content = n.content
 			}
 			if n.found == n.total {
@@ -161,7 +205,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 		if item.Kind == ToolCache && item.DirectCleanup() && (item.Protected != "" || item.Size.Status != "complete") {
 			item.DeleteMode = ReportOnly
 		}
-		if item.Kind == ToolCache && (item.Tool == "uv" || item.DeleteMode == ReportOnly) {
+		if item.Kind == ToolCache && (item.Tool == "uv" || len(item.ExtraPaths) > 0 || item.DeleteMode == ReportOnly) {
 			// No reliable preflight size. Keep total occupancy out of cleanup plans.
 			item.Size.Freeable = new(int64)
 		}
@@ -170,6 +214,7 @@ func measureContext(ctx context.Context, result *Result, done func(int, int)) {
 			item.DefaultSelected = false
 		}
 	}
+	result.finishMeter(counts, issues)
 	result.Recount()
 }
 
@@ -178,19 +223,27 @@ func (result *Result) Recount() {
 	result.TotalBytes, result.ReclaimableBytes = 0, 0
 	items := result.Items
 	var parents []int
+	storage := map[string]bool{}
 	for n, v := range items {
-		if v.Kind == Worktree || v.Kind == AgentStorage || v.Kind.BuildLike() || v.Kind == Dependency {
+		if v.Kind == AgentStorage {
+			storage[v.Path] = true
+		}
+		if v.Kind == Worktree || v.Kind.BuildLike() || v.Kind == Dependency {
 			parents = append(parents, n)
 		}
 	}
 	for _, item := range items {
 		nested := false
+		if len(storage) > 0 && (item.Kind == AgentSession || item.Kind == AgentLog) {
+			for d := item.Path; d != filepath.Dir(d); d = filepath.Dir(d) {
+				if storage[d] {
+					nested = true
+					break
+				}
+			}
+		}
 		for _, n := range parents {
 			parent := &items[n]
-			if parent.Kind == AgentStorage && item.Kind != AgentStorage && IsRecord(item) && (parent.Path == item.Path || contains(parent.Path, item.Path)) {
-				nested = true
-				break
-			}
 			if (parent.Kind == Worktree || item.Kind == AgentFile && (parent.Kind.BuildLike() || parent.Kind == Dependency)) && parent.Path != item.Path && contains(parent.Path, item.Path) {
 				nested = true
 				break
@@ -206,9 +259,10 @@ func (result *Result) Recount() {
 }
 
 type walk struct {
-	t      *tally
-	depth  int
-	finish func()
+	t        *tally
+	depth    int
+	finish   func()
+	modified time.Time
 }
 
 func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, start func(int, []walk), end func()) {
@@ -225,6 +279,9 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 	}
 	fp, err := check.Capture(item.Path)
 	if err != nil {
+		if os.IsPermission(err) {
+			t.issue = "denied"
+		}
 		item.Protected = "目录指纹未知"
 		item.Size.Status = "unknown"
 		end()
@@ -237,12 +294,35 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 			return
 		}
 		item.MeasuredAt = time.Now()
+		// Only the regular downloads in the verified manifest contribute.
+		// Do not walk retained files or count a Cask alias twice.
+		if item.brew != nil {
+			item.Size = Size{Status: "complete"}
+			for _, entry := range item.brew.Entries {
+				if entry.Dir != "downloads" {
+					continue
+				}
+				item.Size.Bytes += entry.Info.Size()
+				if at := entry.Info.ModTime(); at.After(item.LastActivity) {
+					item.LastActivity = at
+				}
+				t.files++
+			}
+			end()
+			return
+		}
 	}
 	t.deadline = time.Now().Add(measureLimit)
 	finish := func() {
 		item.Size.Status = "complete"
 		if item.Protected == "" {
 			item.Protected = t.reason
+			if item.Protected == "" && t.personal != nil {
+				item.Protected = t.personal.Finish(t.ctx)
+				if p, ok := t.personal.(interface{ interactiveOnly() bool }); ok && p.interactiveOnly() {
+					item.InteractiveOnly = true
+				}
+			}
 		}
 		if t.incomplete {
 			item.Size.Status = "partial"
@@ -260,15 +340,15 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 	case err != nil:
 		t.incomplete = true
 	case info.IsDir():
-		part := tally{item: item, shared: links{}}
+		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		if part.entry(item.Path, fs.FileInfoToDirEntry(info), 0) {
 			t.merge(&part)
-			parents = append(parents, walk{t, 0, finish})
+			parents = append(parents, walk{t, 0, finish, part.child})
 			return
 		}
 		t.merge(&part)
 	case IsRecord(*item) || item.Kind == AgentFile || item.Kind == AgentVersion:
-		part := tally{item: item, shared: links{}}
+		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		part.entry(item.Path, fs.FileInfoToDirEntry(info), 0)
 		t.merge(&part)
 		t.observed = false
@@ -287,7 +367,10 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 	for j, w := range walks {
 		active[j] = time.Now().Before(w.t.deadline)
 		any = any || active[j]
-		parts[j] = tally{item: w.t.item, shared: links{}, incomplete: !active[j]}
+		parts[j] = tally{directory: w.modified, trackUsage: w.t.trackUsage, exclude: w.t.exclude, item: w.t.item, personal: w.t.personal, shared: links{}, incomplete: !active[j]}
+		if !active[j] {
+			parts[j].issue = "limit"
+		}
 	}
 	var next []func()
 	if any {
@@ -301,10 +384,20 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 		}
 		if err != nil {
 			for j := range parts {
+				if os.IsPermission(err) {
+					parts[j].issue = "denied"
+				}
 				parts[j].incomplete = true
 			}
 		}
+		checkedFinder := false
 		for n, d := range entries {
+			if runtime.GOOS == "darwin" && !checkedFinder && finderFile(d) {
+				checkedFinder = true
+				for j, w := range walks {
+					parts[j].directory, _ = folderActivity(entries, w.modified, time.Time{}, false)
+				}
+			}
 			if n%512 == 511 {
 				if walks[0].t.ctx.Err() != nil {
 					return
@@ -313,6 +406,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 				for j, w := range walks {
 					if time.Now().After(w.t.deadline) {
 						active[j] = false
+						parts[j].issue = "limit"
 						parts[j].incomplete = true
 					}
 					any = any || active[j]
@@ -332,7 +426,7 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 			var sub []walk
 			for j, w := range walks {
 				if active[j] && parts[j].entry(path, d, w.depth+1) {
-					sub = append(sub, walk{w.t, w.depth + 1, w.finish})
+					sub = append(sub, walk{w.t, w.depth + 1, w.finish, parts[j].child})
 					pending[j]++
 				}
 			}
@@ -362,7 +456,21 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 }
 
 func (t *tally) merge(part *tally) {
+	if part.issue != "" && (t.issue == "" || part.issue < t.issue) {
+		t.issue = part.issue
+	}
+	t.files += part.files
 	t.item.Size.add(part.bytes)
+	t.allocated += part.allocated
+	for _, f := range part.largest {
+		t.largest.Add(f)
+	}
+	if part.directory.After(part.work) {
+		part.work = part.directory
+	}
+	if part.work.After(t.item.outputWork) {
+		t.item.outputWork = part.work
+	}
 	if part.newest.After(t.item.LastActivity) {
 		t.item.LastActivity = part.newest
 	}
@@ -380,14 +488,17 @@ func (t *tally) merge(part *tally) {
 // entry adds one file or folder and says whether to look inside it.
 func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	item := t.item
+	if depth > 0 && t.exclude[path] {
+		return false
+	}
 	if prefix := item.projectLogPrefix; prefix != "" && (depth == 1 || depth == 2) {
 		if !d.IsDir() || depth == 2 && !strings.HasPrefix(d.Name(), prefix) {
 			return false
 		}
 	}
 	if !(item.Kind == Worktree && path == filepath.Join(item.Path, ".git")) {
-		reason := item.EntryReasonAt(path, d.Name())
-		if depth == 1 && reason == "" {
+		reason := item.ContentReason(path, d, t.personal)
+		if depth == 1 && t.personal == nil && reason == "" {
 			reason = item.RootFileReason(d)
 		}
 		if depth > 0 && reason == "" && item.Kind == ToolCache {
@@ -401,11 +512,18 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		return false
 	}
 	if d.IsDir() && (check.Synced(d.Name()) || depth > 128) {
+		t.issue = "unsafe"
+		if depth > 128 {
+			t.issue = "limit"
+		}
 		t.incomplete = true
 		return false
 	}
 	info, err := d.Info()
 	if err != nil {
+		if os.IsPermission(err) {
+			t.issue = "denied"
+		}
 		t.incomplete = true
 		return false
 	}
@@ -413,7 +531,14 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		t.newest = info.ModTime()
 	}
 	if d.IsDir() {
+		// Defer the directory clock until its own entries have been seen.
+		t.child = OutputEntryTime(info)
 		return true
+	}
+	if !(runtime.GOOS == "darwin" && finderFile(d)) {
+		if at := OutputEntryTime(info); at.After(t.work) {
+			t.work = at
+		}
 	}
 	if info.Mode().IsRegular() {
 		k, count, err := linkKey(info, path)
@@ -431,11 +556,24 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 		} else if m, ok := info.(interface{ privateSize() int64 }); ok && m.privateSize() >= 0 {
 			f.delta = m.privateSize() - f.content
 		}
+		var allocated int64
+		if t.trackUsage {
+			allocated, err = allocatedBlocks(path, info)
+			if err != nil {
+				t.incomplete = true
+				t.issue = "io"
+			}
+		}
 		if k == (key{}) {
+			t.allocated += allocated
+			if t.trackUsage {
+				t.largest.Add(LargeFile{Path: path, Bytes: f.content})
+			}
+			t.files++
 			t.bytes.content += f.content
 			t.bytes.delta += f.delta
 		} else {
-			t.shared.record(k, linkCount{f, 1, count})
+			t.shared.record(k, linkCount{path: path, footprint: f, found: 1, total: count, allocated: allocated})
 		}
 	}
 	t.observed = true

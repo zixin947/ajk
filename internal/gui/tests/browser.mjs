@@ -11,7 +11,7 @@ export let browser;
 const servers = new Set();
 before(async () => { browser = await playwright[engine].launch({ channel }); });
 // A failed test may never reach done(). A server left open would keep the whole run from ending.
-after(async () => { for (const server of servers) server.close(); await browser.close(); });
+after(async () => { for (const server of servers) server.close(); await browser?.close(); });
 
 export async function visit(options = {}, { path = "", ...view } = {}) {
   const server = await mock(options);
@@ -24,6 +24,8 @@ export async function visit(options = {}, { path = "", ...view } = {}) {
   await page.locator("main").waitFor();
   return { page, server, async done() { await page.close(); server.close(); assert.deepEqual(errors, []); } };
 }
+// Where the page asks for something. On the Mac it says how much of an answer it wants after that.
+export const endpoint = (path) => new RegExp(`/api/${path}(\\?|$)`);
 export const dock = (page) => page.locator(".dock-in");
 export const sheet = (page) => page.locator("dialog.sheet");
 // Numbers count up to where they stop, and rows slide. Wait until all is still.

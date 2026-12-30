@@ -1,5 +1,5 @@
 import { h, add, icon, button, segmented, toggle, toast } from "../dom.js";
-import { t, agentName, listing, sentences, skipped } from "../i18n.js";
+import { t, toolName, agentName, listing, sentences, skipped } from "../i18n.js";
 import { clock, size, tilde } from "../format.js";
 import { inApp } from "../api.js";
 import { folderForm } from "../folder.js";
@@ -80,6 +80,11 @@ export function settingsView() {
     fill(scope, [rootRows(roots), s.personalFolders && personalRow(s.personalFolders)]);
     fill(kept, [guarded.length ? guarded.map((p) => row(tilde(p), "", remove("protect", p))) : h("p", { class: "setting hint" }, t("set.protectNone"))]);
     kept.after(parts([
+      store.state.platform === "darwin" && s.manualTools?.length > 0 && section(t("set.manualTools"),t("set.manualHint"),
+        s.manualTools.map(tool=>row(toolName(tool),"",button(t("tool.restore"), async () => {
+          try { await send("settings",{manualTool:{tool,manual:false}}); } catch { return; }
+          for (const i of store.state.result?.items || []) if(i.tool===tool) store.overrides.delete(i.id);
+        },{kind:"quiet"})))) ,
       agents.length > 0 && section(t("set.agents"), t("set.agentsSub"),
         agents.map((a) => row([logo(a.id, 15), agentName(a.id)], "", toggle(a.enabled, (enabled, input) => save({ agents: [{ id: a.id, enabled }] }, input, a.enabled), agentName(a.id))))),
       remind && section(t("set.remind"), sentences(t("set.remindSub"), store.state.platform === "darwin" && t("set.remindAgents")),

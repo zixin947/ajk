@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { everywhere, visit } from "./browser.mjs";
 import { agentTrend, onlyAgents, trend } from "./mock.mjs";
+import { sample } from "./usage.mjs";
 
 const path = "#history", both = { ...trend(), agents: agentTrend() };
 const line = (page, name) => page.locator(".agents .grew", { hasText: name });
@@ -104,5 +105,48 @@ test("the reminder says that it speaks of agents too, where it does", async () =
 test("growth by agent reads well in both languages and themes, at every width", async () => {
   for (const grown of [both, onlyAgents()]) await everywhere({ grown }, async (page) => { await page.evaluate(() => { location.hash = "history"; }); await page.locator(".agents").waitFor(); return page.locator(".block", { has: page.locator(".agents") }); }, async (page) => {
     for (const text of await page.locator(".agents .name, .agents .path").all()) assert.equal(await text.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, `${await text.innerText()} is there in full`);
+  });
+});
+
+// Once the backend looks at every agent there can be as many as AJK knows of.
+const crowd = () => ["claudecode", "codex", "cursor", "t3", "orca", "antigravity", "kiro", "opencode", "droid", "devin", "dsh", "hermes", "pi", "openclaw", "gemini", "copilot", "kimi", "qoder", "grok", "cline", "omp", "zcode", "workbuddy", "minimax", "stepcode", "catpaw"]
+  .map((agent, i) => ({ agent, bytes: 93e9 / (i + 1), net: [93e9 / (i + 2), 0, -4e8, 6e7][i % 4], days: (i % 7) + 1, spike: i % 5 === 0, ...(i % 4 !== 1 && { storageKind: ["blob", "session", "database", "log", "vm", "snapshot", "other"][i % 7] }) }));
+
+test("temporary files are a kind of their own, and the words fit what is summed up now", async () => {
+  for (const [lang, line_, sub] of [["zh", /^Cursor\s*涨得很快\s*现在 93\.0 GB · 涨的主要是临时文件\s*1 天涨了 93\.0 GB$/, "会话、数据库、临时文件这类数据的变化。这里只显示占用，不算在可清理的里面。"], ["en", /^Cursor\s*growing fast\s*now 93\.0 GB · growth mostly from temporary files\s*up 93\.0 GB in 1 day$/, /temporary files/]]) {
+    const { page, done } = await visit({ usage: sample("cursor-running"), lang }, { path });
+    try {
+      await line(page, "Cursor").waitFor();
+      assert.match(await line(page, "Cursor").innerText(), line_);
+      const said = await page.locator(".block", { has: page.locator(".agents") }).locator(".block-head p").innerText();
+      if (typeof sub === "string") assert.equal(said, sub); else assert.match(said, sub);
+      assert.doesNotMatch(said, /AJK 不会删|never deletes/, "one kind of it can be cleaned now");
+    } finally { await done(); }
+  }
+});
+
+test("only agents with something to compare are told of", async () => {
+  for (const [name, count] of [["normal", 1], ["partial", 0], ["empty", 0]]) {
+    const { page, done } = await visit({ usage: sample(name) }, { path });
+    try {
+      await page.locator("main").getByText(/清理记录|累计腾出约/).first().waitFor();
+      assert.equal(await page.locator(".agents .grew").count(), count, name);
+      assert.doesNotMatch(await page.locator("main").innerText(), /0 天|涨了 0|少了 0/);
+    } finally { await done(); }
+  }
+});
+
+test("as many agents as AJK knows stay in order, in both languages and themes, at every width", async () => {
+  await everywhere({ grown: onlyAgents(crowd()) }, async (page) => { await page.evaluate(() => { location.hash = "history"; }); await page.locator(".agents").waitFor(); return page.locator(".block", { has: page.locator(".agents") }); }, async (page, box, lang) => {
+    const rows = page.locator(".agents .grew");
+    assert.equal(await rows.count(), 26);
+    for (const text of await page.locator(".agents .name, .agents .path").all()) assert.equal(await text.evaluate((e) => e.scrollWidth > e.clientWidth + 1), false, `${await text.innerText()} is there in full`);
+    // At its widest, sizes stand below one another and every line is as high as the next.
+    await page.setViewportSize({ width: 1080, height: 740 });
+    const at = await rows.evaluateAll((all) => all.map((r) => { const num = r.querySelector(".num"); return { high: r.offsetHeight, right: num && Math.round(num.getBoundingClientRect().right) }; }));
+    assert.equal(new Set(at.map((r) => r.right).filter(Boolean)).size, 1);
+    assert.ok(Math.max(...at.map((r) => r.high)) - Math.min(...at.map((r) => r.high)) <= 1, JSON.stringify(at));
+    assert.equal(await rows.locator(".num").count(), 26 - Math.ceil(25 / 4), "no figure where nothing changed");
+    if (lang === "zh") assert.doesNotMatch(await box.innerText(), /涨了 0|少了 0/);
   });
 });

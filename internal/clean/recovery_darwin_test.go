@@ -29,7 +29,7 @@ func fixture(t *testing.T) (*Plan, appdir.Paths, safety.Policy) {
 	root := filepath.Join(h, "code")
 	d := filepath.Join(root, "project")
 	checked(t, os.MkdirAll(filepath.Join(d, "node_modules"), 0700))
-	for _, n := range []string{"package.json", "package-lock.json", "node_modules/file"} {
+	for _, n := range []string{"package.json", "package-lock.json", "node_modules/.package-lock.json"} {
 		checked(t, os.WriteFile(filepath.Join(d, n), []byte("{}"), 0600))
 	}
 	r := scan.RunWithDiscovery(h, appdir.Config{}, []string{root}, false)
@@ -196,5 +196,51 @@ func TestAutoBuildDatabase(t *testing.T) {
 	checked(t, p.ExecuteAutoLocked(t.Context(), paths, safety.Policy{Home: h, Roots: r.Roots}, cfg.Scope()))
 	if _, e := os.Stat(f); e != nil || p.Success != 0 || !strings.Contains(p.Items[0].Result.Error, "数据库") {
 		t.Fatal(e, p.Items[0].Result)
+	}
+}
+
+func TestLatePublicCertificate(t *testing.T) {
+	for _, when := range []string{"before", "intent"} {
+		t.Run(when, func(t *testing.T) {
+			plan, paths, policy := fixture(t)
+			item := plan.Items[0].Item
+			file := filepath.Join(item.Path, "roots.pem")
+			normal, _ := testenv.Certificates(t)
+			replace := func() error {
+				if err := os.WriteFile(file, normal, 0600); err != nil {
+					return err
+				}
+				return os.Chtimes(item.Path, item.Fingerprint.Modified, item.Fingerprint.Modified)
+			}
+			r := scan.RunWithDiscovery(policy.Home, appdir.Config{}, policy.Roots, false)
+			if len(r.Items) != 1 || r.Items[0].Protected != "" || r.Items[0].InteractiveOnly {
+				t.Fatal(r.Items)
+			}
+			// Supply the eligibility established separately by TestCertificateDefaults.
+			r.Items[0].DefaultSelected = true
+			r.Items[0].NoRecord = false
+			var safe Plan
+			checked(t, safe.Prepare(t.Context(), paths, policy.Home, r, nil, true))
+			if safe.Planned != 1 {
+				t.Fatal(safe.Items)
+			}
+			if when == "before" {
+				checked(t, replace())
+			}
+			got := policy.NewBatch().DeleteRecorded(t.Context(), safe.Items[0].Item, func(safety.Result) error {
+				if when == "intent" {
+					return replace()
+				}
+				return nil
+			})
+			if !strings.Contains(got.Error, "手动确认") || got.Bytes != 0 || got.StagingPath != "" {
+				t.Fatal(got)
+			}
+			data, err := os.ReadFile(file)
+			checked(t, err)
+			if !bytes.Equal(data, normal) {
+				t.Fatal("replacement was lost")
+			}
+		})
 	}
 }

@@ -211,9 +211,10 @@ func (i *Item) EntryReason(name string) string {
 		}
 		return check.Entry(name, true)
 	}
-	if i.Kind == TestOutput {
+	root, kind := i.contentIdentity()
+	if kind == TestOutput {
 		n := strings.ToLower(name)
-		if filepath.Base(i.Path) == "coverage" {
+		if root == "coverage" {
 			switch filepath.Ext(n) {
 			case ".go", ".py", ".ts", ".tsx", ".rs", ".java", ".cs", ".swift", ".sh":
 				return "含源码文件"
@@ -223,11 +224,11 @@ func (i *Item) EntryReason(name string) string {
 			return "含录像或登录状态"
 		}
 	}
-	if i.Kind == Build && filepath.Base(i.Path) == "bin" {
+	if kind == Build && root == "bin" {
 		switch strings.ToLower(filepath.Ext(name)) {
 		case ".py", ".sh", ".bat", ".cmd", ".ps1", ".js", ".rb":
 			return "含用户脚本"
 		}
 	}
-	return check.Entry(name, i.Kind.BuildLike())
+	return check.Entry(name, kind.BuildLike())
 }

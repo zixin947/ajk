@@ -199,6 +199,7 @@ func TestDependencyCertificate(t *testing.T) {
 	dir := filepath.Join(root, "node_modules")
 	must(t, os.MkdirAll(filepath.Join(dir, "example"), 0700))
 	must(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
+	must(t, os.WriteFile(filepath.Join(dir, "example", "package.json"), []byte(`{"name":"example","version":"1.0.0"}`), 0600))
 	must(t, os.WriteFile(filepath.Join(dir, "example", "test.pem"), nil, 0600))
 	got := scan.Run(home, appdir.Config{}, []string{root})
 	if len(got.Items) != 1 || got.Items[0].Protected != "" {

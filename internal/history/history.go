@@ -24,6 +24,8 @@ type ParentID struct {
 }
 
 type Event struct {
+	PlannedBytes   *int64             `json:"plannedBytes,omitempty"`
+	Unestimated    bool               `json:"unestimated,omitempty"`
 	Tool           string             `json:"tool,omitempty"`
 	Parent         *ParentID          `json:"parent,omitempty"`
 	Settled        string             `json:"settled,omitempty"`

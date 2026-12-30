@@ -5,8 +5,8 @@
 ## 从扫描到执行
 
 1. 扫描统计大小时，`internal/safety/check` 从目录取得设备号、文件编号和修改时间。Windows 使用卷序列号和文件索引。指纹不进入 JSON，调用方必须使用本次扫描的内存对象，不能信任外部传入的路径、类型、大小或删除方式。
-2. 统计大小时同时检查嵌套 Git 仓库、同步目录和敏感文件名。build 和 test-output 在任意深度检查密钥、凭据与环境文件。build 另查最外层的数据库。dependency 两类都只查最外层，不查包内或其他子目录，避免把包自带的测试证书当成用户密钥。最外层检查只认普通文件，不跟随链接。仅按常见文件名判断，可能漏掉用户文件。
-   数据库按 .db、.sqlite、.sqlite3、.db3 及各自的 -wal、-shm、-journal 旁文件匹配，忽略大小写。只放行 [SwiftPM 构建数据库](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/Build/BuildOperation.swift) `.build/build.db` 和它的旁文件。其他目录的同名文件仍受保护。此规则不用于 test-output 或工具缓存。
+2. 统计大小时同时检查嵌套 Git 仓库、同步目录和敏感文件名。build 和 test-output 在任意深度检查密钥、凭据与环境文件。build 至少检查最外层的数据库，macOS 检查所有层。dependency 在所有平台都检查最外层密钥、环境文件和数据库，macOS 还按下文检查子目录。最外层检查只认普通文件，不跟随链接。仅按常见文件名判断，可能漏掉用户文件。
+   数据库按 .db、.sqlite、.sqlite3、.db3 及各自的 -wal、-shm、-journal 旁文件匹配，忽略大小写。构建根目录的固定例外是 [SwiftPM 构建数据库](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/Build/BuildOperation.swift) `.build/build.db` 和它的旁文件。其他目录的同名文件仍受保护。macOS 的 test-output 在任意深度检查数据库，不享受 SwiftPM 例外。工具缓存有独立规则。
    命中即保护整项。移动前和改名暂存后复查最外层，暂存后命中会尝试无覆盖恢复原名。恢复受阻的暂存目录再次扫描时按原目录名判断。自动清理与 `clean --safe` 也遵守此规则。
 3. 调用方用真实家目录和全部可信扫描根、Agent 登记根构造 `safety.Policy`。即使外层目录已覆盖某个根，也要传入该根以保护它本身。Validate 要求绝对且已规范化的路径，拒绝 NUL、路径回退、系统根、家目录及其上级、用户常用目录本身和同步盘。家目录下的 Library、AppData、.ssh、.gnupg、.aws、.config 连同子树均受保护。解析链接后再次校验，目标必须严格位于允许范围内，不能是链接、根本身或包含其他根的目录。
 4. 一批候选项共用一个 `NewInspector(ctx, policy)`，对每项调用 Inspect。它复用扫描的内容检查，核对指纹和路径。从实际工作区向上寻找最近的 .git，使用字面路径执行 `git ls-files -z`，避免误用主仓库索引。存在跟踪文件、查询失败或超过 3 秒均阻止操作。非仓库跳过 Git 检查。
@@ -15,7 +15,30 @@
 
 校验和文件系统操作之间仍有竞态窗口。目录 mtime 不能证明每个后代文件内容都没变化，同设备绑定挂载也不一定能识别。不要在有对抗性并发写入的工作区中执行清理。
 
-测试产物还检查常见录像、auth.json 与 storageState 等登录状态文件名。删除前复查识别证据和内容。无法识别任意改名或压缩包内的敏感文件。
+### macOS 夹带文件保护
+
+AJK 在依赖、构建和测试目录里检查**数据库及其旁文件和常见备份、登录资料、密钥和 `.env`、录音录像、办公文档、PDF 和电子表格**。常见例子有 `app.db.bak`、`app.db-20261201`、`cookies.json` 和 `orders.xlsx`。如果看不出是包自带或工具生成的文件，也找不到能保留的相同副本，就保留整项。手动勾选也不能直接删除。请先备份并移出需要的文件，再重新扫描。
+
+**图片和 CSV 要看放在哪里。** 在构建目录、测试产物和覆盖率报告中，普通 PNG、JPG、JPEG、GIF、WebP、SVG、ICO、BMP、AVIF 图片和 CSV 会随目录删除，已识别的应用包中的 CSV 除外。即使原件已经丢了，`dist/avatar.jpg`、`target/export/orders.csv` 或 `test-results/home-diff.png` 也不会单独触发保护。HEIC、相机原片和名字像相机照片或系统截屏的图片仍会检查，例如 `_MG_1234.JPG`、`_DSC1234.JPG`、`IMG_1234 2.JPG`、`IMG_1234(1).jpg`、`IMG_E1234.jpg`、`DJI_0001.jpg`、`截屏2026-05-10.png` 和 `Screenshot 2026-05-10.png`。相机照片的常见副本和编辑后缀也会检查，例如 `IMG_1234 拷贝.jpg`、`IMG_1234-edited.jpg`、`PXL_20260101_120000123.MP.jpg`。加了散列或尺寸后缀的 `IMG_1234.8f3a2b1c.jpg`、`IMG_1234-800w.jpg` 等按产物处理。依赖目录（包括 `node_modules/.cache`）里的常见照片和 CSV 仍按包的来源判断。`credentials.csv` 等已识别的凭据文件仍受保护。
+
+直接散放在 `node_modules` 或虚拟环境**最外层**的 `.py`、`.ipynb`、`.sh`、`.js`、`.ts` 和 `.md` 也会触发保护。`node_modules` 最外层的 `credentials.mjs` 等文件即使后缀像代码也会按凭据检查。原有的检查仍然生效，例如嵌套 Git 仓库、虚拟环境顶层多出的内容、coverage 中的部分源码、没有被 Git 忽略的前端 dist 或 build 中的部分源码，以及 .NET 的编译清单检查。
+
+**构建产物里的应用包。** `名称.app/Contents/` 中有普通文件 `Info.plist` 或真实目录 `MacOS` 时，AJK 只将其中的文档、音频和视频当作应用资源。数据库及旁文件、登录资料、令牌、密钥、数据表（包括 CSV）和相机原名照片仍会检查。例如打包的 python-docx 和 python-pptx 所带的 `default.docx` 和 `default.pptx` 不会阻止整项清理。单靠同名目录或指向标记的软链接不能放行。例外只用于构建产物，不适用于依赖、虚拟环境或测试目录。嵌套 Git 仓库、密钥和环境文件、构建目录顶层打包资源等原有保护仍有效。清理前和暂存后会复查。请勿把个人文档放进应用包，它们也可能被清掉。因这项规则新获准的产物只参与交互预选。
+
+**怎样认出包和工具的文件**
+
+- Node 依赖按实际安装位置找所属包的 `package.json`，包括别名包、作用域包和嵌套包。包名和版本都要有值。照片、文档、数据表和一般数据库与清单的创建时间相差不超过 3 分钟时，通常视为一起安装。pnpm 升级时会复用旧文件，`.pnpm` 有效包里的普通图片、CSV 等数据表、证书和密钥可以比清单早得多。手动移进去的旧文件也可能因此漏掉。数据库和登录类文件没有这项 pnpm 例外。`token.json`、`login.json` 等登录类文件也按清单前后 3 分钟判断，不读取 JSON 内容猜用途。随包安装的图标集、设计变量能通过，刚装完就放入或原地替换的登录资料也可能被清掉。浏览器资料、个人资料目录和 `credentials` 前缀的保护规则不变。包根的普通 `.env` 要求包名与安装路径匹配，创建和修改时间与清单分别相差不超过 1 秒。清单有 `files` 时还须明确列出它，且不能有排除项。
+- `node_modules` 里的证书和密钥（`.pem`、`.key`、`.crt`、`.cer`、`.der`、`.p12`、`.pfx`、`.p8`、`.ppk`、`.jks`、`.jceks`、`.keystore`）也按所属包清单的创建时间判断，通常前后最多相差 3 分钟，pnpm 复用旧文件的例外见上条。安装在同一时间的示例证书会随包清理，不需要知道包名。除下列例外，直接放在最外层、找不到有效清单、时间不明或晚于清单超过 3 分钟时仍触发保护。只看创建时间可能认不出刚装完就放入或原地替换的密钥。`.env.*`、凭据文件、SSH 身份文件和个人资料目录不能靠证书后缀放行。
+- 依赖和产物中的 `.pem`、`.crt`、`.cer` 另有内容核对。只读不超过 2 MiB 的本地普通文件。只含可完整解析的 X.509 证书（含版本、序列号、签名算法、签发者、有效期、主体、公钥信息和可选扩展）且没有 `PRIVATE KEY` 的 PEM 文件可随目录清理，包括带注释或 OpenSSL 证书说明的公开根证书集合。允许旧根证书的负序列号，不验证签名或信任链。构建及测试产物内和依赖目录最外层的 `.pem` 文件仅可交互确认清理。执行前和暂存后若这些位置新出现此类证书，无人确认的计划也会停止清理该项。内容无法识别、超限或读取失败时仍要通过原有的来源检查。`.key`、`.p12`、`.pfx` 不适用这项例外。
+- 两个固定位置的开发服务器证书也可随依赖清理，分别是 `node_modules/.cache/webpack-dev-server/server.pem` 和 [Vite basic SSL](https://github.com/vitejs/vite-plugin-basic-ssl/blob/main/src/index.ts) 默认的 `node_modules/.vite/basic-ssl/_cert.pem`。其他目录和文件名不适用这项例外。
+- Python 虚拟环境只针对上述要紧文件核对 [安装清单 RECORD](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) 的路径、已填写的大小及 SHA-256 摘要。只有摘要存在且与文件内容一致，清单才能认领该文件。`.env` 不能靠清单放行。虚拟环境和 `__pycache__` 里的 `credentials.cpython-314.pyc` 等字节码按代码处理。环境中安装的 Node 依赖也会核对所属包。另检查 `bin/activate` 中变量名以 KEY、TOKEN、SECRET 或 PASSWORD 结尾的赋值（忽略大小写和注释行，不要求同一行有 export），读取上限为 512 KiB，不显示内容。脚本打不开、读取出错或超限时保留整个环境。没有清单、清单损坏、安装中断或认不出启动脚本，单凭这些都不会拦住整个目录。
+- 仍会辨认工具的固定输出，例如 `.angular/cache` 下的 `angular-compiler.db`、SwiftPM 和 mypy 的缓存数据库、Playwright 报告中按内容编号的音视频附件。
+
+**副本要能留下。** 对允许用副本核对的文件，AJK 在项目里找同样大小的普通文件，逐字节比较，复查文件身份和时间。Git 项目从最近的仓库根目录查起，例如 `src-tauri/target` 打包的音频可以与仓库根下的 `vendor` 原件核对。跳过其他清理目录、隐藏子目录、链接、同步目录、占位文件和其他仓库。单独清理工作树里的 `dist` 时，Git 已跟踪的 `public/guide.pdf` 可以证明相同的 PDF 还会留下。删除前会重新核实副本是否仍受 Git 跟踪、内容是否相同。移除整棵工作树时，里面的文件都不算副本。最多核对 512 个候选、10 万个目录条目，双方合计最多读 2 GiB。嵌套 Git 仓库、最外层的散放脚本和笔记、激活脚本里的密钥等不会因找到副本而放行。
+
+**哪些会漏掉。** 包里的普通代码、脚本和笔记，即使后来添加、改过大小或没有列在清单里，也可能随目录一起删除。可编辑安装的源码也一样。网页、普通 JSON、日志、压缩包、磁盘映像和程序本身都不会触发这项保护。AJK 不会打开压缩包，也不会逐个查看普通配置文件里有没有密码。复制、同步或恢复过的项目可能丢失原来的时间差，刚装完就放入的文件、同路径替换的文件和碰巧与工具输出同名的文件也可能认不出来。
+
+删除前和改名暂存后都会按原目录名复查。中断后留下的暂存目录也一样。请把重要文件放在依赖和产物目录之外。
 
 ## 回收站
 
@@ -57,3 +80,24 @@ macOS 扫描复用同一次 lsof 的路径和进程号，按目录边界匹配�
 在 Mac 上先用 `CGO_ENABLED=0 go build -tags nogui -o /tmp/ajk-check .` 构建，再运行 `python3 scripts/test-holders.py /tmp/ajk-check`。脚本只在临时 HOME 建项目和启动测试进程，检查正常退出、强制停止的前提、退出时新写入的密钥和独立的清理流程。
 
 macOS 忽略 /System/ 下系统进程以编号文件描述符只读打开的目录。Spotlight 索引进程只读打开的普通文件同样忽略。工作目录、可写打开和身份不明的进程仍按占用处理。
+
+## macOS 的 Cursor 桌面临时文件
+
+只处理当前用户固定的 `~/Library/Application Support/Cursor/blob_storage`。另两款桌面应用 Claude 和 Codex 的同名位置只显示。Cookie、IndexedDB、会话库和其他持久存储不在此范围。
+
+[Chromium 的初始化代码](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L105-L146)为当前进程生成小写 UUID v4 工作目录。非隐身且 I/O 就绪时异步[删除其他旧目录](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L49-L64)。重开 Cursor 通常也会清掉上次留下的临时文件。这个任务可能未执行完。
+
+这里的临时分页索引在进程内。上下文持有[按 UUID 索引的内存表](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_storage_registry.h#L52-L58)，[引用归零即移除条目](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_storage_context.cc#L394-L412)。分页使用[十进制编号](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L1059-L1065)，文件引用带[最终释放时删除](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L936-L955)标志。退出后下次初始化使用新目录，没有从旧分页文件恢复索引的步骤。该结论只适用于这个临时目录。
+
+按 [Cursor 的应用标识](https://forum.cursor.com/t/cursor-bundle-identifier/779/)核对 Cursor.app。读取 [Electron 框架的 CFBundleVersion](https://github.com/electron/electron/blob/v43.0.0/shell/common/resources/mac/Info.plist)及[构建时替换的版本值](https://github.com/electron/electron/blob/v43.0.0/BUILD.gn#L1190-L1195)，要求正式三段式数字版本。应用缺失、身份冲突、框架无法核实或主版本超出下表时只显示。抽查的是上游发布源码，不能证明每份下游二进制没有私有改动。
+
+| Electron 发布标签与依赖锁定 | Chromium 旧目录清理 | 分页器 |
+| --- | --- | --- |
+| [40.0.0](https://github.com/electron/electron/blob/v40.0.0/DEPS) | [144.0.7559.60](https://github.com/chromium/chromium/blob/144.0.7559.60/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/144.0.7559.60/storage/browser/blob/blob_memory_controller.cc#L1012) |
+| [41.0.0](https://github.com/electron/electron/blob/v41.0.0/DEPS) | [146.0.7680.65](https://github.com/chromium/chromium/blob/146.0.7680.65/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/146.0.7680.65/storage/browser/blob/blob_memory_controller.cc#L1010) |
+| [42.0.0](https://github.com/electron/electron/blob/v42.0.0/DEPS) | [148.0.7778.96](https://github.com/chromium/chromium/blob/148.0.7778.96/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/148.0.7778.96/storage/browser/blob/blob_memory_controller.cc#L1013) |
+| [43.0.0](https://github.com/electron/electron/blob/v43.0.0/DEPS) | [150.0.7871.46](https://github.com/chromium/chromium/blob/150.0.7871.46/content/browser/blob_storage/chrome_blob_storage_context.cc#L115-L138) | [编号](https://github.com/chromium/chromium/blob/150.0.7871.46/storage/browser/blob/blob_memory_controller.cc#L1061) |
+
+扩大范围时从新主版本 DEPS 获取 Chromium 标签，重新检查初始化、进程内索引、引用释放、分页文件命名、Electron 补丁和框架版本字段。同步更新主版本边界与测试，保留下一主版本拒绝样本。
+
+只有核实过的缓存走手动直接删除，不默认选择，不进入安全清理、自动预告或自动执行。仅接受一层 UUID v4 目录及其直接子级的十进制普通文件。出现额外文件（包括 .DS_Store）、链接、跨设备、不可读或空目录无可确认文件时阻止操作。记录相对名称、设备、文件身份、大小和修改时间的摘要，不读内容。主进程和 Helper 必须全部退出，占用检查完整且没有占用。确认、删除前和原子暂存后复核。不再匹配时中止并尝试无覆盖恢复。未能恢复的暂存目录不会被当成下一轮的临时文件。恢复的历史快照只供查看，必须重新扫描。

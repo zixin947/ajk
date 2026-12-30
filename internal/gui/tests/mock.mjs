@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KINDS, estimate, index, kindOf, reportOnly, within } from "../assets/js/model.js";
+import { answers } from "./usage.mjs";
 
 const assets = fileURLToPath(new URL("../assets/", import.meta.url));
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
@@ -273,7 +274,10 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {} } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {}, usage = null, ask = {}, loose = false } = {}) {
+  // usage: one of the samples in usage.mjs. ask: how it answers what is asked about it.
+  // loose: the sums are there whether or not they were asked for, and on any system.
+  if (usage) items = structuredClone(usage.state.result.items);
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
   const requested = new Set();
@@ -281,6 +285,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
   // named: the result says which tool a cache belongs to.
   const token = "test-token";
+  const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
+  const kept = usage && answers(usage, ask, refuse), asked = [];
   let plan = null, check = null, halt = () => {}, finish = () => {};
   const calls = [];
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
@@ -306,9 +312,10 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       ...(autoClean && { autoClean: { enabled: false, intervalDays: 7, idleDays: 14, lastRunAt: "", nextRunAt: "", skipped: "", preview: null, ...autoClean } }),
     },
   };
+  if (usage) Object.assign(state, structuredClone({ ...usage.state, settings: { ...usage.state.settings, language: lang, theme } }), { platform, ...(grown && { trend: grown }), ...(!scanned && { result: null, scan: idle() }) });
   function result() {
     const sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(items);
-    return { scanId: "S" + Date.now(), items, branches: twigs, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
+    return { ...(kept && { usage: kept.usage }), scanId: "S" + Date.now(), items, branches: twigs, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
   }
   // What the contract calls scan.projects: named when found, then measured.
   function projects(found, done) {
@@ -334,19 +341,23 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   // AJK looks in other places now, so the last list no longer counts.
   const elsewhere = () => { state.result = null; state.scan = idle(); };
   const bump = () => { state.rev++; return state; };
-  const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
   const running = () => state.scan.status === "running" || state.run?.status === "running";
 
+  // Another result, as after a scan nobody here asked for. change: what is different in it.
+  const renew = (change) => { kept?.renew(); state.result = { ...result(), scanId: "S" + ++state.rev }; change?.(state.result); };
+  const askFor = (name) => (body) => kept.read(name, body, { items, scanId: state.result?.scanId, cleaning: state.run?.status === "running" });
+
   const routes = {
+    ...(kept && Object.fromEntries(["locations", "projects", "files"].map((name) => ["usage/" + name, askFor(name)]))),
     scan() {
       if (running() || check) throw refuse(409, "busy", "正在扫描或清理");
       if (state.result) state.result.stale = true;
       state.scan = { ...idle(), status: "running", startedAt: new Date().toISOString(), current: silent ? "" : "/Users/sam/code" };
       let n = 0;
       const steps = Math.max(8, Math.round(scanMs / 300));
-      const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length].project.root; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
+      const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length]?.project.root || ""; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       step && step.unref(); // a test may be over before the scan is
-      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; state.result = result(); state.rev++; };
+      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; kept?.renew(); state.result = result(); state.rev++; };
       // With untilTold the scan goes on, however slow the machine is, until the test calls finish().
       const end = untilTold ? 0 : setTimeout(finish, scanMs);
       end && end.unref();
@@ -397,6 +408,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           // What stopped half way is no longer where the list says, so it leaves the list too.
           const gone = new Set(state.run.items.filter((i) => !i.error || i.stagingPath).map((i) => i.id)), passed = state.run.items.filter((i) => i.skipped).length;
           const lost = items.filter((i) => gone.has(i.id));
+          kept?.renew(lost);
           twigs = twigs.filter((b) => !gone.has(b.id));
           items = items.filter((i) => !gone.has(i.id) && !lost.some((w) => w.kind === "worktree" && within(w.path, i.path))).map((i) => {
             const inside = i.kind === "worktree" ? lost.filter((x) => within(i.path, x.path)) : [];
@@ -565,7 +577,10 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     const send = (status, body, type = "application/json") => { res.writeHead(status, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store" }); res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
     try {
       if (url.pathname === "/boot.js") return send(200, `window.AJK=${JSON.stringify({ token, lang: state.settings.language, theme: state.settings.theme, platform, version: state.version, shell })}`, "text/javascript");
-      if (url.pathname === "/api/state") return send(200, { ...state, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
+      if (url.pathname.startsWith("/api/")) asked.push(url.pathname.slice(5) + url.search);
+      // Without the word for it the page gets the lists as they always were.
+      const { usage: sums, ...plain } = state.result || {}, brief = url.searchParams.get("usage") === "compact" && platform === "darwin", as = sums && !brief && !loose && { result: plain };
+      if (url.pathname === "/api/state") return send(200, { ...state, ...as, scan: { ...state.scan, projects: undefined }, run: state.run && { ...state.run, recent: undefined } });
       if (url.pathname === "/api/progress") return send(200, { rev: state.rev, update: state.update, scan: state.scan, ...(check && { check }), ...(state.run?.status === "running" && { disk: state.disk, disks: drives }), run: state.run && { ...state.run, items: undefined } });
       if (url.pathname === "/api/left") { calls.push({ name: "left" }); return send(200, follow(url.searchParams.has("again"))); }
       if (url.pathname === "/api/deep") { calls.push({ name: "deep" }); return send(200, whole); }
@@ -585,7 +600,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         calls.push({ name, body });
         const reply = await routes[name](body);
         if (lagMs) await new Promise((done) => setTimeout(done, lagMs));
-        return send(200, reply);
+        return send(200, reply === state ? { ...state, ...as } : reply);
       }
       const file = normalize(url.pathname === "/" ? "/index.html" : url.pathname);
       return send(200, await readFile(join(assets, file)), types[extname(file)] || "application/octet-stream");
@@ -594,7 +609,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, finish: () => finish(), close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), renew, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

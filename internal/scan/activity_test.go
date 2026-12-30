@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"github.com/zixin947/ajk/internal/testenv"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,6 +61,7 @@ func TestIncompleteProjectDoesNotExcludeSibling(t *testing.T) {
 		deep = filepath.Join(deep, "dir")
 	}
 	mkdir(t, deep)
+	testenv.Remember(t, "test", filepath.Join(h, "good"))
 	r := scanRoot(h)
 	if len(r.Items) != 2 || len(r.Warnings) == 0 || !r.ReadableRoot {
 		t.Fatal(r)

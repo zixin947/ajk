@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -151,28 +152,90 @@ func (s *scanner) addTree(path, main, owner string) {
 	s.add(Item{Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Kind: Worktree, Agent: owner, Project: Project{Root: main, Name: filepath.Base(main), Agents: append([]string{}, s.projects[main]...)}, DeleteMode: GitWorktreeRemove})
 }
 
-func ignoredArtifact(ctx context.Context, root, name string) bool {
+func ignoredArtifact(ctx context.Context, root, name string, found map[string]Item) bool {
 	rel := filepath.FromSlash(strings.TrimSuffix(name, "/"))
 	if !filepath.IsLocal(rel) {
 		return false
 	}
 	path := filepath.Join(root, rel)
+	matched := false
 	for path != root {
+		if _, ok := found[path]; ok {
+			return true
+		}
 		info, e := os.Lstat(path)
 		if e != nil || info.Mode()&os.ModeSymlink != 0 {
 			return false
 		}
 		if info.IsDir() {
-			if _, ok := outputContext(ctx, path); ok {
-				return true
+			kind, ok := outputContext(ctx, path)
+			if !ok {
+				if r, known := lookupRule(filepath.Base(path)); known && (&scanner{}).matches(path, r) {
+					kind, ok = r.kind, true
+				}
 			}
-		}
-		if r, ok := lookupRule(filepath.Base(path)); ok && info.IsDir() && (&scanner{}).matches(path, r) {
-			return true
+			if ok {
+				if runtime.GOOS != "darwin" {
+					return true
+				}
+				found[path] = Item{Path: path, Kind: kind}
+				matched = true
+			}
 		}
 		path = filepath.Dir(path)
 	}
-	return false
+	return matched
+}
+
+// Git's ignored paths, not project discovery, determine which artifacts must
+// pass inspection. A completed size walk in the same scan is reusable. A
+// standalone pre-removal check always has an empty cache and walks all roots.
+func checkIgnoredContents(ctx context.Context, found map[string]Item, measured map[string]Item, snapshot *Result) string {
+	if len(found) == 0 {
+		return ""
+	}
+	var missing Result
+	for path, item := range found {
+		if prior, ok := measured[path]; ok && prior.Kind == item.Kind {
+			if prior.Size.Status != "complete" {
+				return "内部产物统计不完整"
+			}
+			if prior.worktreeReason != "" {
+				return "内部产物：" + prior.worktreeReason
+			}
+			if prior.Protected != "" {
+				return "内部产物：" + prior.Protected
+			}
+			continue
+		}
+		if !realDir(path) {
+			return "内部产物路径已变化"
+		}
+		missing.Items = append(missing.Items, item)
+	}
+	if len(missing.Items) == 0 {
+		return ""
+	}
+	slices.SortFunc(missing.Items, func(a, b Item) int { return strings.Compare(a.Path, b.Path) })
+	measureContext(ctx, &missing, func(int, int) {})
+	for _, item := range missing.Items {
+		if ctx.Err() != nil || item.Size.Status != "complete" {
+			return "内部产物统计不完整"
+		}
+		if item.worktreeReason != "" {
+			return "内部产物：" + item.worktreeReason
+		}
+		if item.Protected != "" {
+			return "内部产物：" + item.Protected
+		}
+		if _, reason := item.Ownership(ctx); reason != "" {
+			return "内部产物：" + reason
+		}
+	}
+	if snapshot != nil {
+		snapshot.WorktreeArtifacts = append(snapshot.WorktreeArtifacts, missing.Items...)
+	}
+	return ""
 }
 
 func reachable(ctx context.Context, main, head string) bool {
@@ -208,6 +271,14 @@ func reachable(ctx context.Context, main, head string) bool {
 }
 
 func CheckWorktree(ctx context.Context, home string, item *Item) string {
+	found := map[string]Item{}
+	if reason := checkWorktree(ctx, home, item, found); reason != "" {
+		return reason
+	}
+	return checkIgnoredContents(ctx, found, nil, nil)
+}
+
+func checkWorktree(ctx context.Context, home string, item *Item, found map[string]Item) string {
 	path := item.Path
 	main, meta := identity(ctx, path)
 	if main == "" || main != item.Project.Root || (item.Agent == "" && !Linked(home, main, path)) || (registered(home, path) != item.Agent && !(item.LinkedRoot == path && agent.PrivateOwner(home, path) == item.Agent && Linked(home, main, path))) {
@@ -288,11 +359,13 @@ func CheckWorktree(ctx context.Context, home string, item *Item) string {
 				continue
 			}
 			if name, ok := strings.CutPrefix(line, "! "); ok {
-				rebuildable := ignoredArtifact
+				var rebuildable bool
 				if platformIgnored != nil {
-					rebuildable = platformIgnored
+					rebuildable = platformIgnored(ctx, path, name)
+				} else {
+					rebuildable = ignoredArtifact(ctx, path, name, found)
 				}
-				if !rebuildable(ctx, path, name) {
+				if !rebuildable {
 					add("忽略的非产物 " + strconv.Quote(name))
 				}
 			} else {

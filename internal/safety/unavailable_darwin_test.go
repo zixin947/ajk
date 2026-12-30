@@ -34,7 +34,7 @@ func TestUnavailableMainChildren(t *testing.T) {
 			for _, name := range []string{"node_modules", "dist"} {
 				d := filepath.Join(wt, name)
 				must(t, os.Mkdir(d, 0700))
-				must(t, os.WriteFile(filepath.Join(d, "data"), []byte("12345"), 0600))
+				must(t, os.WriteFile(filepath.Join(d, ".package-lock.json"), []byte("12345"), 0600))
 			}
 			for _, name := range []string{"package.json", "package-lock.json"} {
 				must(t, os.WriteFile(filepath.Join(wt, name), []byte("{}"), 0600))

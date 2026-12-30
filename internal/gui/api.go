@@ -5,7 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"github.com/zixin947/ajk/internal/trend"
+
 	"io"
 	"maps"
 	"net/http"
@@ -26,6 +26,8 @@ import (
 	"github.com/zixin947/ajk/internal/reminder"
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
+	"github.com/zixin947/ajk/internal/trend"
+	"github.com/zixin947/ajk/internal/usage"
 )
 
 type object = map[string]any
@@ -34,6 +36,8 @@ type cleaningFlag struct{ atomic.Bool }
 func (f *cleaningFlag) Load() bool { return f.Bool.Load() || reminder.AutoRunning() }
 
 type api struct {
+	index              *usage.Index
+	indexOf            *scan.Result
 	starClient         *starClient
 	starring           *starJob
 	onGrowth           func([]trend.AgentGrowth)
@@ -70,6 +74,10 @@ type holderKey struct {
 	Started string `json:"started"`
 }
 type request struct {
+	ManualTool *struct {
+		Tool   string
+		Manual bool
+	}
 	PersonalFolders                                          *bool
 	Holders                                                  []holderKey
 	Force                                                    bool
@@ -119,6 +127,11 @@ func (a *api) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) handle(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/usage/") {
+		a.usagePage(w, r)
+		return
+	}
+	compact := runtime.GOOS == "darwin" && r.URL.Query().Get("usage") == "compact"
 	var q request
 	if r.Method == "POST" {
 		var body json.RawMessage
@@ -182,7 +195,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, 405, "method", "请用 POST")
 			return
 		}
-		a.state(w, paths, cfg, home)
+		a.state(w, paths, cfg, home, compact)
 		return
 	}
 	if path == "/api/star" {
@@ -242,7 +255,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			problem(w, status, "update", "当前无法更新")
 			return
 		}
-		a.state(w, paths, cfg, home)
+		a.state(w, paths, cfg, home, compact)
 		return
 	case "/api/auto-clean":
 		if q.Action != "cancel" || reminder.Cancel(paths) != nil {
@@ -341,40 +354,59 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	case "/api/reveal":
 		if a.result != nil {
-			for _, i := range a.result.Items {
-				if i.ID == q.ID && i.WorkspaceState != "registration-only" {
-					if showFile != nil {
-						a.mu.Unlock() // the first one takes a while
-						_, absent := os.Lstat(i.Path)
-						var err error
-						if absent == nil {
-							err = showFile(i.Path)
-						}
-						a.mu.Lock()
-						switch {
-						case absent != nil:
-							problem(w, 404, "absent", "已经不在了")
-						case err != nil:
-							problem(w, 500, "reveal", "无法打开资源管理器")
-						default:
-							a.state(w, paths, cfg, home)
-						}
+			target := ""
+			if a.indexOf == a.result && a.index != nil {
+				target = a.index.RevealFolder(q.ID)
+				if target != "" {
+					// Never follow a link created after this folder was measured.
+					resolved, err := filepath.EvalSymlinks(target)
+					if err != nil || resolved != target {
+						problem(w, 404, "absent", "已经不在了")
 						return
 					}
-					cmd := exec.Command("xdg-open", filepath.Dir(i.Path))
-					if runtime.GOOS == "darwin" {
-						cmd = exec.Command("open", "-R", i.Path)
-					}
-					if err := cmd.Start(); err != nil {
-						problem(w, 500, "reveal", "无法打开目录")
-						return
-					}
-					go cmd.Wait()
-					a.state(w, paths, cfg, home)
-					return
 				}
 			}
+			if target == "" {
+				for _, i := range a.result.Items {
+					if i.ID == q.ID && i.WorkspaceState != "registration-only" {
+						target = i.Path
+						break
+					}
+				}
+			}
+			if target != "" {
+				if showFile != nil {
+					a.mu.Unlock() // the first one takes a while
+					_, absent := os.Lstat(target)
+					var err error
+					if absent == nil {
+						err = showFile(target)
+					}
+					a.mu.Lock()
+					switch {
+					case absent != nil:
+						problem(w, 404, "absent", "已经不在了")
+					case err != nil:
+						problem(w, 500, "reveal", "无法打开资源管理器")
+					default:
+						a.state(w, paths, cfg, home, compact)
+					}
+					return
+				}
+				cmd := exec.Command("xdg-open", filepath.Dir(target))
+				if runtime.GOOS == "darwin" {
+					cmd = exec.Command("open", "-R", target)
+				}
+				if err := cmd.Start(); err != nil {
+					problem(w, 500, "reveal", "无法打开目录")
+					return
+				}
+				go cmd.Wait()
+				a.state(w, paths, cfg, home, compact)
+				return
+			}
 		}
+
 		problem(w, 404, "id", "项目不存在")
 		return
 	case "/api/roots", "/api/protect", "/api/settings":
@@ -395,7 +427,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.rev++
-	a.state(w, paths, cfg, home)
+	a.state(w, paths, cfg, home, compact)
 }
 
 // begin starts a scan unless something is already running. Call it locked.
@@ -469,11 +501,12 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		}
 	}
 	r := scan.RunDisplay(ctx, home, cfg, step, prior)
+	r.InteractiveDefaults(cfg.Preferences.ManualTools)
 	if ctx.Err() != nil {
 		return
 	}
 	found := r.Found
-	ins := safety.NewInspector(ctx, safety.Policy{Home: home, Roots: r.Roots})
+	ins := safety.NewProjectInspector(ctx, safety.Policy{Home: home, Roots: r.Roots}, r.Items)
 	ins.Items = r.Items
 	if ins.Warning != "" {
 		r.Warnings = append(r.Warnings, ins.Warning)
@@ -486,8 +519,20 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			r.Items[n].DefaultSelected = false
 		}
 		reason := reasons[n]
+		if runtime.GOOS == "darwin" && reason == "" && i.Kind == scan.Dependency && clean.SafeDefault(i) {
+			_, reason = i.RecoveryEvidence()
+		}
+		if reason == "" && i.DefaultSelected && i.AgentCleanup() {
+			if err := i.CheckPackages(ctx); err != nil {
+				reason = err.Error()
+			}
+		}
 		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
 			reason = "AJK 配置或历史"
+		}
+		if safety.BusyTool(i, reason) {
+			r.Items[n].ToolBusy = true
+			reason = ""
 		}
 		r.Items[n].Protected = reason
 		ins.Attach(&r.Items[n])
@@ -506,18 +551,19 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 	a.plan = nil
 	a.stale = false
 	r.Remember()
-	a.scannedAt = now()
+	a.scannedAt = scanStamp(runtime.GOOS, time.Now())
 	a.scopeKey = scope(cfg)
 	a.result = &r
 	a.found = found
 	if fresh, err := paths.ReadConfig(); err == nil && scope(fresh) == a.scopeKey {
 		a.protect(fresh)
+		a.result.ApplyToolPreferences(fresh.Preferences.ManualTools, true)
 		a.trend = trend.Record(paths, r, time.Now(), true)
 		if a.onGrowth != nil && a.trend != nil && len(a.trend.Agents) > 0 {
 			go a.onGrowth(a.trend.Agents)
 		}
 		a.save(paths, fresh)
-		reminder.Remember(paths, fresh, time.Now(), r.ReclaimableBytes, r.Items...)
+		reminder.Remember(paths, fresh, time.Now(), safeEstimate(r), r.Items...)
 	}
 	a.scanID = rand.Text()
 	a.scan["status"] = "done"
@@ -540,6 +586,17 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "tool": c.Tool, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
+	var remaining *scan.Result
+	for _, choice := range p.Items {
+		if choice.Selected && choice.StorageKind == "blob" {
+			cfg, _ := paths.ReadConfig()
+			ctx := context.Background()
+			r := scan.CursorRemainder(ctx, policy.Home, cfg)
+			safety.InspectBlobs(ctx, policy.Home, &r)
+			remaining = &r
+			break
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.run["status"] = "done"
@@ -550,13 +607,23 @@ func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	}
 	a.forget(p)
 	if a.result != nil {
-		a.trend = trend.Record(paths, *a.result, time.Now(), false)
+		if remaining != nil {
+			a.replaceCursorBlob(*remaining)
+		}
+		var prior []trend.AgentGrowth
+		if a.trend != nil {
+			prior = slices.Clone(a.trend.Agents)
+		}
+		if remaining != nil {
+			prior = slices.DeleteFunc(prior, func(g trend.AgentGrowth) bool { return g.Agent == "cursor" })
+		}
+		a.trend = trend.Restore(paths, *a.result, time.Now(), prior)
 	}
 	if cfg, err := paths.ReadConfig(); err == nil && scope(cfg) == a.scopeKey {
 		a.save(paths, cfg)
 		if a.result != nil {
 			stamp, _ := time.Parse(time.RFC3339, a.scannedAt)
-			reminder.Remember(paths, cfg, stamp, a.result.ReclaimableBytes, a.result.Items...)
+			reminder.Remember(paths, cfg, stamp, safeEstimate(*a.result), a.result.Items...)
 		}
 	}
 	a.rev++
@@ -614,6 +681,15 @@ func (a *api) forget(p *clean.Plan) {
 // settled keeps the scan when a saved setting cannot change what it found.
 func (a *api) settled(path string, q request, cfg appdir.Config) {
 	if path == "/api/settings" && q.PersonalFolders == nil && len(q.Agents) == 0 {
+		if q.ManualTool != nil {
+			a.plan = nil
+			if a.result != nil {
+				next := *a.result
+				next.Items = slices.Clone(next.Items)
+				next.ApplyToolPreferences(cfg.Preferences.ManualTools, !a.stale)
+				a.result = &next
+			}
+		}
 		return
 	}
 	a.plan = nil
@@ -629,6 +705,7 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 				next.Items[n].Holders = nil
 				next.Items[n].Protected = "白名单"
 				next.Items[n].DefaultSelected = false
+				next.Items[n].ProtectBlob()
 			}
 			if next.Items[n].DefaultSelected {
 				next.ReclaimableBytes += i.Size.Estimate()
@@ -639,9 +716,10 @@ func (a *api) settled(path string, q request, cfg appdir.Config) {
 	}
 	a.trend = nil
 	a.result = nil
+	a.index, a.indexOf = nil, nil
 	a.scan["status"] = "idle"
 }
-func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string) {
+func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, home string, compact bool) {
 	// A damaged history must not lock the user out of the app.
 	runs, e := history.Read(paths.HistoryFile())
 	historyError := ""
@@ -653,6 +731,13 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	var result object
 	if r := a.result; r != nil {
 		result = object{"branches": r.Branches, "stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
+		if compact {
+			if a.scopeKey != "" && a.scopeKey != scope(c) {
+				result = nil
+			} else {
+				a.compactResult(result)
+			}
+		}
 	}
 	roots := []object{}
 	agents := []object{}
@@ -694,6 +779,7 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 			skipped = a.result.Skipped
 			denied = append(denied, a.result.Denied...)
 		}
+		state["settings"].(object)["manualTools"] = append([]string{}, prefs.ManualTools...)
 		state["settings"].(object)["personalFolders"] = object{"enabled": prefs.PersonalFolders, "skipped": skipped, "denied": denied}
 	}
 	a.addDisks(state, "disks")
@@ -702,6 +788,16 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 func settings(route string, q request, home string, c *appdir.Config) bool {
 	if route == "/api/settings" {
 		p := &c.Preferences
+		if pref := q.ManualTool; pref != nil {
+			if runtime.GOOS != "darwin" || !scan.DefaultTool(pref.Tool) {
+				return false
+			}
+			p.ManualTools = slices.DeleteFunc(p.ManualTools, func(v string) bool { return v == pref.Tool })
+			if pref.Manual {
+				p.ManualTools = append(p.ManualTools, pref.Tool)
+			}
+			slices.Sort(p.ManualTools)
+		}
 		if runtime.GOOS == "darwin" && q.PersonalFolders != nil {
 			p.PersonalFolders = *q.PersonalFolders
 		}
@@ -784,4 +880,26 @@ func scanStopTimeout(holders bool) time.Duration {
 		return 30 * time.Second
 	}
 	return time.Second
+}
+
+// Session windows exclude files newer than the snapshot. Rounding down
+// would treat files written in the same second as future records on macOS.
+func scanStamp(platform string, at time.Time) string {
+	if platform == "darwin" {
+		return at.Format(time.RFC3339Nano)
+	}
+	return at.Format(time.RFC3339)
+}
+
+func safeEstimate(r scan.Result) int64 {
+	if runtime.GOOS != "darwin" {
+		return r.ReclaimableBytes
+	}
+	var n int64
+	for _, i := range r.Items {
+		if clean.SafeDefault(i) {
+			n += i.Size.Estimate()
+		}
+	}
+	return n
 }

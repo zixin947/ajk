@@ -5,6 +5,11 @@ import { store, send, load, busy } from "../store.js";
 import { growth } from "../trend.js";
 import { left, unsure } from "../place.js";
 
+function account(item,result) {
+  const before = item.unestimated ? t("his.pendingEstimate") : t("his.selectedEstimate", {before:size(item.plannedBytes)});
+  return result.error || result.skipped ? before : t("his.amounts", {before, after:size(result.bytes)});
+}
+
 export function historyView() {
   const column = h("div", { class: "column" });
   const el = h("main", { class: "view", id: "view" }, column);
@@ -28,7 +33,10 @@ export function historyView() {
         // Cut short, but known by now. Its error only says that nobody knew then.
         const known = i.settled && ({ untouched: "his.untouched", gone: "his.gone", replaced: "his.replaced", cache: "his.cache" }[i.settled] || "his.unclear");
         const r = i.result || i, bad = r.error && !r.skipped && !i.pending && !i.settled, byBin = ["duplicate", "leftover"].includes(i.kind);
-        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)),
+          store.state.platform==="darwin" && Number.isFinite(i.plannedBytes) && !i.pending && !known && h("p",{class:"say"},
+            account(i,r),
+            !r.error && !r.bytes && " "+t("his.noDrop")), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, Number.isFinite(i.plannedBytes) || r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
       shown = JSON.stringify(data.items);
     };
@@ -50,7 +58,9 @@ export function historyView() {
   function draw() {
     const runs = store.state.history || [];
     const { historyError: broken, trend } = store.state;
-    const key = JSON.stringify([runs, broken, trend, busy(), document.documentElement.lang]);
+    const review = store.reviewRun;
+    store.reviewRun = "";
+    const key = JSON.stringify([review,runs, broken, trend, store.state.result?.usage?.usageId, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     looks.clear();
@@ -100,7 +110,8 @@ export function historyView() {
       inner.inert = true;
       add(wrap, [h("div", { class: "group-row" }, head, undo), h("div", { class: "fold" }, inner)]);
       card.append(wrap);
-      if (open.has(run.runId)) toggle(true);
+      if (open.has(run.runId) || review===run.runId) toggle(true);
+      if (review===run.runId) requestAnimationFrame(()=>head.scrollIntoView({block:"start"}));
     }
     if (grown.length) column.append(block(freed ? t("his.sum", { size: size(freed), ...count }) : t("his.sumNone", count), card));
     else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", count))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, t("his.records", count))])), card]);

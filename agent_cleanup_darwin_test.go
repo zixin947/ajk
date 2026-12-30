@@ -122,7 +122,7 @@ func TestOpenCodeCache(t *testing.T) {
 	if e := os.MkdirAll(path, 0700); e != nil {
 		t.Fatal(e)
 	}
-	for _, n := range []string{"version", "package.json", "node_modules/pkg"} {
+	for _, n := range []string{"version", "package.json", "node_modules/.package-lock.json"} {
 		if e := os.WriteFile(filepath.Join(cache, n), []byte("ok"), 0600); e != nil {
 			t.Fatal(e)
 		}

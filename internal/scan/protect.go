@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/zixin947/ajk/internal/appdir"
@@ -16,6 +17,18 @@ func staged(name string) bool { return stagedPattern.MatchString(name) }
 
 // Protect both descendants and containers of protected files.
 func Protected(p appdir.Protection, item Item) bool {
+	if item.brew != nil && len(p.Paths)+len(p.Projects) > 0 {
+		for _, link := range item.brew.Entries {
+			if link.Dir != "downloads" && Protected(p, Item{Path: filepath.Join(filepath.Dir(item.Path), link.Dir, link.Info.Name())}) {
+				return true
+			}
+		}
+	}
+	for _, extra := range item.ExtraPaths {
+		if Protected(p, Item{Path: extra}) {
+			return true
+		}
+	}
 	for _, list := range [][]string{p.Paths, p.Projects} {
 		for _, path := range list {
 			for _, candidate := range []string{path, canonical(path)} {
@@ -67,7 +80,32 @@ func ProjectRoot(path string) (string, error) {
 	return "", nil
 }
 
-func (i *Item) ChecksRootFiles() bool { return i.Kind == Dependency || i.Kind == Build }
+// The filesystem path always stays the actual path. Only content rules
+// use the original name and kind, including a stage recovered as Build.
+func (i *Item) contentIdentity() (string, Kind) {
+	name := filepath.Base(i.Path)
+	if !strings.Contains(name, ".ajk-deleting-") {
+		return name, i.Kind
+	}
+	for staged(name) {
+		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
+	}
+	if runtime.GOOS == "darwin" && i.Kind == Build && name != filepath.Base(i.Path) {
+		switch name {
+		case "coverage", "htmlcov", "test-results", "TestResults", "playwright-report", "blob-report", "allure-results", "allure-report", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".nox", ".nyc_output":
+			return name, TestOutput
+		}
+		if name == "node_modules" || environmentName(name) {
+			return name, Dependency
+		}
+	}
+	return name, i.Kind
+}
+
+func (i *Item) ChecksRootFiles() bool {
+	_, kind := i.contentIdentity()
+	return kind == Dependency || kind == Build
+}
 
 // RootFileReason only examines direct children. Keep the existing recursive
 // build checks in EntryReasonAt, including for recovered staging folders.
@@ -75,8 +113,13 @@ func (i *Item) RootFileReason(d os.DirEntry) string {
 	if !i.ChecksRootFiles() || !d.Type().IsRegular() {
 		return ""
 	}
-	if i.Kind == Dependency {
+	name, kind := i.contentIdentity()
+	if kind == Dependency {
 		if reason := check.Entry(d.Name(), true); reason != "" {
+			// The final root-only check must agree with the full tree walk.
+			if publicCertificate != nil && strings.EqualFold(filepath.Ext(d.Name()), ".pem") && publicCertificate(filepath.Join(i.Path, d.Name()), d.Name()) {
+				return ""
+			}
 			return reason
 		}
 	}
@@ -84,14 +127,10 @@ func (i *Item) RootFileReason(d os.DirEntry) string {
 	if db == "" {
 		return ""
 	}
-	name := filepath.Base(i.Path)
-	for staged(name) {
-		name = name[1:strings.LastIndex(name, ".ajk-deleting-")]
-	}
-	if i.Kind == Build && name == ".build" && db == "build.db" {
+	if kind == Build && name == ".build" && db == "build.db" {
 		return ""
 	}
-	if r, ok := lookupRule(name); i.Kind == Dependency || ok && r.kind == Dependency {
+	if r, ok := lookupRule(name); kind == Dependency || ok && r.kind == Dependency {
 		return "依赖目录最外层含数据库或旁文件"
 	}
 	return "构建目录最外层含数据库或旁文件"

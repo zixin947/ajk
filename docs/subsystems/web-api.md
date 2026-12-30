@@ -6,7 +6,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 
 验证用 go test -race ./internal/gui，所有写操作使用临时 HOME。
 
-网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。完整扫描后原子保存，清理开始前作废，结束后保存剩余项及原来的 scannedAt。版本或范围不符、损坏时忽略。命令行不使用快照。
+网页和菜单栏共用 last-scan.json。文件位于 appdir 缓存目录，权限 0600，含本机绝对路径，不上传、不写日志。完整扫描后原子保存，清理开始前作废，结束后保存剩余项及原来的 scannedAt。macOS 快照格式为 4，scannedAt 保留秒内精度，避免同一秒写入的会话被误算为未来记录。Linux 和 Windows 保持整秒。版本或范围不符、损坏时忽略。命令行不使用快照。
 
 ## 从旧列表生成计划
 
@@ -58,7 +58,7 @@ disk.strain 取容量比例与剩余字节两项压力的较小值，限制在 0
 
 ## 自动刷新中的工具缓存
 
-`POST /api/scan` 默认只复用未满六小时、路径和工具相同的完整工具缓存测量。原测量时间随快照保存，复用不续期。清理历史中有后续操作时重新测量，历史损坏时放弃复用。目录、指纹和保护条件仍在本次扫描中检查。手动刷新传 `{"full":true}`。工具缓存不默认勾选，选入计划后重新测量。命令行、定期提醒和自动清理均不读取这份估算。
+`POST /api/scan` 默认只复用未满六小时、路径和工具相同的完整工具缓存测量。原测量时间随快照保存，复用不续期。清理历史中有后续操作时重新测量，历史损坏时放弃复用。目录、指纹和保护条件仍在本次扫描中检查。手动刷新传 `{"full":true}`。macOS 交互预选为工具逐项判断，选入计划后重新测量。Bun 和 Go 模块缓存不复用旧测量。命令行、定期提醒和自动清理均不读取这份估算。
 
 依赖项和清理历史明细新增可选字符串 `restoreDir`，表示适用于该依赖的锁文件或清单所在的绝对目录。Node 仅在确认工作区包含子包时使用上层目录，Python 只使用虚拟环境所在目录。执行 `restoreCommand` 时以此为工作目录。旧历史可能没有该字段。
 
@@ -84,7 +84,7 @@ state 和 progress 都含 `update`。网页、开发版、非 macOS 或应用包
 
 ### macOS 扫描位置
 
-settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目数）、denied（授权失败的目录名）。POST /api/settings 传 personalFolders 布尔值，修改后需重新扫描。默认关闭，不从新来源进入桌面、文稿、下载，旧的显式根及原有会话来源保留。items[].noRecord 仅在没有工作记录的新来源项目上为 true，与 notice、restore 独立。
+settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目数）、denied（授权失败的目录名）。POST /api/settings 传 personalFolders 布尔值，修改后需重新扫描。默认关闭，不从新来源进入桌面、文稿、下载，旧的显式根及原有会话来源保留。macOS 的 items[].noRecord 对所有来源生效。依赖、构建、测试产物和工作区找不到已启用 Agent 的项目记录、已有记忆或专属工作区依据时为 true。关闭发现时也作无记录处理。与 notice、restore 和清理权限独立。核对时从有记录变为无记录，changed[].reason 返回“没有 Agent 使用记录了”。
 
 在 macOS 上，扫描条目可带 `madeBy`。其中 `agent` 为插件 ID，`at` 为 RFC3339 时间，`how` 为 `command` 或 `worktree`，`what` 为 `install`、`build`、`test` 或 `venv`。缺少证据时省略。此字段不授权清理。
 
@@ -92,11 +92,11 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 
 清理时 /api/state 的 run.items 每项带 stagingPath，改名后清理失败且仍能确认位置时为暂存绝对路径，其他时候为空。暂存位置无法核实时，run.error 和该项 error 会提示原路径可能失效。此时历史意图内的暂存路径仅是最后已知位置。skipped 为 true 时显示 error 中的跳过原因，计入 run.done、run.skipped，不计入 run.failed。改名后原位置已移走的条目（含工作树和其内部条目）从 result.items 移除并重算合计，失败仍保留在 run.items。历史摘要 skipped 是执行时实际跳过的项数，零时省略，不含计划阶段未入选项，不计入成功和失败。历史摘要 pending 只统计读取时仍待核对的意图，详情 items[].pending=true 时仅提示核对原路径和 result.stagingPath、result.trashPath，不可当作已完成或自动恢复。明细的 settled 与 pending=true 互斥，不算清理成功。目录设备号和文件编号相同为 untouched，不比较修改时间；原位置换成其他对象为 replaced；原位置不存在且父目录身份一致为 gone。永久清理与回收站意图须先核对 parent.device 和 parent.inode，身份不符、目录缺失、读取出错或旧意图没有 parent 均保留待核对。中断的工具缓存命令返回 cache，不计入 pending。工作树仍待核对。判定条件见 [撤销](undo.md)。CLI 同样在失败行打印独立的暂存路径。
 
-macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 和 brew 显示 size.bytes 总占用，size.freeable 为 0 表示不计入计划，界面展示 notice，不能解释为预计释放 0 字节。brew 和不支持清理的 npx 使用 report-only。
+macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 的 size.bytes 是总占用，size.freeable 为 0 表示无法预估。通过核对的 brew 行只表示 downloads 目录，模式为 permanent，brewLinks 为同时移除的直接链接数。别的 Homebrew 位置和不支持清理的 npx 使用 report-only。确认与执行都不能从持久化快照恢复下载清单。
 
-macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
+macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database、blob、downloads、model 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
 
-macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组、默认不勾选，使用 permanent，不能撤销。旧快照没有这些字段时不得据缺省值推断授权。
+macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组，可重建且通过检查的项可预选，使用 permanent，不能撤销。blob 例外，须手选，blobBatch 变化时撤销手选。旧快照没有这些字段时不得据缺省值推断授权。
 
 trend.agents 为可选数组，按净增长降序，字段 agent、bytes、net、days、spike 及增量最大的 storageKind。没有可比基线时不返回对应行；项目趋势尚无日基线而 Agent 可以比较时，trend.days 为 0，projects 和 points 为空。显示突增与实际系统通知分开，后者还受提醒开关、冷却和系统权限限制。
 
@@ -113,3 +113,25 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 - star 仅在用户主动点击后通过本机已登录的 gh 对 github.com 的 zixin947/ajk 发起 PUT，不预查、不轮询、不自动打开网页。并发请求共用一次执行，成功后再次点击不发请求。找不到工具、未登录、网络故障、退出失败或超时返回 200 和 ok=false，不写入状态。请求取消、窗口关闭或超过 15 秒时终止命令及其进程组。AJK 不收集或记录命令输出。
 - open 仅在用户选择后交给系统浏览器打开 https://github.com/zixin947/ajk，打开成功才记 dismissed，不核实网页上的操作。
 - dismiss 只在本地记 dismissed，不联网。
+
+## macOS 占用和会话分页
+
+`GET /api/state?usage=compact` 及回送 state 的 POST 可选用精简格式。仅传输时隐藏 agent-storage、agent-session、agent-log，在 result.usage 内返回 version=1、usageId、bytes、sessionFiles、status、agents、issues。未带参数时保持原格式。非 macOS 或无 usage 的客户端沿用原列表。macOS 快照格式 4 含独占计量依据，格式 3 不再恢复，恢复时重新生成 usageId。
+
+三个 POST 沿用同源、令牌、JSON 和 1 MiB 限制。必传 scanId、usageId，可传 offset（默认 0）和 limit（默认 25，最大 50）。每页返回 asOf、两个 ID、offset、limit、total、nextOffset 与 rows。按 nextOffset 续取，为 null 时结束。大小为字节，完整性为 complete、partial、unknown。
+
+- `/api/usage/locations` 必传 agent。各位置按大小降序，再按 kind、path 升序。会话目录的其他内容完整且文件数和字节数都为零时省略该行，total 和 locations 同步扣除。不完整或含零字节文件的行仍保留。session 位置的 revealId 定位该目录。没有独立目录行时使用本次快照专用 ID。revealId 只可定位，cacheItemId 关联现有手选行。symlink 表示跳过了符号链接来源。
+- `/api/usage/projects` 可传 window（all、7d、30d）。projectSearch 为真时，可传 search 按路径或项目名先搜索再分页，忽略大小写，空白分词全部匹配。过滤时只汇总匹配项目。项目按大小降序、root 升序。没有过滤时 summary 含未归属，unassigned 单列原因，shared 为全部共用数据库。7 天和 30 天为截至 asOf 的连续 24 小时区间。
+- `/api/usage/files` 必传 group（project 需 projectId，unassigned、shared 禁止传该字段）。同样支持 window，shared 只接受 all。project 先按 bytes 降序，同大小按 modifiedAt 降序，时间未知的排在同大小的末尾，再按 agent、path 升序。lastModifiedAt 取项目内最新的有效文件时间，invalidTime 表示时间晚于快照。unassigned 和 shared 沿用修改时间降序、未知最后，再按 agent、path 升序。只返回文件元数据。
+
+清理中返回 409 busy，换快照、改范围或复核后旧 ID 返回 409 usage_expired。选项错误返回 400 usage_args，格式错误返回 400 json。无该 Agent 或项目返回 404 usage_not_found。已知空组返回 200 和空数组。读不全仍返回 200 和状态，索引不可用返回 500 usage。
+
+位置行的 blobState 在普通位置为 null。未经核实的临时位置为 unverified，cacheItemId 为 null。已核实的 Cursor 缓存仅保留一条 agent-cache 行，storageKind 为 blob，不重复加总。状态依保护优先级为 protected、invalid、unknown、running、busy 或 ready。只有 ready 可手动加入现有确认计划。核对或执行改动后重取精简 state，新旧 usageId 不可混用。详见[临时文件安全检查](safety.md#macos-的-cursor-桌面临时文件)。
+
+### macOS 交互偏好和对账
+
+- `POST /api/settings` 可传 `{"manualTool":{"tool":"go","manual":true}}`。只接受可预选的工具 ID。设置页读取 `settings.manualTools`，传 false 恢复。改变设置会使旧计划失效，旧快照只会取消已有勾选。
+- `toolBusy` 表示工具有活动。初始列表保留选择，确认时仍忙的项出现在 `protected`，按钮只用 `plannedBytes`，不会把跳过的项加回来。取消后仍可重新核对。`bunLinked` 表示找到项目直接使用 Bun 缓存，需明确手选。
+- `extraPaths` 列出工具命令会另外处理的根。pnpm 的附带目录也要显示和保护。工具只裁剪部分内容时不把总大小计入计划。
+- 占用类别的 `largest` 最多三行，只在当前界面快照有效。每行含 path、bytes 和仅用于定位的 revealId。没有删除入口。增长比较的起点是 since。
+- 清理明细的 `plannedBytes` 是确认时预计值，`unestimated` 为真时没有可靠预报。结果读 `result.bytes`，跳过读 `result.skipped` 和 `result.error`。旧记录没有预报字段时只显示原结果。

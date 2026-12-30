@@ -6,22 +6,34 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 type activity struct {
-	visible     bool
-	latest      time.Time
-	bad         bool
-	unavailable bool
+	projectMarker bool
+	visible       bool
+	latest, work  time.Time
+	bad           bool
+	unavailable   bool
 }
 
 func (a *activity) add(t time.Time) {
-	if t.After(a.latest) {
-		a.latest = t
+	a.include(t, t)
+}
+
+func (a *activity) include(raw, work time.Time) {
+	if raw.After(a.latest) {
+		a.latest = raw
+	}
+	if work.After(a.work) {
+		a.work = work
 	}
 }
 func (a *activity) git(ctx context.Context, root string) {
@@ -74,7 +86,7 @@ func (s *scanner) activity() {
 		}
 		for d := dir; filepath.Dir(d) != d; d = filepath.Dir(d) {
 			a := totals[d]
-			a.add(v.latest)
+			a.include(v.latest, v.work)
 			a.bad = a.bad || v.bad
 			totals[d] = a
 		}
@@ -112,7 +124,7 @@ func (s *scanner) activity() {
 			for d := filepath.Dir(root); len(s.sessionContainers) > 0 && d != filepath.Dir(d); d = filepath.Dir(d) {
 				if s.sessionContainers[d] {
 					parent := s.times[d]
-					a.add(parent.latest)
+					a.include(parent.latest, parent.work)
 					a.bad = a.bad || parent.bad
 				}
 			}
@@ -140,7 +152,14 @@ func (s *scanner) activity() {
 		if i.Kind == Dependency {
 			i.Restore, i.RestoreCommand, i.RestoreDir = restore(i.Path, root)
 		}
-		if i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
+		if runtime.GOOS == "darwin" && i.Kind != Worktree && i.ProjectActivity != "" {
+			i.projectWork = a.work
+			i.filterFinder = !a.latest.Equal(a.work) || !i.LastActivity.Equal(i.outputWork)
+			if i.filterFinder || i.InteractiveOnly {
+				i.interactiveIdle = true // the picker still applies age, recovery and protection checks
+			}
+		}
+		if i.InteractiveOnly || i.ProjectActivity == "" || time.Since(a.latest) <= 7*24*time.Hour || time.Since(i.LastActivity) <= 7*24*time.Hour || i.Restore == "none" {
 			i.DefaultSelected = false
 		}
 	}
@@ -373,4 +392,95 @@ func (g *evidenceGroup) hashFile(h io.Writer, path, original string) bool {
 	}
 	*g = append(*g, entry)
 	return true
+}
+
+// ProjectUnchanged checks source files and Git activity at the last move.
+// inspectTree checks the selected output itself. A directory timestamp
+// produced by an earlier removal in this batch is not external activity.
+func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time.Time) bool {
+	root := i.ActivityRoot
+	if root == "" {
+		root = i.Project.Root
+	}
+	if !filepath.IsAbs(root) || root == filepath.Dir(root) || !contains(root, i.Path) || root == i.Path {
+		return false
+	}
+	var a activity
+	a.git(ctx, root)
+	if a.bad || a.latest.After(i.ReviewedAt) {
+		return false
+	}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if d.IsDir() {
+			if path != root {
+				name := d.Name()
+				if path == i.Path || name == ".git" || name == "vendor" || name == "Pods" || staged(name) || check.Synced(name) {
+					return filepath.SkipDir
+				}
+				if _, output := lookupRule(name); output && !contains(path, i.Path) {
+					return filepath.SkipDir
+				}
+			}
+			info, e := d.Info()
+			if e != nil || !info.ModTime().Equal(afterRemoval[path]) && i.sourceChanged(path, info) {
+				return os.ErrInvalid
+			}
+			return localDirectory(path)
+		}
+		if path == root {
+			return os.ErrInvalid
+		}
+		if d.Type().IsRegular() {
+			f, e := d.Info()
+			if e != nil || i.sourceChanged(path, f) {
+				return os.ErrInvalid
+			}
+		}
+		return nil
+	})
+	return err == nil
+}
+
+// Finder updates a folder and its metadata file in separate writes. Match
+// only siblings, and never use this tolerance for regular project files.
+func finderTime(dir, file time.Time) bool {
+	return !dir.IsZero() && !file.IsZero() && dir.Sub(file).Abs() <= 3*time.Second
+}
+
+// finderDirectoryChange only applies to a reviewed interactive default.
+// Callers must independently verify the directory's identity.
+func (i *Item) finderDirectoryChange(path string, info os.FileInfo) bool {
+	if runtime.GOOS != "darwin" || i.ReviewedAt.IsZero() || !info.IsDir() || !(i.Kind.BuildLike() || i.Kind == Dependency) {
+		return false
+	}
+	if localDirectory(path) != nil {
+		return false
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return false
+	}
+	at, matched := folderActivity(entries, info.ModTime(), i.ReviewedAt, true)
+	return matched && !at.After(i.ReviewedAt)
+}
+
+// Always use live metadata during review, including after staging.
+func (i Item) ChangedAfterReview(info os.FileInfo) bool {
+	return !i.ReviewedAt.IsZero() && outputTime(info).After(i.ReviewedAt)
+}
+
+func (i *Item) sourceChanged(path string, info os.FileInfo) bool {
+	if !info.ModTime().After(i.ReviewedAt) {
+		return false
+	}
+	if runtime.GOOS == "darwin" && !i.ReviewedAt.IsZero() && (i.Kind.BuildLike() || i.Kind == Dependency) && finderFile(fs.FileInfoToDirEntry(info)) {
+		return false
+	}
+	return !i.finderDirectoryChange(path, info)
 }

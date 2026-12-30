@@ -76,11 +76,28 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
+	BrewLinks int `json:"brewLinks,omitempty"`
+	brew      *BrewList
+	// A linked Bun package requires explicit confirmation. The directories
+	// for a final check come only from discovery, never a stored snapshot.
+	BunLinked bool `json:"bunLinked,omitempty"`
+	bunRoots  []string
+	// ToolBusy is advisory in the picker. Plans and execution check again.
+	ToolBusy               bool     `json:"toolBusy,omitempty"`
+	Largest                Largest  `json:"-"`
+	Allocated              *int64   `json:"-"`
+	BlobBatch              string   `json:"blobBatch,omitempty"`
+	ExtraPaths             []string `json:"extraPaths,omitempty"`
+	InteractiveOnly        bool     `json:"interactiveOnly,omitempty"`
+	interactiveIdle        bool
+	BlobState              string `json:"blobState,omitempty"`
+	blobProof, blobVersion string
 	Version                string `json:"version,omitempty"`
 	Unlockable             bool   `json:"unlockable,omitempty"`
 	lockPath               string
 	lockIdentity           check.Fingerprint
 	projectLogPrefix       string
+	worktreeReason         string            // a tracked copy protects this item only outside whole-tree removal
 	WorkspaceState         string            `json:"workspaceState,omitempty"`
 	LockReason             string            `json:"lockReason,omitempty"`
 	ProgramState           string            `json:"programState,omitempty"`
@@ -91,6 +108,8 @@ type Item struct {
 	MeasuredAt             time.Time         `json:"-"`
 	LinkedRoot, LinkedMain string            `json:"-"`
 	ActivityRoot           string            `json:"-"`
+	ReviewedAt             time.Time         `json:"-"` // interactive project defaults only
+	Unattended             bool              `json:"-"` // safe plans and --yes, including explicit IDs
 	StrictOccupancy        bool              `json:"-"`
 	Merged                 string            `json:"merged,omitempty"`
 	MergedInto             string            `json:"mergedInto,omitempty"`
@@ -117,6 +136,11 @@ type Item struct {
 	DefaultSelected        bool              `json:"defaultSelected"`
 	Protected              string            `json:"protected"`
 	DeleteMode             DeleteMode        `json:"deleteMode"`
+
+	// Separate clocks keep Finder activity in unattended plans and snapshots.
+	outputWork   time.Time
+	projectWork  time.Time
+	filterFinder bool
 }
 
 func (r Result) Remember() {
@@ -126,8 +150,12 @@ func (r Result) Remember() {
 }
 
 type Result struct {
+	Meter Meter `json:"-"`
+	// Extra ignored artifacts verified for worktree removal. Never offered as
+	// separate cleanup targets or persisted in cached results.
+	WorktreeArtifacts []Item `json:"-"`
+
 	persist          func()
-	finishSources    func(*Result)
 	Skipped          int      `json:"-"`
 	Denied           []string `json:"-"`
 	Unread           []string `json:"-"`

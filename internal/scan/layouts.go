@@ -44,19 +44,37 @@ func chromiumPath(cache, rel string, dir bool) bool {
 	return rel == "index-dir/the-real-index" || rel == "index-dir/temp-index" || chromiumEntry.MatchString(rel)
 }
 
+var checkBlob func(context.Context, string) (string, error)
+
 func (i *Item) checkLayout(ctx context.Context) error {
+	if i.StorageKind == "blob" {
+		if checkBlob == nil || i.Kind != AgentCache || i.blobProof == "" {
+			return errors.New("临时文件未经核实")
+		}
+		proof, err := checkBlob(ctx, i.Path)
+		if err != nil {
+			return err
+		}
+		if proof != i.blobProof {
+			return errors.New("临时文件在扫描后有变化")
+		}
+		return nil
+	}
 	if i.Kind == ToolCache && i.Tool == "xcode-derived" {
 		entries, e := os.ReadDir(i.Path)
 		if e != nil {
 			return errors.New("无法核实 Xcode 项目目录")
 		}
 		for _, d := range entries {
+			if finderFile(d) {
+				continue
+			}
 			switch d.Name() {
 			case "Build", "Logs", "Index.noindex", "SourcePackages", "Index", "SymbolCache", "TextIndex", "XCBuildData":
 				if d.IsDir() {
 					continue
 				}
-			case "info.plist", ".DS_Store", "OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist":
+			case "info.plist", "OpenQuickly-ReferencedFrameworks.index-v1", "scm.plist":
 				if d.Type().IsRegular() {
 					continue
 				}
@@ -112,7 +130,7 @@ func (i *Item) checkLayout(ctx context.Context) error {
 		if !d.IsDir() && !d.Type().IsRegular() {
 			return reason
 		}
-		if d.Name() == ".DS_Store" && d.Type().IsRegular() {
+		if finderFile(d) {
 			return nil
 		}
 		if desktop {

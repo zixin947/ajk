@@ -228,6 +228,10 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .words bdi { -webkit-user-select: text; user-select: text; }
 .words .place { max-width: 640px; }
 .command { font-family: var(--mono); }
+/* Two ways to look at the same card, and then for which days. */
+.choose { flex-wrap: wrap; gap: 8px 10px; padding-block: 9px; }
+.choose .seg button[aria-checked="false"] { color: var(--ink-2); }
+.told { min-height: 40px; }
 /* A group in a group: its name stands where the rows' names do. */
 .items > .group { background: var(--well); }
 .items > .group > .group-row { padding-left: 58px; }
@@ -291,6 +295,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .measure .progress { width: 100%; height: 4px; margin: 0; }
 .way { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 .way-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+[data-extended] .way-head { flex-wrap: wrap; row-gap: 4px; }
+[data-extended] .way-head > * { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+[data-extended] .what > button.more { align-self: flex-start; text-align: start; padding-inline: 0; }
 .way h3 { font-size: 13.500px; font-weight: 600; }
 .way p { color: var(--ink-2); font-size: 12.500px; margin-top: 2px; }
 .way.care { background: var(--warn-soft); border-color: transparent; }
@@ -310,6 +317,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .programs .num { color: var(--ink-3); font-size: 12px; }
 .more { color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 .more:hover { color: var(--ink); }
+.more[aria-disabled="true"] { text-decoration: none; cursor: default; }
 .note { display: flex; gap: 8px; padding: 10px 0; }
 .note.bad { color: var(--danger); }
 
@@ -498,8 +506,8 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .group-row > .undo { position: static; align-self: flex-start; margin: 0 0 10px; }
   .nav button { padding: 0 8px; }
   .setting:has(.seg) .what { flex-basis: auto; } /* the name in full, and the choices below it when both do not fit */
-  :is(.setting, .listbar) .seg { max-width: 100%; }
-  :is(.setting, .listbar) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
+  :is(.setting, .listbar, .choose) .seg { max-width: 100%; }
+  :is(.setting, .listbar, .choose) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
 }
 @media (forced-colors: active) {
   .box { appearance: auto; -webkit-appearance: auto; }
@@ -509,3 +517,10 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   :is(.tool, .seg button):active:not(:disabled) { transform: none; }
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 }
+
+.sheet-foot:has(.cache-cost) { flex-wrap: wrap; }
+.cache-cost { flex: 1 1 180px; font-size: 12px; color: var(--ink-2); }
+@media (max-width: 500px) { .cache-cost { flex-basis: 100%; } }
+
+.largest-row { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px 0; }
+.largest-row .whole { flex:1 1 180px; overflow-wrap:anywhere; }

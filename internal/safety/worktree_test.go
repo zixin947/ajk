@@ -21,6 +21,7 @@ func TestWorktree(t *testing.T) {
 	for _, tc := range []struct{ name, reason string }{
 		{"skip-worktree", "被 Git 隐藏"}, {"assume-unchanged", "被 Git 隐藏"}, {"secret", "密钥或环境文件"}, {"lateSecret", ""}, {"sparse", ""}, {"dirty", "未提交"},
 		{"untracked", "未跟踪"},
+		{"profile", "浏览器"}, {"lateProfile", ""}, {"profileAtIntent", ""},
 		{"unpushed", "未推送"},
 		{"locked", "锁定"},
 		{"ignored", "local.db"},
@@ -37,6 +38,9 @@ func TestWorktree(t *testing.T) {
 		{"remote", ""},
 		{"detached", ""}, {"squash", ""}, {"squashDetached", "未推送"},
 	} {
+		if (tc.name == "profile" || tc.name == "lateProfile" || tc.name == "profileAtIntent") && runtime.GOOS != "darwin" {
+			continue
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			home, e := filepath.EvalSymlinks(testenv.Home(t))
 			must(t, e)
@@ -114,7 +118,14 @@ func TestWorktree(t *testing.T) {
 				dep = filepath.Join(wt, "dist")
 			}
 			must(t, os.Mkdir(dep, 0700))
-			write(filepath.Join(dep, "lib"), "content")
+			write(filepath.Join(dep, ".package-lock.json"), "content")
+			profile := filepath.Join(dep, "user-data/Default/Login Data")
+			if tc.name == "profile" || tc.name == "lateProfile" || tc.name == "profileAtIntent" {
+				must(t, os.MkdirAll(filepath.Dir(profile), 0700))
+			}
+			if tc.name == "profile" {
+				write(profile, "keep")
+			}
 			if tc.name == "secret" {
 				write(filepath.Join(dep, ".env"), "secret")
 			}
@@ -145,6 +156,8 @@ func TestWorktree(t *testing.T) {
 				t.Fatal(item.Protected)
 			}
 			switch tc.name {
+			case "lateProfile":
+				write(profile, "keep")
 			case "lateSecret":
 				write(filepath.Join(dep, ".env"), "secret")
 			case "changed":
@@ -162,7 +175,20 @@ func TestWorktree(t *testing.T) {
 				return
 			}
 			isolateWorktreeProcesses(t)
+			if tc.name == "profileAtIntent" {
+				result := p.NewBatch().DeleteRecorded(t.Context(), item, func(Result) error { write(profile, "keep"); return nil })
+				if _, err := os.Stat(profile); err != nil || !strings.Contains(result.Error, "浏览器") {
+					t.Fatal(err, result)
+				}
+				return
+			}
 			result := p.Delete(t.Context(), item)
+			if tc.name == "lateProfile" {
+				if _, err := os.Stat(profile); err != nil || !strings.Contains(result.Error, "浏览器") {
+					t.Fatal(err, result)
+				}
+				return
+			}
 			if tc.name == "lateSecret" || tc.name == "changed" || tc.name == "commit" {
 				if result.Error == "" {
 					t.Fatal("deleted changed worktree")

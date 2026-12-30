@@ -17,10 +17,17 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 )
 
+func discoveryHelp(original string) string {
+	if runtime.GOOS == "darwin" {
+		return "不从会话添加项目目录，仍会读取记录统计占用"
+	}
+	return original
+}
+
 func runScan(args []string, out, errs io.Writer) int {
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(errs)
-	noAgentRoots := flags.Bool("no-agent-roots", false, "skip session discovery")
+	noAgentRoots := flags.Bool("no-agent-roots", false, discoveryHelp("skip session discovery"))
 	machine := flags.Bool("json", false, "emit JSON")
 	var roots []string
 	flags.Func("root", "override scan root (repeatable)", func(path string) error {
@@ -60,7 +67,7 @@ func runScan(args []string, out, errs io.Writer) int {
 		result.Remember()
 		trend.Record(paths, result, time.Now(), true)
 	}
-	inspector := safety.NewInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots})
+	inspector := safety.NewProjectInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots}, result.Items)
 	inspector.Items = result.Items
 	hasTree := false
 	for i, item := range result.Items {
@@ -122,7 +129,7 @@ func runScan(args []string, out, errs io.Writer) int {
 			age = formatAge(time.Since(item.LastActivity))
 		}
 		fmt.Fprintf(out, "[%s] %s %s %s (%s) 最近活动 %s %q\n", mark, item.Kind, owner, formatSize(item.Size.Bytes), item.Size.Status, age, item.Path)
-		if item.Size.Freeable != nil && item.Tool != "uv" && item.DeleteMode != scan.ReportOnly {
+		if item.Size.Freeable != nil && item.Tool != "uv" && len(item.ExtraPaths) == 0 && item.DeleteMode != scan.ReportOnly {
 			fmt.Fprintln(out, "  实际约能腾出", formatSize(item.Size.Estimate()))
 		}
 		if item.ProjectActivity != "" {
@@ -178,6 +185,8 @@ func formatSize(n int64) string {
 
 func formatAge(age time.Duration) string {
 	switch {
+	case runtime.GOOS == "darwin" && age < 0:
+		return "时间异常"
 	case age >= 24*time.Hour:
 		return fmt.Sprintf("%d 天前", age/(24*time.Hour))
 	case age >= time.Hour:

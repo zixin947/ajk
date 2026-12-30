@@ -1,9 +1,9 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
 // uv only clears what nothing uses, and does not say beforehand how much that
-// is. Homebrew and some others are never cleaned. Their estimate is a plain 0,
+// is. Report-only items also carry an estimate of 0,
 // which means "not known" there, so what they take has to be read from their size.
-export const unsized = (item) => item.kind === "tool-cache" && (["uv", "brew"].includes(item.tool) || reportOnly(item));
+export const unsized = (item) => item.kind === "tool-cache" && (item.tool === "uv" || item.extraPaths?.length || reportOnly(item));
 export const later = (item) => unsized(item) && selectable(item);
 export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
 
@@ -38,7 +38,29 @@ export function kindOf(item) {
 // backend can tell. If anything it says is missing, the lock stands.
 export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
 export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
-export const selectable = (item) => !item.protected && !reportOnly(item);
+// Temporary files of a desktop app go for good, and the app must not be running.
+// So the backend has to say that they are ready, and only the user picks them.
+export const blob = (item) => item.storageKind === "blob";
+export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
+export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item);
+// An agent's old programs and caches go for good. Once one of them cannot go, or
+// is not there, its tick is over: it is not back before the user picks it again.
+// was, now: the items of the last result and of this one.
+export const lasting = (item) => kindOf(item) !== "agent";
+export function lapse(overrides, was, now) {
+  const free = new Map(now.filter(selectable).map((i) => [i.id,i]));
+  for (const item of was) {
+    const next = free.get(item.id);
+    if (lasting(item) || !overrides.get(item.id)) continue;
+    if (!next || (blob(item) && (item.blobBatch !== next.blobBatch || item.size.bytes !== next.size.bytes || item.lastActivity !== next.lastActivity))) overrides.delete(item.id);
+  }
+}
+// Whose databases of late could not be read. Nobody can tell then which projects
+// are in use, so none of them is ticked by itself.
+export const unread = ({ warnings, items }) => (items.some((i) => ["dependency", "build", "test-output"].includes(i.kind) && selectable(i) && !i.defaultSelected)
+  ? [...new Set((warnings || []).map((said) => /^(\S+) 近期的 SQLite WAL 无法读取/.exec(said)?.[1]).filter(Boolean))] : []);
+// What could go if only its app were quit, where nothing else can.
+export const waiting = (items) => (items.some(selectable) ? [] : items.filter((i) => blob(i) && i.blobState === "running" && takes(i) > 0));
 
 // Caches AJK deletes by itself. The others are cleared by their own tool.
 export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
@@ -286,7 +308,7 @@ export function selection(items, overrides) {
   const chosen = new Set();
   for (const item of items) {
     if (!selectable(item)) continue;
-    if (overrides.get(item.id) ?? item.defaultSelected) chosen.add(item.id);
+    if (overrides.get(item.id) ?? byDefault(item)) chosen.add(item.id);
   }
   return chosen;
 }

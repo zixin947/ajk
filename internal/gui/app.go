@@ -365,12 +365,12 @@ func (h *host) growth(rows []trend.AgentGrowth) {
 		if name == "" {
 			name = a.Agent
 		}
-		kind := map[string]string{"session": h.words("会话", "sessions"), "log": h.words("日志", "logs"), "snapshot": h.words("快照", "snapshots"), "vm": h.words("虚拟机", "virtual machines"), "database": h.words("数据库", "databases")}[a.StorageKind]
+		kind := map[string]string{"images": h.words("图片", "images"), "downloads": h.words("下载件", "downloads"), "output": h.words("工具输出", "tool output"), "blob": h.words("临时文件", "temporary files"), "session": h.words("会话", "sessions"), "log": h.words("日志", "logs"), "snapshot": h.words("快照", "snapshots"), "vm": h.words("虚拟机", "virtual machines"), "database": h.words("数据库", "databases")}[a.StorageKind]
 		if kind == "" {
 			kind = h.words("其他数据", "other data")
 		}
 		title := growthTitle(name, a.Net, h.chinese())
-		return h.tell("ajk-growth-"+a.Agent, title, fmt.Sprintf(h.words("过去 24 小时内增长最多的是%s。", "The largest increase in the last 24 hours was in %s."), kind))
+		return h.tell("ajk-growth-"+a.Agent, title, fmt.Sprintf(h.words("从 %s 起，增长最多的是%s。", "Since %s, the largest increase was in %s."), a.Since.Local().Format("01-02 15:04"), kind))
 	})
 }
 

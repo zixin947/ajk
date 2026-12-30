@@ -2,7 +2,7 @@
 
 `ajk scan` 通过 appdir 读取配置，调用 scan.Run 发现候选目录、识别项目和 [Agent](agents.md)，再统计文件大小和最近修改时间。文本与 JSON 共用同一结果。
 
-默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径、配置中的绝对路径和本机 Agent 记录中的工作目录。重复的 `--root` 共同替换这些根。使用 `--no-agent-roots` 跳过会话发现。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
+默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径、配置中的绝对路径和本机 Agent 记录中的工作目录。重复的 `--root` 共同替换这些根。使用 `--no-agent-roots` 时不从会话扩展根目录。macOS 还会跳过补充活动查询和 Agent 占用汇总。未指定 `--root` 时仍会读取部分会话记录，同时指定 `--root` 时不读取会话记录。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
 
 ## 识别依据
 
@@ -55,6 +55,12 @@ Windows 启动 git 较慢。从目录向上到盘符，按给定路径和解析�
 
 复用发现阶段读取的普通文件时间，排除识别出的产物与 Git 对象。合并 Git 的 index、HEAD、logs/HEAD 和已识别的项目会话时间。工作区按自身位置判断。未遍历的隐藏目录、vendor、Pods 和未识别的会话不计入活动。活动未知时不预选。
 
+macOS 对项目文件和产物同时记录两套时间。自动清理、低磁盘提醒、`--safe` 和 `--yes` 使用原时间。界面和交互式命令行对有记录、无记录的项目都排除访达写入的普通文件 `.DS_Store` 和 `.localized`，文件仍计入占用。
+
+产物和依赖的每层目录取修改时间（mtime）和状态变更时间（ctime）中较晚的一个。若与同层访达普通文件的创建、修改或状态变更时间相差不超过 3 秒，就改取其余直接条目的最新 ctime。子目录也计入，即使它里面也有访达写入。除访达元数据外，单链接普通文件取 mtime 和 ctime 中较晚的一个，多硬链接文件只看 mtime。条目或 ctime 读不全时按有活动处理。仅还原 mtime 不会让刚移入旧文件的目录重新闲置。
+
+源码目录按 mtime 匹配访达文件的创建或修改时间，同层子目录的 ctime 与自身 mtime 相差不超过 3 秒时交由子目录判断。确认后只有源码目录仍允许访达例外，匹配的访达写入也须晚于确认。移走或删除源码文件可能没有留下可查的条目。待删目录按[执行复查规则](clean.md)处理。
+
 优先使用依赖所在目录的锁文件。Python 只认虚拟环境同级的锁文件或清单。Node 子包有 package.json 时，最多向上查到项目根，只有上层工作区明确包含子包才使用它的锁文件。pnpm 逐行读取不超过 64 MiB 的 pnpm-lock.yaml，在各文档的顶层 importers 中精确匹配子包相对路径（两格缩进），命中即停。npm、Yarn 和 Bun 读取 package.json 的 workspaces 数组或 packages 对象，支持 `./`、`*`、`**` 和 `!` 排除。同级 package.json 必须是可读的 JSON 对象（允许 UTF-8 BOM，上限 1 MiB），否则即使有锁文件也记为 none。工作区键名区分大小写。上层有锁文件但模式无法解析时记为 none，不预选也不自动清理。明确不包含子包时在子包目录运行 npm install。Node 支持 npm、pnpm、Yarn、Bun，Python 支持 uv、Poetry、PDM、Pipenv 的锁文件和常用安装清单。无依据的依赖不预选。命令仅展示并写入历史。
 
 ## 测试和新增构建产物
@@ -77,7 +83,7 @@ Windows 启动 git 较慢。从目录向上到盘符，按给定路径和解析�
 | [.NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-build) | bin、obj 同级有项目文件。bin 要求 Debug 或 Release 下框架目录有 deps.json，且逐文件核对编译清单，obj 要求 project.assets.json |
 | [SwiftPM](https://docs.swift.org/main/documentation/packagemanagerdocs/usingbuildconfigurations/) | .build 同级有 Package.swift，内部有 build.db 或 workspace-state.json |
 
-coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置、保护和永久删除规则。
+coverage、htmlcov、test-results、TestResults、两类 Allure 目录及 out、bin、obj 还必须被 Git 忽略。不依据 screenshots、videos、reports、tmp、.tmp、.cache、快照目录、.hypothesis 或 cypress 名称推断产物。已识别产物内不重复发现。测试产物沿用构建产物的闲置和永久删除规则。macOS 会在依赖、构建与测试产物各层核对包清单、工具生成位置和可能保留的同内容文件，保护来源不明的数据库、凭据、影音文档与脚本，详见[夹带文件保护](safety.md#macos-夹带文件保护)。
 
 ## 自行放入的文件
 
@@ -93,8 +99,12 @@ macOS 在 .venv*、venv*、env、virtualenv 中同时检查 pyvenv.cfg、bin/act
 
 ### macOS 项目位置
 
-扫描常见代码目录、家目录下两层内有项目标记的目录及编辑器最近打开的本地项目。家目录最多检查 500 项，每层最多 300 项。编辑器记录只接受家目录内的本地真实目录，跳过同步盘、软件 SDK 和外部路径。新增来源单独发现且没有 Agent 工作记录的产物标为 noRecord，默认不选，自动清理也跳过。原有扫描根照旧。
+扫描常见代码目录、家目录下两层内有项目标记的目录及编辑器最近打开的本地项目。家目录最多检查 500 项，每层最多 300 项。编辑器记录只接受家目录内的本地真实目录，跳过同步盘、软件 SDK 和外部路径。macOS 对常见根、手动添加的根、额外发现的根和显式 `--root` 使用同一预选条件。没有已启用 Agent 的项目记录或专属工作区依据时，依赖、构建和测试产物标为 `noRecord`，界面和交互式清理仅在项目和产物均闲置至少 30 天时预选。项目根目录中若有普通文件（不含 `.DS_Store` 和 `.localized`），至少一个文件的状态变更时间要满 30 天，避免仅凭复制或解压时保留的旧修改时间勾选。给项目根目录加标签或删除相邻产物不会单独重置这个期限。没有普通文件时，逐项检查待清目录本身的创建和状态变更时间，两者都须早于 30 天前。`clean --safe` 和自动清理都跳过。关闭会话发现时也保守取消这些预选。仅有编辑器历史不算 Agent 记录。启用 Claude Code 时，可用完整历史中的同路径记录证明项目用过。详见 [项目使用依据与活动核对](agents.md#macos-项目使用依据与活动核对)。
 
 默认完整扫描把会话和编辑器发现的路径、来源和时间原子写入状态目录 projects.json，最多 4096 条。恢复时重新验证路径，忽略已关闭的 Agent。显式指定根、禁用发现和清理预演不写入。
 
-macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时，递归检查 TS、JSX、Vue 和 Svelte 源码，命中则保护。声明文件 .d.ts 不参与。
+macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时只可手选，若包含 .ts、.tsx、.mts、.cts、.vue、.svelte 或 .jsx 源码（.d.ts 除外）则整项保留。其他夹带文件保护仍然生效。build 旁有 CMakeLists.txt 且目录里有 CMakeCache.txt 时，整项保留。同级还有 build.gradle.kts 时优先按 Gradle 项目判断，不走这项 CMake 检查。
+
+## macOS 的占用计量
+
+完整扫描在原并发计量中跳过已有独立记录的路径。按会话和日志、明确文件和桌面临时文件、目录余量的顺序分配硬链接，平局按 Agent、类别、路径排序。普通文件按内容字节，虚拟机按分配块。保留旧目录行的包含式总量，另存独占字节和普通文件数。会话目录下的附件归 other。读不全时记录受影响的位置和原因码。增长、卡片和命令行都消费同一份去重结果，不相加旧行与新版汇总。

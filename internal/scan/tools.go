@@ -10,11 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"time"
 )
 
-func (s *scanner) tools() {
+func (s *scanner) tools(checkBun bool, sel *Selection) {
 	home, e := filepath.EvalSymlinks(s.home)
 	if e != nil {
 		return
@@ -31,20 +33,30 @@ func (s *scanner) tools() {
 			continue
 		}
 		i := Item{Kind: ToolCache, Tool: tool, Path: path, ID: fmt.Sprintf("%x", sha256.Sum256([]byte(path))), Project: Project{Name: "开发工具缓存", Root: home}, Rebuildable: true, DeleteMode: OwnerCommand}
+		if runtime.GOOS == "darwin" && strings.HasPrefix(tool, "pnpm-") {
+			i.ExtraPaths = []string{PnpmCache(home)}
+		}
 		if tool == "go-mod" {
 			i.Notice = "Go 模块缓存清理后需重新下载，离线构建可能失败"
 		}
 		if tool == "bun" {
 			i.Notice = "清理 Bun 全局存储后可能需要重新安装依赖"
+			if runtime.GOOS == "darwin" && checkBun {
+				i.bunRoots = append([]string{}, s.bunRoots...)
+				if err := i.checkBun(s.ctx); err != nil {
+					i.Protected = err.Error()
+				}
+			}
 		}
 		bin, _, _ := strings.Cut(tool, "-")
 		if tool == "uv" {
 			i.Notice = "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量"
 		}
 		if tool == "brew" {
-			i.DeleteMode = ReportOnly
-			i.Protected = "仅显示 Homebrew 缓存占用"
-			i.Notice = "brew cleanup 还会移除已安装的旧版本，无法将执行范围限定在预览清单内"
+			if sel != nil && !sel.IDs[fmt.Sprintf("%x", sha256.Sum256([]byte(filepath.Join(path, "downloads"))))] {
+				continue
+			}
+			i.brewCache(s.ctx, home)
 		} else if bin == "npx" {
 			if !checked {
 				npm, _ := exec.LookPath("npm")
@@ -87,7 +99,80 @@ func NpxSupported(ctx context.Context, home, bin string) bool {
 	defer cancel()
 	cmd := quiet.Run(exec.CommandContext(ctx, bin, "cache", "--help"))
 	cmd.Dir = home
-	cmd.Env = append(os.Environ(), "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false")
-	out, err := cmd.Output()
+	out, err := quiet.NpmOutput(cmd)
 	return err == nil && strings.Contains(string(out), "npm cache npx rm")
+}
+
+// InteractiveDefaults is intentionally separate from scan defaults and auto.
+func (r *Result) InteractiveDefaults(manual []string) {
+	for n, i := range r.Items {
+		if runtime.GOOS != "darwin" {
+			return
+		}
+		if i.filterFinder {
+			i.LastActivity = i.outputWork
+			if i.ProjectActivity != "" {
+				i.ProjectActivity = ""
+				if !i.projectWork.IsZero() {
+					i.ProjectActivity = i.projectWork.UTC().Format(time.RFC3339Nano)
+				}
+			}
+			r.Items[n] = i
+		}
+		idle := false
+		if i.interactiveIdle && i.Protected == "" && i.Size.Status == "complete" && i.Rebuildable && i.Restore != "none" && !i.LastActivity.IsZero() {
+			at, e := time.Parse(time.RFC3339Nano, i.ProjectActivity)
+			days := 7
+			if i.NoRecord {
+				days = 30
+			}
+			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+			idle = e == nil && at.Unix() > 0 && i.LastActivity.Unix() > 0 && !at.After(cutoff) && !i.LastActivity.After(cutoff)
+		}
+		// A move can be newer than all the modification times. Withdraw
+		// that default, but keep an unchanged safe choice eligible as before.
+		if i.filterFinder && i.DefaultSelected && !idle {
+			r.Items[n].DefaultSelected = false
+			r.ReclaimableBytes -= i.Size.Estimate()
+		}
+		agent := i.AgentCleanup() && i.StorageKind != "blob" && i.Rebuildable && i.DeleteMode == Permanent && i.Protected == "" && i.Size.Status == "complete"
+		if (idle || agent || i.interactiveCache(runtime.GOOS) && !slices.Contains(manual, i.Tool)) && !i.DefaultSelected {
+			r.Items[n].DefaultSelected = true
+			if idle {
+				r.Items[n].InteractiveOnly = true
+			}
+			r.ReclaimableBytes += i.Size.Estimate()
+		}
+	}
+}
+
+func DefaultTool(name string) bool {
+	switch name {
+	case "brew", "bun", "npm", "npm-t3", "npm-t3-codex", "npx", "npx-t3", "npx-t3-codex", "pnpm-v3", "pnpm-v10", "pnpm-v11", "yarn", "pip", "go", "go-mod", "uv", "cargo-checkouts", "cargo-registry-cache", "cargo-registry-src", "xcode-derived":
+		return true
+	default:
+		return false
+	}
+}
+func (i Item) interactiveCache(platform string) bool {
+	return !i.BunLinked && DefaultTool(i.Tool) && platform == "darwin" && i.Kind == ToolCache && i.Rebuildable && i.Protected == "" && i.Size.Status == "complete" &&
+		(i.DeleteMode == OwnerCommand && i.Tool != "brew" || i.DeleteMode == Permanent && (i.DirectCleanup() || i.Tool == "brew" && i.brew != nil))
+}
+
+// An old snapshot may lose a tick but never gain one from a settings change.
+func (r *Result) ApplyToolPreferences(manual []string, enable bool) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	for n, i := range r.Items {
+		if i.Kind != ToolCache {
+			continue
+		}
+		if slices.Contains(manual, i.Tool) {
+			r.Items[n].DefaultSelected = false
+		} else if enable && i.interactiveCache(runtime.GOOS) {
+			r.Items[n].DefaultSelected = true
+		}
+	}
+	r.Recount()
 }

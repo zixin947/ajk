@@ -36,6 +36,7 @@ func TestReminder(t *testing.T) {
 	must(os.Chtimes(filepath.Join(root, "package.json"), old, old))
 	must(os.Chtimes(file, old, old))
 	must(os.Chtimes(dist, old, old))
+	testenv.Remember(t, "fixture", root)
 	cfg.Roots = []string{root}
 	must(p.SaveConfig(cfg))
 	if _, ok := tick(t.Context(), now, now.Add(23*time.Hour)); ok {

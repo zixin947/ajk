@@ -37,6 +37,7 @@ func setupClean(t *testing.T) fixture {
 	mustClean(t, os.WriteFile(filepath.Join(root, "package.json"), []byte("{}"), 0600))
 	old := time.Now().Add(-240 * time.Hour)
 	mustClean(t, os.Chtimes(filepath.Join(root, "package.json"), old, old))
+	testenv.Remember(t, "fixture", root)
 	return fixture{t, root, paths}
 }
 
@@ -75,7 +76,7 @@ func (f fixture) exists(path string, want bool) {
 func TestCleanSafe(t *testing.T) {
 	f := setupClean(t)
 	old := f.add(".turbo", "app", true)
-	recent := f.add("node_modules", "app", false)
+	recent := f.add("node_modules", ".package-lock.json", false)
 	key := f.add("build", ".env", true)
 	kept := f.add(".next", "app", true)
 	var buf bytes.Buffer
@@ -199,7 +200,13 @@ func TestCleanRecheck(t *testing.T) {
 	dir := f.add(".turbo", "app", true)
 	var out bytes.Buffer
 	input := beforeConfirm(func() { mustClean(t, os.WriteFile(filepath.Join(dir, ".env"), []byte("test"), 0600)) })
-	if code := runClean([]string{"--root", f.root, "--json"}, input, true, &out, &bytes.Buffer{}); code != 1 {
+	// An explicit selection exercises the final deletion guard even when
+	// interactive defaults are now withdrawn before confirmation.
+	r := scan.Run(os.Getenv("HOME"), appdir.Config{}, []string{f.root})
+	if len(r.Items) != 1 {
+		t.Fatal(r.Items)
+	}
+	if code := runClean([]string{"--root", f.root, "--id", r.Items[0].ID, "--json"}, input, true, &out, &bytes.Buffer{}); code != 1 {
 		t.Fatalf("%d %s", code, out.String())
 	}
 	var p plan
@@ -261,11 +268,14 @@ func TestDependencyPackageFixtures(t *testing.T) {
 	for _, file := range []string{
 		".package-lock.json", "npm-pkg/package.json", "npm-pkg/test/private.key",
 		".modules.yaml", ".pnpm/example@1.0.0/node_modules/example/package.json", ".pnpm/example@1.0.0/node_modules/example/test.sqlite",
-		".yarn-integrity", ".yarn-state.yml", "@scope/pkg/package.json", "@scope/pkg/fixtures/.env",
+		".yarn-integrity", ".yarn-state.yml", "@scope/pkg/package.json", "@scope/pkg/fixtures/.env.example",
 	} {
 		path := filepath.Join(dir, file)
 		mustClean(t, os.MkdirAll(filepath.Dir(path), 0700))
 		mustClean(t, os.WriteFile(path, []byte("{}"), 0600))
+	}
+	for path, name := range map[string]string{"npm-pkg": "npm-pkg", "@scope/pkg": "@scope/pkg", ".pnpm/example@1.0.0/node_modules/example": "example"} {
+		mustClean(t, os.WriteFile(filepath.Join(dir, path, "package.json"), []byte(`{"name":"`+name+`","version":"1.0.0"}`), 0600))
 	}
 	if os.PathSeparator != '\\' {
 		mustClean(t, os.Symlink(".pnpm/example@1.0.0/node_modules/example", filepath.Join(dir, "example")))
