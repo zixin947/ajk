@@ -36,6 +36,7 @@ func repoGit(t *testing.T, d string, args ...string) {
 	}
 }
 func cachedV(t *testing.T) (*api, string, object) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	h, e := filepath.EvalSymlinks(testenv.Home(t))
 	mustV(t, e)
 	d := filepath.Join(h, "code/demo")

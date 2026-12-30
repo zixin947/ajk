@@ -275,7 +275,10 @@ func (i *Inspector) InspectAll(ctx context.Context, items []scan.Item) []string 
 	return reasons
 }
 
-func verify(item scan.Item) error {
+func verify(item scan.Item) error { return verifyRoot(item, false) }
+
+// Renaming into staging updates only the outer directory's ctime.
+func verifyRoot(item scan.Item, staged bool) error {
 	fp, err := check.Capture(item.Path)
 	if err != nil {
 		return err
@@ -287,11 +290,8 @@ func verify(item scan.Item) error {
 	if !info.IsDir() && !(item.Kind == scan.AgentVersion && item.Agent == "claudecode" && info.Mode().IsRegular()) {
 		return errors.New("不是目录")
 	}
-	if fp != item.Fingerprint {
-		if item.ReviewedAt.IsZero() || fp.Device != item.Fingerprint.Device || fp.Inode != item.Fingerprint.Inode ||
-			!fp.Modified.Equal(info.ModTime()) || !item.FinderDirectoryChange(item.Path, info) {
-			return errors.New("扫描后有改动")
-		}
+	if fp != item.Fingerprint || !staged && item.ChangedAfterReview(info) {
+		return errors.New("扫描后有改动，请重新扫描")
 	}
 	return nil
 }
@@ -316,7 +316,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 		}
 		if !item.ReviewedAt.IsZero() && path != item.Path {
 			info, e := d.Info()
-			if e != nil || item.ChangedAfterReview(path, info) {
+			if e != nil || item.ChangedAfterReview(info) {
 				return errors.New(projectChanged)
 			}
 		}

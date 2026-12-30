@@ -428,7 +428,7 @@ func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time
 				}
 			}
 			info, e := d.Info()
-			if e != nil || !info.ModTime().Equal(afterRemoval[path]) && i.ChangedAfterReview(path, info) {
+			if e != nil || !info.ModTime().Equal(afterRemoval[path]) && i.sourceChanged(path, info) {
 				return os.ErrInvalid
 			}
 			return localDirectory(path)
@@ -438,7 +438,7 @@ func (i Item) ProjectUnchanged(ctx context.Context, afterRemoval map[string]time
 		}
 		if d.Type().IsRegular() {
 			f, e := d.Info()
-			if e != nil || i.ChangedAfterReview(path, f) {
+			if e != nil || i.sourceChanged(path, f) {
 				return os.ErrInvalid
 			}
 		}
@@ -453,24 +453,41 @@ func finderTime(dir, file time.Time) bool {
 	return !dir.IsZero() && !file.IsZero() && dir.Sub(file).Abs() <= 3*time.Second
 }
 
-// FinderDirectoryChange only applies to a reviewed interactive default.
+// finderDirectoryChange only applies to a reviewed interactive default.
 // Callers must independently verify the directory's identity.
-func (i *Item) FinderDirectoryChange(path string, info os.FileInfo) bool {
+func (i *Item) finderDirectoryChange(path string, info os.FileInfo) bool {
 	if runtime.GOOS != "darwin" || i.ReviewedAt.IsZero() || !info.IsDir() || !(i.Kind.BuildLike() || i.Kind == Dependency) {
 		return false
 	}
-	at, matched := finderActivity(path, info.ModTime(), i.ReviewedAt)
+	if localDirectory(path) != nil {
+		return false
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return false
+	}
+	at, matched := folderActivity(entries, info.ModTime(), i.ReviewedAt, true)
 	return matched && !at.After(i.ReviewedAt)
 }
 
-// ChangedAfterReview applies the same Finder exception to the source walk
-// and to the output, including its final inspection after staging.
-func (i *Item) ChangedAfterReview(path string, info os.FileInfo) bool {
+// ChangedAfterReview checks outputs. Hard-link removal changes regular file
+// ctime, so only directories use both clocks.
+func (i Item) ChangedAfterReview(info os.FileInfo) bool {
+	if i.ReviewedAt.IsZero() {
+		return false
+	}
+	if info.IsDir() {
+		return directoryTime(info).After(i.ReviewedAt)
+	}
+	return info.ModTime().After(i.ReviewedAt)
+}
+
+func (i *Item) sourceChanged(path string, info os.FileInfo) bool {
 	if !info.ModTime().After(i.ReviewedAt) {
 		return false
 	}
 	if runtime.GOOS == "darwin" && !i.ReviewedAt.IsZero() && (i.Kind.BuildLike() || i.Kind == Dependency) && finderFile(fs.FileInfoToDirEntry(info)) {
 		return false
 	}
-	return !i.FinderDirectoryChange(path, info)
+	return !i.finderDirectoryChange(path, info)
 }

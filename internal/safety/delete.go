@@ -246,6 +246,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return err
 			}
 			if err := verify(item); err != nil {
+				if !item.ReviewedAt.IsZero() {
+					result.Skipped = true
+				}
 				return err
 			}
 			if reused && b.expired() {
@@ -278,7 +281,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err != nil {
 			return err
 		}
-		if item.DeleteMode == scan.Trash && item.PersonalFiles() != nil {
+		if !item.ReviewedAt.IsZero() || item.DeleteMode == scan.Trash && item.PersonalFiles() != nil {
 			if err := inspectTree(ctx, item); err != nil {
 				result.Skipped = true
 				return err
@@ -368,7 +371,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		recheckTree := item.PersonalFiles() != nil
+		recheckTree := !item.ReviewedAt.IsZero() || item.PersonalFiles() != nil
 		if item.ChecksRootFiles() || recheckTree {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
@@ -382,6 +385,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 			if reason == nil && !item.RecoveryMatches(staged.Path) {
 				reason = errors.New(RecoveryChanged)
 			}
+			if reason == nil {
+				reason = verifyRoot(staged, true)
+			}
 			if reason != nil {
 				if err := sameStage(root, stage, staged); err != nil {
 					return stageFailure(err)
@@ -393,8 +399,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				result.Skipped = true
 				return fail(reason)
 			}
-		}
-		if err := verify(staged); err != nil {
+		} else if err := verifyRoot(staged, true); err != nil {
 			return stageFailure(err)
 		}
 		if err := remove(root, stage); err != nil {

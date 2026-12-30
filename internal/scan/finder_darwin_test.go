@@ -12,6 +12,7 @@ import (
 )
 
 func TestFinderActivity(t *testing.T) {
+	testenv.AgedDirectories(t, &OutputDirectoryTime)
 	for _, tc := range []struct {
 		path   string
 		recent string
@@ -128,6 +129,7 @@ func TestFinderOnlyHasNoIdleEvidence(t *testing.T) {
 }
 
 func TestFinderRewrite(t *testing.T) {
+	testenv.AgedDirectories(t, &OutputDirectoryTime)
 	for _, name := range []string{".DS_Store", ".localized"} {
 		t.Run(name, func(t *testing.T) {
 			h := sandbox(t)
@@ -172,7 +174,7 @@ func TestFinderRewrite(t *testing.T) {
 			}
 			check(true)
 			i := Item{Path: root, Kind: Dependency, ReviewedAt: info.ModTime().Add(-time.Minute)}
-			if !i.FinderDirectoryChange(root, info) {
+			if !i.finderDirectoryChange(root, info) {
 				t.Error("missed creation after review")
 			}
 			// The birth time matches the directory but predates confirmation.
@@ -195,13 +197,13 @@ func TestFinderRewrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			changed, err := os.Stat(real)
-			if err != nil || !i.ChangedAfterReview(real, changed) {
+			if err != nil || !i.ChangedAfterReview(changed) {
 				t.Fatal("real file missed after review", err)
 			}
-			if i.FinderDirectoryChange(root, setDir(info.ModTime().Add(2*time.Second))) {
+			if i.finderDirectoryChange(root, setDir(info.ModTime().Add(2*time.Second))) {
 				t.Error("pre-review creation hid a real change")
 			}
-			if i.FinderDirectoryChange(root, setDir(info.ModTime().Add(10*time.Second))) {
+			if i.finderDirectoryChange(root, setDir(info.ModTime().Add(10*time.Second))) {
 				t.Error("unrelated directory change ignored")
 			}
 			check(false)
@@ -255,7 +257,7 @@ func TestFinderMovedFiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if i.FinderDirectoryChange(dir, info) {
+			if i.finderDirectoryChange(dir, info) {
 				t.Error("Finder hid a moved file at execution")
 			}
 			r := Run(h, appdir.Config{}, []string{project})
@@ -271,5 +273,29 @@ func TestFinderMovedFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestOutputDirectoryClock(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		root := filepath.Join(sandbox(t), "dist")
+		child := filepath.Join(root, "archive")
+		mkdir(t, child)
+		old := time.Now().Add(-45 * 24 * time.Hour)
+		if both {
+			write(t, filepath.Join(child, ".DS_Store"), "")
+			write(t, filepath.Join(root, ".DS_Store"), "")
+		} else {
+			for _, p := range []string{child, root} {
+				if err := os.Chtimes(p, old, old); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		r := Result{Items: []Item{{Kind: Build, Path: root}}}
+		measure(&r, func(int) {})
+		if !r.Items[0].outputWork.After(old) {
+			t.Errorf("lost directory ctime, both=%v", both)
+		}
 	}
 }

@@ -214,7 +214,9 @@ func TestFinderFingerprint(t *testing.T) {
 		t.Fatal("unattended fingerprint accepted a change")
 	}
 	i.ReviewedAt = fp.Modified
-	must(t, verify(i))
+	if verify(i) == nil {
+		t.Fatal("accepted Finder write after review")
+	}
 	i.Fingerprint.Inode++
 	if verify(i) == nil {
 		t.Fatal("accepted a different directory")
@@ -254,4 +256,19 @@ func TestBundleRecheck(t *testing.T) {
 	}
 	_, err := os.Stat(file)
 	must(t, err)
+}
+
+func TestRestoredDirectoryTime(t *testing.T) {
+	root := filepath.Join(testenv.Home(t), "dist")
+	child := filepath.Join(root, "assets")
+	must(t, os.MkdirAll(child, 0700))
+	old := time.Now().Add(-24 * time.Hour)
+	i := scan.Item{Kind: scan.Build, Path: root, ReviewedAt: old}
+	must(t, os.Chtimes(child, old, old))
+	fp, err := check.Capture(root)
+	must(t, err)
+	i.Fingerprint = fp
+	if inspectTree(t.Context(), i) == nil {
+		t.Fatal("accepted restored directory mtime")
+	}
 }

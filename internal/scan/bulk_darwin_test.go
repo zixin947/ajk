@@ -73,7 +73,7 @@ func TestBulkClocks(t *testing.T) {
 			t.Fatal(e)
 		}
 		got := d.(*metadata).stat
-		if got.Birthtimespec != want.Birthtimespec || got.Mtimespec != want.Mtimespec || d.(*metadata).Mode().Perm() != os.FileMode(want.Mode).Perm() || got.Ino != want.Ino || got.Flags != want.Flags {
+		if got.Ctimespec != want.Ctimespec || got.Birthtimespec != want.Birthtimespec || got.Mtimespec != want.Mtimespec || d.(*metadata).Mode().Perm() != os.FileMode(want.Mode).Perm() || got.Ino != want.Ino || got.Flags != want.Flags {
 			t.Fatalf("%s: got %+v want %+v", d.Name(), got, want)
 		}
 	}
@@ -127,7 +127,7 @@ func TestBulkBadRecords(t *testing.T) {
 	if _, e := decodeEntry(b); e != nil {
 		t.Fatal(e)
 	}
-	for _, pair := range [][2]uint32{{92, 1}, {24, 13}, {28, 0xffffffff}, {32, 1024}, {4, 0}} {
+	for _, pair := range [][2]uint32{{108, 1}, {24, 13}, {28, 0xffffffff}, {32, 1024}, {4, 0}} {
 		i := pair[0]
 		old := binary.LittleEndian.Uint32(b[i:])
 		put(int(i), pair[1])

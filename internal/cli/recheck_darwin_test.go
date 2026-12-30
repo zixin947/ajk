@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
 func TestInteractiveRecheckBeforeYes(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	f := setupClean(t)
 	dir := f.add(".turbo", "app", true)
 	var out bytes.Buffer
@@ -26,6 +28,7 @@ func TestInteractiveRecheckBeforeYes(t *testing.T) {
 }
 
 func TestFinderInteractiveOnly(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	f := setupClean(t)
 	dir := f.add(".turbo", "output", true)
 	mustClean(t, os.Mkdir(filepath.Join(f.root, "quiet"), 0700))
@@ -49,6 +52,7 @@ func TestFinderInteractiveOnly(t *testing.T) {
 }
 
 func TestCertificatePlans(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	normal, legacy := testenv.Certificates(t)
 	for _, mode := range []string{"safe", "yes", "interactive"} {
 		t.Run(mode, func(t *testing.T) {

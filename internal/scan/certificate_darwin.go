@@ -6,9 +6,11 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func init() { publicCertificate = macPublicCertificate }
@@ -74,28 +76,30 @@ func certificateBundle(data []byte) bool {
 	return found && !description
 }
 
-// Recognize the three fields of an X.509 Certificate without interpreting
-// the TBS fields. Legacy roots can have a negative serial number.
+// Decode the full TBS structure without imposing a serial number policy.
+// Capture extra fields that Unmarshal would otherwise silently ignore.
 func certificateDER(der []byte) bool {
-	sequence := func(v asn1.RawValue) bool {
-		return v.Class == asn1.ClassUniversal && v.Tag == asn1.TagSequence && v.IsCompound && len(v.Bytes) > 0
+	var cert struct {
+		TBS struct {
+			Version   int `asn1:"optional,explicit,tag:0,default:0"`
+			Serial    *big.Int
+			Signature pkix.AlgorithmIdentifier
+			Issuer    pkix.RDNSequence
+			Validity  struct{ Start, End time.Time }
+			Subject   pkix.RDNSequence
+			PublicKey struct {
+				Algorithm pkix.AlgorithmIdentifier
+				Key       asn1.BitString
+			}
+			IssuerID   asn1.BitString   `asn1:"optional,tag:1"`
+			SubjectID  asn1.BitString   `asn1:"optional,tag:2"`
+			Extensions []pkix.Extension `asn1:"optional,explicit,tag:3"`
+			Extra      asn1.RawValue    `asn1:"optional"`
+		}
+		Algorithm pkix.AlgorithmIdentifier
+		Signature asn1.BitString
+		Extra     asn1.RawValue `asn1:"optional"`
 	}
-	var cert, tbs asn1.RawValue
 	rest, err := asn1.Unmarshal(der, &cert)
-	if err != nil || len(rest) != 0 || !sequence(cert) {
-		return false
-	}
-	// Decode individually: unmarshalling into a struct allows extra fields.
-	rest, err = asn1.Unmarshal(cert.Bytes, &tbs)
-	if err != nil || !sequence(tbs) {
-		return false
-	}
-	var algorithm pkix.AlgorithmIdentifier
-	rest, err = asn1.Unmarshal(rest, &algorithm)
-	if err != nil {
-		return false
-	}
-	var signature asn1.BitString
-	rest, err = asn1.Unmarshal(rest, &signature)
-	return err == nil && len(rest) == 0 && signature.BitLength > 0
+	return err == nil && len(rest) == 0 && len(cert.Extra.FullBytes) == 0 && len(cert.TBS.Extra.FullBytes) == 0 && cert.Signature.BitLength > 0 && cert.TBS.PublicKey.Key.BitLength > 0
 }

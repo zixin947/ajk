@@ -19,11 +19,11 @@ import (
 // Packed order from sys/attr.h and getattrlist(2). FSOPT_PACK_INVAL_ATTRS
 // fixes offsets within a group, but directory and file groups are exclusive.
 const (
-	commonMask = 0xa206060b // returned, error, name, device, type, birth, mtime, mode, flags, file ID
+	commonMask = 0xa2060e0b // returned, error, name, device, type, birth, mtime, ctime, mode, flags, file ID
 	fileMask   = 0x201      // link count and data length
 	dirMask    = 4          // mount status
-	dirRecord  = 96         // smallest record: a folder with its mount status
-	fileRecord = 112        // a file adds its length and extended flags
+	dirRecord  = 112        // smallest record: a folder with its mount status
+	fileRecord = 128        // a file adds its length and extended flags
 )
 
 var unsupported = errors.New("unsupported directory attributes")
@@ -65,29 +65,30 @@ func decodeEntry(b []byte) (*metadata, error) {
 	m.stat.Dev = int32(le.Uint32(b[36:]))
 	m.stat.Birthtimespec = syscall.Timespec{Sec: int64(le.Uint64(b[44:])), Nsec: int64(le.Uint64(b[52:]))}
 	m.stat.Mtimespec = syscall.Timespec{Sec: int64(le.Uint64(b[60:])), Nsec: int64(le.Uint64(b[68:]))}
-	m.mode = fs.FileMode(le.Uint32(b[76:])).Perm()
-	m.stat.Flags = le.Uint32(b[80:])
-	m.stat.Ino = le.Uint64(b[84:])
+	m.stat.Ctimespec = syscall.Timespec{Sec: int64(le.Uint64(b[76:])), Nsec: int64(le.Uint64(b[84:]))}
+	m.mode = fs.FileMode(le.Uint32(b[92:])).Perm()
+	m.stat.Flags = le.Uint32(b[96:])
+	m.stat.Ino = le.Uint64(b[100:])
 	switch le.Uint32(b[40:]) {
 	case 1:
 		if off < fileRecord || le.Uint32(b[16:])&fileMask != fileMask {
 			return nil, unsupported
 		}
-		n := le.Uint32(b[92:])
+		n := le.Uint32(b[108:])
 		if n == 0 || n > 65535 {
 			return nil, unsupported
 		}
 		m.stat.Nlink = uint16(n)
 		m.private = -1
 		if le.Uint32(b[20:])&0x200 != 0 {
-			m.shared = le.Uint64(b[104:])&1 != 0 // EF_MAY_SHARE_BLOCKS
+			m.shared = le.Uint64(b[120:])&1 != 0 // EF_MAY_SHARE_BLOCKS
 		}
-		m.stat.Size = int64(le.Uint64(b[96:]))
+		m.stat.Size = int64(le.Uint64(b[112:]))
 		if m.stat.Size < 0 {
 			return nil, unsupported
 		}
 	case 2:
-		if le.Uint32(b[12:])&dirMask == 0 || le.Uint32(b[92:])&1 != 0 {
+		if le.Uint32(b[12:])&dirMask == 0 || le.Uint32(b[108:])&1 != 0 {
 			return nil, unsupported
 		}
 		m.mode |= fs.ModeDir

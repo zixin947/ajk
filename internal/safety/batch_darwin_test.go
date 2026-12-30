@@ -93,3 +93,56 @@ func TestSiblingRemovalNotActivity(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewedStageClocks(t *testing.T) {
+	for _, mode := range []string{"root", "nested", "unlink"} {
+		t.Run(mode, func(t *testing.T) {
+			p, i := fixture(t)
+			sub := filepath.Join(i.Path, "assets")
+			must(t, os.Mkdir(sub, 0700))
+			file := filepath.Join(sub, "app.js")
+			must(t, os.WriteFile(file, []byte("keep"), 0600))
+			link := filepath.Join(p.Home, "link")
+			must(t, os.Link(file, link))
+			r := scan.Run(p.Home, appdir.Config{}, p.Roots)
+			i = r.Items[0]
+			i.ReviewedAt = time.Now()
+			b := p.NewBatch()
+			renamed := false
+			b.rename = func(parent *os.Root, src, dst string) error {
+				must(t, parent.Rename(src, dst))
+				renamed = true
+				dir := filepath.Join(filepath.Dir(i.Path), dst)
+				switch mode {
+				case "unlink":
+					return os.Remove(link)
+				case "nested":
+					dir = filepath.Join(dir, "assets")
+					st, e := os.Stat(dir)
+					must(t, e)
+					must(t, os.WriteFile(filepath.Join(dir, ".DS_Store"), nil, 0600))
+					must(t, os.Chtimes(filepath.Join(dir, ".DS_Store"), st.ModTime(), st.ModTime()))
+					return os.Chtimes(dir, st.ModTime(), st.ModTime())
+				}
+				f := filepath.Join(dir, ".DS_Store")
+				must(t, os.WriteFile(f, nil, 0600))
+				return os.Chtimes(f, i.Fingerprint.Modified, i.Fingerprint.Modified)
+			}
+			got := b.Delete(t.Context(), i)
+			if !renamed {
+				t.Fatal(got)
+			}
+			if mode == "unlink" {
+				if got.Error != "" || got.Skipped {
+					t.Fatal(got)
+				}
+			} else {
+				if !got.Skipped || got.StagingPath != "" {
+					t.Fatal(got)
+				}
+				_, err := os.Stat(file)
+				must(t, err)
+			}
+		})
+	}
+}

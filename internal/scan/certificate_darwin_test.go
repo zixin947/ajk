@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
 	"os"
@@ -41,6 +42,14 @@ func TestPublicCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wrapped, err := asn1.Marshal(struct {
+		TBS       asn1.RawValue
+		Algorithm pkix.AlgorithmIdentifier
+		Signature asn1.BitString
+	}{asn1.RawValue{FullBytes: pkcs8}, pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}}, asn1.BitString{Bytes: []byte{1}, BitLength: 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var envelope asn1.RawValue
 	if _, err = asn1.Unmarshal(der, &envelope); err != nil {
 		t.Fatal(err)
@@ -64,6 +73,7 @@ func TestPublicCertificate(t *testing.T) {
 		{"dist/Legacy.app/Contents/Resources/grpc/_cython/_credentials/roots.pem", strings.Repeat(cert, 129) + string(legacy), true},
 		{"dist/pkcs1.pem", wrap(x509.MarshalPKCS1PrivateKey(rsaKey)), false},
 		{"dist/pkcs8.pem", wrap(pkcs8), false},
+		{"dist/Demo.app/Contents/Resources/wrapped.pem", wrap(wrapped), false},
 		{"dist/ec.pem", wrap(ec), false},
 		{"dist/random.pem", wrap(noise), false},
 		{"dist/trailing.pem", wrap(append(bytes.Clone(der), 0)), false},

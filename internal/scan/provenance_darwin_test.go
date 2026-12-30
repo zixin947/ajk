@@ -346,7 +346,7 @@ func TestBuildAppResources(t *testing.T) {
 }
 
 func TestAppBundlePersonalData(t *testing.T) {
-	for _, name := range []string{"local.db", "local.db-wal", "local.db-shm", "login.json", "token.json", "user.key", "orders.csv", "data.tsv", "data.parquet", "numbers.xlsx", "IMG_1234.jpg", "photo.heic", "IMG_1234 copy.jpg"} {
+	for _, name := range []string{"local.db", "local.db-wal", "local.db-shm", "login.json", "token.json", "user.key", "orders.csv", "data.tsv", "data.parquet", "numbers.xlsx", "IMG_1234.jpg", "photo.heic", "IMG_1234 copy.jpg", "_MG_1234.JPG", "IMG_1234 2.JPG", "_DSC1234.JPG", "_DSC1234 12.JPG"} {
 		t.Run(name, func(t *testing.T) {
 			root := filepath.Join(sandbox(t), "dist")
 			app := filepath.Join(root, "Demo.app/Contents")

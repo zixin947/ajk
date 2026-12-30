@@ -109,6 +109,7 @@ func TestNoAgentAuto(t *testing.T) {
 }
 
 func TestInteractiveOnlyArtifacts(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	for _, mode := range []string{"idle", "finder", "bundle"} {
 		t.Run(mode, func(t *testing.T) {
 			h := testenv.Home(t)
@@ -158,6 +159,7 @@ func TestInteractiveOnlyArtifacts(t *testing.T) {
 }
 
 func TestCertificateDefaults(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
 	normal, legacy := testenv.Certificates(t)
 	for _, tc := range []struct {
 		name, ext  string

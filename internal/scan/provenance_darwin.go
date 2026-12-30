@@ -225,8 +225,8 @@ func ordinaryImage(name string) bool {
 // Match the complete camera name (including a numbered copy), so a
 // bundler hash or image width after the counter doesn't look like an original.
 var photoName = regexp.MustCompile(
-	`^((_?dsc[fn]?|img_e|img|mvimg|pxl|dji|gopr)[ _-]?\d{4,}|p\d{7}` +
-		`|((mvimg|img|pxl)[ _-]?)?20\d{6}(_\d{6,9}|-wa\d+))( ?\(\d+\)| copy| 拷贝|副本|-edited|~\d+|\.mp|_\d+|-collage)?\.[^.]+$` +
+	`^((_?dsc[fn]?|_mg|img_e|img|mvimg|pxl|dji|gopr)[ _-]?\d{4,}|p\d{7}` +
+		`|((mvimg|img|pxl)[ _-]?)?20\d{6}(_\d{6,9}|-wa\d+))( ?\(\d+\)| copy| 拷贝|副本|-edited|~\d+|\.mp|[ _]\d+|-collage)?\.[^.]+$` +
 		`|^(截屏|屏幕截图|屏幕快照|screen ?shot)[ _-]?20\d{2,}[ ._年-]`)
 
 // Builds and reports routinely emit images and CSVs. Dependencies keep

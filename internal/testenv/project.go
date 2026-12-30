@@ -40,3 +40,11 @@ func Remember(t testing.TB, agent string, dirs ...string) {
 		t.Fatal(err)
 	}
 }
+
+// AgedDirectories models the old directory ctime that Chtimes cannot set.
+// Only use in serial picker tests. Sibling ctimes and deletion checks stay real.
+func AgedDirectories(t testing.TB, clock *func(os.FileInfo) time.Time) {
+	original := *clock
+	*clock = os.FileInfo.ModTime
+	t.Cleanup(func() { *clock = original })
+}

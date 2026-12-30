@@ -160,7 +160,7 @@ func TestDefaultAfterReview(t *testing.T) {
 			_, state := post(t, a, "/api/state", nil)
 			run := state["run"].(map[string]any)
 			_, e := os.Stat(output)
-			if mode == "quiet" || mode == "finder" {
+			if mode == "quiet" {
 				if !os.IsNotExist(e) || run["success"] != float64(1) {
 					t.Fatal(run)
 				}
@@ -169,6 +169,9 @@ func TestDefaultAfterReview(t *testing.T) {
 			mustV(t, e)
 			item := run["items"].([]any)[0].(map[string]any)
 			want := "确认后项目有改动或无法复查"
+			if finder {
+				want = "扫描后有改动，请重新扫描"
+			}
 			if mode == "argv" {
 				want = "项目正在使用"
 			}

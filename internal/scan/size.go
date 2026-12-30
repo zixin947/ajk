@@ -74,6 +74,9 @@ type tally struct {
 	child                time.Time
 }
 
+// OutputDirectoryTime is the interactive measurement clock. Execution always reads the real timestamps.
+var OutputDirectoryTime = directoryTime
+
 var allocatedBlocks func(string, os.FileInfo) (int64, error)
 var readFolder = os.ReadDir
 var cancellableRead func(context.Context, string) ([]os.DirEntry, error)
@@ -340,7 +343,7 @@ func (t *tally) weigh(pool *crew.Crew, parents []walk, nested map[string]int, st
 		part := tally{trackUsage: t.trackUsage, item: item, shared: links{}}
 		if part.entry(item.Path, fs.FileInfoToDirEntry(info), 0) {
 			t.merge(&part)
-			parents = append(parents, walk{t, 0, finish, info.ModTime()})
+			parents = append(parents, walk{t, 0, finish, part.child})
 			return
 		}
 		t.merge(&part)
@@ -387,7 +390,14 @@ func folder(pool *crew.Crew, dir string, walks []walk, nested map[string]int, st
 				parts[j].incomplete = true
 			}
 		}
+		checkedFinder := false
 		for n, d := range entries {
+			if runtime.GOOS == "darwin" && !checkedFinder && finderFile(d) {
+				checkedFinder = true
+				for j, w := range walks {
+					parts[j].directory, _ = folderActivity(entries, w.modified, time.Time{}, false)
+				}
+			}
 			if n%512 == 511 {
 				if walks[0].t.ctx.Err() != nil {
 					return
@@ -522,18 +532,10 @@ func (t *tally) entry(path string, d fs.DirEntry, depth int) bool {
 	}
 	if d.IsDir() {
 		// Defer the directory clock until its own entries have been seen.
-		t.child = info.ModTime()
+		t.child = OutputDirectoryTime(info)
 		return true
 	}
-	if runtime.GOOS == "darwin" && finderFile(d) {
-		if !t.directory.IsZero() {
-			at, _ := finderActivity(filepath.Dir(path), t.directory, time.Time{})
-			if at.After(t.work) {
-				t.work = at
-			}
-			t.directory = time.Time{}
-		}
-	} else if info.ModTime().After(t.work) {
+	if !(runtime.GOOS == "darwin" && finderFile(d)) && info.ModTime().After(t.work) {
 		t.work = info.ModTime()
 	}
 	if info.Mode().IsRegular() {
