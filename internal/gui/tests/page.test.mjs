@@ -48,7 +48,8 @@ test("pieces fly only for what was really cleaned, and the list shrinks with the
   const { page, done } = await visit({ stepMs: 400, fail: ["id-4"] });
   await page.evaluate(() => {
     window.pieces = 0;
-    new MutationObserver((all) => { for (const m of all) window.pieces += m.addedNodes.length; }).observe(document.querySelector(".pour"), { childList: true });
+    // Crumbs only say that it is still at it, see crumbs.test.mjs.
+    new MutationObserver((all) => { for (const m of all) window.pieces += [...m.addedNodes].filter((e) => !e.matches(".crumb")).length; }).observe(document.querySelector(".pour"), { childList: true });
   });
   await dock(page).getByRole("button", { name: "清理…" }).click();
   await sheet(page).locator(".danger").click();

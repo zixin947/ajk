@@ -5,8 +5,9 @@ import { setHome } from "./format.js";
 import { lapse } from "./model.js";
 
 // One state object. Views subscribe and redraw what they own.
-// checking: the clean-up sheet is open, so nothing else may start.
-export const store = { state: null, overrides: new Map(), scanId: "", offline: false, checking: false };
+// checking: the clean-up sheet is open, so nothing else may start. queue: what
+// was confirmed in it, in the order it goes, and the run that came of it.
+export const store = { state: null, overrides: new Map(), scanId: "", offline: false, checking: false, queue: null };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (change) => { for (const fn of [...listeners]) fn(change); };
@@ -61,10 +62,11 @@ function lost(error) {
 
 // While something runs, ask often and lightly. Otherwise only notice changes
 // made elsewhere: the tray, the terminal, a second window.
+export const OFTEN = 350;
 let timer = 0;
 function schedule(wait) {
   clearTimeout(timer);
-  timer = setTimeout(tick, wait ?? (busy() || updating() ? 350 : 4000));
+  timer = setTimeout(tick, wait ?? (busy() || updating() ? OFTEN : 4000));
 }
 async function tick() {
   if (document.hidden && !busy() && !updating()) return schedule();

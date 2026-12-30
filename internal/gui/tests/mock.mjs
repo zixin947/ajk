@@ -287,7 +287,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   const token = "test-token";
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
   const kept = usage && answers(usage, ask, refuse), asked = [];
-  let plan = null, check = null, halt = () => {}, finish = () => {};
+  let plan = null, check = null, halt = () => {}, finish = () => {}, step = () => {};
   const calls = [];
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
@@ -432,9 +432,12 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
         state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
-        setTimeout(next, stepMs).unref(); // a test may be over before the clean-up is
+        wait();
       };
-      setTimeout(next, stepMs).unref();
+      // With stepMs at Infinity each item is under way until the test calls step(), and so is the end.
+      const wait = () => { if (stepMs < Infinity) setTimeout(next, stepMs).unref(); }; // a test may be over before the clean-up is
+      step = next;
+      wait();
       return bump();
     },
     holders({ scanId, id }) {
@@ -609,7 +612,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), renew, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), step: () => step(), renew, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
