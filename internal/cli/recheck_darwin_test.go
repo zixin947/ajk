@@ -81,3 +81,13 @@ func TestCertificatePlans(t *testing.T) {
 		})
 	}
 }
+
+func TestConfirmRecordsReadOnly(t *testing.T) {
+	testenv.AgedDirectories(t, &scan.OutputDirectoryTime)
+	f := setupClean(t)
+	f.add("node_modules", ".package-lock.json", true)
+	out := f.clean(0, "\nyes\n")
+	if strings.Contains(out, "回收站") || !strings.Contains(out, "日志和会话不会清理") || !strings.Contains(out, "永久删除") {
+		t.Fatal(out)
+	}
+}
