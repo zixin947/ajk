@@ -155,6 +155,7 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 	item := Item{Path: outer}
 	name, _ := item.contentIdentity()
 	original := filepath.Join(filepath.Dir(outer), name) + strings.TrimPrefix(v.root, outer) + "/"
+	digests := make(map[string]string)
 	var claims []string
 	var self, browser bool
 	for range 200000 {
@@ -194,28 +195,42 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 		if file == filepath.Join(site, "playwright/driver/package/package.json") && strings.HasPrefix(filepath.Base(filepath.Dir(rel)), "playwright-") {
 			browser = true
 		}
-		if size, ok := v.candidates[file]; ok && (row[2] == "" || row[2] == strconv.FormatInt(size, 10)) &&
-			recordMatches(filepath.Join(v.root, file), size, row[1]) {
-			claims = append(claims, file)
+		if size, ok := v.candidates[file]; ok && (row[2] == "" || row[2] == strconv.FormatInt(size, 10)) && strings.HasPrefix(row[1], "sha256=") {
+			if _, cached := digests[file]; !cached {
+				digests[file] = recordDigestForFile(ctx, filepath.Join(v.root, file), size)
+			}
+			if digests[file] == row[1] {
+				claims = append(claims, file)
+				digests[file] = "" // Already claimed. Ignore duplicate rows.
+			}
 		}
 	}
 }
 
 // Hash only sensitive candidates named by the package, never the full environment.
-func recordMatches(path string, size int64, digest string) bool {
-	if !strings.HasPrefix(digest, "sha256=") {
-		return false
-	}
+func recordDigestForFile(ctx context.Context, path string, size int64) string {
 	st, err := os.Lstat(path)
 	if err != nil || !availableFile(st) || st.Size() != size {
-		return false
+		return ""
 	}
 	f := openRegular(path, st)
 	if f == nil {
-		return false
+		return ""
 	}
 	defer f.Close()
 	h := sha256.New()
-	n, err := io.Copy(h, io.LimitReader(f, size+1))
-	return err == nil && n == size && digest == "sha256="+base64.RawURLEncoding.EncodeToString(h.Sum(nil)) && (evidenceGroup{{path, st}}).unchanged()
+	for left := size; left > 0; {
+		if ctx.Err() != nil {
+			return ""
+		}
+		n, err := io.CopyN(h, f, min(left, 256<<10))
+		if err != nil {
+			return ""
+		}
+		left -= n
+	}
+	if ctx.Err() != nil || !(evidenceGroup{{path, st}}).unchanged() {
+		return ""
+	}
+	return "sha256=" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }

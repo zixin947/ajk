@@ -24,6 +24,13 @@ func BusyTool(i scan.Item, why string) bool {
 	return why == errToolBusy.Error() || strings.HasPrefix(i.Tool, "cargo-") && why == "Cargo 正在运行" || i.Tool == "xcode-derived" && why == "Xcode 正在运行"
 }
 
+// Global options with a separate argument in pip --help.
+var pipValueOptions = []string{
+	"--python", "--log", "--keyring-provider", "--proxy", "--retries", "--timeout",
+	"--exists-action", "--trusted-host", "--cert", "--client-cert", "--cache-dir",
+	"--use-feature", "--use-deprecated",
+}
+
 // Match the executable and subcommand, never arbitrary substrings in a
 // terminal, an editor or a script's arguments. Do not retain process lines.
 func building(tool, line string) bool {
@@ -120,7 +127,9 @@ func building(tool, line string) bool {
 	}
 	for len(a) > 0 && strings.HasPrefix(a[0], "-") {
 		hasValue := slices.Contains([]string{"-C", "--dir", "--cwd", "--prefix", "--cache", "--filter", "-F", "--filter-prod", "--registry", "--userconfig", "--store-dir", "--config-dir", "--location", "--loglevel"}, a[0])
-		if family == "pip" && a[0] == "--timeout" || family == "npm" && (a[0] == "-w" || a[0] == "--workspace") {
+		if family == "pip" {
+			hasValue = slices.Contains(pipValueOptions, a[0])
+		} else if family == "npm" && (a[0] == "-w" || a[0] == "--workspace") {
 			hasValue = true
 		}
 		if len(a) > 1 && hasValue {

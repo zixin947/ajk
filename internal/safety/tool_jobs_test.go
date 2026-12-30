@@ -9,6 +9,9 @@ func TestBuildProcesses(t *testing.T) {
 	}{
 		{"uv", "uv pip install --offline demo", true},
 		{"bun", "bunx --bun vite build", true},
+		{"pip", "pip --retries 3 install demo", true},
+		{"pip", "pip --proxy example.invalid install demo", true},
+		{"pip", "pip --log install list", false},
 		{"pip", "pip --timeout 60 install demo", true},
 		{"pip", "pip --timeout=60 install demo", true},
 		{"uv", "uv sync", true},

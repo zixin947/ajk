@@ -42,6 +42,7 @@ func claudeHistory(ctx context.Context, home string) (map[string]time.Time, erro
 	}
 	reader := bufio.NewReaderSize(io.LimitReader(f, info.Size()), maxLine)
 	seen := map[string]time.Time{}
+	var readErr error
 	for n := 0; ; n++ {
 		if ctx.Err() != nil || n >= 100000 {
 			return seen, incomplete
@@ -60,15 +61,16 @@ func claudeHistory(ctx context.Context, home string) (map[string]time.Time, erro
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if json.Unmarshal(line, &record) != nil {
-			return seen, incomplete
+		parseErr := json.Unmarshal(line, &record)
+		if parseErr != nil {
+			readErr = incomplete
 		}
 		if !filepath.IsAbs(record.Project) || len(record.Project) > 4096 || strings.ContainsAny(record.Project, "\x00\r\n") {
 			continue
 		}
 		root := filepath.Clean(record.Project)
 		var at time.Time
-		if record.Timestamp >= 946684800000 && record.Timestamp <= 9999999999999 {
+		if parseErr == nil && record.Timestamp >= 946684800000 && record.Timestamp <= 9999999999999 {
 			at = time.UnixMilli(record.Timestamp)
 		}
 		if prev, ok := seen[root]; !ok || at.IsZero() || !prev.IsZero() && at.After(prev) {
@@ -78,5 +80,5 @@ func claudeHistory(ctx context.Context, home string) (map[string]time.Time, erro
 	if end, err := f.Stat(); err != nil || end.Size() != st.Size() || !end.ModTime().Equal(st.ModTime()) {
 		return seen, incomplete
 	}
-	return seen, nil
+	return seen, readErr
 }
