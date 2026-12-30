@@ -441,6 +441,7 @@ const reasons = [
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
+  [/^证书需要手动确认$/, "证书需要手动确认", "This certificate needs manual confirmation"],
   [/^工具未能清理缓存，请检查版本或占用后重试$/, "工具未能清理缓存，请检查版本或占用后重试", "The tool could not clear its cache. Check the version and close any tasks using it, then retry."],
   [/^确认后项目有改动或无法复查$/, "确认后项目有改动或无法复查", "The project changed after review or could not be checked again"],
   [/^项目开始直接使用 Bun 缓存，需要重新确认$/, "有项目开始直接使用 Bun 缓存，请重新确认", "A project now links to the Bun cache. Check again before cleaning."],

@@ -2,7 +2,7 @@
 // for last is what is shown, however late the answers come.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, everywhere, press, still, unfold, visit } from "./browser.mjs";
+import { card, engine, everywhere, press, still, unfold, visit } from "./browser.mjs";
 import { sample } from "./usage.mjs";
 
 const box = (page) => card(page, "records"), head = (page) => box(page).locator(".group-head").first();
@@ -413,6 +413,7 @@ test("there and back again in a moment folds what was open, and nothing waits fo
 test("an answer nobody waits for any more is called off, in the browser too", async () => {
   const { page, server, done } = await projects({ usage: sample("normal"), ask: { lag: (name, { window }) => (window === "7d" || name === "files" ? 2500 : 0) } });
   try {
+    const cancelled = engine === "webkit" ? "Load request cancelled" : "net::ERR_ABORTED";
     const off = [];
     page.on("requestfailed", (r) => { if (r.url().includes("/api/usage/")) off.push([r.postDataJSON().window, r.url().match(/usage\/(\w+)/)[1], r.failure().errorText]); });
     const until = async (n) => { for (let i = 0; off.length < n && i < 40; i++) await page.waitForTimeout(50); };
@@ -420,18 +421,18 @@ test("an answer nobody waits for any more is called off, in the browser too", as
     await page.waitForTimeout(150);
     await choice(page, "30d").click();
     await until(1);
-    assert.deepEqual(off, [["7d", "projects", "net::ERR_ABORTED"]], "another choice");
+    assert.deepEqual(off, [["7d", "projects", cancelled]], "another choice");
     await read(page);
     await press(page, row(page, project("atlas")).locator(".group-head"));
     await page.waitForTimeout(150);
     await press(page, row(page, project("atlas")).locator(".group-head"));
     await until(2);
-    assert.deepEqual(off.slice(1), [["30d", "files", "net::ERR_ABORTED"]], "a line that was folded");
+    assert.deepEqual(off.slice(1), [["30d", "files", cancelled]], "a line that was folded");
     await press(page, row(page, project("atlas")).locator(".group-head"));
     await page.waitForTimeout(150);
     await page.locator('.nav [data-key="history"]').click();
     await until(3);
-    assert.deepEqual(off.slice(2), [["30d", "files", "net::ERR_ABORTED"]], "another page");
+    assert.deepEqual(off.slice(2), [["30d", "files", cancelled]], "another page");
     const was = asks(server, "files").length;
     await page.locator('.nav [data-key="clean"]').click();
     await files(row(page, project("atlas"))).first().waitFor();
