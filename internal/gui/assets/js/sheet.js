@@ -127,7 +127,11 @@ export function confirmClean(pick, from) {
     const go = button(open.length ? t("sheet.goLater", { n }) : items.length ? t("sheet.go", { size: size(plan.plannedBytes) }) : t("sheet.branchGo", { n: twigs.length }), async () => {
       go.disabled = true;
       foot.querySelector(".foot-error")?.remove();
-      try { await send("clean", { planId: plan.planId }, { quiet: true }); close(); }
+      try {
+        const { run } = await send("clean", { planId: plan.planId }, { quiet: true });
+        store.queue = run && { runId: run.runId, ids: [...items, ...twigs].map((i) => i.id) };
+        close();
+      }
       catch (error) { if (error.code === "plan_expired") check(t("sheet.expired")); else { go.disabled = false; foot.prepend(h("span", { class: "foot-error" }, explain(error))); } }
     }, { kind: "danger" });
     const cancel = button(t("act.cancel"), close);

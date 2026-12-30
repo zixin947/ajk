@@ -2,7 +2,7 @@ import { h, add, icon, mark, button, segmented, toast } from "../dom.js";
 import { t, agentName, appOf, blobWhy, cacheNote, fullName, itemName, listing, reason, sentences, storeNote, toolName, toolNote } from "../i18n.js";
 import { size, sizeParts, ago, clock, tilde } from "../format.js";
 import { inApp, shell } from "../api.js";
-import { store, rescan, send, busy, explain } from "../store.js";
+import { store, rescan, send, busy, explain, OFTEN } from "../store.js";
 import * as model from "../model.js";
 import { logo, common, outdated, team } from "../logos.js";
 import { confirmClean, showList } from "../sheet.js";
@@ -56,7 +56,7 @@ export function cleanView() {
   let board = null, handoff, whole = null, more = null;
   // While a run is on: what is already gone, and where each item is shown.
   const bin = pour(el);
-  let gone = new Set(), missed = new Set(), ran = "", played = 0, places = new Map(), face = null;
+  let gone = new Set(), missed = new Set(), over = new Set(), ran = "", played = 0, places = new Map(), face = null;
   const isGone = (item) => gone.has(item.id) || gone.has(idx.parent.get(item.id));
   const twigs = () => model.pickedBranches(branches, store.overrides);
 
@@ -233,6 +233,7 @@ export function cleanView() {
     const { scan: s, run, result } = store.state;
     live = null; bar = null; idle = null;
     top.className = "summary";
+    if (run?.status !== "running") bin.hush(); // however it ended
     if (run?.status === "running") {
       const number = h("strong"), unit = h("span"), count = h("span"), now = h("span", { class: "path" }), fill = h("i");
       top.classList.add("working");
@@ -777,20 +778,32 @@ export function cleanView() {
     reset.disabled = !extra && (!settled() || asUsual()) && items.every((i) => !model.selectable(i) || chosen.has(i.id) === Boolean(i.defaultSelected));
   }
 
-  // Plays what the last answer says was cleaned, once each.
+  // Where an item is shown: its row, or else the bar of the group it is in.
+  const spot = (id) => { const at = places.get(id); return [at?.row, at?.group].find((e) => e?.isConnected && e.offsetParent && !e.closest("[inert]"))?.getBoundingClientRect(); };
+  // Whose turn it is. The backend only names an item once it is over. They go in
+  // the order that was confirmed, save for two that it may swap. A run that was
+  // not confirmed on this page has no order to go by.
+  function turn(run) {
+    const ids = store.queue?.runId === run.runId ? store.queue.ids : [], id = [ids[run.done], ...ids].find((id) => id && !over.has(id));
+    const item = items.find((i) => i.id === id);
+    return { from: spot(id), face, kind: item && model.kindOf(item) };
+  }
+
+  // Plays what the last answer says was cleaned, once each, and says that it is
+  // still at the next one.
   function follow(run) {
     let n = 0;
     for (const done of run.recent || []) {
       if (done.seq <= played) continue;
       played = done.seq;
+      over.add(done.id);
       if (done.skipped) continue; // it stays, and nothing went wrong
       if (done.error) { missed.add(done.id); continue; }
-      const place = places.get(done.id);
-      const spot = [place?.row, place?.group].find((e) => e?.isConnected && e.offsetParent && !e.closest("[inert]"));
-      bin.drop({ from: spot?.getBoundingClientRect(), face, kind: model.kindOf(done), bytes: done.bytes }, n++ * 70);
+      bin.drop({ from: spot(done.id), face, kind: model.kindOf(done), bytes: done.bytes }, n++ * 70);
       gone.add(done.id);
     }
     if (n) for (const row of rows) row.update();
+    if (run.done < run.total && !store.offline) bin.crumble(turn(run), OFTEN);
   }
 
   const draw = () => glide(el, list, redraw);
@@ -799,7 +812,8 @@ export function cleanView() {
     const at = el.scrollTop, on = list.contains(document.activeElement) && document.activeElement.dataset.keep;
     const run = store.state.run, cleaning = run?.status === "running";
     if (cleaning && run.runId !== ran) {
-      ran = run.runId; played = 0; gone = new Set(); missed = new Set();
+      ran = run.runId; played = 0; gone = new Set(); missed = new Set(); over = new Set();
+      bin.hush();
       top.style.minHeight = top.offsetHeight + "px"; // the list below stays where it is
       el.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -828,7 +842,8 @@ export function cleanView() {
     el,
     update(change) { if (change.deep) whole?.draw(); else if (change.left) drawLeft(); else if (change.progress) live?.(); else if (store.state !== seen) draw(); seek(); },
     shown() { redraw(); el.scrollTop = ui.scroll; if (here()) look(); seek(); },
-    left() { ask.left(); pause(); },
+    left() { ask.left(); pause(); bin.hush(); },
+    hidden() { bin.hush(); },
     find() { search.focus(); search.select(); },
   };
 }

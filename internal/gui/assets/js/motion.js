@@ -231,38 +231,66 @@ export function grow(box, change, fresh) {
   box.animate([{ height: from + "px" }, { height: to + "px" }], { duration: 240, easing: "cubic-bezier(.2,.7,.2,1)" }).finished.then(done, done);
 }
 
-// Cleaning. A piece flies into the bin only once its item is really gone.
+// Cleaning. A piece flies into the bin only once its item is really gone. Until
+// then crumbs do: they say that it is still at it, and never how far it is.
 export function pour(view) {
-  const layer = h("div", { class: "pour", "aria-hidden": "true" });
+  const layer = h("div", { class: "pour", "aria-hidden": "true" }), crumbs = new Map();
   view.append(layer);
-  let gulped = 0;
-  const gulp = (face) => {
-    if (performance.now() - gulped < 110) return;
-    gulped = performance.now();
-    face.firstElementChild?.animate([{ transform: "none" }, { transform: "scale(1.07, .9) translateY(1.5px)", offset: 0.35 }, { transform: "scale(.98, 1.03)", offset: 0.7 }, { transform: "none" }], { duration: 230, easing: "ease-out" });
+  let gulped = 0, due = 0;
+  // A crumb goes down lightly, and never over the gulp a whole item gets.
+  const gulp = (face, much) => {
+    const now = performance.now();
+    if (now - gulped < (much < 1 ? 240 : 110)) return;
+    if (much === 1) gulped = now;
+    face.firstElementChild?.animate([{ transform: "none" }, { transform: `scale(${1 + 0.07 * much}, ${1 - 0.1 * much}) translateY(${1.5 * much}px)`, offset: 0.35 }, { transform: `scale(${1 - 0.02 * much}, ${1 + 0.03 * much})`, offset: 0.7 }, { transform: "none" }], { duration: 230, easing: "ease-out" });
   };
+  // from is where the item is on the page, or null when it is out of sight.
+  function toss({ from, face, kind }, { side, delay, ms = 640, aside = 0, rise = 30, shade = 1, crumb = false }) {
+    if (calm() || !face || document.hidden) return;
+    const bin = face.getBoundingClientRect();
+    if (bin.bottom < 0) return;
+    const x0 = (from ? from.left + from.width / 2 : bin.left - 260) + aside - side / 2;
+    const y0 = Math.max(60, Math.min(innerHeight - 20, from ? from.top + from.height / 2 : innerHeight - 20)) - side / 2;
+    const x1 = bin.left + bin.width / 2 - side / 2, y1 = bin.top + bin.height * 0.45, peak = bin.top - rise;
+    const piece = h("i", { vars: { "--k": colour(kind) } }), arm = h("span", { class: crumb && "crumb" }, piece);
+    piece.style.width = piece.style.height = side + "px";
+    layer.append(arm);
+    const timing = { duration: ms, delay, fill: "both" };
+    arm.animate([{ transform: `translateX(${x0}px)`, easing: "cubic-bezier(.4,0,.5,1)" }, { transform: `translateX(${x1}px)`, offset: 0.74 }, { transform: `translateX(${x1}px)` }], timing);
+    const fall = piece.animate([
+      { transform: `translateY(${y0}px) scale(.4)`, opacity: 0, easing: "cubic-bezier(.2,.75,.45,1)" },
+      { opacity: shade, offset: 0.12 },
+      { transform: `translateY(${peak}px) rotate(110deg)`, offset: 0.7, easing: "cubic-bezier(.55,0,.9,.6)" },
+      { transform: `translateY(${y1}px) rotate(170deg) scale(.8)`, opacity: shade },
+    ], timing);
+    const gone = () => { arm.remove(); crumbs.delete(arm); };
+    if (crumb) crumbs.set(arm, fall);
+    fall.finished.then(() => { gone(); if (face.isConnected) gulp(face, crumb ? 0.45 : 1); }, gone);
+  }
+  // Takes the crumbs back out of the air. The next ones wait a moment.
+  function hush() {
+    due = performance.now() + 600;
+    for (const [arm, fall] of crumbs) { arm.remove(); fall.cancel(); }
+    crumbs.clear();
+  }
   return {
-    // from is where the item was on the page, or null when it was out of sight.
-    drop({ from, face, kind, bytes }, delay = 0) {
-      if (calm() || !face || document.hidden) return;
-      const bin = face.getBoundingClientRect();
-      if (bin.bottom < 0) return;
-      const side = Math.max(7, Math.min(18, 7 + Math.log10(Math.max(1, bytes / 1e6)) * 3.2));
-      const x0 = (from ? from.left + from.width / 2 : bin.left - 260) - side / 2;
-      const y0 = Math.max(60, Math.min(innerHeight - 20, from ? from.top + from.height / 2 : innerHeight - 20)) - side / 2;
-      const x1 = bin.left + bin.width / 2 - side / 2, y1 = bin.top + bin.height * 0.45, peak = bin.top - 30;
-      const piece = h("i", { vars: { "--k": colour(kind) } }), arm = h("span", {}, piece);
-      piece.style.width = piece.style.height = side + "px";
-      layer.append(arm);
-      const timing = { duration: 640, delay, fill: "both" };
-      arm.animate([{ transform: `translateX(${x0}px)`, easing: "cubic-bezier(.4,0,.5,1)" }, { transform: `translateX(${x1}px)`, offset: 0.74 }, { transform: `translateX(${x1}px)` }], timing);
-      const fall = piece.animate([
-        { transform: `translateY(${y0}px) scale(.4)`, opacity: 0, easing: "cubic-bezier(.2,.75,.45,1)" },
-        { opacity: 1, offset: 0.12 },
-        { transform: `translateY(${peak}px) rotate(110deg)`, offset: 0.7, easing: "cubic-bezier(.55,0,.9,.6)" },
-        { transform: `translateY(${y1}px) rotate(170deg) scale(.8)`, opacity: 1 },
-      ], timing);
-      fall.finished.then(() => { arm.remove(); if (face.isConnected) gulp(face); }, () => arm.remove());
+    hush,
+    drop({ bytes, ...item }, delay = 0) {
+      toss(item, { side: Math.max(7, Math.min(18, 7 + Math.log10(Math.max(1, bytes / 1e6)) * 3.2)), delay });
+      due = performance.now() + delay + 900; // it has the air to itself
+    },
+    // One item can take half a minute, and nothing is heard of it before it is
+    // gone. Each answer that says the run is still on sends out the crumbs due
+    // before the next one, ms from now. So there is no timer to leave behind, and
+    // without an answer nothing pretends to go on. The largest crumb is smaller
+    // than the smallest piece: that of another item may be in the air with it.
+    crumble(item, ms) {
+      if (calm() || document.hidden) return hush();
+      const now = performance.now();
+      for (due = Math.max(due, now); due < now + ms; due += 380 + 820 * Math.random() ** 2) {
+        const any = (from, to) => from + (to - from) * Math.random();
+        toss(item, { side: any(5.5, 6.8), delay: due - now, ms: any(640, 800), aside: any(-0.4, 0.4) * Math.min(120, item.from?.width ?? 120), rise: any(12, 30), shade: 0.85, crumb: true });
+      }
     },
     // Closes the gap an item leaves behind.
     fold(el) {

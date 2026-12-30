@@ -13,11 +13,13 @@ before(async () => { browser = await playwright[engine].launch({ channel }); });
 // A failed test may never reach done(). A server left open would keep the whole run from ending.
 after(async () => { for (const server of servers) server.close(); await browser?.close(); });
 
-export async function visit(options = {}, { path = "", ...view } = {}) {
+// With clock the page's timers and its idea of the time are the test's, see page.clock.
+export async function visit(options = {}, { path = "", clock = false, ...view } = {}) {
   const server = await mock(options);
   servers.add(server);
   const page = await browser.newPage({ viewport: { width: 1080, height: 740 }, ...view });
   page.setDefaultTimeout(10000);
+  if (clock) await page.clock.install();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(server.url + path);

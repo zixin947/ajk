@@ -111,6 +111,9 @@ document.addEventListener("keydown", (e) => {
 });
 addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name === "update" && !panel && store.state) toUpdate(); else if (makers[name] && name !== current) open(name, name === "deep"); });
 
+// Out of sight, a page takes back at once what only moves to be seen.
+document.addEventListener("visibilitychange", () => { if (document.hidden) views[current]?.hidden?.(); });
+
 const wanted = location.hash.slice(1);
 if (makers[wanted]) current = wanted;
 load();
