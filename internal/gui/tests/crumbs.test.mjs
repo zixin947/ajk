@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dock, endpoint, sheet, visit } from "./browser.mjs";
+import { fixture } from "./mock.mjs";
 
 // Notes every piece as it sets off, and counts the answers the page has dealt with.
 const watch = (page) => page.evaluate(() => {
@@ -57,6 +58,10 @@ const told = (page) => page.evaluate(() => {
 });
 // What went has folded away, and nothing is in the air. That takes as long as it takes, whatever the page's clock says.
 const landed = (page) => page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity));
+// What goes on without end on the mark, and what it changes.
+const breath = (page) => page.evaluate(() => document.querySelector(".summary .face .mark").getAnimations().filter((a) => a.effect.getComputedTiming().iterations === Infinity).map((a) => [a.playState, [...new Set(a.effect.getKeyframes().flatMap(Object.keys))].filter((k) => !/offset|easing|composite/i.test(k)).join()]));
+const cut = async (page) => { await page.route(endpoint("progress"), (route) => route.abort()); await page.clock.runFor(350); await page.getByText("连不上 AJK").waitFor(); };
+const mend = async (page) => { await page.unroute(endpoint("progress")); await page.clock.runFor(3000); await page.getByText("连不上 AJK").waitFor({ state: "hidden" }); };
 const middle = (page, of) => page.locator(of).evaluate((e) => { const at = e.getBoundingClientRect(); return { x: at.left + at.width / 2, y: at.top + at.height / 2, wide: at.width }; });
 
 test("while one item takes 26 seconds crumbs of it keep coming, and nothing says it got any further", async () => {
@@ -81,11 +86,27 @@ test("while one item takes 26 seconds crumbs of it keep coming, and nothing says
     server.step();
     await ask(page);
     const piece = (await flown(page)).find((p) => !p.crumb);
-    assert.ok(piece.side > 1.8 * Math.max(...all.map((p) => p.side)), `${piece.side} px`);
+    assert.ok(piece.side > 2 * Math.max(...all.map((p) => p.side)), `${piece.side} px`);
     assert.notEqual(await told(page), before);
     await ask(page, 6);
     const next = (await flown(page)).filter((p) => p.at > piece.at);
     assert.ok(next.length && next.every((p) => p.crumb && p.at >= piece.at + 850), "crumbs of the next one come after it");
+  } finally { await done(); }
+});
+
+test("even the largest crumb is smaller than the piece of the smallest item", async () => {
+  const items = fixture();
+  items[0].size.bytes = 1e6;
+  const { page, server, done } = await cleaning({ items });
+  try {
+    await page.evaluate(() => { Math.random = () => 0.999; window.flown = []; });
+    await ask(page, 8);
+    server.step();
+    await ask(page, 8); // the piece of the first item, then crumbs of the second
+    const all = await flown(page), pieces = all.filter((p) => !p.crumb), at = all.indexOf(pieces[0]);
+    assert.equal(pieces.length, 1);
+    assert.ok(at > 0 && at < all.length - 1, "crumbs before it and after it");
+    assert.ok(Math.max(...all.filter((p) => p.crumb).map((p) => p.side)) < pieces[0].side, JSON.stringify(all.map((p) => [p.crumb, p.side])));
   } finally { await done(); }
 });
 
@@ -170,12 +191,22 @@ test("nothing flies while the window is hidden, on another page, or without an a
     await pass();
     assert.equal((await flown(page)).length, length, why);
   };
-  const hide = (away) => page.evaluate((away) => { Object.defineProperty(document, "hidden", { configurable: true, value: away }); document.dispatchEvent(new Event("visibilitychange")); }, away);
+  // How many were in the air right before, and right after, with no time in between.
+  const hide = (away) => page.evaluate((away) => {
+    const count = () => document.querySelectorAll(".crumb").length, before = count();
+    Object.defineProperty(document, "hidden", { configurable: true, value: away });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return [before, count()];
+  }, away);
   try {
     server.step();
-    await some(page);
-    await hide(true);
-    await ask(page);
+    let before = 0, after;
+    while (!before) { // on a slow machine it may have landed by then
+      await hide(false);
+      await some(page);
+      [before, after] = await hide(true);
+    }
+    assert.equal(after, 0, "they are gone at once, and not with the next answer");
     await quiet("hidden", () => ask(page, 10));
     await hide(false);
     await some(page);
@@ -186,20 +217,15 @@ test("nothing flies while the window is hidden, on another page, or without an a
     await page.evaluate(() => { location.hash = "clean"; });
     await some(page);
     // Whoever cannot ask does not know whether it is still at it.
-    await page.route(endpoint("progress"), (route) => route.abort());
-    await page.clock.runFor(350);
-    await page.getByText("连不上 AJK").waitFor();
+    await cut(page);
     await page.waitForFunction(() => !document.querySelector(".crumb"));
     await quiet("no answer", () => page.clock.runFor(9000));
-    await page.unroute(endpoint("progress"));
-    await page.clock.runFor(3000);
-    await page.getByText("连不上 AJK").waitFor({ state: "hidden" });
+    await mend(page);
     await some(page);
   } finally { await done(); }
 });
 
 test("with reduced motion nothing flies, and the mark fades in and out for as long as it takes", async () => {
-  const breath = (page) => page.evaluate(() => document.querySelector(".summary .face .mark").getAnimations().filter((a) => a.effect.getComputedTiming().iterations === Infinity).map((a) => [a.playState, [...new Set(a.effect.getKeyframes().flatMap(Object.keys))].filter((k) => !/offset|easing|composite/i.test(k)).join()]));
   const { page, server, done } = await cleaning({}, { reducedMotion: "reduce" });
   try {
     server.step();
@@ -217,4 +243,26 @@ test("with reduced motion nothing flies, and the mark fades in and out for as lo
   } finally { await done(); }
   const usual = await cleaning();
   try { assert.deepEqual(await breath(usual.page), [], "only then"); } finally { await usual.done(); }
+});
+
+test("with reduced motion the mark stops fading without an answer, and goes on only if the run does", async () => {
+  const { page, server, done } = await cleaning({}, { reducedMotion: "reduce" });
+  const on = [["running", "opacity"]], shade = () => page.evaluate(() => getComputedStyle(document.querySelector(".summary .face .mark")).opacity);
+  try {
+    server.step();
+    await ask(page, 2);
+    assert.deepEqual(await breath(page), on);
+    await cut(page);
+    assert.deepEqual(await breath(page), [], "nobody knows whether it is still at it");
+    await page.clock.runFor(9000);
+    assert.deepEqual(await breath(page), []);
+    assert.equal(await shade(), "1", "it is not left half faded");
+    await mend(page);
+    assert.deepEqual(await breath(page), on, "it is still at it");
+    await cut(page);
+    while (server.state.run.status === "running") server.step();
+    await mend(page);
+    await page.getByText("清理了 8 项").waitFor();
+    assert.deepEqual(await breath(page), []);
+  } finally { await done(); }
 });

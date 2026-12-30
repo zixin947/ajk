@@ -42,9 +42,10 @@
 .group .num, .item .num { transition: color .3s; }
 .locked .meter i, .locked .meter::after { transition: flex-grow .4s var(--ease), width .4s var(--ease); }
 .summary.working { align-content: center; padding-block: 8px 2px; }
-/* Nothing flies with "reduce motion" on. The mark breathes instead: it only fades, and stays where it is. */
+/* Nothing flies with "reduce motion" on. The mark breathes instead: it only fades, and stays where it is.
+   Without an answer from the backend nobody knows whether it is still at it. */
 @media (prefers-reduced-motion: reduce) {
-  .summary.working .face .mark { animation: breathe 2.6s ease-in-out infinite !important; }
+  :root:not([data-offline]) .summary.working .face .mark { animation: breathe 2.6s ease-in-out infinite !important; }
 }
 .item.missed .name { color: var(--warn); }
 .summary.finished { align-items: center; padding: 26px 2px 14px; }

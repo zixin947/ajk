@@ -35,7 +35,7 @@ function home({ platform, settings, result }) {
 export function accept(state) {
   const before = store.state;
   store.state = state;
-  store.offline = false;
+  offline(false);
   lapse(store.overrides, before?.result?.items || [], state.result?.items || []); // whichever page is open
   const settings = state.settings || {}, own = home(state);
   if (own) setHome(own);
@@ -48,13 +48,16 @@ export function accept(state) {
   schedule();
 }
 
+// Said on the page too: what only shows that something goes on stops by it.
+function offline(on) { store.offline = on; document.documentElement.toggleAttribute("data-offline", on); }
+
 export async function load() {
   try { accept(await api("state")); } catch (error) { lost(error); }
 }
 
 function lost(error) {
   if (!store.offline) {
-    store.offline = true;
+    offline(true);
     emit({ offline: explain(error) });
   }
   schedule(3000);

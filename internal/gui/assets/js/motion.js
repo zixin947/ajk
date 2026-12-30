@@ -282,13 +282,14 @@ export function pour(view) {
     // One item can take half a minute, and nothing is heard of it before it is
     // gone. Each answer that says the run is still on sends out the crumbs due
     // before the next one, ms from now. So there is no timer to leave behind, and
-    // without an answer nothing pretends to go on.
+    // without an answer nothing pretends to go on. The largest crumb is smaller
+    // than the smallest piece: that of another item may be in the air with it.
     crumble(item, ms) {
       if (calm() || document.hidden) return hush();
       const now = performance.now();
       for (due = Math.max(due, now); due < now + ms; due += 380 + 820 * Math.random() ** 2) {
         const any = (from, to) => from + (to - from) * Math.random();
-        toss(item, { side: any(6, 9), delay: due - now, ms: any(640, 800), aside: any(-0.4, 0.4) * Math.min(120, item.from?.width ?? 120), rise: any(12, 30), shade: 0.85, crumb: true });
+        toss(item, { side: any(5.5, 6.8), delay: due - now, ms: any(640, 800), aside: any(-0.4, 0.4) * Math.min(120, item.from?.width ?? 120), rise: any(12, 30), shade: 0.85, crumb: true });
       }
     },
     // Closes the gap an item leaves behind.

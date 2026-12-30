@@ -843,6 +843,7 @@ export function cleanView() {
     update(change) { if (change.deep) whole?.draw(); else if (change.left) drawLeft(); else if (change.progress) live?.(); else if (store.state !== seen) draw(); seek(); },
     shown() { redraw(); el.scrollTop = ui.scroll; if (here()) look(); seek(); },
     left() { ask.left(); pause(); bin.hush(); },
+    hidden() { bin.hush(); },
     find() { search.focus(); search.select(); },
   };
 }
