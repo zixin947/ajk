@@ -113,15 +113,27 @@ func (a *api) usagePage(w http.ResponseWriter, r *http.Request) {
 // meter backing a published result (queries can still be encoding pages).
 func (a *api) replaceCursorBlob(r scan.Result) {
 	next := *a.result
-	next.Items = slices.DeleteFunc(slices.Clone(next.Items), func(i scan.Item) bool { return i.Agent == "cursor" && i.StorageKind == "blob" })
-	next.Items = append(next.Items, r.Items...)
-	next.Meter.Gaps = slices.DeleteFunc(slices.Clone(next.Meter.Gaps), func(g scan.Gap) bool { return g.Agent == "cursor" && g.Kind == "blob" })
-	next.Meter.Gaps = append(next.Meter.Gaps, r.Meter.Gaps...)
+	isBlob := func(i scan.Item) bool { return i.Agent == "cursor" && i.StorageKind == "blob" }
+	isGap := func(g scan.Gap) bool { return g.Agent == "cursor" && g.Kind == "blob" }
+	next.Items = slices.DeleteFunc(slices.Clone(next.Items), isBlob)
+	next.Meter.Gaps = slices.DeleteFunc(slices.Clone(next.Meter.Gaps), isGap)
 	next.Meter.Sources = maps.Clone(next.Meter.Sources)
 	if next.Meter.Sources == nil {
 		next.Meter.Sources = map[string]scan.Source{}
 	}
-	maps.Copy(next.Meter.Sources, r.Meter.Sources)
+	for _, i := range r.Items {
+		if isBlob(i) {
+			next.Items = append(next.Items, i)
+			if src, ok := r.Meter.Sources[i.ID]; ok {
+				next.Meter.Sources[i.ID] = src
+			}
+		}
+	}
+	for _, g := range r.Meter.Gaps {
+		if isGap(g) {
+			next.Meter.Gaps = append(next.Meter.Gaps, g)
+		}
+	}
 	next.Recount()
 	a.result = &next
 }

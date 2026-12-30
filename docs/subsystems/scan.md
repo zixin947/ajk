@@ -2,7 +2,7 @@
 
 `ajk scan` 通过 appdir 读取配置，调用 scan.Run 发现候选目录、识别项目和 [Agent](agents.md)，再统计文件大小和最近修改时间。文本与 JSON 共用同一结果。
 
-默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径、配置中的绝对路径和本机 Agent 记录中的工作目录。重复的 `--root` 共同替换这些根。使用 `--no-agent-roots` 跳过会话发现。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
+默认在主目录下查找 code、Code、Projects、projects、dev、src、GitHub、github、workspace、Developer，并加入插件路径、配置中的绝对路径和本机 Agent 记录中的工作目录。重复的 `--root` 共同替换这些根。使用 `--no-agent-roots` 时不从会话扩展根目录。macOS 还会跳过补充活动查询和 Agent 占用汇总，仍会读取部分会话记录。配置缺失时使用默认值，读取失败时退出。配置保存接口使用同目录临时文件和重命名，扫描不调用保存接口。
 
 ## 识别依据
 
@@ -103,7 +103,7 @@ macOS 在 .venv*、venv*、env、virtualenv 中同时检查 pyvenv.cfg、bin/act
 
 默认完整扫描把会话和编辑器发现的路径、来源和时间原子写入状态目录 projects.json，最多 4096 条。恢复时重新验证路径，忽略已关闭的 Agent。显式指定根、禁用发现和清理预演不写入。
 
-macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时只可手选，若包含 .ts、.tsx、.mts、.cts、.vue、.svelte 或 .jsx 源码（.d.ts 除外）则整项保留。其他夹带文件保护仍然生效。build 旁有 CMakeLists.txt 且目录里有 CMakeCache.txt 时，整项保留。
+macOS 仅凭 package.json 认出的 build、dist 未被 Git 忽略时只可手选，若包含 .ts、.tsx、.mts、.cts、.vue、.svelte 或 .jsx 源码（.d.ts 除外）则整项保留。其他夹带文件保护仍然生效。build 旁有 CMakeLists.txt 且目录里有 CMakeCache.txt 时，整项保留。同级还有 build.gradle.kts 时优先按 Gradle 项目判断，不走这项 CMake 检查。
 
 ## macOS 的占用计量
 

@@ -2,6 +2,8 @@ package scan
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/csv"
 	"io"
 	"os"
@@ -17,18 +19,19 @@ var secretExport = regexp.MustCompile(`(?i)(^|[;&|]|\s)export[ \t]+([^;#\r\n]*[ 
 // Activation scripts normally export PATH and VIRTUAL_ENV. Look only for
 // additional secret assignments. Never return the line or the variable.
 func activationReason(path string) string {
+	const unreadable = "无法核对恢复依据：无法读取 bin/activate"
 	const limit = 512 << 10
 	if !realDir(filepath.Dir(path)) {
-		return ""
+		return unreadable
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return unreadable
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil || len(data) > limit {
-		return ""
+		return unreadable
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(line), "#") && secretExport.MatchString(line) {
@@ -191,8 +194,28 @@ func (v *environmentFiles) record(ctx context.Context, rel string, budget *int64
 		if file == filepath.Join(site, "playwright/driver/package/package.json") && strings.HasPrefix(filepath.Base(filepath.Dir(rel)), "playwright-") {
 			browser = true
 		}
-		if size, ok := v.candidates[file]; ok && (row[2] == "" || row[2] == strconv.FormatInt(size, 10)) {
+		if size, ok := v.candidates[file]; ok && (row[2] == "" || row[2] == strconv.FormatInt(size, 10)) &&
+			recordMatches(filepath.Join(v.root, file), size, row[1]) {
 			claims = append(claims, file)
 		}
 	}
+}
+
+// Hash only sensitive candidates named by the package, never the full environment.
+func recordMatches(path string, size int64, digest string) bool {
+	if !strings.HasPrefix(digest, "sha256=") {
+		return false
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !availableFile(st) || st.Size() != size {
+		return false
+	}
+	f := openRegular(path, st)
+	if f == nil {
+		return false
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(f, size+1))
+	return err == nil && n == size && digest == "sha256="+base64.RawURLEncoding.EncodeToString(h.Sum(nil)) && (evidenceGroup{{path, st}}).unchanged()
 }

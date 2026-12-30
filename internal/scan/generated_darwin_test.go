@@ -73,7 +73,7 @@ func TestRecordedPackageData(t *testing.T) {
 			record := "demo-1.dist-info/RECORD,,\n"
 			for _, name := range []string{"settings.json", "config.toml", "foo.log", "cert.pem", "test.db"} {
 				write(t, filepath.Join(site, "demo", name), "x")
-				record += "demo/" + name + ",,1\n"
+				record += "demo/" + name + "," + recordDigest("x") + ",1\n"
 			}
 			write(t, filepath.Join(site, "demo-1.dist-info/RECORD"), record)
 			kind := Dependency

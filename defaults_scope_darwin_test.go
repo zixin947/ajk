@@ -54,8 +54,11 @@ func TestActivityScope(t *testing.T) {
 			}
 			for _, roots := range [][]string{nil, {filepath.Join(h, "code")}} {
 				r := scan.Run(h, appdir.Config{}, roots)
-				if selectedProject(t, r, p).DefaultSelected == (mode == "wal") {
-					t.Error("incorrect default for unrelated project", roots)
+				// The second Copilot header links p to this source. An oversized
+				// first header makes its activity incomplete, even if p looks old.
+				wantIdle := mode != "wal" && mode != "huge-header"
+				if selectedProject(t, r, p).DefaultSelected != wantIdle {
+					t.Error("incorrect default for idle project", roots)
 				}
 				if mode != "no-table" && mode != "symlink" && selectedProject(t, r, q).DefaultSelected {
 					t.Error("activity or uncertainty ignored", roots)

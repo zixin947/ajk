@@ -94,7 +94,7 @@ settings.personalFolders 含 enabled、skipped（因关闭跳过的已知项目�
 
 macOS 的 tool 新增 npx、npx-t3、npx-t3-codex、uv、brew。npm 系列改按 _cacache 计量，恢复快照时丢弃旧父目录行。uv 的 size.bytes 是总占用，size.freeable 为 0 表示无法预估。通过核对的 brew 行只表示 downloads 目录，模式为 permanent，brewLinks 为同时移除的直接链接数。别的 Homebrew 位置和不支持清理的 npx 使用 report-only。确认与执行都不能从持久化快照恢复下载清单。
 
-macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database、blob 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
+macOS 完整扫描增加只读的 kind=agent-storage，storageKind 为 session、log、snapshot、vm、database、blob、downloads、model 或 other。合计不重复计算被覆盖的会话和日志。worktree 的可选 workspaceState、lockReason 和 programState 见[工作树说明](worktrees.md)。旧结果没有这些字段，原显示方式不变。
 
 macOS 上工作树可选 unlockable 布尔值。仅明确为 true、无保护且 deleteMode=git-worktree-remove 时可手选解除遗留锁并移除，确认前必须展示 notice。新 kind 为 agent-version、agent-cache，前者另带 version 字符串，均按 agent 分组，可重建且通过检查的项可预选，使用 permanent，不能撤销。blob 例外，须手选，blobBatch 变化时撤销手选。旧快照没有这些字段时不得据缺省值推断授权。
 
@@ -116,7 +116,7 @@ POST /api/star 沿用同源、令牌和 JSON 校验，只读取 action。返回�
 
 ## macOS 占用和会话分页
 
-`GET /api/state?usage=compact` 及回送 state 的 POST 可选用精简格式。仅传输时隐藏 agent-storage、agent-session、agent-log，在 result.usage 内返回 version=1、usageId、bytes、sessionFiles、status、agents、issues。未带参数时保持原格式。非 macOS 或无 usage 的客户端沿用原列表。快照格式 3 含独占计量依据，恢复时重新生成 usageId。
+`GET /api/state?usage=compact` 及回送 state 的 POST 可选用精简格式。仅传输时隐藏 agent-storage、agent-session、agent-log，在 result.usage 内返回 version=1、usageId、bytes、sessionFiles、status、agents、issues。未带参数时保持原格式。非 macOS 或无 usage 的客户端沿用原列表。macOS 快照格式 4 含独占计量依据，格式 3 不再恢复，恢复时重新生成 usageId。
 
 三个 POST 沿用同源、令牌、JSON 和 1 MiB 限制。必传 scanId、usageId，可传 offset（默认 0）和 limit（默认 25，最大 50）。每页返回 asOf、两个 ID、offset、limit、total、nextOffset 与 rows。按 nextOffset 续取，为 null 时结束。大小为字节，完整性为 complete、partial、unknown。
 

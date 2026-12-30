@@ -112,7 +112,7 @@ func building(tool, line string) bool {
 	if family == "pip" && strings.HasPrefix(exe, "pip3") {
 		exe = "pip"
 	}
-	if family == "uv" && exe == "uvx" {
+	if family == "uv" && exe == "uvx" || family == "bun" && exe == "bunx" {
 		return true
 	}
 	if family != exe {
@@ -120,7 +120,7 @@ func building(tool, line string) bool {
 	}
 	for len(a) > 0 && strings.HasPrefix(a[0], "-") {
 		hasValue := slices.Contains([]string{"-C", "--dir", "--cwd", "--prefix", "--cache", "--filter", "-F", "--filter-prod", "--registry", "--userconfig", "--store-dir", "--config-dir", "--location", "--loglevel"}, a[0])
-		if family == "npm" && (a[0] == "-w" || a[0] == "--workspace") {
+		if family == "pip" && a[0] == "--timeout" || family == "npm" && (a[0] == "-w" || a[0] == "--workspace") {
 			hasValue = true
 		}
 		if len(a) > 1 && hasValue {

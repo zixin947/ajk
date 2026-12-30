@@ -8,6 +8,9 @@ func TestBuildProcesses(t *testing.T) {
 		busy       bool
 	}{
 		{"uv", "uv pip install --offline demo", true},
+		{"bun", "bunx --bun vite build", true},
+		{"pip", "pip --timeout 60 install demo", true},
+		{"pip", "pip --timeout=60 install demo", true},
 		{"uv", "uv sync", true},
 		{"uv", "uv pip list", false},
 		{"go", "go list ./...", true},

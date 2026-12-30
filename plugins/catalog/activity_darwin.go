@@ -105,12 +105,13 @@ func sessionActivity(ctx context.Context, home, id string, dirs ...string) (map[
 					at = st.ModTime()
 				}
 			}
-			// A broken file is not an outage for the entire agent. Keep scanning
-			// siblings and veto only directories that can be linked to that file.
+			// Keep scanning siblings even when one header is unreadable.
 			if id == "gemini" {
 				_ = note(seen, geminiRoot(path), at)
 			} else if d.Type().IsRegular() {
-				sessionHeader(path, id, at, seen)
+				if sessionHeader(path, id, at, seen) != nil {
+					incomplete = unknownActivity
+				}
 			}
 			return nil
 		})
@@ -139,10 +140,10 @@ func geminiRoot(path string) string {
 	return strings.TrimSpace(string(b))
 }
 
-func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) {
+func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) error {
 	f, e := os.Open(path)
 	if e != nil {
-		return
+		return e
 	}
 	defer f.Close()
 	limit := &io.LimitedReader{R: f, N: (1 << 20) + 1}
@@ -152,7 +153,7 @@ func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) {
 		// One lookahead row may identify the project at the limit, but
 		// may never establish a usable time.
 		if n > 64 {
-			return
+			return nil
 		}
 		if n == 64 || limit.N == 0 {
 			at = time.Time{}
@@ -176,6 +177,7 @@ func sessionHeader(path, id string, at time.Time, seen map[string]time.Time) {
 			at = time.Time{}
 		}
 		_ = note(seen, dir, at)
-		return
+		return nil
 	}
+	return s.Err()
 }

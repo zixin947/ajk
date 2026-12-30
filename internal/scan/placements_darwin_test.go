@@ -229,7 +229,7 @@ func TestEnvironmentInventory(t *testing.T) {
 	write(t, filepath.Join(node, "examples/basic.png"), "asset")
 	write(t, filepath.Join(node, "certs/root.crt"), "certificate")
 	write(t, filepath.Join(site, "demo/seed.csv"), "abc")
-	write(t, filepath.Join(site, "demo-1.dist-info/RECORD"), "demo/seed.csv,,3\ndemo-1.dist-info/RECORD,,\n")
+	write(t, filepath.Join(site, "demo-1.dist-info/RECORD"), "demo/seed.csv,"+recordDigest("abc")+",3\ndemo-1.dist-info/RECORD,,\n")
 	write(t, filepath.Join(site, "demo/__pycache__/credentials.cpython-314.pyc"), "compiled")
 	kernel := filepath.Join(root, "share/jupyter/kernels/mykernel")
 	write(t, filepath.Join(kernel, "kernel.json"), `{"argv":["python","-m","ipykernel_launcher"]}`)
@@ -314,9 +314,9 @@ func TestPythonConflictingRecords(t *testing.T) {
 		record string
 		block  bool
 	}{
-		{"shared/table.csv,,3\n", true},
-		{"shared/table.csv,,3\nb.dist-info/RECORD,,\n../../../../outside,,\n", true},
-		{"shared/table.csv,,3\nb.dist-info/RECORD,,\n", false},
+		{"shared/table.csv," + recordDigest("abc") + ",3\n", true},
+		{"shared/table.csv," + recordDigest("abc") + ",3\nb.dist-info/RECORD,,\n../../../../outside,,\n", true},
+		{"shared/table.csv," + recordDigest("abc") + ",3\nb.dist-info/RECORD,,\n", false},
 	} {
 		write(t, record, tc.record)
 		if got := protectionFor(t, root, Dependency); (got != "") != tc.block {

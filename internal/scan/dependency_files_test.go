@@ -1,6 +1,8 @@
 package scan
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,7 +27,7 @@ func TestDependencyRoot(t *testing.T) {
 			for _, file := range []string{"pkg/test.pem", "pkg/fixture/test.db"} {
 				write(t, filepath.Join(root, "lib/site-packages", file), "{}")
 			}
-			write(t, filepath.Join(root, "lib/site-packages/pkg-1.dist-info/RECORD"), "pkg/test.pem,,2\npkg/fixture/test.db,,2\npkg-1.dist-info/RECORD,,\n")
+			write(t, filepath.Join(root, "lib/site-packages/pkg-1.dist-info/RECORD"), "pkg/test.pem,"+recordDigest("{}")+",2\npkg/fixture/test.db,"+recordDigest("{}")+",2\npkg-1.dist-info/RECORD,,\n")
 		}
 		link := "pkg/tests/private.key"
 		if dir != "node_modules" {
@@ -67,4 +69,9 @@ func TestLeftoverDependencyStage(t *testing.T) {
 			t.Errorf("%s: %q", name, r.Items[0].Protected)
 		}
 	}
+}
+
+func recordDigest(data string) string {
+	h := sha256.Sum256([]byte(data))
+	return "sha256=" + base64.RawURLEncoding.EncodeToString(h[:])
 }

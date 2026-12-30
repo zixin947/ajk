@@ -2,6 +2,7 @@ package scan
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -56,13 +57,18 @@ func claudeHistory(ctx context.Context, home string) (map[string]time.Time, erro
 			Project   string `json:"project"`
 			Timestamp int64  `json:"timestamp"`
 		}
-		parse := json.Unmarshal(line, &record)
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		if json.Unmarshal(line, &record) != nil {
+			return seen, incomplete
+		}
 		if !filepath.IsAbs(record.Project) || len(record.Project) > 4096 || strings.ContainsAny(record.Project, "\x00\r\n") {
 			continue
 		}
 		root := filepath.Clean(record.Project)
 		var at time.Time
-		if parse == nil && record.Timestamp >= 946684800000 && record.Timestamp <= 9999999999999 {
+		if record.Timestamp >= 946684800000 && record.Timestamp <= 9999999999999 {
 			at = time.UnixMilli(record.Timestamp)
 		}
 		if prev, ok := seen[root]; !ok || at.IsZero() || !prev.IsZero() && at.After(prev) {

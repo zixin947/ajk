@@ -22,9 +22,10 @@ func TestGoModuleFileReason(t *testing.T) {
 		{"example.test/one@v1.0.0/.DS_Store", 0600, false},
 		{"example.test/one@v1.0.0/generated", os.ModeDir | 0755, false},
 		{"example.test/one@v1.0.0/cache/new.txt", 0600, true},
-		{"example.test/pkg/main.go", 0644, false},
-		{"example.test/one@vendor/data.json", 0644, false},
-		{"example.test/tag@v1.0.0", 0644, false},
+		{"notes.go", 0444, true}, {".DS_Store", 0600, false}, {"example.test/.localized", 0600, false},
+		{"example.test/pkg/main.go", 0644, true},
+		{"example.test/one@vendor/data.json", 0644, true},
+		{"example.test/tag@v1.0.0", 0644, true},
 		{"cache/download/example.test/one/@v/v1.0.0.zip", 0644, false},
 		{"cache/vcs/example@v1.0.0/file", 0600, false},
 	} {

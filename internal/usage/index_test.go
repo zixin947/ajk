@@ -142,3 +142,26 @@ func TestOmitEmptyModelsOnly(t *testing.T) {
 		t.Fatal(x.Summary)
 	}
 }
+
+func TestFilteredSessionTimes(t *testing.T) {
+	at := time.Now()
+	root := filepath.Join(t.TempDir(), "demo")
+	r := scan.Result{}
+	for i, stamp := range []time.Time{at.Add(-40 * 24 * time.Hour), {}, at.Add(time.Hour)} {
+		r.Items = append(r.Items, scan.Item{ID: fmt.Sprint(i), Kind: scan.AgentSession, Agent: "demo", Path: filepath.Join(root, fmt.Sprint(i)), Project: scan.Project{Root: root}, LastActivity: stamp, Size: scan.Size{Bytes: 1, Status: "complete"}})
+	}
+	x := New(&r, "s", at, true)
+	q := Query{Window: "7d", Limit: 5, Group: "project"}
+	if v, code := x.Local(q, root); code != "" || v.(Files).Total != 0 {
+		t.Error(v, code)
+	}
+	if _, code := x.Local(q, root+"-missing"); code != Missing {
+		t.Error(code)
+	}
+	for _, window := range []string{"7d", "all"} {
+		v, code := x.Local(Query{Window: window, Search: "demo", Limit: 5}, "")
+		if code != "" || v.(Projects).Summary.UndatedFiles != 2 {
+			t.Error(window, code, v)
+		}
+	}
+}

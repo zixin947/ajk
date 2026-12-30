@@ -103,7 +103,7 @@ func TestRecoveredProtection(t *testing.T) {
 			case "node_modules":
 				write(t, filepath.Join(dir, "pkg/package.json"), `{"name":"pkg","version":"1"}`)
 			case ".venv":
-				write(t, filepath.Join(dir, "lib/python3.12/site-packages/demo.dist-info/RECORD"), "demo/cert.pem,,1\ndemo.dist-info/RECORD,,\n")
+				write(t, filepath.Join(dir, "lib/python3.12/site-packages/demo.dist-info/RECORD"), "demo/cert.pem,"+recordDigest("x")+",1\ndemo.dist-info/RECORD,,\n")
 			}
 			write(t, filepath.Join(dir, tc.child), "x")
 			if r := protectionFor(t, dir, Build); (r != "") != tc.want {

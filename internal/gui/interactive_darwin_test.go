@@ -79,3 +79,13 @@ func TestPreferencesChangedDuringScan(t *testing.T) {
 		t.Fatal(a.result.Items)
 	}
 }
+
+func TestBlobRefreshModels(t *testing.T) {
+	model := scan.Item{ID: "m", Agent: "ollama", StorageKind: "model", Kind: scan.AgentStorage, Size: scan.Size{Bytes: 12, Status: "complete"}}
+	blob := scan.Item{ID: "b", Agent: "cursor", StorageKind: "blob", Kind: scan.AgentStorage}
+	a := api{result: &scan.Result{Items: []scan.Item{model, blob}}}
+	a.replaceCursorBlob(scan.Result{Items: []scan.Item{model}})
+	if len(a.result.Items) != 1 || a.result.Items[0].ID != "m" {
+		t.Fatal("model counted twice")
+	}
+}

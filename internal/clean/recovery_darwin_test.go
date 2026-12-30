@@ -200,7 +200,7 @@ func TestAutoBuildDatabase(t *testing.T) {
 }
 
 func TestLatePublicCertificate(t *testing.T) {
-	for _, when := range []string{"before", "staged"} {
+	for _, when := range []string{"before", "intent"} {
 		t.Run(when, func(t *testing.T) {
 			plan, paths, policy := fixture(t)
 			item := plan.Items[0].Item
@@ -228,7 +228,7 @@ func TestLatePublicCertificate(t *testing.T) {
 				checked(t, replace())
 			}
 			got := policy.NewBatch().DeleteRecorded(t.Context(), safe.Items[0].Item, func(safety.Result) error {
-				if when == "staged" {
+				if when == "intent" {
 					return replace()
 				}
 				return nil

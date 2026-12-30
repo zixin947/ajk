@@ -177,16 +177,26 @@ func (x *Index) Read(route string, q Query) (any, string) {
 			var rows []Project
 			var total Sessions
 			words := strings.Fields(strings.ToLower(q.Search))
-			for _, p := range w.projects {
+			matches := func(p Project) bool {
 				root := strings.ToLower(p.Root)
-				match := true
 				for _, part := range words {
 					if !strings.Contains(root, strings.TrimPrefix(part, "~")) {
-						match = false
-						break
+						return false
 					}
 				}
-				if match {
+				return true
+			}
+			for _, p := range x.windows["all"].projects {
+				if matches(p) {
+					for _, f := range x.windows["all"].files[p.ID] {
+						if f.ModifiedAt == nil || f.InvalidTime {
+							total.UndatedFiles++
+						}
+					}
+				}
+			}
+			for _, p := range w.projects {
+				if matches(p) {
 					rows = append(rows, p)
 					total.add(p.Total)
 				}
@@ -199,7 +209,7 @@ func (x *Index) Read(route string, q Query) (any, string) {
 		var files []*File
 		switch q.Group {
 		case "project":
-			if strings.TrimSpace(q.ProjectID) == "" || q.ProjectID == "unassigned" || len(w.files[q.ProjectID]) == 0 {
+			if strings.TrimSpace(q.ProjectID) == "" || q.ProjectID == "unassigned" || len(x.windows["all"].files[q.ProjectID]) == 0 {
 				return nil, Missing
 			}
 			files = w.files[q.ProjectID]

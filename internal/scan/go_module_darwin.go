@@ -20,7 +20,7 @@ func GoModuleFileReason(root, path string, d os.DirEntry) string {
 	}
 	_, version, ok := strings.Cut(rel, "@v")
 	if !ok || len(version) == 0 || version[0] < '0' || version[0] > '9' || !strings.Contains(version, "/") {
-		return ""
+		return "包检出有未提交改动或额外文件"
 	}
 	st, err := d.Info()
 	if err != nil {

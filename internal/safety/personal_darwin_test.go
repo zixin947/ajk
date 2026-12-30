@@ -272,3 +272,27 @@ func TestRestoredDirectoryTime(t *testing.T) {
 		t.Fatal("accepted restored directory mtime")
 	}
 }
+
+func TestStagedPublicCertificate(t *testing.T) {
+	p, i := fixture(t)
+	i.Unattended = true
+	cert, _ := testenv.Certificates(t)
+	b := p.NewBatch()
+	renamed := false
+	b.rename = func(root *os.Root, src, dst string) error {
+		must(t, root.Rename(src, dst))
+		renamed = true
+		dir := filepath.Join(filepath.Dir(i.Path), dst)
+		must(t, os.WriteFile(filepath.Join(dir, "roots.pem"), cert, 0600))
+		return os.Chtimes(dir, i.Fingerprint.Modified, i.Fingerprint.Modified)
+	}
+	got := b.Delete(t.Context(), i)
+	if !renamed || !got.Skipped || got.Bytes != 0 || got.StagingPath != "" || !strings.Contains(got.Error, "手动确认") {
+		t.Fatal(renamed, got)
+	}
+	data, e := os.ReadFile(filepath.Join(i.Path, "roots.pem"))
+	must(t, e)
+	if string(data) != string(cert) {
+		t.Fatal("certificate lost")
+	}
+}
