@@ -228,7 +228,7 @@ func readRecordMode(ctx context.Context, record Item, old recordTable, backgroun
 	// Records are only ever added to. One that shrank or differs is read anew.
 	// An unterminated last line was parsed but is not in Read. Rebuild
 	// rather than applying it twice when the newline arrives.
-	if !packed && (old.Size < 0 || old.Read == old.Size) && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
+	if !packed && (len(old.Creations) == 0 || old.Size < 0 || old.Read == old.Size) && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
 		next.Read = old.Read
 		next.Creations = slices.Clone(old.Creations)
 		next.Commands = slices.Clone(old.Commands)
