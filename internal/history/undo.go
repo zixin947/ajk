@@ -1,6 +1,7 @@
 package history
 
 import (
+	"context"
 	"fmt"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -23,13 +24,25 @@ func Undo(path, id string) ([]string, error) {
 		return nil, e
 	}
 	var lines []string
+	if len(events) == 0 {
+		return nil, fmt.Errorf("没有可还原项")
+	}
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("历史文件类型异常")
+	}
+	record := func(v Event) error {
+		if err := recordUndo(path, v); err != nil {
+			return fmt.Errorf("已还原但无法记录撤销状态：%w", err)
+		}
+		return nil
+	}
 	restored, failed := 0, 0
 	for _, v := range events {
 		if v.Pending {
 			lines = append(lines, fmt.Sprintf("操作未确认，未自动移动：%q 暂存 %q 回收站 %q", v.Path, v.Result.StagingPath, v.Result.TrashPath))
 			continue
 		}
-		if v.Result.Error != "" {
+		if v.Undone || v.Result.Error != "" || v.Result.Skipped {
 			continue
 		}
 		switch v.Result.Mode {
@@ -38,6 +51,9 @@ func Undo(path, id string) ([]string, error) {
 				failed++
 				lines = append(lines, err.Error())
 			} else {
+				if err := record(v); err != nil {
+					return lines, err
+				}
 				restored++
 				lines = append(lines, "已还原分支 "+v.Branch)
 			}
@@ -62,10 +78,30 @@ func Undo(path, id string) ([]string, error) {
 					continue
 				}
 			}
+			lock := v.Result.TreeLock
+			if v.Kind == scan.Worktree {
+				if lock == nil || lock.Path != v.Path || lock.Main != v.Main || lock.Head != v.Head || lock.Branch != v.Branch || lock.Check(context.Background(), src) != nil {
+					failed++
+					lines = append(lines, "未还原：工作树登记、锁或索引缺失或已变化")
+					continue
+				}
+			}
 			if err := trash.Restore(src, v.Path); err != nil {
 				failed++
 				lines = append(lines, err.Error())
 				continue
+			}
+			if v.Kind == scan.Worktree {
+				ctx := context.Background()
+				if lock.Check(ctx, v.Path) != nil || lock.Release(ctx) != nil {
+					failed++
+					lines = append(lines, "目录已移回，工作树核验或解锁失败")
+					continue
+				}
+				lock.ForgetTrash()
+			}
+			if err := record(v); err != nil {
+				return lines, err
 			}
 			restored++
 			lines = append(lines, fmt.Sprintf("已还原 %q", v.Path))

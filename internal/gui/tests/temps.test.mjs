@@ -408,7 +408,7 @@ test("nothing found so far is not said to be nothing at all", async () => {
 test("where there are none their place goes, and what is looked at stays where it is", async () => {
   const { page, server, done } = await first({ late: { items: [], inventory: little() } }, { viewport: { width: 1080, height: 520 } });
   try {
-    await page.locator("main").evaluate((e) => { e.scrollTop = 260; });
+    await page.locator("main").evaluate((e) => { e.scrollTop = 280; }); // past the place that goes
     await still(page);
     const at = () => page.evaluate(() => { const line = document.querySelector("main").getBoundingClientRect().top, row = window.row ||= [...document.querySelectorAll(".lists .group")].find((r) => r.getBoundingClientRect().top > line).dataset.row; return [row, Math.round(document.querySelector(`.lists .group[data-row="${row}"]`).getBoundingClientRect().top)]; });
     const before = await at();

@@ -165,6 +165,9 @@ test("a lock Claude Code left behind can be ticked, and is said to come off firs
   const { page, server, done } = await visit({ items: [...all(), leftover()], stepMs: 20 });
   try {
     await unfold(page, project(page));
+    const trees = page.locator('.group[data-row^="trees "] .group-head');
+    assert.match(await trees.innerText(), /工作区\s+2 个能直接清 · 3 个现在不能清/, "five of them share one line");
+    await unfold(page, trees);
     const line = page.locator('[data-row="left"]');
     assert.match(await line.innerText(), /worktrees\/coupon[^]*已合并到 main[^]*Claude Code 留下的锁，程序已经退出。清理时会先解锁，再移除[^]*540 MB/);
     assert.equal(await line.getByRole("button", COPY).count(), 0, "no command where a tick will do");

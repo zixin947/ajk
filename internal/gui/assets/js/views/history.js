@@ -1,10 +1,10 @@
 import { h, add, icon, mark, button, toast } from "../dom.js";
-import { t, reason } from "../i18n.js";
+import { t, reason, treeNote, undoWhy } from "../i18n.js";
 import { size, sizeParts, clock, tilde } from "../format.js";
-import { store, send, load, busy } from "../store.js";
+import { store, send, load, busy, explain } from "../store.js";
 import { growth } from "../trend.js";
 import { left, unsure } from "../place.js";
-import { inTrash } from "../model.js";
+import { inTrash, movedAlong, ownError, putBack, tree } from "../model.js";
 
 const binned = (item, result) => !result.error && !result.skipped && (result.mode === "trash" || Boolean(result.trashPath));
 // All of a temporary folder, and not only something in it.
@@ -12,6 +12,7 @@ const entire = (item, result) => Boolean(item.projectRoot) && item.path === item
 
 function account(item,result) {
   const before = item.unestimated ? t("his.pendingEstimate") : t("his.selectedEstimate", {before:size(item.plannedBytes)});
+  if (item.undone) return before;
   if (binned(item, result)) return t("his.toTrash", { before });
   return result.error || result.skipped ? before : t(result.mode ? "his.amounts" : "his.didItem", {before, after:size(result.bytes)});
 }
@@ -19,8 +20,8 @@ function account(item,result) {
 export function historyView() {
   const column = h("div", { class: "column" });
   const el = h("main", { class: "view", id: "view" }, column);
-  const open = new Set();
-  let seen = "";
+  const open = new Set(), stuck = new Map(); // of each run, why Undo did not bring all of it back
+  let seen = "", tries = 0;
 
   const mac = () => store.state.platform === "darwin"; // elsewhere nothing goes there but what says so
   // One that is still going on has an item without a result too, for a moment.
@@ -35,16 +36,21 @@ export function historyView() {
       const items = (data.items || []).filter((i) => i.path || i.kind === "branch");
       const loose = live(run) ? [] : items.filter((i) => i.pending);
       box.replaceChildren();
+      const why = stuck.has(run.runId) && undoWhy(stuck.get(run.runId).text);
+      if (why) box.append(h("div", { class: "item still ask", role: "alert" }, h("div", { class: "what" }, h("span", { class: "name" }, t(why.lost ? "his.undoLost" : why.some || items.some((i) => i.undone) ? "his.undoSome" : "his.undoNone")), why.said.map((line) => h("p", { class: "say names" }, line)))));
+      // What went along with a folder is back with it.
+      const along = new Set(items.filter((i) => i.undone).flatMap((i) => i.movedIds || []));
       if (loose.length) add(box, [h("div", { class: "item still ask" }, h("div", { class: "what" }, h("span", { class: "name" }, t("his.pendingTitle", { n: loose.length })), h("p", { class: "say" }, t("his.pendingWhy")))), loose.map(unsure)]);
       add(box, items.length ? items.filter((i) => !loose.includes(i)).map((i) => {
         // Cut short, but known by now. Its error only says that nobody knew then.
         const known = i.settled && ({ untouched: "his.untouched", gone: "his.gone", replaced: "his.replaced", cache: "his.cache" }[i.settled] || "his.unclear");
-        const r = i.result || i, bad = r.error && !r.skipped && !i.pending && !i.settled, byBin = ["duplicate", "leftover"].includes(i.kind);
-        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : entire(i, r) ? `${t("whole.name")} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)),
-          mac() && Number.isFinite(i.plannedBytes) && !i.pending && !known && h("p",{class:"say"},
+        const r = i.result || i, back = Boolean(i.undone), bad = r.error && !r.skipped && !i.pending && !i.settled, byBin = ["duplicate", "leftover"].includes(i.kind);
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : entire(i, r) ? `${t("whole.name")} · ` : tree(i) && binned(i, r) ? `${t("tree.name")} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)),
+          back && h("p", { class: "cover" }, [mac() && Number.isFinite(i.plannedBytes) && account(i, r), t(i.kind === "branch" ? "his.branchBack" : "his.undone")].filter(Boolean).join(" · ")),
+          mac() && Number.isFinite(i.plannedBytes) && !i.pending && !known && !back && h("p",{class:"say"},
             account(i,r),
             !r.error && !r.bytes && !binned(i, r) && " "+t("his.noDrop")),
-          mac() && !Number.isFinite(i.plannedBytes) && !i.pending && !known && binned(i, r) && h("p", { class: "say" }, t("his.inTrash")), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, Number.isFinite(i.plannedBytes) || r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
+          mac() && !Number.isFinite(i.plannedBytes) && !i.pending && !known && !back && binned(i, r) && h("p", { class: "say" }, t("his.inTrash")), (i.settled ? i.settled === "gone" : !r.error) && !back && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, along.has(i.id) && movedAlong(r) ? [...reason(ownError(r)), t("his.backAlong")].join(" ") : reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !back && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), !r.error && !back && treeNote({ ...i, warning: r.warning }) && h("span", { class: "why names" }, treeNote({ ...i, warning: r.warning })), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, Number.isFinite(i.plannedBytes) || r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
       shown = JSON.stringify(data.items);
     };
@@ -68,7 +74,7 @@ export function historyView() {
     const { historyError: broken, trend } = store.state;
     const review = store.reviewRun;
     store.reviewRun = "";
-    const key = JSON.stringify([review,runs, broken, trend, store.state.result?.usage?.usageId, busy(), document.documentElement.lang]);
+    const key = JSON.stringify([review,runs, [...stuck], broken, trend, store.state.result?.usage?.usageId, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     looks.clear();
@@ -98,14 +104,14 @@ export function historyView() {
     const card = h("section", { class: "card" });
     for (const run of runs) {
       const inner = h("div", { class: "items" });
-      const wrap = h("div", { class: "group" });
+      const wrap = h("div", { class: "group", data: { run: run.runId } });
       const facts = run.success || !run.skipped ? [t("his.items", { n: run.success })] : [];
       if (run.failed) facts.push(t("his.failed", { n: run.failed }));
       if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
       if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
-      const trash = binnedOf(run);
-      if (trash > 0) facts.splice(1, 0, t("his.binned", { size: size(trash) }));
+      const trash = binnedOf(run), back = mac() ? putBack(run) : 0;
+      facts.splice(1, 0, ...[trash > back && t("his.binned", { size: size(trash - back) }), back > 0 && t("his.back", { size: size(back) })].filter(Boolean));
       const head = h("button", { type: "button", class: "group-head past", "aria-expanded": "false", onclick: () => toggle() },
         h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))),
         h("span", { class: "num" }, idle(run) ? t("his.idle") : trash === null ? t("his.did", { size: size(run.bytes) }) : trash && trash === run.bytes ? "" : size(run.bytes - trash)), icon("chevron", 16));
@@ -119,7 +125,20 @@ export function historyView() {
       };
       const undo = run.undoable && button(t("act.undo"), async () => {
         undo.disabled = true;
-        try { await send("undo", { runId: run.runId }); toast(t("his.undone")); } catch { undo.disabled = false; }
+        stuck.delete(run.runId);
+        try { await send("undo", { runId: run.runId }, { quiet: true }); toast(t("his.undone")); } catch (error) {
+          undo.disabled = false;
+          if (error.code !== "undo") return toast(explain(error), "bad");
+          // Some of it may be back all the same, so what there is now is read again. The
+          // reason stays on the page: it says where the rest is.
+          stuck.set(run.runId, { text: error.message || "", n: ++tries }); // n: the same answer again is read again, too
+          open.add(run.runId);
+          toast(t("his.undoFailed"), "bad");
+          await load();
+          draw();
+          const again = [...column.querySelectorAll("[data-run]")].find((e) => e.dataset.run === run.runId);
+          if (document.activeElement === document.body) (again?.querySelector(".undo:enabled") || again?.querySelector("button"))?.focus({ preventScroll: true });
+        }
       }, { kind: "plain undo", iconName: "undo", disabled: busy() });
       inner.inert = true;
       add(wrap, [h("div", { class: "group-row" }, head, undo), h("div", { class: "fold" }, inner)]);
@@ -128,7 +147,8 @@ export function historyView() {
       if (review===run.runId) requestAnimationFrame(()=>head.scrollIntoView({block:"start"}));
     }
     const parts = runs.map(binnedOf), sure = !parts.includes(null), trash = sure ? parts.reduce((a, b) => a + b, 0) : 0, freed = all - trash, [n, unit] = sizeParts(freed);
-    const line = (first) => [first, trash > 0 && t("his.alsoBinned", { size: size(trash) }), !sure && t("his.unsure")].filter(Boolean).join(" · ");
+    const there = trash && trash - runs.reduce((sum, run) => sum + putBack(run), 0);
+    const line = (first) => [first, there > 0 && t("his.alsoBinned", { size: size(there) }), !sure && t("his.unsure")].filter(Boolean).join(" · ");
     if (grown.length) column.append(block(line(freed ? t(sure ? "his.sum" : "his.sumDone", { size: size(freed), ...count }) : t("his.sumNone", count)), card));
     else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t(sure ? "his.total" : "his.handled")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, line(t("his.runs", count)))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, line(t("his.records", count)))])), card]);
   }

@@ -45,7 +45,7 @@ test("the tick on temporary files is gone once they cannot go, wherever the user
   }));
 });
 
-test("so is the tick on old programs and web caches, and the one on a project stays as it was", async () => {
+test("so is the tick on old programs and web caches, and the one on a project", async () => {
   const items = [...fixture(), ...spares()], hand = items.find((i) => i.kind === "dependency" && !i.defaultSelected && !i.protected);
   const ids = ["spare-claudecode-2.1.9", "spare-claudecode-Cache"].map((id) => items.find((i) => i.id === id)?.id || items.find((i) => i.kind === (id.endsWith("Cache") ? "agent-cache" : "agent-version") && !i.protected).id);
   const { page, server, done } = await visit({ items });
@@ -59,7 +59,7 @@ test("so is the tick on old programs and web caches, and the one on a project st
     await heard(page);
     server.renew(why(""));
     await heard(page);
-    assert.deepEqual(await Promise.all([...ids, hand.id].map((id) => row(id).isChecked())), [false, false, true]);
+    assert.deepEqual(await Promise.all([...ids, hand.id].map((id) => row(id).isChecked())), [false, false, false]);
   } finally { await done(); }
 });
 

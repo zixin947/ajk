@@ -126,8 +126,9 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .summary:is(.working, .finished) { grid-template-columns: 1fr auto; }
 /* As wide as the words under the number will be, and as far down: past the label and the number. With what is in temporary folders they are others, and either may take more lines. */
 .spare { visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr); padding-top: calc(13.5px * 1.45 + 4px + 52px * 1.08); }
-.spare::before, .spare::after { grid-area: 1 / 1; content: attr(data-words); }
+.spare::before, .spare::after { grid-area: 1 / 1; min-height: 19px; content: attr(data-words); } /* a line is never lower than .sub */
 .spare::after { content: attr(data-temp); }
+.spare > span { grid-row: 2; min-height: 19px; } /* what can still be picked, a line of its own */
 .spare, .spare + .lead { grid-area: 1 / 1; align-self: start; }
 .scanning > .spare + .lead { grid-column-end: 3; } /* what it says meanwhile may run on to the mark */
 .scanning > .facts { grid-area: 1 / 2; visibility: hidden; }
@@ -143,6 +144,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .skips { background: var(--card); }
 .skips .why { color: var(--ink-2); }
 .say { color: var(--ink-2); font-size: 12px; }
+.names { overflow-wrap: anywhere; } /* a folder's name can be of any length */
 /* Asked once under the result: a line, not a window */
 .star-ask { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .26s var(--ease), opacity .2s; }
 .star-ask.open { grid-template-rows: 1fr; opacity: 1; }
@@ -317,6 +319,8 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .paths .why { flex: none; max-width: 52%; text-align: right; }
 .paths li.tall { flex-direction: column; justify-content: flex-start; gap: 2px; padding: 5px 0; }
 .paths .tall .why { max-width: none; text-align: left; }
+.paths li.tell { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; padding: 5px 0; }
+.paths .tell .say { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .programs li { padding: 10px 0; }
 .programs li + li { border-top: 1px solid var(--line-soft); }
 .programs h3 { font-size: 13.500px; font-weight: 600; }
@@ -516,10 +520,15 @@ span.hint { color: var(--ink-3); font-size: 12px; }
   .group-row:has(> .undo) { flex-direction: column; align-items: stretch; }
   .group-row > .undo { position: static; align-self: flex-start; margin: 0 0 10px; }
   .nav button { padding: 0 8px; }
+  /* What can still be picked in a project takes a second line here, and a third in the narrowest. Each project has room for them from the first scan on, so no row ever changes its height. */
+  .roomy { --lines: 2; }
+  .roomy > .card:is([data-row="junk"], .board:not(.shared)) > .group > .group-row .what { justify-content: center; min-height: calc(13.5px * 1.45 + 1px + 12px * 1.45 * var(--lines)); }
+  .roomy > .card:is([data-row="junk"], .board:not(.shared)) > .group > .group-row .path { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); white-space: normal; overflow-wrap: anywhere; }
   .setting:has(.seg) .what { flex-basis: auto; } /* the name in full, and the choices below it when both do not fit */
   :is(.setting, .listbar, .choose) .seg { max-width: 100%; }
   :is(.setting, .listbar, .choose) .seg button { height: auto; min-height: 26px; padding: 2px 8px; white-space: normal; }
 }
+@media (max-width: 360px) { .roomy { --lines: 3; } }
 @media (forced-colors: active) {
   .box { appearance: auto; -webkit-appearance: auto; }
   .box::before, .box::after { content: none; }

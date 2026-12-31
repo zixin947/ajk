@@ -83,6 +83,9 @@ func (s *scanner) linked() {
 				continue
 			}
 			if missingLocal(s.home, path) && absolute(meta, pointer(filepath.Join(meta, "commondir"))) == filepath.Join(repo, ".git") {
+				if !s.background && s.routes == nil && strings.HasPrefix(pointer(filepath.Join(meta, "locked")), "AJK-") {
+					releaseEmpty(s.ctx, s.home, repo, path, meta)
+				}
 				s.reportTree(path, repo, "registration-only", "只剩 Git 登记，原位置找不到工作区目录")
 				continue
 			}

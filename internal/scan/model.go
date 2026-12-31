@@ -101,6 +101,10 @@ type Item struct {
 	lockPath               string
 	lockIdentity           check.Fingerprint
 	projectLogPrefix       string
+	npmLocks               []string
+	DirtyFiles             int               `json:"dirtyFiles,omitempty"`
+	Unpushed               int               `json:"unpushed,omitempty"`
+	IgnoredPaths           []string          `json:"ignoredPaths,omitempty"`
 	worktreeReason         string            // a tracked copy protects this item only outside whole-tree removal
 	WorkspaceState         string            `json:"workspaceState,omitempty"`
 	LockReason             string            `json:"lockReason,omitempty"`

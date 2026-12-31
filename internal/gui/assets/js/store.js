@@ -2,12 +2,13 @@ import { api } from "./api.js";
 import { t, setLang } from "./i18n.js";
 import { toast } from "./dom.js";
 import { setHome } from "./format.js";
-import { answered, anew, lapse, temp } from "./model.js";
+import { answered, anew, know, lapse, temp } from "./model.js";
 
 // One state object. Views subscribe and redraw what they own.
 // checking: the clean-up sheet is open, so nothing else may start. queue: what
-// was confirmed in it, in the order it goes, and the run that came of it.
-export const store = { state: null, overrides: new Map(), scanId: "", offline: false, checking: false, queue: null };
+// was confirmed in it, in the order it goes, and the run that came of it. known: every
+// row there has been, also those that are away now.
+export const store = { state: null, overrides: new Map(), known: new Map(), scanId: "", offline: false, checking: false, queue: null };
 const listeners = new Set();
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = (change) => { for (const fn of [...listeners]) fn(change); };
@@ -64,6 +65,7 @@ export function accept(state) {
   if (state.result) { // whichever page is open
     const now = [...(state.result.items || []), ...(state.result.branches || [])];
     lapse(store.overrides, last, now);
+    know(store.known, now);
     answered(store.overrides, state.result.scanId);
     last = now;
   }

@@ -26,6 +26,7 @@ type ParentID struct {
 const MovedWithFolder = "；该项已随整个文件夹移入废纸篓"
 
 type Event struct {
+	Undone         bool               `json:"undone,omitempty"`
 	MovedIDs       []string           `json:"movedIds,omitempty"`
 	PlannedBytes   *int64             `json:"plannedBytes,omitempty"`
 	Unestimated    bool               `json:"unestimated,omitempty"`
@@ -52,17 +53,18 @@ type Event struct {
 }
 
 type Summary struct {
-	Skipped    int       `json:"skipped,omitempty"`
-	Pending    int       `json:"pending,omitempty"`
-	Trigger    string    `json:"trigger"`
-	Undoable   bool      `json:"undoable"`
-	RunID      string    `json:"runId"`
-	Time       time.Time `json:"time"`
-	Bytes      int64     `json:"bytes"`
-	TrashBytes *int64    `json:"trashBytes,omitempty"`
-	Success    int       `json:"success"`
-	Failed     int       `json:"failed"`
-	Complete   bool      `json:"complete"`
+	UndoneTrashBytes int64     `json:"undoneTrashBytes,omitempty"`
+	Skipped          int       `json:"skipped,omitempty"`
+	Pending          int       `json:"pending,omitempty"`
+	Trigger          string    `json:"trigger"`
+	Undoable         bool      `json:"undoable"`
+	RunID            string    `json:"runId"`
+	Time             time.Time `json:"time"`
+	Bytes            int64     `json:"bytes"`
+	TrashBytes       *int64    `json:"trashBytes,omitempty"`
+	Success          int       `json:"success"`
+	Failed           int       `json:"failed"`
+	Complete         bool      `json:"complete"`
 }
 
 func (s *Summary) Count(r safety.Result) {
@@ -98,6 +100,16 @@ type Journal struct {
 
 func Start(path, id string) (*Journal, error) { return StartWithTrigger(path, id, "manual") }
 func StartWithTrigger(path, id, trigger string) (*Journal, error) {
+	j, err := openJournal(path, id)
+	if err != nil {
+		return nil, err
+	}
+	if err = j.Write(Event{Type: "run-start", Trigger: trigger}); err != nil {
+		return nil, errors.Join(err, j.Close())
+	}
+	return j, nil
+}
+func openJournal(path, id string) (*Journal, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
@@ -118,9 +130,6 @@ func StartWithTrigger(path, id, trigger string) (*Journal, error) {
 		if _, err = f.ReadAt(last[:], info.Size()-1); err == nil && last[0] != '\n' {
 			_, err = f.WriteString("\x1e\n")
 		}
-	}
-	if err == nil {
-		err = j.Write(Event{Type: "run-start", Trigger: trigger})
 	}
 	if err != nil {
 		return nil, errors.Join(err, f.Close())
@@ -150,8 +159,12 @@ func (j *Journal) Write(e Event) error {
 func Read(path string) ([]Summary, error) { return read(path, nil) }
 func Detail(path, id string) ([]Event, error) {
 	events := []Event{}
+	undone := map[string]bool{}
 	pending := map[string]int{}
 	_, err := read(path, func(e Event) {
+		if e.RunID == id && e.Type == "undo" {
+			undone[e.ID] = true
+		}
 		if e.RunID == id && e.Type == "item" {
 			if n, ok := pending[e.ID]; ok && !e.Pending {
 				events[n] = e
@@ -183,7 +196,8 @@ func Detail(path, id string) ([]Event, error) {
 			}
 		}
 	}
-	for _, e := range events {
+	for n, e := range events {
+		events[n].Undone = e.Undone || undone[e.ID]
 		if moved[e.ID] && e.Result != nil {
 			e.Result.Error += MovedWithFolder
 		}
@@ -191,8 +205,11 @@ func Detail(path, id string) ([]Event, error) {
 	return events, err
 }
 func read(path string, visit func(Event)) ([]Summary, error) {
+	receiptPath := path + ".undo.json"
+	stale := loadReceipts(receiptPath)
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
+		stale.prune(receiptPath)
 		return []Summary{}, nil
 	}
 	if err != nil {
@@ -203,6 +220,11 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 	runs := []Summary{}
 	index := map[string]int{}
 	pending := map[[2]string]Event{}
+	type target struct {
+		bytes     int64
+		available bool
+	}
+	targets := map[[2]string]target{}
 	for n := 1; ; n++ {
 		line, err := reader.ReadBytes('\n')
 		if err == io.EOF {
@@ -220,6 +242,13 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			return nil, invalid()
 		}
 		e.Settled = ""
+		e.Undone = e.Type == "item" && !e.Pending && e.Result != nil && e.Result.Error == "" && !e.Result.Skipped && stale[e.RunID][e.ID].Equal(e.Time)
+		if e.Undone {
+			delete(stale[e.RunID], e.ID)
+			if len(stale[e.RunID]) == 0 {
+				delete(stale, e.RunID)
+			}
+		}
 		if visit != nil {
 			visit(e)
 		}
@@ -235,6 +264,16 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			runs = append(runs, Summary{TrashBytes: new(int64), Trigger: e.Trigger, RunID: e.RunID, Time: e.Time})
 			continue
 		}
+		// Accept legacy inline undo events, but never emit new ones.
+		// Read its byte count from the original event, never from the receipt.
+		key := [2]string{e.RunID, e.ID}
+		if found && e.Type == "undo" {
+			if v, ok := targets[key]; ok {
+				runs[i].UndoneTrashBytes += v.bytes
+				delete(targets, key)
+			}
+			continue
+		}
 		if !found || runs[i].Complete {
 			return nil, invalid()
 		}
@@ -243,7 +282,6 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			if e.Result == nil || e.Path == "" || e.ID == "" {
 				return nil, invalid()
 			}
-			key := [2]string{e.RunID, e.ID}
 			if e.Pending {
 				if e.Result.Error == "" || pending[key].Pending {
 					return nil, invalid()
@@ -257,12 +295,19 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 				runs[i].Pending--
 			}
 			runs[i].Count(*e.Result)
-			if e.Result.Error == "" && e.Result.Mode == scan.BranchDelete {
-				runs[i].Undoable = true
+			if e.Undone {
+				if e.Result.TrashPath != "" {
+					runs[i].UndoneTrashBytes += e.Result.Bytes
+				}
+				continue
 			}
-			if e.Result.Error == "" && e.Fingerprint != nil && e.Result.TrashPath != "" {
-				if info, err := os.Lstat(e.Result.TrashPath); err == nil && (info.Mode().IsRegular() || info.IsDir()) {
-					runs[i].Undoable = true
+			if e.Result.Error == "" && !e.Result.Skipped {
+				switch {
+				case e.Result.Mode == scan.BranchDelete:
+					targets[key] = target{available: true}
+				case e.Result.TrashPath != "":
+					info, err := os.Lstat(e.Result.TrashPath)
+					targets[key] = target{bytes: e.Result.Bytes, available: e.Fingerprint != nil && err == nil && (info.Mode().IsRegular() || info.IsDir())}
 				}
 			}
 		case "run-end":
@@ -284,6 +329,12 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			}
 		}
 	}
+	for key, v := range targets {
+		if v.available {
+			runs[index[key[0]]].Undoable = true
+		}
+	}
+	stale.prune(receiptPath)
 	slices.Reverse(runs)
 	return runs, nil
 }

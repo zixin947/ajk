@@ -34,10 +34,13 @@ func TestWorktree(t *testing.T) {
 		{"commit", ""},
 		{"busy", ""},
 		{"unknown", ""},
-		{"remove", ""},
+		{"remove", ""}, {"partialRollback", ""},
 		{"remote", ""},
 		{"detached", ""}, {"squash", ""}, {"squashDetached", "未推送"},
 	} {
+		if tc.name == "partialRollback" && runtime.GOOS != "darwin" {
+			continue
+		}
 		if (tc.name == "profile" || tc.name == "lateProfile" || tc.name == "profileAtIntent") && runtime.GOOS != "darwin" {
 			continue
 		}
@@ -146,6 +149,14 @@ func TestWorktree(t *testing.T) {
 				t.Fatal(item.Merged)
 			}
 			p := Policy{Home: home, Roots: r.Roots}
+			if tc.name == "unpushed" && runtime.GOOS == "darwin" {
+				unattended := item
+				unattended.Unattended = true
+				if !item.InteractiveOnly || p.Delete(t.Context(), unattended).Error == "" {
+					t.Fatal("unattended removal")
+				}
+				tc.reason = ""
+			}
 			if tc.reason != "" {
 				if !strings.Contains(item.Protected, tc.reason) || tc.name == "ignored" && (!strings.Contains(item.Protected, "锁定") || !strings.Contains(item.Protected, ".env")) {
 					t.Fatal(item.Protected)
@@ -179,6 +190,17 @@ func TestWorktree(t *testing.T) {
 				result := p.NewBatch().DeleteRecorded(t.Context(), item, func(Result) error { write(profile, "keep"); return nil })
 				if _, err := os.Stat(profile); err != nil || !strings.Contains(result.Error, "浏览器") {
 					t.Fatal(err, result)
+				}
+				return
+			}
+			if tc.name == "partialRollback" {
+				index := git(wt, "write-tree")
+				result := p.apply(t.Context(), item, func(root *os.Root, name string) error {
+					must(t, root.Remove(filepath.Join(name, "package.json")))
+					return os.ErrPermission
+				})
+				if result.Error == "" || git(wt, "write-tree") != index || git(wt, "status", "--porcelain") != "" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked") {
+					t.Fatal(result)
 				}
 				return
 			}

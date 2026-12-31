@@ -645,6 +645,14 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 	if ctx.Err() != nil {
 		return Result{}
 	}
+	for n, v := range gitItems {
+		if strings.Contains(v.Protected, "Git 状态查询超时") && ctx.Err() == nil {
+			retry := items[n]
+			ignored[n] = map[string]Item{}
+			retry.Protected = checkWorktree(context.WithValue(ctx, statusRetry{}, true), home, &retry, ignored[n])
+			gitItems[n] = &retry
+		}
+	}
 	if restrict != nil {
 		restrict()
 	}
@@ -665,13 +673,26 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 		item := &items[i]
 		if item.Kind == Worktree {
 			for _, child := range items {
-				if child.Kind != Worktree && child.Protected != "" && contains(item.Path, child.Path) && !strings.Contains(item.Protected, child.Protected) {
+				if child.Kind != Worktree && child.Protected != "" && contains(item.Path, child.Path) && !strings.Contains(item.Protected, child.Protected) && !TrackedBuild(ctx, *item, child) {
 					item.Protected = strings.Trim(item.Protected+"；内部产物："+child.Protected, "；")
 				}
 			}
 			v := gitItems[i]
 			if v == nil {
 				continue
+			}
+			item.DirtyFiles, item.Unpushed, item.IgnoredPaths = v.DirtyFiles, v.Unpushed, v.IgnoredPaths
+			if v.DeleteMode == GitWorktreeRemove && (v.InteractiveOnly || len(v.npmLocks) > 0) {
+				item.InteractiveOnly = true
+				item.Notice = v.Notice
+			}
+			if v.DeleteMode == Trash {
+				at, err := time.Parse(time.RFC3339Nano, item.ProjectActivity)
+				if err != nil || item.LastActivity.IsZero() || time.Since(at) < 24*time.Hour || time.Since(item.LastActivity) < 24*time.Hour {
+					v.Protected = strings.Trim(v.Protected+"；存在未提交或未跟踪改动或忽略的非产物，闲置不足一天或活动未知", "；")
+				} else {
+					item.DeleteMode, item.InteractiveOnly, item.Notice = Trash, true, v.Notice
+				}
 			}
 			if v.WorkspaceState == "locked" {
 				item.WorkspaceState = v.WorkspaceState
@@ -705,7 +726,7 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 	}
 	if runtime.GOOS == "darwin" {
 		for j, v := range s.result.Items {
-			if HeldLocation(home, v.Path) {
+			if HeldItem(home, v) {
 				const kept = "应用数据、验证或恢复目录，保留"
 				// Preserve tool-specific probe failures separately from retention policy.
 				if v.Kind == ToolCache {

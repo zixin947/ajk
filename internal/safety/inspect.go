@@ -155,7 +155,7 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 	if ctx.Err() != nil {
 		return "占用状态未知"
 	}
-	if scan.HeldLocation(i.Policy.Home, item.Path) {
+	if scan.HeldItem(i.Policy.Home, item) {
 		return "应用数据、验证或恢复目录，保留"
 	}
 	if item.WorkspaceState != "" && (!item.MayUnlock() || i.Incomplete()) {
@@ -194,6 +194,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		return "会话和日志只显示占用"
 	}
 	if item.Kind == scan.Worktree {
+		if item.Unattended && (item.InteractiveOnly || item.DeleteMode == scan.Trash) {
+			return "仅允许手动确认工作树"
+		}
 		reasons := []string{}
 		if item.Protected != "" {
 			reasons = append(reasons, item.Protected)
@@ -212,6 +215,9 @@ func (i *Inspector) Inspect(ctx context.Context, item scan.Item) string {
 		}
 		for _, child := range i.Items {
 			if (child.Kind.BuildLike() || child.Kind == scan.Dependency) && below(item.Path, child.Path) {
+				if scan.TrackedBuild(ctx, item, child) {
+					continue
+				}
 				if reason := i.Inspect(ctx, child); reason != "" && !strings.Contains(strings.Join(reasons, "；"), reason) {
 					reasons = append(reasons, "内部产物："+reason)
 				}
@@ -372,7 +378,7 @@ func inspectTree(ctx context.Context, item scan.Item) error {
 }
 
 func (p Policy) validateItem(i scan.Item) error {
-	if scan.HeldLocation(p.Home, i.Path) {
+	if scan.HeldItem(p.Home, i) {
 		return errors.New("应用数据、验证或恢复目录，保留")
 	}
 	if i.Temporary() {
@@ -397,14 +403,17 @@ func (p Policy) validateItem(i scan.Item) error {
 		}
 		for _, root := range p.Roots {
 			if root == i.LinkedMain || below(root, i.LinkedMain) {
-				if i.Path == i.LinkedRoot && i.Kind == scan.Worktree {
-					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], filepath.Dir(i.LinkedRoot))
-				} else if below(i.LinkedRoot, i.Path) {
+				// Discovery via the main repository can authorize individual
+				// outputs, never the entire external checkout.
+				if below(i.LinkedRoot, i.Path) {
 					p.Roots = append(p.Roots[:len(p.Roots):len(p.Roots)], i.LinkedRoot)
 				}
 				break
 			}
 		}
+	}
+	if i.Kind == scan.Worktree && !i.Unattended && scan.Linked(p.Home, i.Project.Root, i.Path) {
+		return p.validate(i.Path, true)
 	}
 	return p.Validate(i.Path)
 }

@@ -276,14 +276,15 @@ export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleti
 // How much of a past clean-up went to the Trash, as the backend adds it up from its
 // records. undefined: one of them does not say what was done with it.
 const MODES = ["permanent", "owner-command", "git-worktree-remove", "branch-delete"];
+const bin = (r) => r.mode === "trash" || Boolean(r.trashPath);
 const binnedOf = (records) => {
-  const done = records.map((i) => i.result).filter((r) => r && !r.error && !r.skipped), bin = (r) => r.mode === "trash" || Boolean(r.trashPath);
+  const done = records.map((i) => i.result).filter((r) => r && !r.error && !r.skipped);
   return done.every((r) => bin(r) || MODES.includes(r.mode)) ? done.reduce((n, r) => n + (bin(r) ? r.bytes : 0), 0) : undefined;
 };
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, brief = false, turns = (all) => all, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {}, usage = null, ask = {}, loose = false, late = null, asBefore = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, brief = false, turns = (all) => all, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {}, usage = null, ask = {}, loose = false, late = null, asBefore = false, stays = "", half = null, notes = {} } = {}) {
   // usage: one of the samples in usage.mjs. ask: how it answers what is asked about it.
   // loose: the sums are there whether or not they were asked for, and on any system.
   // late: what only the second part of a scan brings, as on the Mac: the rows and
@@ -376,6 +377,9 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   const renew = (change) => { kept?.renew(); state.result = { ...result(), scanId: "S" + ++state.rev }; change?.(state.result); };
   // The same, and from now on this is what there is.
   const refit = (change) => { items = change(items); renew(); };
+  // Only the next scan finds it that way.
+  const next = (change) => { items = change(items); };
+  const twig = (id, more) => { twigs = twigs.map((b) => (b.id === id ? { ...b, ...more } : b)); };
   const askFor = (name) => (body) => kept.read(name, body, { items, scanId: state.result?.scanId, cleaning: state.run?.status === "running" });
 
   const routes = {
@@ -467,8 +471,8 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           });
           state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
           state.run.status = "done";
-          ledger.set(state.run.runId, state.run.items.map(({ bytes, error, skipped, trashPath, ...i }) => ({ type: "item", ...i, projectRoot: todo.find((x) => x.id === i.id)?.project?.root, movedIds: todo.find((x) => x.id === i.id)?.movedIds, result: { bytes, mode: trashPath ? "trash" : "permanent", ...(error && { error }), ...(skipped && { skipped }), ...(trashPath && { trashPath }) } })));
-          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, ...(!brief && { trashBytes: state.run.trashBytes }), success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: false });
+          ledger.set(state.run.runId, state.run.items.map(({ bytes, error, skipped, trashPath, warning, ...i }) => ({ type: "item", ...i, projectRoot: todo.find((x) => x.id === i.id)?.project?.root, movedIds: todo.find((x) => x.id === i.id)?.movedIds, result: { bytes, mode: trashPath ? "trash" : "permanent", ...(error && { error }), ...(skipped && { skipped }), ...(trashPath && { trashPath }), ...(warning && { warning }) } })));
+          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, ...(!brief && { trashBytes: state.run.trashBytes }), success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: state.run.items.some((i) => i.trashPath) });
           state.rev++;
           return;
         }
@@ -482,7 +486,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         state.run.done++;
         if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; if (!brief && toTrash(item)) state.run.trashBytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk && !toTrash(item)) disk.free += bytes; }
         state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, ...(!brief && { rowId: item.row || item.id, deleteMode: item.deleteMode || "permanent" }), kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(!error && toTrash(item) && { trashPath: `/Users/sam/.Trash/${item.path.split("/").pop()}` }), ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(!error && toTrash(item) && { trashPath: `/Users/sam/.Trash/${item.path.split("/").pop()}` }), ...(named && { tool: item.tool || "" }), ...(notes[item.id] && { warning: notes[item.id] }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         wait();
       };
@@ -514,7 +518,23 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       judge(id);
       return { status: "free", alive: [], holders: [], protected: it.then || "" };
     },
-    undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
+    undo({ runId }) {
+      const run = state.history.find((r) => r.runId === runId);
+      if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销");
+      // Each is written down once it is back, and not touched again. stays: what it says when
+      // something is not, none of them or, with half, those paths. The page has to ask then.
+      // Keep external history updates visible until this mock writes its own copy.
+      past = past.map((r) => r.runId === runId ? structuredClone(r) : r);
+      const records = past.find((r) => r.runId === runId)?.items || ledger.get(runId) || [];
+      for (const i of records) {
+        if (i.undone || i.pending || i.result?.error || i.result?.skipped || !(bin(i.result || {}) || i.kind === "branch") || (stays && (!half || half.includes(i.path || i.branch)))) continue;
+        i.undone = true;
+        if (bin(i.result || {})) run.undoneTrashBytes = (run.undoneTrashBytes || 0) + i.result.bytes;
+      }
+      if (stays) throw refuse(409, "undo", stays);
+      run.undoable = false;
+      return bump();
+    },
     "history/detail": ({ runId }) => ({ items: past.find((run) => run.runId === runId)?.items || ledger.get(runId) || [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9, mode: "permanent" } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6, mode: "permanent" } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); elsewhere(); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
@@ -664,7 +684,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), step: () => step(), renew, refit, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), step: () => step(), renew, refit, next, twig, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

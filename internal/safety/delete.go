@@ -19,7 +19,10 @@ import (
 
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
 
+var isolateTree func(context.Context, Policy, scan.Item, *Result, func(Result) error, func(*os.Root, string) error) error
+
 type Result struct {
+	TreeLock    *scan.TreeLock  `json:"treeLock,omitempty"`
 	Tool        string          `json:"tool,omitempty"`
 	Unresolved  bool            `json:"-"`
 	Skipped     bool            `json:"skipped,omitempty"`
@@ -50,7 +53,7 @@ var unlinkBrew func(context.Context, Policy, scan.Item, func(Result) error) Resu
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
-	if scan.HeldLocation(p.Home, item.Path) {
+	if scan.HeldItem(p.Home, item) {
 		return fail(errors.New("应用数据、验证或恢复目录，保留"))
 	}
 	if item.Tool == "brew" && item.Kind == scan.ToolCache {
@@ -114,7 +117,16 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		found := false
 		for _, child := range current.Items {
 			if child.Path == item.Path && child.Kind == scan.Worktree {
+				if child.DeleteMode != item.DeleteMode || child.Head != item.Head || child.Branch != item.Branch {
+					return fail(errors.New("工作树状态已变化"))
+				}
+				if item.DeleteMode == scan.Trash {
+					item.Size = child.Size
+				}
 				found = true
+			}
+			if scan.TrackedBuild(ctx, item, child) {
+				continue
 			}
 			if reason := inspector.Inspect(ctx, child); reason != "" {
 				return fail(errors.New(reason))
@@ -125,6 +137,54 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		if reason := inspector.Inspect(ctx, item); reason != "" {
 			return fail(errors.New(reason))
+		}
+		if item.DeleteMode == scan.Trash {
+			if runtime.GOOS != "darwin" || item.Unattended || !item.InteractiveOnly || item.WorkspaceState != "" {
+				return fail(errors.New("只能手动移入废纸篓"))
+			}
+			lock, e := scan.NewTreeLock(ctx, item)
+			if e != nil {
+				return fail(e)
+			}
+			result.TreeLock = lock
+			acquired := false
+			moved := moveRecorded(item, &result, before, func() error {
+				if err := verify(item); err != nil {
+					return err
+				}
+				if err := inspectTree(ctx, item); err != nil {
+					return err
+				}
+				fresh := scan.RunWithDiscovery(p.Home, cfg, []string{item.Path}, false)
+				if len(fresh.Warnings) != 0 {
+					return errors.New("工作树复查不完整")
+				}
+				ins := NewInspector(ctx, p)
+				ins.Items = fresh.Items
+				for _, v := range fresh.Items {
+					if v.Path == item.Path && v.Kind == scan.Worktree && v.DeleteMode == scan.Trash && v.Head == item.Head && v.Branch == item.Branch && v.Fingerprint == item.Fingerprint && v.Notice == item.Notice {
+						if reason := ins.Inspect(ctx, v); reason != "" {
+							return errors.New(reason)
+						}
+						if e := lock.Acquire(ctx); e != nil {
+							return e
+						}
+						acquired = true
+						return lock.Check(ctx, item.Path)
+					}
+				}
+				return errors.New("工作树内容或活动已变化")
+			})
+			if acquired {
+				if moved.Error != "" {
+					if e := lock.Release(context.WithoutCancel(ctx)); e != nil {
+						moved.Error += "；解锁失败：" + e.Error()
+					}
+				} else if e := lock.RememberTrash(moved.TrashPath, item.Fingerprint); e != nil {
+					moved.Warning = "保留工作树锁，清空后需手动核验：" + e.Error()
+				}
+			}
+			return moved
 		}
 		if runtime.GOOS == "windows" {
 			var err error
@@ -142,7 +202,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		if runtime.GOOS != "windows" {
+		if runtime.GOOS != "windows" && isolateTree == nil {
 			if e := before(result); e != nil {
 				return fail(e)
 			}
@@ -175,7 +235,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return errors.New("工作区正在使用或占用状态未知")
 			}
 			return recheckChildren()
-		}); err != nil {
+		}, func(v scan.Item) error { return isolateTree(ctx, p, v, &result, before, remove) }); err != nil {
 			return fail(err)
 		}
 		result.Bytes = item.Size.Estimate()
@@ -320,18 +380,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		if err := checkCurrent(); err != nil {
 			return fail(err)
 		}
-		dest, err := trash.MoveRecorded(item.Path, func(dest string) error {
-			pending := result
-			pending.TrashPath = dest
-			if e := before(pending); e != nil {
-				return e
-			}
-			return checkMove()
-		})
-		if err != nil {
-			return fail(err)
-		}
-		result.TrashPath = dest
+		return moveRecorded(item, &result, before, checkMove)
 	} else {
 		parent := filepath.Dir(item.Path)
 		root, err := os.OpenRoot(parent)
@@ -466,4 +515,23 @@ func sameStage(root *os.Root, name string, item scan.Item) error {
 		return errors.New("暂存目录身份已变化")
 	}
 	return nil
+}
+
+// Both whole-folder operations journal the destination before the final check.
+func moveRecorded(item scan.Item, result *Result, before func(Result) error, checkMove func() error) Result {
+	dest, err := trash.MoveRecorded(item.Path, func(dest string) error {
+		pending := *result
+		pending.TrashPath = dest
+		if e := before(pending); e != nil {
+			return e
+		}
+		return checkMove()
+	})
+	if err != nil {
+		result.Error = err.Error()
+		return *result
+	}
+	result.TrashPath = dest
+	result.Bytes = item.MovedBytes()
+	return *result
 }

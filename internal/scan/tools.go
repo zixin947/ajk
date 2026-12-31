@@ -128,7 +128,7 @@ func (r *Result) InteractiveDefaults(manual []string) {
 				now = tempNow()
 				days = 1
 			}
-			if i.NoRecord {
+			if i.NoRecord && !(i.LinkedRoot != "" && i.ActivityRoot == i.LinkedRoot) {
 				days = 30
 			}
 			cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)

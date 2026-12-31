@@ -1,6 +1,9 @@
 package scan
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // Occupancy rows overlap existing cleanup targets. They are a separate
 // view, never inputs to default selection, history, or reclaimable totals.
@@ -27,4 +30,21 @@ func (s *scanner) collectReport(path string) {
 	s.mu.Lock()
 	s.reports = append(s.reports, path)
 	s.mu.Unlock()
+}
+
+// HeldItem keeps application data protected. Only a verified checkout below
+// a dedicated T3 workspace container can override the blanket T3 rule.
+func HeldItem(home string, i Item) bool {
+	if !HeldLocation(home, i.Path) {
+		return false
+	}
+	if i.Kind == Worktree && !i.Unattended && Linked(home, i.Project.Root, i.Path) {
+		for _, name := range []string{"worktrees", "scratch"} {
+			root := filepath.Join(home, ".t3", name)
+			if i.Path != root && contains(root, i.Path) && !HeldLocation(root, i.Path) {
+				return false
+			}
+		}
+	}
+	return true
 }
