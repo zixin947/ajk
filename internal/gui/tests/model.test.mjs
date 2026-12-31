@@ -330,20 +330,33 @@ test("two choices can never take both copies of a thing", () => {
 });
 
 test("only what the recycle bin has is counted as in it", () => {
-  const units = deepResult().units.map((u, i) => ({ ...u, gone: ["path", "path", "", "keep"][i] || "", warning: i === 1 ? "系统没有放进回收站，已经直接删除" : "" }));
-  const { count, bytes, lost } = model.binned(units);
-  assert.deepEqual([count, bytes, lost.map((u) => u.id)], [2, 1.52e9 + 281e6, ["u2"]]);
+  const units = deepResult().units.map((u, i) => ({
+    ...u,
+    gone: ["path", "path", "path", "keep"][i] || "",
+    warning: i === 1 ? "系统没有放进回收站，已经直接删除" : i === 2 ? "没能确认放进了回收站，请打开回收站看一看" : "",
+    unsure: i === 2,
+  }));
+  const { count, bytes, lost, unsure } = model.binned(units);
+  assert.deepEqual([count, bytes, lost.map((u) => u.id), unsure.map((u) => u.id)], [2, 1.52e9 + 281e6, ["u2"], ["u3"]]);
+  assert.equal(model.binned([{ ...units[2], warning: "" }]).count, 0);
 });
 
 test("what a deep check answers is said in the page's language", () => {
-  const why = ["里面有太长的路径，回收站收不下", "回收站已停用", "这个盘的回收站已停用", "比这个盘的回收站容量大", "回收站快满了，再放会挤掉更早删除的内容，请先清空回收站", "这个位置没有回收站", "SHFileOperationW code=32 aborted=0"];
-  const all = ["检查后有改动", "要留下的那份变了或不在了", "要留下的那份正被占用", "要留下的那份在可清理的目录里", ...why.map((w) => "没有移入回收站: " + w), "系统没有放进回收站，已经直接删除", "没有完全移入回收站",
+  const why = ["里面有太长的路径，回收站收不下", "回收站已停用", "读不出回收站的设置", "读不出回收站里的内容", "这个盘的回收站已停用", "比这个盘的回收站容量大", "回收站快满了，再放会挤掉更早删除的内容，请先清空回收站", "这个位置没有回收站", "SHFileOperationW code=32 aborted=0", "trash source changed"];
+  const all = ["检查后有改动", "已在普通清理列表里", "要留下的那份变了或不在了", "要留下的那份正被占用", "要留下的那份在可清理的目录里", ...why.map((w) => "没有移入回收站: " + w), "系统没有放进回收站，已经直接删除", "没能确认放进了回收站，请打开回收站看一看", "没有完全移入回收站",
     "清理中途停止: 系统找不到指定的文件。", "清理中途停止: 历史记录写不进去: 系统找不到指定的文件。", "不能检查这个文件夹: protected scan root", "不能检查这个文件夹: scan root must be a directory", "读不出这个文件夹: open J: The system cannot find the path specified.", "AJK 不能扫描这个文件夹", "Agent 数据目录", "白名单", "Git 跟踪文件", "Git 状态未知", "其他项目太多，只搜了一部分里的引用"];
   setLang("en");
   for (const text of all) assert.doesNotMatch(reason(text).join(), /[一-鿿]/, text);
   assert.deepEqual(reason("Git 没有给出答案，这个仓库里的文件都没有列出: J:\\素材\\app"), ["Git gave no answer, so nothing in this repository is listed: J:\\素材\\app"]);
   assert.deepEqual(reason("没有移入回收站: 回收站已停用"), ["Not moved to the recycle bin: The recycle bin is turned off"]);
+  assert.deepEqual(reason("没有移入回收站: 读不出回收站里的内容"), ["Not moved to the recycle bin: What is in the recycle bin could not be read"]);
+  assert.deepEqual(reason("没能确认放进了回收站，请打开回收站看一看"), ["Could not confirm that it went to the recycle bin. Open the recycle bin and look"]);
+  assert.equal(t("deep.unsure", { n: 1 }), "1 item could not be confirmed in the recycle bin. Open the recycle bin and look");
+  assert.equal(t("deep.unsure", { n: 2 }), "2 items could not be confirmed in the recycle bin. Open the recycle bin and look");
   setLang("zh");
   for (const text of all) assert.doesNotMatch(reason(text).join().replace("AJK", "").replace("Agent", "").replace("Git", ""), /[a-z]{3}/i, text);
   assert.deepEqual(reason("没有移入回收站: SHFileOperationW code=32 aborted=0"), ["没有移入回收站：里面有文件正在使用，或者不允许删除"]);
+  assert.deepEqual(reason("没有移入回收站: 读不出回收站里的内容"), ["没有移入回收站：读不出回收站里的内容"]);
+  assert.deepEqual(reason("没有移入回收站: trash source changed"), ["没有移入回收站：检查后有改动"]);
+  assert.equal(t("deep.unsure", { n: 1 }), "1 项没能确认放进了回收站，请打开回收站看一看");
 });

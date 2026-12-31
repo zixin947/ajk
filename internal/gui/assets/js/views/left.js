@@ -16,6 +16,8 @@ const base = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 const folder = (path) => path.replace(/[\\/]*[^\\/]+[\\/]*$/, ""); // where it lies, "" for the project itself
 const full = (path, lead, look = "") => h("span", { class: `path full ${look}`.trim(), title: path }, lead && h("em", {}, lead), (path.match(/[^\\/]+[\\/]*|[\\/]+/g) || []).flatMap((part) => [part, h("wbr")]));
 const says = (error) => reason(error.replace(/^没有移入回收站: /, "")).join(" ");
+const UNSURE = "没能确认放进了回收站，请打开回收站看一看";
+const warned = (u) => (u.warning ? reason(u.warning).join(" ") : u.unsure ? reason(UNSURE).join(" ") : "");
 export const free = () => units().filter((u) => !u.gone);
 export const amount = (list) => list.reduce((sum, u) => sum + u.bytes, 0);
 
@@ -62,17 +64,17 @@ export const goTo = (path, from, reveal, stays) => [
 
 // One leftover. In the list of projects a dot keeps it in line with the rest.
 function row(u, picked, dotted) {
-  const name = base(u.path), where = model.inside(u.root, u.path), can = !u.gone;
-  const box = can ? h("input", { type: "checkbox", class: "box", "aria-label": t("deep.tick", { name: where }), onchange: () => { choose([u], box.checked); picked(); } }) : icon("check", 16);
+  const name = base(u.path), where = model.inside(u.root, u.path), can = !u.gone, problem = u.gone ? warned(u) : "";
+  const box = can ? h("input", { type: "checkbox", class: "box", "aria-label": t("deep.tick", { name: where }), onchange: () => { choose([u], box.checked); picked(); } }) : icon(problem ? "warn" : "check", 16);
   const guard = () => send("protect", { action: "add", path: u.path }).then(() => { left.kept.add(u.id); left.picks.delete(u.id); toast(t("protected.added")); tell(); }, () => {});
   const keep = h("button", { type: "button", class: "tool", title: t("act.protect"), "aria-label": t("act.protect"), onclick: guard }, icon("shield", 15));
   const seen = h("button", { type: "button", class: "tool", title: t("act.explorer"), "aria-label": t("act.explorer"), onclick: () => show("left", u.path) }, icon("open", 15));
   const other = onOther(where, (e) => [...goTo(u.path, e.currentTarget, () => show("left", u.path), u.keep && (() => show("left", u.keep))), ready() && { icon: "shield", text: t("act.protect"), run: guard }]);
-  const line = h("div", { class: "item twin" + (can ? "" : " over still"), data: { row: u.id }, oncontextmenu: can && other, onclick: (e) => { if (can && !e.target.closest("button, input") && !box.disabled && ticks(e)) box.click(); } }, h("span", { class: "slot" }, box), dotted && dot(),
+  const line = h("div", { class: "item twin" + (can ? "" : " over still"), data: { row: u.id }, oncontextmenu: can && other, onclick: (e) => { if (can && !e.target.closest("button, input") && !box.disabled && ticks(e)) box.click(); } }, h("span", { class: "slot", ...(problem && { style: "color: var(--warn)" }) }, box), dotted && dot(),
     h("div", { class: "what" }, h("span", { class: "name full" }, name, can && redo(u)),
       h("span", { class: "path", title: about(u) }, [why(u), folder(where)].filter(Boolean).join(" · ")),
       can && named(u),
-      u.gone && h("span", { class: "cover" + (u.warning ? " why" : "") }, u.warning ? reason(u.warning).join(" ") : t("deep.inBin")),
+      u.gone && h("span", { class: "cover" + (problem ? " why" : "") }, problem || t("deep.inBin")),
       u.error && !u.gone && h("span", { class: "why full" }, t("deep.refused", { why: says(u.error) }))),
     can && h("div", { class: "tools" }, seen, keep),
     h("span", { class: "num" }, size(u.bytes), u.kind === "dir" && u.files > 0 && h("small", {}, t("records.files", { n: u.files }))));
@@ -113,13 +115,13 @@ const mark = (list, on) => choose(on ? together(list) : list, on);
 // from the start if eager is set. changed is called when something is ticked,
 // and has to call update.
 export function leftPart({ list, key, open, eager, changed }) {
-  const lines = [], can = list.filter((u) => !u.gone);
+  const lines = [], can = list.filter((u) => !u.gone), { lost, unsure } = model.binned(list);
   const all = h("input", { type: "checkbox", class: "box", "aria-label": t("left.all", { n: can.length }), onchange: () => { mark(can, all.checked); changed(); } });
   const line = (u) => { const r = row(u, changed, true); lines.push(r); return r.el; };
-  const about = h("span", { class: "path" });
+  const about = h("span", { class: lost.length || unsure.length ? "path full" : "path" });
   const update = () => {
     const { on } = counted(can);
-    about.textContent = [can.length > 0 && t("left.count", { n: can.length }), on > 0 && t("bar.picked", { n: on })].filter(Boolean).join(" · ");
+    about.textContent = [can.length > 0 && t("left.count", { n: can.length }), on > 0 && t("bar.picked", { n: on }), lost.length > 0 && t("deep.destroyed", { n: lost.length }), unsure.length > 0 && t("deep.unsure", { n: unsure.length })].filter(Boolean).join(" · ");
     tally(all, can);
     for (const l of lines) l.update();
   };
@@ -163,20 +165,27 @@ export function leftCard(ui) {
 
   function build() {
     const d = left.state, list = shown(), open = list.filter((u) => !u.gone), all = units(), gone = model.binned(all), stuck = all.filter((u) => u.error && !u.gone).length, warned = d?.warnings || [];
-    const busy = left.error || d?.status !== "done", found = all.some((u) => !u.gone);
+    const busy = left.error || d?.status !== "done", remaining = all.filter((u) => !u.gone).length;
+    const issues = Boolean(warned.length || gone.lost.length || gone.unsure.length || stuck || d?.status === "error");
     // Nothing to say but that they are found, and they are shown elsewhere.
-    el.hidden = !busy && !warned.length && !gone.count && !gone.lost.length && !stuck && all.length > 0 && !list.length;
+    el.hidden = !busy && !warned.length && !gone.count && !gone.lost.length && !gone.unsure.length && !stuck && all.length > 0 && !list.length;
     const total = h("span", { class: "num" }, open.length ? size(amount(open)) : "");
-    const words = h("span", { class: list.length && !warned.length ? "path" : "path full" });
+    const words = h("span", { class: list.length && !issues ? "path" : "path full" });
     rows = [];
     live = () => {
       const run = left.state?.run, on = open.filter((u) => left.picks.has(u.id));
+      const outcome = [
+        gone.count > 0 && t("left.gone", { n: gone.count, size: size(gone.bytes) }),
+        gone.lost.length > 0 && t("deep.destroyed", { n: gone.lost.length }),
+        gone.unsure.length > 0 && t("deep.unsure", { n: gone.unsure.length }),
+        stuck > 0 && t("deep.notMoved", { n: stuck }),
+      ];
       words.textContent = left.error ? say(left.error)
         : !d || d.status === "reading" ? t("left.reading")
         : d.status === "cleaning" && !run?.current && !run?.done ? t("left.again")
         : d.status === "cleaning" ? `${t("deep.moving")} · ${t("run.progress", { done: run?.done || 0, total: run?.total || 0 })}`
-        : d.status === "error" ? reason(d.error || "").join(" ")
-        : [on.length ? t("bar.picked", { n: on.length }) : open.length ? t("left.count", { n: open.length }) : !ui.apart && found ? t("left.placed", { n: all.length - gone.count - gone.lost.length }) : gone.count || warned.length ? "" : t("left.none"), gone.count > 0 && t("left.gone", { n: gone.count, size: size(gone.bytes) }), gone.lost.length > 0 && t("deep.destroyed", { n: gone.lost.length }), stuck > 0 && t("deep.notMoved", { n: stuck }), warned.map((text) => reason(text).join(" ")).join(" ")].filter(Boolean).join(" · ");
+        : d.status === "error" ? [...outcome, reason(d.error || "").join(" ")].filter(Boolean).join(" · ")
+        : [on.length ? t("bar.picked", { n: on.length }) : open.length ? t("left.count", { n: open.length }) : !ui.apart && remaining ? t("left.placed", { n: remaining }) : gone.count || gone.lost.length || gone.unsure.length || stuck || warned.length ? "" : t("left.none"), ...outcome, warned.map((text) => reason(text).join(" ")).join(" ")].filter(Boolean).join(" · ");
     };
     const failed = left.error || d?.status === "error", retry = failed && button(t("act.retry"), ui.retry);
     const team = h("span", { class: "team none", "aria-hidden": "true" }, icon("box", 18)), what = h("span", { class: "what" }, h("span", { class: "name" }, t("left.title")), words);
@@ -216,7 +225,7 @@ export function leftCard(ui) {
 
   function draw() {
     const d = left.state;
-    const shape = JSON.stringify([d?.id, d?.status, left.error?.code, ui.query, units().map((u) => [u.id, u.gone, u.error])]);
+    const shape = JSON.stringify([d?.id, d?.status, d?.error, d?.warnings, left.error?.code, ui.query, units().map((u) => [u.id, u.gone, u.error, u.warning, u.unsure])]);
     if (shape !== seen) { seen = shape; const at = el.contains(document.activeElement); build(); if (at && !el.contains(document.activeElement)) el.querySelector("button, input")?.focus({ preventScroll: true }); }
     refresh();
   }

@@ -176,6 +176,25 @@ type deepUnit struct {
 	Gone    string `json:"gone"`
 	Error   string `json:"error"`
 	Warning string `json:"warning"`
+	Unsure  bool   `json:"unsure"` // it may be in the bin, or deleted for good
+}
+
+// note writes down how it went with one, and says whether it is gone. What was
+// deleted for good is, but it is not in the recycle bin, or nobody can tell.
+func (u *deepUnit) note(run *deepRun, side string, res safety.Result) bool {
+	run.Done++
+	u.Error = res.Error
+	switch {
+	case dupes.Destroyed(res):
+		run.Failed++
+		u.Gone, u.Error, u.Warning, u.Unsure = side, "", res.Error, dupes.Unsure(res)
+	case res.Error != "":
+		run.Failed++
+	default:
+		run.Bytes += res.Bytes
+		u.Gone, u.Warning = side, ""
+	}
+	return u.Gone != ""
 }
 
 type deepRun struct {
@@ -417,22 +436,16 @@ func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
 		err := empty(report, o, picks, func(u *dupes.Unit, side string, res *safety.Result) {
 			d.mu.Lock()
 			defer d.mu.Unlock()
-			run := d.view.Run
 			path := u.Path
 			if side == "keep" {
 				path = u.Keep
 			}
-			run.Current = path
+			d.view.Run.Current = path
 			if res == nil {
 				return
 			}
-			run.Done++
 			i := slices.IndexFunc(d.view.Units, func(v deepUnit) bool { return v.ID == u.ID })
-			if d.view.Units[i].Error = res.Error; res.Error != "" {
-				run.Failed++
-			} else {
-				d.view.Units[i].Gone, d.view.Units[i].Warning = side, res.Warning
-				run.Bytes += res.Bytes
+			if d.view.Units[i].note(d.view.Run, side, *res) {
 				if went = append(went, path); side == "keep" {
 					stays = append(stays, u.Path)
 				} else if u.Keep != "" {

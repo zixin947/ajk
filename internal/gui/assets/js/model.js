@@ -249,10 +249,13 @@ export function side(unit, which) {
   const mixed = ["unpacked", "packed", "equal", "inside"].includes(unit.why);
   return { path: unit.keep, bytes: unit.altBytes || 0, files: 0, kind: !mixed ? unit.kind : unit.kind === "dir" ? "archive" : "dir", mentions: unit.altMentions || [], mentioned: unit.altMentioned || 0 };
 }
-// What the recycle bin really has, and what the system deleted for good instead.
+// Only confirmed moves contribute to the count and bytes.
 export function binned(units) {
-  const gone = units.filter((u) => u.gone), kept = gone.filter((u) => !u.warning);
-  return { count: kept.length, bytes: kept.reduce((sum, u) => sum + side(u, u.gone).bytes, 0), lost: gone.filter((u) => u.warning) };
+  const gone = (units || []).filter((u) => u.gone), kept = gone.filter((u) => !u.warning && !u.unsure);
+  return {
+    count: kept.length, bytes: kept.reduce((sum, u) => sum + side(u, u.gone).bytes, 0),
+    lost: gone.filter((u) => u.warning && !u.unsure), unsure: gone.filter((u) => u.unsure),
+  };
 }
 export const inside = (root, path) => (within(root, path) ? path.slice(root.length).replace(/^[\\/]/, "") : path);
 

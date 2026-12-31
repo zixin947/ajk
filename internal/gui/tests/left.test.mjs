@@ -190,9 +190,131 @@ test("what the recycle bin did not keep is never said to be in it", async () => 
     await page.locator(".failures", { hasText: "1 项没有进回收站，已经直接删除" }).waitFor();
     await still(page);
     assert.equal(await page.locator(".figure").textContent(), "121MB");
+    assert.equal(await page.locator(".face.happy").count(), 0, "not happy when something was deleted for good");
     assert.match(await units(page).nth(1).textContent(), /系统没有放进回收站，已经直接删除549 MB$/);
     assert.doesNotMatch(await units(page).nth(1).textContent(), /已放进回收站/);
   } finally { await done(); }
+});
+
+test("deep check separates destroyed, unsure and refused outcomes, and never reports false success", async () => {
+  const destroyedMsg = "系统没有放进回收站，已经直接删除", unsureMsg = "没能确认放进了回收站，请打开回收站看一看";
+  // Pure unsure: never called destroyed, never called in bin, never happy.
+  for (const lang of ["zh", "en"]) {
+    const base = deepResult();
+    const state = {
+      ...base,
+      units: base.units.map((u, i) => (i === 1 ? { ...u, gone: "path", warning: unsureMsg, unsure: true } : u)),
+      run: { done: 1, total: 1, bytes: 0, current: "", failed: 1 },
+    };
+    const { page, done } = await visit(windows({ state }, { lang }), { path: "#deep" });
+    try {
+      const lead = page.locator(".summary.finished .lead");
+      const wantUnsure = lang === "en" ? "1 item could not be confirmed in the recycle bin. Open the recycle bin and look" : "1 项没能确认放进了回收站，请打开回收站看一看";
+      assert.equal(await lead.locator(".label").textContent(), "");
+      assert.equal(await lead.locator(".headline").textContent(), wantUnsure);
+      assert.equal(await page.locator(".face.happy").count(), 0);
+      assert.equal(await page.locator(".failures").count(), 1);
+      assert.equal(await page.locator(".failures h3").textContent(), wantUnsure);
+      assert.match(await units(page).nth(1).textContent(), lang === "en" ? /Could not confirm that it went to the recycle bin/ : /没能确认放进了回收站，请打开回收站看一看/);
+      assert.doesNotMatch(await units(page).nth(1).textContent(), lang === "en" ? /In the recycle bin|deleted for good/ : /已放进回收站|已经直接删除/);
+    } finally { await done(); }
+  }
+
+  // Mixed failures without any confirmed recycle-bin item: destroyed + unsure + refused (unreadable bin).
+  for (const lang of ["zh", "en"]) {
+    const base = deepResult();
+    const state = {
+      ...base,
+      units: base.units.map((u, i) => (
+        i === 0 ? { ...u, error: "没有移入回收站: 读不出回收站里的内容" }
+          : i === 1 ? { ...u, gone: "path", warning: destroyedMsg }
+          : i === 2 ? { ...u, gone: "path", warning: unsureMsg, unsure: true }
+          : u
+      )),
+      run: { done: 3, total: 3, bytes: 0, current: "", failed: 3 },
+    };
+    const { page, done } = await visit(windows({ state }, { lang }), { path: "#deep" });
+    try {
+      const lead = page.locator(".summary.finished .lead");
+      assert.equal(await lead.locator(".label").textContent(), "");
+      assert.equal(await lead.locator(".headline").textContent(), lang === "en" ? "1 item was deleted for good, not kept in the recycle bin" : "1 项没有进回收站，已经直接删除");
+      assert.equal(await page.locator(".face.happy").count(), 0);
+      assert.deepEqual(await page.locator(".failures h3").allTextContents(), lang === "en"
+        ? ["1 item was deleted for good, not kept in the recycle bin", "1 item could not be confirmed in the recycle bin. Open the recycle bin and look", "1 item was left alone"]
+        : ["1 项没有进回收站，已经直接删除", "1 项没能确认放进了回收站，请打开回收站看一看", "1 项没有动"]);
+      assert.match(await page.locator(".failures").nth(2).textContent(), lang === "en" ? /What is in the recycle bin could not be read/ : /读不出回收站里的内容/);
+      if (lang === "en") assert.doesNotMatch((await page.locator(".summary.finished :is(.label, .headline, .failures h3, .failures .why)").allTextContents()).join(" "), /[\u4e00-\u9fff]/);
+    } finally { await done(); }
+  }
+
+  // Mixed unsure + refused (no destroyed, no binned): label stays empty (not "movedNone"), headline is unsure.
+  {
+    const base = deepResult();
+    const state = {
+      ...base,
+      units: base.units.map((u, i) => (
+        i === 0 ? { ...u, error: "没有移入回收站: 读不出回收站里的内容" }
+          : i === 1 ? { ...u, gone: "path", warning: "", unsure: true }
+          : u
+      )),
+      run: { done: 2, total: 2, bytes: 0, current: "", failed: 2 },
+    };
+    const { page, done } = await visit(windows({ state }), { path: "#deep" });
+    try {
+      const lead = page.locator(".summary.finished .lead");
+      assert.equal(await lead.locator(".label").textContent(), "");
+      assert.equal(await lead.locator(".headline").textContent(), "1 项没能确认放进了回收站，请打开回收站看一看");
+      assert.deepEqual(await page.locator(".failures h3").allTextContents(), ["1 项没能确认放进了回收站，请打开回收站看一看", "1 项没有动"]);
+      assert.match(await units(page).nth(1).textContent(), /没能确认放进了回收站，请打开回收站看一看/);
+      assert.doesNotMatch(await units(page).nth(1).textContent(), /已放进回收站/);
+    } finally { await done(); }
+  }
+
+  // Mixed confirmed-in-bin + destroyed + unsure + refused: figure counts ONLY the confirmed item, face is not happy, all 3 failure groups are separate.
+  {
+    const base = deepResult();
+    const state = {
+      ...base,
+      units: [
+        { ...base.units[0], gone: "path" },
+        { ...base.units[1], gone: "path", warning: destroyedMsg },
+        { ...base.units[2], gone: "path", warning: unsureMsg, unsure: true },
+        { ...base.units[3], error: "检查后有改动" },
+      ],
+      run: { done: 4, total: 4, bytes: 1.52e9, current: "", failed: 3 },
+    };
+    const { page, done } = await visit(windows({ state }), { path: "#deep" });
+    try {
+      const lead = page.locator(".summary.finished .lead");
+      assert.equal(await lead.locator(".label.good").textContent(), "已放进回收站");
+      assert.equal(await lead.locator(".figure").textContent(), "1.5GB");
+      assert.equal(await page.locator(".face.happy").count(), 0);
+      assert.deepEqual(await page.locator(".failures h3").allTextContents(), [
+        "1 项没有进回收站，已经直接删除",
+        "1 项没能确认放进了回收站，请打开回收站看一看",
+        "1 项没有动",
+      ]);
+    } finally { await done(); }
+  }
+
+  // On #clean, deepCard does not claim "all done" when all units are gone due to destroyed/unsure.
+  {
+    const base = deepResult();
+    const state = {
+      ...base,
+      units: [
+        { ...base.units[1], gone: "path", warning: destroyedMsg },
+        { ...base.units[2], gone: "path", warning: unsureMsg, unsure: true },
+      ],
+      run: { done: 2, total: 2, bytes: 0, current: "", failed: 2 },
+    };
+    const { page, done } = await visit(windows({ state }));
+    try {
+      const row = page.locator("[data-row=deep]");
+      await row.getByText("1 项没有进回收站，已经直接删除 · 1 项没能确认放进了回收站，请打开回收站看一看").waitFor();
+      assert.doesNotMatch(await row.textContent(), /都处理完了/);
+    } finally { await done(); }
+  }
 });
 
 test("a deep check with nothing to say, or that failed, says that", async () => {
@@ -215,10 +337,11 @@ test("a deep check with nothing to say, or that failed, says that", async () => 
 });
 
 test("a clean-up that stopped part way keeps what it did in sight", async () => {
-  const stopped = "清理中途停止: 历史记录写不进去: 磁盘已满", lost = "系统没有放进回收站，已经直接删除";
+  const stopped = "清理中途停止: 历史记录写不进去: 磁盘已满", lost = "系统没有放进回收站，已经直接删除", unsure = "没能确认放进了回收站，请打开回收站看一看";
   for (const [marks, label, headline, words] of [
     [[{ gone: "path" }, { gone: "path", warning: lost }, { error: "检查后有改动" }], "已放进回收站", "1.5GB", "1 项空间不会马上腾出来，清空回收站后才会。清理中途停止：历史记录写不进去：磁盘已满"],
-    [[{ gone: "path", warning: lost }, { error: "检查后有改动" }], "", "1 项没有进回收站，已经直接删除", "清理中途停止：历史记录写不进去：磁盘已满"],
+    [[{ gone: "path", warning: lost }, { gone: "path", warning: unsure, unsure: true }, { error: "检查后有改动" }], "", "1 项没有进回收站，已经直接删除", "清理中途停止：历史记录写不进去：磁盘已满"],
+    [[{ gone: "path", warning: unsure, unsure: true }, { error: "检查后有改动" }], "", "1 项没能确认放进了回收站，请打开回收站看一看", "清理中途停止：历史记录写不进去：磁盘已满"],
     [[], "", "清理中途停止", "历史记录写不进去：磁盘已满"],
   ]) {
     const base = deepResult(), state = { ...base, status: "error", error: stopped, units: base.units.map((u, i) => ({ ...u, ...marks[i] })), run: { done: marks.length, total: 4, bytes: 2.07e9, current: "", failed: marks.filter((m) => m.error).length } };
@@ -649,6 +772,85 @@ test("a clean-up of leftovers that breaks off can be followed by a new look", as
   } finally { await done(); }
 });
 
+test("leftovers separate destroyed, unsure and refused outcomes without false success", async () => {
+  const destroyedMsg = "系统没有放进回收站，已经直接删除", unsureMsg = "没能确认放进了回收站，请打开回收站看一看";
+  // Project view with mixed binned + destroyed + unsure + refused.
+  {
+    const base = three();
+    const state = {
+      ...base,
+      units: base.units.map((u) => (
+        u.id === "l1" ? { ...u, gone: "path" }
+          : u.id === "l2" ? { ...u, gone: "path", warning: destroyedMsg }
+          : u.id === "l3" ? { ...u, gone: "path", warning: unsureMsg, unsure: true }
+          : u.id === "l4" ? { ...u, error: "没有移入回收站: 读不出回收站里的内容" }
+          : u
+      )),
+    };
+    const { page, done } = await visit(windows({}, { left: { state } }));
+    try {
+      await card(page).getByText("1 项没能确认放进了回收站，请打开回收站看一看").waitFor();
+      const summary = await card(page).textContent();
+      assert.match(summary, /2 项，列在各个项目里/);
+      assert.match(summary, /已放进回收站 1 项，1\.5 GB/);
+      assert.match(summary, /1 项没有进回收站，已经直接删除/);
+      assert.match(summary, /1 项没能确认放进了回收站，请打开回收站看一看/);
+      assert.match(summary, /1 项没有动/);
+      const store = project(page, "storefront");
+      await store.locator(".group-head").click();
+      await store.getByRole("button", { name: /^AI 干活剩下的/ }).click();
+      assert.match(await store.locator("[data-row=l2]").textContent(), /系统没有放进回收站，已经直接删除/);
+      assert.match(await store.locator("[data-row=l3]").textContent(), /没能确认放进了回收站，请打开回收站看一看/);
+      assert.doesNotMatch(await store.locator("[data-row=l3]").textContent(), /已放进回收站|已经直接删除/);
+      assert.match(await store.locator("[data-row=l4]").textContent(), /没有动：读不出回收站里的内容/);
+    } finally { await done(); }
+  }
+
+  // All leftovers failed (destroyed + unsure, 0 binned, 0 left): never says "found nothing" or "in bin".
+  for (const lang of ["zh", "en"]) {
+    const base = leftResult();
+    const state = {
+      ...base,
+      units: [
+        { ...base.units[0], gone: "path", warning: destroyedMsg },
+        { ...base.units[1], gone: "path", warning: unsureMsg, unsure: true },
+      ],
+    };
+    const { page, done } = await visit(windows({}, { lang, left: { state } }));
+    try {
+      const want = lang === "en"
+        ? /1 item was deleted for good, not kept in the recycle bin · 1 item could not be confirmed in the recycle bin\. Open the recycle bin and look/
+        : /1 项没有进回收站，已经直接删除 · 1 项没能确认放进了回收站，请打开回收站看一看/;
+      await card(page).getByText(want).waitFor();
+      const text = await card(page).textContent();
+      assert.doesNotMatch(text, lang === "en" ? /Found nothing|in the recycle bin,/ : /没有发现|已放进回收站/);
+      if (lang === "en") assert.doesNotMatch(text, /[\u4e00-\u9fff]/);
+    } finally { await done(); }
+  }
+
+  // Interrupted leftover clean-up keeps unsure/destroyed outcomes in sight beside the stop error.
+  {
+    const base = leftResult();
+    const state = {
+      ...base,
+      status: "error",
+      error: "清理中途停止: 配置不可读",
+      units: [
+        { ...base.units[0], gone: "path", warning: unsureMsg, unsure: true },
+        { ...base.units[1], gone: "path", warning: destroyedMsg },
+      ],
+    };
+    const { page, done } = await visit(windows({}, { left: { state } }));
+    try {
+      const text = await card(page).textContent();
+      assert.match(text, /1 项没有进回收站，已经直接删除/);
+      assert.match(text, /1 项没能确认放进了回收站，请打开回收站看一看/);
+      assert.match(text, /清理中途停止：配置不可读/);
+      assert.doesNotMatch(text, /已放进回收站/);
+    } finally { await done(); }
+  }
+});
+
 test("leftovers follow the search box, and fit a narrow window in either language", async () => {
   const long = "一个没有空格也没有标点的很长的文件夹名字".repeat(4);
   const found = () => { const r = leftResult(); r.units[1].path = `${r.units[1].root}\\${long}\\${long}`; r.warnings = ["读不出这个会话，相关的项目没有列出: J:\\talks\\s.jsonl"]; return r; };
@@ -688,10 +890,14 @@ test("a project with many leftovers shows the largest first, and the rest when a
 test("history names a duplicate as one", async () => {
   const { page, done } = await visit(windows({}), { path: "#history" });
   try {
-    await page.route("**/api/history/detail", (route) => route.fulfill({ json: { items: [{ type: "item", kind: "duplicate", path: "J:\\素材整理\\资料包第三版.zip", result: { bytes: 281e6, warning: "系统没有放进回收站，已经直接删除" } }, { type: "item", kind: "duplicate", path: "J:\\素材整理\\a.mp4", result: { bytes: 0, error: "要留下的那份变了或不在了" } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\frames", result: { bytes: 1.4e9 } }] } }));
+    await page.route("**/api/history/detail", (route) => route.fulfill({ json: { items: [{ type: "item", kind: "duplicate", path: "J:\\素材整理\\资料包第三版.zip", result: { bytes: 281e6, warning: "系统没有放进回收站，已经直接删除" } }, { type: "item", kind: "duplicate", path: "J:\\素材整理\\a.mp4", result: { bytes: 0, error: "要留下的那份变了或不在了" } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\frames", result: { bytes: 1.4e9 } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\takes", result: { bytes: 733e6, mode: "permanent", error: "系统没有放进回收站，已经直接删除" } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\maybe", result: { bytes: 512e6, mode: "unknown", error: "没能确认放进了回收站，请打开回收站看一看" } }] } }));
     await page.locator(".group-head").first().click();
     await page.getByText("重复文件 · J:\\素材整理\\资料包第三版.zip").waitFor();
-    await page.getByText("已经直接删除").waitFor();
+    // Older versions noted it as a warning, and it is a failure since.
+    assert.equal(await page.getByText("已经直接删除").count(), 2);
+    assert.doesNotMatch(await page.locator(".item", { hasText: "takes" }).innerText(), /MB/);
+    await page.getByText("没能确认放进了回收站，请打开回收站看一看").waitFor();
+    assert.doesNotMatch(await page.locator(".item", { hasText: "maybe" }).innerText(), /MB/);
     await page.getByText("要留下的那份变了或不在了").waitFor();
     await page.getByText("AI 剩余 · J:\\素材整理\\frames").waitFor();
   } finally { await done(); }

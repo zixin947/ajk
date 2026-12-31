@@ -26,17 +26,21 @@ const why = (u) => (WHYS.includes(u.why) ? t("deep.why." + u.why) : "");
 const settled = (d) => d?.status === "done" || (d?.status === "error" && d.units?.length > 0);
 const says = (error) => reason(error.replace(/^没有移入回收站: /, "")).join(" ");
 const base = (path) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+const UNSURE = "没能确认放进了回收站，请打开回收站看一看";
+const warned = (u) => (u.warning ? reason(u.warning).join(" ") : u.unsure ? reason(UNSURE).join(" ") : "");
 
 // One line on the clean-up page: the way in, and how a check is getting on.
 export function deepCard() {
   const name = h("span", { class: "name" }), sub = h("span", { class: "path full" });
   const go = button(t("deep.choose"), () => { location.hash = "deep"; });
   const draw = () => {
-    const d = deep.state, n = d ? left(d).length : 0;
+    const d = deep.state, n = d ? left(d).length : 0, { lost, unsure } = model.binned(d?.units);
+    const bad = [lost.length > 0 && t("deep.destroyed", { n: lost.length }), unsure.length > 0 && t("deep.unsure", { n: unsure.length }), d?.status === "error" && !lost.length && !unsure.length && t("run.stopped")].filter(Boolean).join(" · ");
+    const done = n ? [t("deep.count", { n }), bad].filter(Boolean).join(" · ") : d?.units?.length ? (bad || t("deep.allDone")) : t("deep.none");
     const words = d?.status === "reading" ? [t("deep.reading", { name: d.name }), phase(d), t("deep.watch")]
       : d?.status === "cleaning" ? [`${t("deep.title")} · ${d.name}`, t("deep.moving"), t("deep.watch")]
       : d?.status === "error" && !settled(d) ? [`${t("deep.title")} · ${d.name}`, t("deep.failed"), t("deep.show")]
-      : settled(d) ? [`${t("deep.title")} · ${d.name}`, n ? t("deep.count", { n }) : t(d.units?.length ? "deep.allDone" : "deep.none"), t("deep.show")]
+      : settled(d) ? [`${t("deep.title")} · ${d.name}`, done, t("deep.show")]
       : [t("deep.title"), t("deep.sub"), t("deep.choose")];
     [name, sub, go.firstChild].forEach((el, i) => { if (el.textContent !== words[i]) el.textContent = words[i]; });
   };
@@ -105,16 +109,16 @@ export function deepView() {
 
   // Everything this check has led to so far, so it still adds up after a second go.
   function outcome() {
-    const { units, error } = deep.state, { count, bytes, lost } = model.binned(units), failed = units.filter((u) => u.error && !u.gone);
+    const { units, error } = deep.state, { count, bytes, lost, unsure } = model.binned(units), failed = units.filter((u) => u.error && !u.gone), bad = lost.length + unsure.length;
     // After a reload nobody knows which of two was refused, so both are named.
     const sides = (u) => (u.gone || deep.tried.has(u.id) || !u.alt ? [u.gone || deep.tried.get(u.id) || "path"] : ["path", "keep"]);
     const listed = (words, list, why) => list.length > 0 && h("div", { class: "failures" }, h("h3", {}, words), h("ul", { class: "paths tall" }, list.map((u) => h("li", {}, sides(u).map((which) => full(u[which])), why && h("span", { class: "why" }, says(u.error))))));
     return h("section", { class: "summary finished" },
-      h("div", { class: "lead" }, h("p", { class: "label" + (count ? " good" : "") }, count ? t("deep.inBin") : failed.length && !lost.length ? t("deep.movedNone") : ""),
-        count ? figure(bytes) : h("p", { class: "headline" }, lost.length ? t("deep.destroyed", { n: lost.length }) : failed.length ? t("deep.notMoved", { n: failed.length }) : t("run.stopped")),
-        h("p", { class: "sub" }, count > 0 && [h("span", {}, t("list.items", { n: count })), h("span", {}, t("deep.binWhy"))], error && h("span", { class: "why full" }, reason(count + lost.length + failed.length ? error : error.replace(/^清理中途停止: /, "")).join(" ")))),
-      h("div", { class: "face" + (count ? " happy" : "") }, mark(56)),
-      listed(t("deep.destroyed", { n: lost.length }), lost), listed(t("deep.notMoved", { n: failed.length }), failed, true));
+      h("div", { class: "lead" }, h("p", { class: "label" + (count ? " good" : "") }, count ? t("deep.inBin") : failed.length && !bad ? t("deep.movedNone") : ""),
+        count ? figure(bytes) : h("p", { class: "headline" }, lost.length ? t("deep.destroyed", { n: lost.length }) : unsure.length ? t("deep.unsure", { n: unsure.length }) : failed.length ? t("deep.notMoved", { n: failed.length }) : t("run.stopped")),
+        h("p", { class: "sub" }, count > 0 && [h("span", {}, t("list.items", { n: count })), h("span", {}, t("deep.binWhy"))], error && h("span", { class: "why full" }, reason(count + bad + failed.length ? error : error.replace(/^清理中途停止: /, "")).join(" ")))),
+      h("div", { class: "face" + (count && !bad ? " happy" : "") }, mark(56)),
+      listed(t("deep.destroyed", { n: lost.length }), lost), listed(t("deep.unsure", { n: unsure.length }), unsure), listed(t("deep.notMoved", { n: failed.length }), failed, true));
   }
 
   function overview() {
@@ -160,15 +164,19 @@ export function deepView() {
         rel(s.path) !== base(s.path) && full(s.path), lone && full(u.keep, t("deep.stays"), "path stays"), lone && why(u) && h("span", { class: (u.why === "packed" ? "why" : "path") + " full" }, why(u)), mentions(s), note, lone && refused),
       h("span", { class: "num" }, s.bytes > 0 && size(s.bytes), s.kind === "dir" && s.files > 0 && h("small", {}, t("records.files", { n: s.files }))));
     rows.push({ update: () => {
-      const { gone, warning } = now(u), picked = deep.picks.get(u.id), here = gone === which, block = !gone && can && picked !== which && model.clash(deep.state.units, deep.picks, u, which);
-      const sign = here ? "gone" : gone || !can ? "none" : "box";
-      if (slot.dataset.sign !== sign) { slot.dataset.sign = sign; slot.replaceChildren(sign === "gone" ? icon("check", 16) : sign === "box" ? box : h("span", { class: "box none", "aria-hidden": "true" })); }
+      const item = now(u), { gone } = item, problem = warned(item), picked = deep.picks.get(u.id), here = gone === which, block = !gone && can && picked !== which && model.clash(deep.state.units, deep.picks, u, which);
+      const sign = here ? (problem ? "warn" : "gone") : gone || !can ? "none" : "box";
+      if (slot.dataset.sign !== sign) {
+        slot.dataset.sign = sign;
+        slot.replaceChildren(sign === "gone" ? icon("check", 16) : sign === "warn" ? icon("warn", 16) : sign === "box" ? box : h("span", { class: "box none", "aria-hidden": "true" }));
+        slot.style.color = sign === "warn" ? "var(--warn)" : "";
+      }
       box.checked = picked === which;
       box.disabled = deep.state.status !== "done" || Boolean(block);
       row.classList.toggle("over", here);
       row.classList.toggle("still", sign !== "box" || box.disabled);
-      note.textContent = here ? (warning ? reason(warning).join(" ") : t("deep.inBin")) : gone ? (lone ? "" : t("deep.stayed")) : block ? t("deep.clash", { name: base(block.path) }) : lone ? "" : picked && picked !== which ? t("deep.stays") : !can ? t("deep.onlyStays") : "";
-      note.classList.toggle("why", Boolean(block || (here && warning)));
+      note.textContent = here ? (problem || t("deep.inBin")) : gone ? (lone ? "" : t("deep.stayed")) : block ? t("deep.clash", { name: base(block.path) }) : lone ? "" : picked && picked !== which ? t("deep.stays") : !can ? t("deep.onlyStays") : "";
+      note.classList.toggle("why", Boolean(block || (here && problem)));
       refused.textContent = refusal(u);
     } });
     return row;
@@ -255,7 +263,7 @@ export function deepView() {
     const d = deep.state, status = d?.status;
     const page = !d ? (deep.error ? "lost" : "") : status === "reading" ? "read" : deep.choosing || status === "idle" ? "pick" : status === "error" && !d.units?.length ? "error" : "list";
     const what = [page, d?.id, page !== "list" && page !== "read" && page !== "" && JSON.stringify(store.state.settings?.roots)].join();
-    const shape = [what, status, d?.error, deep.choosing].join();
+    const shape = [what, status, d?.error, deep.choosing, status !== "cleaning" && d?.run ? JSON.stringify(d.units?.map((u) => [u.id, u.gone, u.error, u.warning, u.unsure])) : ""].join();
     if (shape !== seen) {
       const at = el.scrollTop, held = el.contains(document.activeElement);
       if (what !== listed) { rows = []; parts = page === "list" ? lists() : ["pick", "error"].includes(page) ? chooser() : []; }

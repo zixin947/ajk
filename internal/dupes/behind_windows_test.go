@@ -2,6 +2,7 @@ package dupes
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"github.com/zixin947/ajk/internal/trash"
 )
 
 func init() {
@@ -74,6 +76,15 @@ func testBehind(t *testing.T, home string) {
 	want(look(root), "temp")
 	want(look(filepath.Join(root, "temp"), root, strings.ToUpper(root)), "temp") // a place is looked at once
 	want(look(home, filepath.Join(home, "nowhere")))                             // and only a fit one
+
+	// What the user put there meanwhile does not go along.
+	for _, name := range []string{"contract.zip", `photos\photo.jpg`} {
+		testenv.Aged(t, filepath.Join(root, "temp", name), 1e5, time.Now().Add(-48*time.Hour+10*time.Second))
+	}
+	want(look(root), `temp\sdk.zip`)
+	must(t, os.Remove(filepath.Join(root, `temp\contract.zip`)))
+	must(t, os.RemoveAll(filepath.Join(root, `temp\photos`)))
+	want(look(root), "temp")
 
 	// A helper did the work, and only its own session tells.
 	b, err := os.ReadFile(talk[0])
@@ -465,12 +476,18 @@ func TestBehindSeesLinksFromElsewhere(t *testing.T) {
 	}
 }
 
-// The user took it back out of the bin, and will want to keep it.
+// The user took it back out of the bin, and will want to keep it. What was
+// deleted for good can come back too, from a backup.
 func TestBehindLeavesWhatCameBack(t *testing.T) {
+	t.Run("from the bin", func(t *testing.T) { cameBack(t, "recycle-bin", nil) })
+	t.Run("from a backup", func(t *testing.T) { cameBack(t, "", trash.ErrDestroyed) })
+}
+
+func cameBack(t *testing.T, dest string, why error) {
 	was := recycle
 	t.Cleanup(func() { recycle = was })
 	bin := filepath.Join(t.TempDir(), "bin")
-	recycle = func(p string) (string, error) { return "recycle-bin", os.Rename(p, bin) }
+	recycle = func(p string) (string, error) { return dest, cmp.Or(os.Rename(p, bin), why) }
 	home := testenv.Home(t)
 	root := testenv.Left(t, home)
 	paths, err := appdir.Resolve()

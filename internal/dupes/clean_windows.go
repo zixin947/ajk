@@ -40,6 +40,19 @@ var (
 
 var recycle = trash.Move
 
+// unknown is how something went when nobody can tell.
+const unknown scan.DeleteMode = "unknown"
+
+// Destroyed says that something is gone, and nobody can count on the recycle bin
+// for it: it was deleted for good, or may have been. That counts as a failure.
+func Destroyed(r safety.Result) bool {
+	return r.Error != "" && r.Mode == scan.Permanent || Unsure(r)
+}
+
+// Unsure says that something is gone, and nobody can tell whether the recycle bin
+// has it.
+func Unsure(r safety.Result) bool { return r.Error != "" && r.Mode == unknown }
+
 func (r *Report) unit(p Pick) *Unit {
 	for _, u := range r.Units {
 		if u.ID == p.ID && (p.Side == "path" || p.Side == "keep" && u.Alt) {
@@ -153,7 +166,9 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 		case err == nil:
 			res.Bytes, res.TrashPath = n, "recycle-bin"
 		case errors.Is(err, trash.ErrDestroyed):
-			res.Bytes, res.Mode, res.Warning = n, scan.Permanent, err.Error()
+			res.Bytes, res.Mode, res.Error = n, scan.Permanent, err.Error()
+		case errors.Is(err, trash.ErrUnsure):
+			res.Bytes, res.Mode, res.Error = n, unknown, err.Error()
 		default:
 			res.Error = err.Error()
 		}
@@ -475,16 +490,22 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 	if err != nil {
 		return 0, errChanged
 	}
-	if _, err := recycle(path); errors.Is(err, trash.ErrDestroyed) {
+	_, err = recycle(path)
+	if errors.Is(err, trash.ErrDestroyed) || errors.Is(err, trash.ErrUnsure) {
 		return bytes, err
-	} else if err != nil {
-		return 0, fmt.Errorf("没有移入回收站: %w", err)
 	}
 	// A program may have made a new one of that name at once.
-	if now, err := check.Capture(path); err == nil && now.Device == was.Device && now.Inode == was.Inode {
-		return 0, errors.New("没有完全移入回收站")
+	now, e := check.Capture(path)
+	still := e == nil && now.Device == was.Device && now.Inode == was.Inode
+	switch {
+	case still && (err == nil || errors.Is(err, trash.ErrStill)):
+		return 0, trash.ErrStill
+	case err == nil:
+		return bytes, nil
+	case !still && (e == nil || os.IsNotExist(e)): // refused, and gone all the same
+		return bytes, trash.ErrUnsure
 	}
-	return bytes, nil
+	return 0, fmt.Errorf("没有移入回收站: %w", err)
 }
 
 // untouched says that no file was written since the listing, that no other rule

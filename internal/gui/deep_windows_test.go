@@ -15,8 +15,10 @@ import (
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"github.com/zixin947/ajk/internal/trash"
 )
 
 // twins makes a folder that holds one recording twice, the second one later.
@@ -164,6 +166,28 @@ func TestWindowsDeepCheck(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if v := ask("GET", "/api/deep", "", 200); v["status"] == "reading" {
 		t.Fatal(v)
+	}
+}
+
+// What was deleted for good is gone from the list, and nobody is told that it is
+// in the bin.
+func TestWindowsDeepNote(t *testing.T) {
+	why := trash.ErrDestroyed.Error()
+	for _, c := range []struct {
+		res  safety.Result
+		gone bool
+		unit deepUnit
+		run  deepRun
+	}{
+		{safety.Result{Mode: scan.Trash, Bytes: 5}, true, deepUnit{Gone: "keep"}, deepRun{Done: 1, Bytes: 5}},
+		{safety.Result{Mode: scan.Trash, Error: "x"}, false, deepUnit{Error: "x"}, deepRun{Done: 1, Failed: 1}},
+		{safety.Result{Mode: scan.Permanent, Bytes: 5, Error: why}, true, deepUnit{Gone: "keep", Warning: why}, deepRun{Done: 1, Failed: 1}},
+		{safety.Result{Mode: "unknown", Bytes: 5, Error: "?"}, true, deepUnit{Gone: "keep", Warning: "?", Unsure: true}, deepRun{Done: 1, Failed: 1}},
+	} {
+		unit, run := deepUnit{Error: "from an earlier try"}, deepRun{}
+		if gone := unit.note(&run, "keep", c.res); gone != c.gone || unit != c.unit || run != c.run {
+			t.Errorf("%+v: %v %+v %+v", c.res, gone, unit, run)
+		}
 	}
 }
 
