@@ -112,22 +112,16 @@ func undoWithRecorder(path, id string, persist func(receipts, string, Event) err
 			if resume && (!st.Mode().IsRegular() || st.Size() != 0) {
 				return lines, fmt.Errorf("无法准备撤销记录：%w", os.ErrInvalid)
 			}
-			if resume && !scan.RestoredBranch(v.Repo, v.Branch, v.Head) {
-				// The process may have stopped after writing the marker but before update-ref.
-				present, known := scan.BranchPresent(context.Background(), v.Repo, v.Branch)
-				if present || !known {
-					failed++
-					lines = append(lines, "分支已变化或受保护")
-					continue
-				}
-				resume = false
-			}
-			if !resume {
+			// RestoreBranch independently requires a missing ref, including on
+			// older Git. Preserve an existing marker on every failed retry.
+			if !resume || !scan.RestoredBranch(v.Repo, v.Branch, v.Head) {
 				if err := prepareMarker(marker); err != nil {
 					return lines, fmt.Errorf("无法准备撤销记录：%w", err)
 				}
 				if err := scan.RestoreBranch(v.Repo, v.Branch, v.Head); err != nil {
-					_ = os.Remove(marker)
+					if !resume {
+						_ = os.Remove(marker)
+					}
 					failed++
 					lines = append(lines, err.Error())
 					continue

@@ -261,6 +261,11 @@ func TestBranchReceiptRetry(t *testing.T) {
 	mustHistory(t, j.Write(Event{Type: "item", ID: "ref", Path: h, Repo: h, Branch: "topic", Head: head, Result: &safety.Result{Mode: scan.BranchDelete}}))
 	mustHistory(t, j.Write(Event{Type: "run-end"}))
 	mustHistory(t, j.Close())
+	git("symbolic-ref", "refs/heads/topic", "refs/heads/missing")
+	if _, err := Undo(path, "run"); err == nil || git("symbolic-ref", "--no-recurse", "refs/heads/topic") != "refs/heads/missing" {
+		t.Fatal("dangling symbolic ref overwritten")
+	}
+	git("symbolic-ref", "--delete", "refs/heads/topic")
 	injected := errors.New("receipt write failed")
 	lines, e := undoWithRecorder(path, "run", func(receipts, string, Event) error { return injected })
 	if !errors.Is(e, injected) {
@@ -274,6 +279,26 @@ func TestBranchReceiptRetry(t *testing.T) {
 		t.Fatal("changed branch accepted")
 	}
 	git("update-ref", "refs/heads/topic", head)
+	before, err := Detail(path, "run")
+	mustHistory(t, err)
+	marker := pendingUnlock(path, before[0])
+	object := filepath.Join(h, ".git", "objects", head[:2], head[2:])
+	saved := filepath.Join(h, "saved-object")
+	git("replace", head, other)
+	mustHistory(t, os.Rename(object, saved))
+	if _, err = Undo(path, "run"); err == nil {
+		t.Fatal("missing object accepted")
+	}
+	pending, err := Detail(path, "run")
+	mustHistory(t, err)
+	if pending[0].Undone {
+		t.Fatal("broken ref marked restored")
+	}
+	if _, err = os.Stat(marker); err != nil {
+		t.Fatal("lost retry marker", err)
+	}
+	mustHistory(t, os.Rename(saved, object))
+	git("replace", "-d", head)
 	_, e = Undo(path, "run")
 	mustHistory(t, e)
 	items, e := Detail(path, "run")
