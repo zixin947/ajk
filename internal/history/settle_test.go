@@ -262,7 +262,7 @@ func TestBranchReceiptRetry(t *testing.T) {
 	mustHistory(t, j.Write(Event{Type: "run-end"}))
 	mustHistory(t, j.Close())
 	git("symbolic-ref", "refs/heads/topic", "refs/heads/missing")
-	if _, err := Undo(path, "run"); err == nil || git("symbolic-ref", "--no-recurse", "refs/heads/topic") != "refs/heads/missing" {
+	if _, err := Undo(path, "run"); err == nil || git("symbolic-ref", "refs/heads/topic") != "refs/heads/missing" {
 		t.Fatal("dangling symbolic ref overwritten")
 	}
 	git("symbolic-ref", "--delete", "refs/heads/topic")

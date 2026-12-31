@@ -182,7 +182,7 @@ func branchAbsent(ctx context.Context, repo, ref string) bool {
 	if _, err = os.Lstat(filepath.Join(repo, ".git", ref)); !os.IsNotExist(err) {
 		return false
 	}
-	for _, args := range [][]string{{"symbolic-ref", "--quiet", "--no-recurse", ref}, {"show-ref", "--verify", "--quiet", ref}} {
+	for _, args := range [][]string{{"symbolic-ref", "--quiet", ref}, {"show-ref", "--verify", "--quiet", ref}} {
 		if _, err = git(ctx, repo, args...); !errors.As(err, &exit) || exit.ExitCode() != 1 {
 			return false
 		}
