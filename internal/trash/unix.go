@@ -218,7 +218,13 @@ func FinishRestore(src, dst string) error {
 	if _, err = os.Lstat(src); !os.IsNotExist(err) {
 		return errors.New("回收站来源异常")
 	}
-	info := filepath.Join(base, "info", name+".trashinfo")
+	// XDG_DATA_HOME may itself be a symlink. Anchor below its resolved
+	// directory but reject redirections of Trash, info or the metadata file.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(base))
+	if err != nil {
+		return err
+	}
+	info := filepath.Join(parent, filepath.Base(base), "info", name+".trashinfo")
 	st, err := os.Lstat(info)
 	if os.IsNotExist(err) {
 		return nil

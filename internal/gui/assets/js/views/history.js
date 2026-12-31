@@ -37,7 +37,7 @@ export function historyView() {
       const loose = live(run) ? [] : items.filter((i) => i.pending);
       box.replaceChildren();
       const why = stuck.has(run.runId) && undoWhy(stuck.get(run.runId).text);
-      if (why) box.append(h("div", { class: "item still ask", role: "alert" }, h("div", { class: "what" }, h("span", { class: "name" }, t(why.lost ? "his.undoLost" : why.some || items.some((i) => i.undone) ? "his.undoSome" : "his.undoNone")), why.said.map((line) => h("p", { class: "say names" }, line)))));
+      if (why) box.append(h("div", { class: "item still ask", role: "alert" }, h("div", { class: "what" }, h("span", { class: "name" }, t(why.lost ? "his.undoLost" : why.verify ? "his.undoVerify" : why.some || items.some((i) => i.undone) ? "his.undoSome" : "his.undoNone")), why.said.map((line) => h("p", { class: "say names" }, line)))));
       // What went along with a folder is back with it.
       const along = new Set(items.filter((i) => i.undone).flatMap((i) => i.movedIds || []));
       if (loose.length) add(box, [h("div", { class: "item still ask" }, h("div", { class: "what" }, h("span", { class: "name" }, t("his.pendingTitle", { n: loose.length })), h("p", { class: "say" }, t("his.pendingWhy")))), loose.map(unsure)]);
@@ -133,7 +133,7 @@ export function historyView() {
           // reason stays on the page: it says where the rest is.
           stuck.set(run.runId, { text: error.message || "", n: ++tries }); // n: the same answer again is read again, too
           open.add(run.runId);
-          toast(t("his.undoFailed"), "bad");
+          toast(t(undoWhy(error.message || "").verify ? "his.undoVerify" : "his.undoFailed"), "bad");
           await load();
           draw();
           const again = [...column.querySelectorAll("[data-run]")].find((e) => e.dataset.run === run.runId);

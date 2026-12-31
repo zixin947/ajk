@@ -9,9 +9,28 @@ import (
 )
 
 func TestFinishInterruptedRestore(t *testing.T) {
+	for _, link := range []bool{false, true} {
+		t.Run(map[bool]string{false: "direct", true: "linked"}[link], func(t *testing.T) {
+			checkInterrupted(t, link)
+		})
+	}
+}
+
+func checkInterrupted(t *testing.T, link bool) {
 	h, e := filepath.EvalSymlinks(testenv.Home(t))
 	if e != nil {
 		t.Fatal(e)
+	}
+	if link {
+		data := filepath.Join(h, "actual")
+		alias := filepath.Join(h, "alias")
+		if err := os.Mkdir(data, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(data, alias); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("XDG_DATA_HOME", alias)
 	}
 	dst := filepath.Join(h, "folder")
 	if e = os.Mkdir(dst, 0700); e != nil {
@@ -25,6 +44,21 @@ func TestFinishInterruptedRestore(t *testing.T) {
 		t.Fatal(e)
 	}
 	info := filepath.Join(filepath.Dir(filepath.Dir(src)), "info", filepath.Base(src)+".trashinfo")
+	if e = os.Rename(info, info+".saved"); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Symlink(info+".saved", info); e != nil {
+		t.Fatal(e)
+	}
+	if FinishRestore(src, dst) == nil {
+		t.Fatal("accepted metadata symlink")
+	}
+	if e = os.Remove(info); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.Rename(info+".saved", info); e != nil {
+		t.Fatal(e)
+	}
 	if FinishRestore(src, filepath.Join(h, "other")) == nil {
 		t.Fatal("wrong target accepted")
 	}

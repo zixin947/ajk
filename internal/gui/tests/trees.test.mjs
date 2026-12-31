@@ -286,7 +286,9 @@ test("when Undo cannot put it back, that and why stays on the page", async () =>
   for (const [lang, stays, title, said] of [
     ["zh", changed + end(0), "没有放回去", /这个工作区没有放回去。它在 Git 里的登记、锁或暂存记录不见了，或者和移走时不一样。东西还在废纸篓里，请先别清空/],
     ["en", changed + end(0), "Nothing was put back", /This worktree was not put back\.[^]*still in the Trash/],
-    ["zh", `已还原 "/Users/sam/x"；${half}${end(1)}`, "只放回了一部分", /文件夹已经放回原处，但它在 Git 里的登记没核对上，或者没能解锁/],
+    ["zh", `已还原 "/Users/sam/x"；${half}${end(1)}`, "目录已移回，等待核验", /文件夹已经放回原处，但它在 Git 里的登记没核对上，或者没能解锁/],
+    ["zh", half + "：请核对工作树登记和锁的归属，确认后手动解锁" + end(0), "目录已移回，等待核验", /手动解锁，再点撤销/],
+    ["en", half + "：请核对工作树登记和锁的归属，确认后手动解锁" + end(0), "Folder put back, verification pending", /unlock manually, then retry Undo/],
     ["en", "something nobody has a word for", "Nothing was put back", /something nobody has a word for/],
     ["en", "谁也没见过的原因" + end(0), "Nothing was put back", /no reason was given/],
   ]) {
