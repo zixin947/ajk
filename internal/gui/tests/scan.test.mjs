@@ -2,7 +2,7 @@
 // left of itself has a line of its own all the way.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { card, everywhere, still, visit, widen } from "./browser.mjs";
+import { card, everywhere, narrow, still, visit, widen } from "./browser.mjs";
 import { caches, fixture, spares } from "./mock.mjs";
 import { few } from "./temps.mjs";
 
@@ -46,7 +46,8 @@ test("old versions and caches of agents have a line of their own from the first 
 });
 
 // Letters are not as wide everywhere, and where a line breaks hangs on that. So
-// each width is seen with several: what is left free has to be right for all.
+// each width is seen with several: what is left free has to be right for all. So
+// it has to be where scrollbars take room, and the page is narrower for it.
 test("however wide the window is, nothing in the list moves when the first scan ends", async () => {
   for (const lang of ["zh", "en"]) await Promise.all([1080, 800, 761, 640, 480, 400, 360, 320].map(async (width) => {
     const { page, server, done } = await first({ items: items(), lang }, { viewport: { width, height: 900 } });
@@ -56,21 +57,22 @@ test("however wide the window is, nothing in the list moves when the first scan 
       // break. Only that may move it, so then it is measured from under them.
       const tops = async (cards, under) => {
         const all = {};
-        for (const wide of [0, 0.03, 0.05, 0.08, 0.11, 0.15, 0.18]) {
+        for (const bars of [false, true]) for (const wide of [0, 0.03, 0.05, 0.08, 0.11, 0.15, 0.18]) {
           await widen(page, wide);
-          all[wide] = await page.locator(cards).evaluateAll((all, under) => all.map((c) => Math.round(c.getBoundingClientRect().top - (under ? document.querySelector(".space").offsetHeight : 0))), under);
+          if (bars) await narrow(page); else await page.locator("main").evaluate((main) => { main.style.marginInline = ""; });
+          all[`letters ${wide} wider${bars ? ", beside scrollbars" : ""}`] = await page.locator(cards).evaluateAll((all, under) => all.map((c) => Math.round(c.getBoundingClientRect().top - (under ? document.querySelector(".space").offsetHeight : 0))), under);
         }
         return all;
       };
       const before = await tops(".board, .soon"), below = await tops(".board, .soon", true);
-      assert.equal(before[0].length, 4, "what is in temporary folders, projects, what they share, and what agents left");
+      assert.equal(Object.values(before)[0].length, 4, "what is in temporary folders, projects, what they share, and what agents left");
       await widen(page, 0);
       await finish(page, server);
       for (const part of ["the first part", "all of it"]) {
         const all = part === "all of it", was = all ? below : before;
         if (all) await widen(page, 0).then(() => complete(page, server));
         const after = await tops('.card:is([data-row="temp"], [data-row="junk"], [data-row="caches"], [data-row="own"])', all);
-        const moved = Object.keys(was).filter((wide) => after[wide].length !== 4 || after[wide].some((top, n) => Math.abs(top - was[wide][n]) >= 2)).map((wide) => `letters ${wide} wider: ${was[wide]} became ${after[wide]}`);
+        const moved = Object.keys(was).filter((how) => after[how].length !== 4 || after[how].some((top, n) => Math.abs(top - was[how][n]) >= 2)).map((how) => `${how}: ${was[how]} became ${after[how]}`);
         assert.deepEqual(moved, [], `${lang} ${width}, after ${part}`);
       }
     } finally { await done(); }

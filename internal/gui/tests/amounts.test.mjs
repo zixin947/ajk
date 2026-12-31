@@ -155,9 +155,12 @@ test("what does not add up is not said, and no row goes for it", async () => {
       server.step(); server.step();
       await told(page, "3 / 5 处");
       if (sure) await told(page, "900 MB"); // that is right all the same
-      await page.waitForTimeout(400);
       if (!sure) assert.match(await summary(page), /3 \/ 5 处 能腾出多少，清完才知道/, what);
-      assert.equal(await row(page, id).isVisible(), Boolean(stays), what);
+      if (stays) {
+        // With the second answer from here the one before has been gone through, and a row that is to fold is marked at once.
+        for (let n = 0; n < 2; n++) await page.waitForResponse(endpoint("progress"));
+        assert.equal(await row(page, id).and(page.locator(":not([data-gone])")).isVisible(), true, what);
+      } else await row(page, id).waitFor({ state: "hidden" });
       server.step(); server.step(); server.step();
       await page.locator(".summary.finished").waitFor();
       await still(page);

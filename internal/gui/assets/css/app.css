@@ -124,9 +124,10 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .summary.first { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 72px 0 40px; }
 .summary.first .btn { margin-top: 12px; }
 .summary:is(.working, .finished) { grid-template-columns: 1fr auto; }
-/* As wide as the words under the number will be, and as far down: past the label and the number. */
-.spare { visibility: hidden; padding-top: calc(13.5px * 1.45 + 4px + 52px * 1.08); }
-.spare::before { content: attr(data-words); }
+/* As wide as the words under the number will be, and as far down: past the label and the number. With what is in temporary folders they are others, and either may take more lines. */
+.spare { visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr); padding-top: calc(13.5px * 1.45 + 4px + 52px * 1.08); }
+.spare::before, .spare::after { grid-area: 1 / 1; content: attr(data-words); }
+.spare::after { content: attr(data-temp); }
 .spare, .spare + .lead { grid-area: 1 / 1; align-self: start; }
 .scanning > .spare + .lead { grid-column-end: 3; } /* what it says meanwhile may run on to the mark */
 .scanning > .facts { grid-area: 1 / 2; visibility: hidden; }

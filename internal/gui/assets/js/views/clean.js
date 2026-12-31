@@ -174,7 +174,7 @@ export function cleanView() {
 
   // The words under the number are known only once a scan is over. What they may
   // take is kept free from the start, by the same words where nobody sees them.
-  const spare = () => h("div", { class: "spare", "aria-hidden": "true", data: { words: t("sum.why", { n: 88 }) } });
+  const spare = () => h("div", { class: "spare", "aria-hidden": "true", data: { words: t("sum.why", { n: 88 }), temp: store.state.platform === "darwin" ? t("sum.temp", { n: 88, size: size(88.8e9) }) : "" } });
 
   // What agents left behind is known a while after the scan. A word next to the
   // total leads to it: to the project with the most, or to the card.

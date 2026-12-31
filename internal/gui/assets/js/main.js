@@ -51,6 +51,10 @@ function toUpdate() { open("settings"); views.settings.reveal(); }
 function again() { scan(true); open("clean"); }
 
 function build() {
+  // The address can have changed with the word of that still on its way, and the
+  // first page to open writes its own over it. So it is read here, not before.
+  const asked = location.hash.slice(1);
+  if (makers[asked]) current = asked;
   language = document.documentElement.lang;
   views = {};
   if (panel) {
@@ -65,7 +69,7 @@ function build() {
   fresh = h("button", { type: "button", class: "btn plain news", hidden: true, onclick: toUpdate });
   banner = h("div", { class: "banner", role: "alert", hidden: true });
   app.replaceChildren(h("header", { class: "top" }, h("div", { class: "brand" }, mark(22), h("strong", {}, "AJK")), nav, h("div", { class: "top-end" }, fresh, rescan)), banner);
-  open(current);
+  if (asked === "update") toUpdate(); else open(current);
   chrome();
 }
 
@@ -109,11 +113,13 @@ document.addEventListener("keydown", (e) => {
   else if (mod && e.key === "r" && !e.shiftKey) { e.preventDefault(); if (!busy() && !moving()) again(); }
   else if ((mod && e.key === "f") || (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))) { e.preventDefault(); if (current !== "clean") open("clean"); views.clean.find(); }
 });
-addEventListener("hashchange", () => { const name = location.hash.slice(1); if (name === "update" && !panel && store.state) toUpdate(); else if (makers[name] && name !== current) open(name, name === "deep"); });
+addEventListener("hashchange", () => {
+  if (panel || !store.state) return; // before there is anything to show, build() sees to it
+  const name = location.hash.slice(1);
+  if (name === "update") toUpdate(); else if (makers[name] && name !== current) open(name, name === "deep");
+});
 
 // Out of sight, a page takes back at once what only moves to be seen.
 document.addEventListener("visibilitychange", () => { if (document.hidden) views[current]?.hidden?.(); });
 
-const wanted = location.hash.slice(1);
-if (makers[wanted]) current = wanted;
 load();

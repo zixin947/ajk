@@ -911,6 +911,43 @@ test("the word about a new version leads to its row, from here or from the menu 
   } finally { await done(); }
 });
 
+// The first word on how things are comes when the test says so, and is taken in before anything else that waits its turn.
+const answerLate = () => {
+  const ask = window.fetch;
+  let first = true;
+  window.fetch = async (path, options) => {
+    const answer = await ask(path, options);
+    if (!first || !String(path).startsWith("/api/state")) return answer;
+    first = false;
+    const data = await answer.json();
+    return new Promise((resolve) => { window.answer = () => resolve({ ok: true, status: 200, json: async () => data }); });
+  };
+};
+test("a page asked for before there is anything to show is the one that opens", async () => {
+  const { page, server, done } = await visit({ shell: "app", update: { version: "v0.4.1" } });
+  try {
+    await page.addInitScript(answerLate);
+    for (const [name, at, seen] of [["history", "#history", ".past"], ["settings", "#settings", ".update"], ["update", "#settings", ".update:focus"], ["clean", "#clean", ".dock-in"]]) {
+      // Either the page hears of it while it still waits, or both come at once and the answer is first.
+      for (const heard of [true, false]) {
+        await page.goto("about:blank");
+        await page.goto(server.url);
+        await page.waitForFunction(() => window.answer);
+        await page.evaluate(async ([name, heard]) => {
+          const told = new Promise((next) => addEventListener("hashchange", next, { once: true }));
+          location.hash = name;
+          if (heard) await told;
+          window.answer();
+        }, [name, heard]);
+        await page.locator(seen).first().waitFor();
+        assert.equal(await page.evaluate(() => location.hash), at, `${name}, ${heard ? "heard of before" : "at the same time"}`);
+        assert.equal(await page.locator(".nav [aria-checked=true]").getAttribute("data-key"), at.slice(1));
+      }
+    }
+    assert.deepEqual(server.calls, [], "nothing was started for a page nobody asked for");
+  } finally { await done(); }
+});
+
 test("an update that fails says why, and leaves a way on", async () => {
   for (const [refusal, words, way] of [["offline", "连不上 GitHub", "看看更新了什么"], ["damaged", "旧版没动", "看看更新了什么"], ["readonly", "手动换新版", "打开下载页"], ["moved", "拖到“应用程序”", "看看更新了什么"], ["system", "更高版本的 macOS", "看看更新了什么"], ["failed", "旧版照常能用", "打开下载页"]]) {
     const { page, done } = await visit({ shell: "app", update: { version: "v0.4.1" }, refusal }, { path: "#settings" });
