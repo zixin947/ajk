@@ -33,6 +33,9 @@ func TestCheckoutInteractiveClock(t *testing.T) {
 }
 
 func TestLockContent(t *testing.T) {
+	if normalizedLock(`{"lockfileVersion":3,"packages":{"a":{"value":"\ud800"}}}`) != nil {
+		t.Fatal("invalid surrogate accepted")
+	}
 	base := normalizedLock(`{"lockfileVersion":3,"packages":{"x":{"n":9007199254740992}}}`)
 	if !reflect.DeepEqual(base, normalizedLock(`{"lockfileVersion":3,"packages":{"x":{"peer":true,"dev":false,"optional":true,"devOptional":false,"extraneous":true,"n":9007199254740992}}}`)) {
 		t.Fatal("markers")

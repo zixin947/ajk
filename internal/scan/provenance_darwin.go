@@ -285,6 +285,15 @@ func (c *checkoutFiles) Finish(ctx context.Context) string {
 }
 
 func (c *checkoutFiles) Entry(path string, d os.DirEntry, reason string) string {
+	if reason == "" && d.IsDir() {
+		switch strings.ToLower(filepath.Base(filepath.Dir(path))) {
+		case ".claude", ".codex", ".cursor", ".opencode", ".t3":
+			switch strings.ToLower(d.Name()) {
+			case "sessions", "archived_sessions", "projects", "transcripts", "history":
+				return "含 Agent 设置或记录"
+			}
+		}
+	}
 	if reason != "" || d.IsDir() {
 		return reason
 	}

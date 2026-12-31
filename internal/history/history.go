@@ -307,7 +307,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 					targets[key] = target{available: true}
 				case e.Result.TrashPath != "":
 					info, err := os.Lstat(e.Result.TrashPath)
-					targets[key] = target{bytes: e.Result.Bytes, available: e.Fingerprint != nil && err == nil && (info.Mode().IsRegular() || info.IsDir())}
+					targets[key] = target{bytes: e.Result.Bytes, available: e.Fingerprint != nil && err == nil && (info.Mode().IsRegular() || info.IsDir()) || os.IsNotExist(err) && canResume(path, e)}
 				}
 			}
 		case "run-end":

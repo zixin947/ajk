@@ -94,7 +94,11 @@ func stageCheckout(ctx context.Context, p Policy, item scan.Item, result *Result
 	if e = verifyRoot(staged, true); e != nil {
 		return e
 	}
-	if e = l.Check(ctx, stage); e != nil {
+	// Repeat the content check after the process snapshot, immediately before retirement.
+	if e = l.CheckIsolated(ctx, staged); e != nil {
+		return e
+	}
+	if e = inspectTree(ctx, staged); e != nil {
 		return e
 	}
 	if e = ctx.Err(); e != nil {

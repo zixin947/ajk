@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -11,6 +12,25 @@ import (
 )
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
+
+// Only an interrupted AJK restore may resume. A missing Trash path alone
+// does not authorize unlocking a worktree manually moved by the user.
+func pendingUnlock(path string, v Event) string {
+	return fmt.Sprintf("%s.unlock-%x", path, sha256.Sum256([]byte(v.Result.TreeLock.Reason)))
+}
+
+func canResume(path string, v Event) bool {
+	if v.Kind != scan.Worktree || v.Result.TreeLock == nil || v.Fingerprint == nil {
+		return false
+	}
+	st, err := os.Lstat(pendingUnlock(path, v))
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	fp, err := check.Capture(v.Path)
+	return err == nil && fp.Device == v.Fingerprint.Device && fp.Inode == v.Fingerprint.Inode && fp.Modified.Equal(v.Fingerprint.Modified)
+}
+
 func Undo(path, id string) ([]string, error) {
 	runs, e := Read(path)
 	if e != nil {
@@ -61,10 +81,15 @@ func Undo(path, id string) ([]string, error) {
 			lines = append(lines, fmt.Sprintf("工作树不能撤销，可重建：git -C %s worktree add --detach %s %s", quote(v.Main), quote(v.Path), quote(v.Head)))
 		case scan.Trash:
 			src := v.Result.TrashPath
+			moved := false
 			if src != "recycle-bin" {
 				if _, err := os.Lstat(src); os.IsNotExist(err) {
-					lines = append(lines, "已还原或回收站文件不存在")
-					continue
+					// A previous restore may have stopped between rename and unlock.
+					if !canResume(path, v) {
+						lines = append(lines, "已还原或回收站文件不存在")
+						continue
+					}
+					src, moved = v.Path, true
 				}
 				if v.Fingerprint == nil {
 					failed++
@@ -86,17 +111,35 @@ func Undo(path, id string) ([]string, error) {
 					continue
 				}
 			}
-			if err := trash.Restore(src, v.Path); err != nil {
-				failed++
-				lines = append(lines, err.Error())
-				continue
+			if !moved {
+				if err := trash.Restore(src, v.Path); err != nil {
+					failed++
+					lines = append(lines, err.Error())
+					continue
+				}
 			}
 			if v.Kind == scan.Worktree {
 				ctx := context.Background()
-				if lock.Check(ctx, v.Path) != nil || lock.Release(ctx) != nil {
+				err := lock.Check(ctx, v.Path)
+				if err == nil {
+					err = lock.Release(ctx)
+				}
+				if err != nil {
 					failed++
-					lines = append(lines, "目录已移回，工作树核验或解锁失败")
+					if !moved {
+						f, e := os.OpenFile(pendingUnlock(path, v), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+						if e == nil {
+							e = f.Close()
+						}
+						if e != nil {
+							err = fmt.Errorf("%w; %v", err, e)
+						}
+					}
+					lines = append(lines, fmt.Sprintf("目录已移回，工作树核验或解锁失败：%v", err))
 					continue
+				}
+				if moved {
+					_ = os.Remove(pendingUnlock(path, v))
 				}
 				lock.ForgetTrash()
 			}

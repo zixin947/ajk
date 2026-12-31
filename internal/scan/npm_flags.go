@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -55,8 +56,13 @@ func lockValue(d *json.Decoder, depth int) (any, bool) {
 		return t, true
 	}
 }
+
+var escapedSurrogate = regexp.MustCompile(`(?i)\\ud[89a-f]`)
+
 func normalizedLock(s string) map[string]any {
-	if !utf8.ValidString(s) {
+	// encoding/json replaces unpaired UTF-16 surrogates with U+FFFD.
+	// Conservatively decline normalization for escaped surrogate code units.
+	if !utf8.ValidString(s) || escapedSurrogate.MatchString(s) {
 		return nil
 	}
 	d := json.NewDecoder(strings.NewReader(s))

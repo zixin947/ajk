@@ -15,16 +15,33 @@ type receipts map[string]map[string]time.Time
 var receiptMu sync.Mutex
 
 func loadReceipts(path string) receipts {
+	r, _ := readReceipts(path)
+	return r
+}
+
+func readReceipts(path string) (receipts, error) {
 	var r receipts
 	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, os.ErrInvalid
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || json.Unmarshal(data, &r) != nil {
-		return nil
+	if err != nil {
+		return nil, err
 	}
-	return r
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, os.ErrInvalid
+	}
+	return r, nil
 }
 
 func (r receipts) save(path string) error {
@@ -53,11 +70,32 @@ func (r receipts) save(path string) error {
 	return os.Rename(f.Name(), path)
 }
 
+// Lock a stable sibling: the receipt file itself is atomically replaced.
+func lockReceipts(path string) (*os.File, error) {
+	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockReceiptFile(f); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 func recordUndo(path string, e Event) error {
 	receiptMu.Lock()
 	defer receiptMu.Unlock()
 	path += ".undo.json"
-	r := loadReceipts(path)
+	f, err := lockReceipts(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	r, err := readReceipts(path)
+	if err != nil {
+		return err
+	}
 	if r == nil {
 		r = receipts{}
 	}
@@ -76,6 +114,11 @@ func (stale receipts) prune(path string) {
 	}
 	receiptMu.Lock()
 	defer receiptMu.Unlock()
+	f, err := lockReceipts(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
 	r := loadReceipts(path)
 	if len(r) == 0 {
 		return

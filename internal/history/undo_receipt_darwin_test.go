@@ -86,3 +86,17 @@ func TestUndoReceiptCompatibility(t *testing.T) {
 	mustHistory(t, j.Close())
 	verify("legacy", true)
 }
+
+func TestMalformedReceiptSurvivesWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "journal")
+	file := path + ".undo.json"
+	mustHistory(t, os.WriteFile(file, []byte("{"), 0600))
+	if err := recordUndo(path, Event{RunID: "run", ID: "item"}); err == nil {
+		t.Fatal("overwrote unreadable receipts")
+	}
+	data, err := os.ReadFile(file)
+	mustHistory(t, err)
+	if string(data) != "{" {
+		t.Fatal("receipt changed")
+	}
+}

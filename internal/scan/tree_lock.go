@@ -70,6 +70,10 @@ func (l *TreeLock) Acquire(ctx context.Context) error {
 		return errors.New("工作树索引或登记已变化")
 	}
 	_, e := git(ctx, l.Main, "worktree", "lock", "--reason", l.Reason, l.Path)
+	// Git can finish writing the lock just before cancellation.
+	if e != nil && pointer(filepath.Join(l.Meta, "locked")) == l.Reason {
+		return errors.Join(e, l.Release(context.WithoutCancel(ctx)))
+	}
 	return e
 }
 func (l *TreeLock) Check(ctx context.Context, dir string) error {

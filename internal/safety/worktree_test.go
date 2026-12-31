@@ -194,12 +194,14 @@ func TestWorktree(t *testing.T) {
 				return
 			}
 			if tc.name == "partialRollback" {
+				called := false
 				index := git(wt, "write-tree")
 				result := p.apply(t.Context(), item, func(root *os.Root, name string) error {
+					called = true
 					must(t, root.Remove(filepath.Join(name, "package.json")))
 					return os.ErrPermission
 				})
-				if result.Error == "" || git(wt, "write-tree") != index || git(wt, "status", "--porcelain") != "" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked") {
+				if !called || result.Error == "" || git(wt, "write-tree") != index || git(wt, "status", "--porcelain") != "" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked") {
 					t.Fatal(result)
 				}
 				return

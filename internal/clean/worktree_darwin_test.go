@@ -18,7 +18,7 @@ import (
 
 func TestIdleCheckout(t *testing.T) {
 	testenv.AgedOutputs(t, &scan.OutputEntryTime)
-	for _, mode := range []string{"nestedTrash", "outsideTrash", ".localized", ".DS_Store", "failedStatus", "changedLock", "missingMeta", "timeout", "raceLock", "raceNote", "peerMeta", "array", "prune", "goneIndex", "emptyTrash", "packed", "trackedExample", "localAuth", "changedExample", "settings", "lateOther", "lateLock", "lateNested", "ignoredOnly", "unpublished", "t3", "root", "flags", "staged", "dirty", "nested", "detached", "recent", "late", "deps", "build", "youngDeps"} {
+	for _, mode := range []string{"retryUnlock", "sessionData", "nestedTrash", "outsideTrash", ".localized", ".DS_Store", "failedStatus", "changedLock", "missingMeta", "timeout", "raceLock", "raceNote", "peerMeta", "array", "prune", "goneIndex", "emptyTrash", "packed", "trackedExample", "localAuth", "changedExample", "settings", "lateOther", "lateLock", "lateNested", "ignoredOnly", "unpublished", "t3", "root", "flags", "staged", "dirty", "nested", "detached", "recent", "late", "deps", "build", "youngDeps"} {
 		t.Run(mode, func(t *testing.T) {
 			must := func(e error) {
 				t.Helper()
@@ -80,7 +80,7 @@ func TestIdleCheckout(t *testing.T) {
 				write(wt, "package-lock.json", strings.Replace(string(b), "false", "true", 1))
 			}
 			moved := mode == "nestedTrash" || mode == "outsideTrash"
-			indexed := moved || mode == "changedLock" || mode == "missingMeta" || mode == "prune" || mode == "goneIndex" || mode == "emptyTrash"
+			indexed := mode == "retryUnlock" || moved || mode == "changedLock" || mode == "missingMeta" || mode == "prune" || mode == "goneIndex" || mode == "emptyTrash"
 			if indexed {
 				write(wt, "src/file", "staged-only")
 				git(wt, "add", ".")
@@ -132,6 +132,10 @@ func TestIdleCheckout(t *testing.T) {
 				must(os.Mkdir(filepath.Join(wt, "node_modules"), 0700))
 				write(wt, "node_modules/.package-lock.json", "{}")
 			}
+			if mode == "sessionData" {
+				must(os.MkdirAll(filepath.Join(wt, ".codex/sessions"), 0700))
+				write(wt, ".codex/sessions/rollout-local.jsonl", "{}")
+			}
 			before := git(wt, "status", "--porcelain", "--ignored")
 			old := time.Now().Add(-9 * 24 * time.Hour)
 			if mode == "youngDeps" {
@@ -171,7 +175,7 @@ exec "$REAL_GIT" "$@"`)
 				t.Fatal("missing")
 			}
 			policy := safety.Policy{Home: h, Roots: r.Roots}
-			if mode == "localAuth" || mode == "changedExample" || mode == "settings" || mode == "nested" || mode == "detached" || mode == "recent" {
+			if mode == "sessionData" || mode == "localAuth" || mode == "changedExample" || mode == "settings" || mode == "nested" || mode == "detached" || mode == "recent" {
 				if tree.Protected == "" {
 					t.Fatal("unprotected")
 				}
@@ -341,6 +345,26 @@ exec "$REAL_GIT" "$@"`)
 					}
 					git(main, "worktree", "prune", "--expire", "now")
 					git(main, "prune", "--expire", "now")
+				}
+				if mode == "retryUnlock" {
+					real, err := exec.LookPath("git")
+					must(err)
+					t.Setenv("REAL_GIT", real)
+					write(h, "git", `#!/bin/sh
+case "$*" in *"worktree unlock"*) exit 1;; esac
+exec "$REAL_GIT" "$@"`)
+					must(os.Chmod(filepath.Join(h, "git"), 0700))
+					oldPath := os.Getenv("PATH")
+					t.Setenv("PATH", h+":"+oldPath)
+					if _, err := history.Undo(paths.HistoryFile(), p.RunID); err == nil {
+						t.Fatal("unlock unexpectedly succeeded")
+					}
+					t.Setenv("PATH", oldPath)
+					runs, err := history.Read(paths.HistoryFile())
+					must(err)
+					if !runs[0].Undoable || runs[0].UndoneTrashBytes != 0 {
+						t.Fatal("missing retry", runs)
+					}
 				}
 				_, e = history.Undo(paths.HistoryFile(), p.RunID)
 				if indexed && (git(wt, "show", ":src/file") != "staged-only" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked")) {
