@@ -509,6 +509,28 @@ func TestWhatTheUserPutThereMeanwhile(t *testing.T) {
 	}
 }
 
+func TestReadingAFileDoesNotMakeItAnUnpackOutput(t *testing.T) {
+	for _, agent := range []string{"claudecode", "codex", "dsh"} {
+		t.Run(agent, func(t *testing.T) {
+			j := newJob(t, agent)
+			j.run(`curl -L https://example.com/sdk.zip -o temp/sdk.zip`)
+			j.run(`tar -xf temp/sdk.zip -C temp && temp/sdk-1.2/cc.exe --version`)
+			j.made(thing{`temp\sdk.zip`, 40, 5}, thing{`temp\sdk-1.2\cc.exe`, 40, 5}, thing{`temp\photos\sub\photo.jpg`, 0.2, 5})
+			began := j.began
+			j.began = began.Add(30 * time.Second)
+			j.tool("view_image", map[string]any{"path": filepath.Join(j.root, `temp\photos\sub\photo.jpg`)})
+			j.began = began.Add(60 * time.Second)
+			j.end("好了。")
+			for _, leaf := range j.find(old, nil) {
+				rel, _ := filepath.Rel(j.root, leaf.Path)
+				if leaf.Dir && (rel == `temp` || rel == `temp\photos` || strings.HasPrefix(rel, `temp\photos\`)) {
+					t.Errorf("listed a folder that can carry the user's photo: %s", rel)
+				}
+			}
+		})
+	}
+}
+
 // A folder, a sibling or even the text of a script is not a record of a write.
 func TestHowItIsKnownWhoPutIt(t *testing.T) {
 	const download = `curl -L https://example.com/sdk.zip -o temp/sdk.zip`

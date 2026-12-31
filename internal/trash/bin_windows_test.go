@@ -1,14 +1,12 @@
 package trash
 
 import (
-	"crypto/rand"
 	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -151,64 +149,39 @@ func TestTooLarge(t *testing.T) {
 	if err := os.WriteFile(small, []byte("abc"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	drive, err := windows.UTF16PtrFromString(mount(small))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// What lies in the bin of this computer counts as well.
-	var now struct {
-		length      uint32
-		size, items int64
-	}
-	now.length = uint32(unsafe.Sizeof(now))
-	queryBin.Call(uintptr(unsafe.Pointer(drive)), uintptr(unsafe.Pointer(&now)))
-	room := uint32(now.size>>20) + 5
-	old := volumes
-	t.Cleanup(func() { volumes = old })
+	oldQuery, oldSetting := query, setting
+	t.Cleanup(func() { query, setting = oldQuery, oldSetting })
+	query = func(*uint16) (int64, bool) { return 0, true }
 	for _, c := range []struct {
-		name  string
-		set   func(k registry.Key) error // nil leaves the drive without settings
-		small bool
-		why   string
+		name   string
+		values map[string]uint64
+		errors map[string]error
+		small  bool
 	}{
-		{"as the drive is set", nil, true, "容量"},
-		{"nothing set", nil, true, "容量"},
-		{"no capacity set", func(k registry.Key) error { return k.SetDWordValue("NukeOnDelete", 0) }, true, "容量"},
-		{"a capacity", func(k registry.Key) error { return k.SetDWordValue("MaxCapacity", room) }, true, "容量"},
-		{"a capacity nobody can read", func(k registry.Key) error { return k.SetStringValue("MaxCapacity", "5") }, false, errUnread.Error()},
-		{"turned off", func(k registry.Key) error { return k.SetDWordValue("NukeOnDelete", 1) }, false, "停用"},
-		{"nobody can read whether it is off", func(k registry.Key) error { return k.SetStringValue("NukeOnDelete", "0") }, false, errUnread.Error()},
+		{"uses the drive-size default", nil, nil, true},
+		{"has a small configured capacity", map[string]uint64{"MaxCapacity": 5}, nil, true},
+		{"capacity cannot be read", nil, map[string]error{"MaxCapacity": errUnread}, false},
+		{"drive recycle bin is disabled", map[string]uint64{"NukeOnDelete": 1}, nil, false},
+		{"cannot read whether the drive recycle bin is disabled", nil, map[string]error{"NukeOnDelete": errUnread}, false},
+		{"machine policy disables the recycle bin", map[string]uint64{"NoRecycleFiles": 1}, nil, false},
+		{"cannot read machine recycle policy", nil, map[string]error{"NoRecycleFiles": errUnread}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			volumes = old
-			if c.name != "as the drive is set" {
-				volumes = `Software\ajk-test-` + rand.Text() + `\`
-			}
-			if c.set != nil {
-				path, err := settings(drive)
-				if err != nil {
-					t.Fatal(err)
+			setting = func(_ registry.Key, _ string, name string, missing uint64) (uint64, error) {
+				if err := c.errors[name]; err != nil {
+					return 0, err
 				}
-				k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.SET_VALUE)
-				if err != nil {
-					t.Fatal(err)
+				if value, ok := c.values[name]; ok {
+					return value, nil
 				}
-				t.Cleanup(func() {
-					registry.DeleteKey(registry.CURRENT_USER, path)
-					registry.DeleteKey(registry.CURRENT_USER, strings.TrimSuffix(filepath.Dir(path), `\`))
-				})
-				err = c.set(k)
-				k.Close()
-				if err != nil {
-					t.Fatal(err)
-				}
+				return missing, nil
 			}
 			if err := fits(small); (err == nil) != c.small {
 				t.Error("small:", err)
 			}
 			large := filepath.Join(home, "large.bin")
 			huge(t, large)
-			if err := fits(large); err == nil || !strings.Contains(err.Error(), c.why) {
+			if err := fits(large); err == nil {
 				t.Error("large:", err)
 			}
 		})

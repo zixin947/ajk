@@ -147,7 +147,7 @@ test("how much more could go is said at the top and on the card, and follows the
     await open(page, "lab-evidence", "lab-review4", "release-dry");
     await rows(page).nth(0).locator("input").check();
     await still(page);
-    assert.match(await summary(page).innerText(), /另有 13\.4 GB 移到废纸篓，清空后才腾出 · 还有 13\.3 GB 可以手动移到废纸篓/);
+    assert.match(await summary(page).innerText(), /另有 13\.4 GB 移到废纸篓，清空后才腾出\s+还有 13\.3 GB 可以手动移到废纸篓/);
     assert.match(await head(temps(page)).innerText(), /另有 13\.3 GB 没勾/);
     assert.match(await head(line(page, "lab-evidence")).innerText(), /整个文件夹移到废纸篓 · /);
     assert.match(await dock(page).innerText(), /9\.8 GB\s+另有 13\.4 GB 移到废纸篓，清空后才腾出/);

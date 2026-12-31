@@ -81,7 +81,8 @@ func protected(home, path string) bool {
 	return false
 }
 
-func (p Policy) Validate(path string) error {
+func (p Policy) Validate(path string) error { return p.validate(path, false) }
+func (p Policy) validate(path string, linked bool) error {
 	denied := errors.New("路径受保护或不在允许的根目录内")
 	if protected(p.Home, path) {
 		return denied
@@ -101,7 +102,7 @@ func (p Policy) Validate(path string) error {
 		if !clean(root) {
 			return denied
 		}
-		if below(root, path) {
+		if below(root, path) || linked && (root == path || below(path, root)) {
 			inScope = true
 		}
 	}
@@ -121,6 +122,9 @@ func (p Policy) Validate(path string) error {
 		}
 	}
 	if !inScope {
+		if linked {
+			return errors.New("不在 AJK 扫描的文件夹里")
+		}
 		return denied
 	}
 	home, err := filepath.EvalSymlinks(p.Home)
@@ -168,6 +172,10 @@ func (p Policy) Validate(path string) error {
 		info, err := os.Stat(resolved)
 		if err != nil || !info.IsDir() {
 			return denied
+		}
+		if linked && (root == path || below(path, root)) && (os.SameFile(info, target) || below(real, resolved)) {
+			allowed = true
+			continue
 		}
 		if os.SameFile(info, target) || below(real, resolved) || below(path, root) {
 			return denied

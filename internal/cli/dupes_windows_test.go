@@ -41,8 +41,8 @@ func TestSummed(t *testing.T) {
 	}{
 		{0, 0, nil},
 		{3 << 20, 0, []string{"直接删除"}},
-		{0, 5 << 20, []string{"没能确认"}},
-		{3 << 20, 5 << 20, []string{"直接删除", "没能确认"}},
+		{0, 5 << 20, []string{"无法确认去向，请检查原路径"}},
+		{3 << 20, 5 << 20, []string{"直接删除", "无法确认去向，请检查原路径"}},
 	} {
 		var out bytes.Buffer
 		summed(&out, history.Summary{Success: 1, Failed: 2, Bytes: 7 << 20}, c.destroyed, c.unsure)

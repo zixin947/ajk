@@ -30,29 +30,39 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 		ids = make([]uint32, 2*len(ids))
 	}
 	paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	defer includeSelf(paths, own)
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return nil, 0, ctx.Err()
 		}
 		self := id == uint32(os.Getpid())
-		for _, path := range []string{image(id), workingDir(id)} {
-			if path == "" || seen[path] && !self {
-				continue
-			}
-			seen[path] = true
-			// The scan has every name as the disk spells it.
-			if real, err := filepath.EvalSymlinks(path); err == nil {
-				path = real
-			}
-			if self {
-				mark(own, path)
-			} else {
-				mark(paths, path)
-			}
+		dir, err := workingDir(id)
+		if err != nil {
+			includeSelf(paths, own)
+			return paths, 0, err
 		}
+		addProcessPath(paths, own, seen, image(id), self)
+		addProcessPath(paths, own, seen, dir, self)
 	}
+	includeSelf(paths, own)
 	return paths, 0, nil
+}
+
+func addProcessPath(paths, own, seen map[string]bool, path string, self bool) {
+	if path == "" || !self && seen[path] {
+		return
+	}
+	if !self {
+		seen[path] = true
+	}
+	// The scan has every name as the disk spells it.
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	if self {
+		mark(own, path)
+	} else {
+		mark(paths, path)
+	}
 }
 
 // image is the file a process was started from, or "" if nobody may know.
@@ -72,33 +82,72 @@ func image(id uint32) string {
 
 // workingDir is the folder a process works in, or "" if nobody may know. Windows
 // has no call for it, so it is read where the process keeps it.
-func workingDir(id uint32) string {
+func workingDir(id uint32) (dir string, result error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_VM_READ, false, id)
 	if err != nil {
-		return ""
+		return "", nil // system, another user, or a process that has ended
 	}
 	defer windows.CloseHandle(h)
+	defer func() {
+		// Process enumeration is a snapshot. A short-lived process can exit
+		// before its PEB is read; it cannot still be using the project.
+		const stillActive = 259
+		var code uint32
+		if result != nil && windows.GetExitCodeProcess(h, &code) == nil && code != stillActive {
+			dir, result = "", nil
+		}
+	}()
+	// On 64-bit Windows a WoW64 process has a second, 32-bit PEB. Its
+	// CurrentDirectory changes there when the process calls SetCurrentDirectory.
+	const processWow64Information = 26
+	var peb32 uintptr
+	if err := windows.NtQueryInformationProcess(h, processWow64Information, unsafe.Pointer(&peb32), uint32(unsafe.Sizeof(peb32)), nil); err != nil {
+		return "", fmt.Errorf("process %d working directory is unknown: %w", id, err)
+	}
+	if peb32 != 0 {
+		return workingDir32(h, peb32, id)
+	}
 	// Addresses in there mean nothing here, so they are numbers and no pointers.
 	var info [6]uintptr // PROCESS_BASIC_INFORMATION
 	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), nil) != nil {
-		return ""
+		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
 	var params uintptr
 	if !peek(h, info[1]+unsafe.Offsetof(windows.PEB{}.ProcessParameters), &params, unsafe.Sizeof(params)) {
-		return ""
+		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
 	var name struct { // NTUnicodeString
 		length, _ uint16
 		buffer    uintptr
 	}
 	if !peek(h, params+unsafe.Offsetof(windows.RTL_USER_PROCESS_PARAMETERS{}.CurrentDirectory), &name, unsafe.Sizeof(name)) || name.length < 2 {
-		return ""
+		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
 	path := make([]uint16, name.length/2)
 	if !peek(h, name.buffer, &path[0], uintptr(len(path))*2) {
-		return ""
+		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
-	return windows.UTF16ToString(path)
+	return windows.UTF16ToString(path), nil
+}
+
+// workingDir32 reads the 32-bit PEB of a WoW64 process from this 64-bit one.
+func workingDir32(h windows.Handle, peb uintptr, id uint32) (string, error) {
+	var params uint32
+	if !peek(h, peb+0x10, &params, unsafe.Sizeof(params)) || params == 0 {
+		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	var name struct {
+		length, maximum uint16
+		buffer          uint32
+	}
+	if !peek(h, uintptr(params)+0x24, &name, unsafe.Sizeof(name)) || name.length < 2 || name.buffer == 0 {
+		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	path := make([]uint16, name.length/2)
+	if !peek(h, uintptr(name.buffer), &path[0], uintptr(len(path))*2) {
+		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	return windows.UTF16ToString(path), nil
 }
 
 // peek copies size bytes of another process to where to points.

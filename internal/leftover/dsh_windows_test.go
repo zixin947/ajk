@@ -124,6 +124,18 @@ func TestDshRunsFromAScript(t *testing.T) {
 	}
 }
 
+func TestDshFailedScriptCallIsNotOutputEvidence(t *testing.T) {
+	j := newJob(t, "dsh")
+	input := map[string]any{"command": `curl https://example.com/contract.zip -o temp/contract.zip`}
+	j.line(time.Second, dshCall("s", "cua_run_code", map[string]any{"code": "await tools.pwsh()"}))
+	j.line(time.Second, dshLine("tool/ptc-dispatch-start", map[string]any{"subCallId": "s1", "parentCallId": "s", "name": "pwsh", "arguments": input}))
+	j.put(`temp\contract.zip`, 40)
+	j.line(20*time.Second, dshLine("tool/ptc-dispatch", map[string]any{"subCallId": "s1", "parentCallId": "s", "name": "pwsh", "arguments": input, "isError": true}))
+	j.line(21*time.Second, dshBack("s", ""))
+	j.end("下载失败。")
+	j.expect(j.find(old, nil))
+}
+
 // The user is not there in a session one agent opened for another.
 func TestDshHelpers(t *testing.T) {
 	for origin, person := range map[string]bool{"": true, "subagent": false} {
@@ -239,5 +251,24 @@ func TestDshOfAnotherFormat(t *testing.T) {
 		if got := v.Foreign(t.TempDir()); len(got) != 0 {
 			t.Error("elsewhere", got)
 		}
+	}
+}
+
+func TestUnknownDshSessionWithoutWorkingDirectoryIsGlobal(t *testing.T) {
+	j := newJob(t, "codex")
+	path := filepath.Join(t.TempDir(), "unknown.jsonl")
+	head, _ := json.Marshal(map[string]any{"type": "session", "version": dshFormat + 1})
+	if err := os.WriteFile(path, append(head, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	v, err := Look(context.Background(), []string{j.root}, []Session{{Path: path, Agent: "dsh"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.Foreign(j.root); len(got) != 1 || got[0] != "dsh" {
+		t.Fatal("unknown session did not protect its project:", got)
+	}
+	if got := v.Foreign(t.TempDir()); len(got) != 1 || got[0] != "dsh" {
+		t.Fatal("a session with no location was not treated as global:", got)
 	}
 }

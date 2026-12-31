@@ -29,6 +29,7 @@ var ErrStill = errors.New("没有完全移入回收站")
 var (
 	errUnread = errors.New("读不出回收站的设置")
 	errInside = errors.New("读不出回收站里的内容")
+	setting   = number
 )
 
 // never is a reason the user cannot do anything about.
@@ -74,7 +75,7 @@ func fits(path string) error {
 		return err
 	}
 	for _, key := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
-		off, err := number(key, `Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`, "NoRecycleFiles", 0)
+		off, err := setting(key, `Software\Microsoft\Windows\CurrentVersion\Policies\Explorer`, "NoRecycleFiles", 0)
 		if err != nil {
 			return err
 		}
@@ -131,7 +132,7 @@ func capacity(drive *uint16) (uint64, error) {
 	if err != nil {
 		return 0, err
 	}
-	off, err := number(registry.CURRENT_USER, path, "NukeOnDelete", 0)
+	off, err := setting(registry.CURRENT_USER, path, "NukeOnDelete", 0)
 	if err != nil {
 		return 0, err
 	}
@@ -142,7 +143,7 @@ func capacity(drive *uint16) (uint64, error) {
 	if err := windows.GetDiskFreeSpaceEx(drive, &free, &total, &unused); err != nil {
 		return 0, err
 	}
-	return number(registry.CURRENT_USER, path, "MaxCapacity", usual(total))
+	return setting(registry.CURRENT_USER, path, "MaxCapacity", usual(total))
 }
 
 // usual is the capacity Windows gives a drive by itself: a tenth of the first
@@ -232,7 +233,7 @@ func listed(dir string) (map[string]bool, error) {
 
 // fate says what became of something that is gone: nil if the bin has it,
 // ErrDestroyed if nothing new in there could be it, and ErrUnsure otherwise.
-func fate(dir, path string, before map[string]bool, since time.Time) error {
+func fate(dir, path string, before map[string]bool, since time.Time, was fs.FileInfo) error {
 	now, err := listed(dir)
 	if err != nil {
 		return ErrUnsure
@@ -258,7 +259,10 @@ func fate(dir, path string, before map[string]bool, since time.Time) error {
 		switch records(b, path, since) {
 		case same:
 			if now["$R"+id] {
-				return nil
+				info, err := os.Lstat(filepath.Join(dir, "$R"+id))
+				if err == nil && os.SameFile(was, info) {
+					return nil
+				}
 			}
 			out = ErrUnsure
 		case maybe:

@@ -53,6 +53,7 @@ func (h *hearer) dsh(line []byte) bool {
 			Name      string
 			CallID    string
 			SubCallID string
+			IsError   bool
 			Outcome   string
 			Arguments json.RawMessage
 			Content   []dshPart
@@ -114,7 +115,7 @@ func (h *hearer) dsh(line []byte) bool {
 			h.chosen(said)
 		}
 	case "tool/ptc-dispatch":
-		h.back(d.SubCallID, d.Message.IsError)
+		h.back(d.SubCallID, d.IsError)
 	case "approval/asked":
 		if h.approvals == nil {
 			h.approvals = map[string]string{}

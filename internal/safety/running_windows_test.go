@@ -365,7 +365,7 @@ func TestWindowsWorktreeInUse(t *testing.T) {
 			t.Error(got, err)
 		}
 		reject(t, p, item, "可能被占用")
-		if err := scan.RemoveWorktree(t.Context(), p.Home, item, nil); err == nil || !strings.Contains(err.Error(), "正被占用 \""+path+"\"") {
+		if err := scan.RemoveWorktree(t.Context(), p.Home, item, nil, nil); err == nil || !strings.Contains(err.Error(), "正被占用 \""+path+"\"") {
 			t.Error(path, err)
 		}
 		if got := count(t, wt); got != before {

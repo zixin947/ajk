@@ -86,12 +86,15 @@ func first(ctx context.Context, root string, ask func(path string, dir bool) (bo
 // there Windows has to say who uses it, which takes a hundred times as long.
 // A second hard link does not guarantee that this one can be removed.
 func loaded(path string) (bool, error) {
-	err := try(path, windows.FILE_WRITE_DATA)
+	err := loadProbe(path, windows.FILE_WRITE_DATA)
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 		return true, nil
 	}
-	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
 		return false, nil
+	}
+	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return false, err
 	}
 	h, err := open(path, windows.FILE_READ_ATTRIBUTES)
 	if err != nil {
@@ -100,6 +103,8 @@ func loaded(path string) (bool, error) {
 	defer windows.CloseHandle(h)
 	return used(h)
 }
+
+var loadProbe = try
 
 // used says that a program has a file open or loaded. A handle that may only
 // look at its attributes, as h, does not count.

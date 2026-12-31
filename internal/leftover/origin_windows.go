@@ -3,6 +3,7 @@ package leftover
 import (
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -45,6 +46,11 @@ func (h *hearer) outputs(run int, text, cwd string) {
 				args[i] = strings.Trim(text[a.Pos().Offset():a.End().Offset()], `"'`)
 			}
 			exe := strings.TrimSuffix(strings.ToLower(path.Base(slashes(args[0], false))), ".exe")
+			if run >= 0 && from != nil {
+				if n := h.location(from, strings.ToLower(args[0])); n != nil && !n.dir && kindOf(n.name) == program {
+					h.t.orders = append(h.t.orders, order{n: n, run: run, at: h.now, exec: true})
+				}
+			}
 			if leads[exe] && len(args) > 1 {
 				switch exe {
 				case "cd", "pushd", "set-location", "sl", "push-location":
@@ -68,6 +74,11 @@ func (h *hearer) outputs(run int, text, cwd string) {
 			case "compress-archive":
 				work[packing] = true
 			default:
+				return
+			}
+			if exe == "curl" && slices.ContainsFunc(args[1:], func(arg string) bool {
+				return arg == "-h" || arg == "--help" || arg == "-V" || arg == "--version"
+			}) {
 				return
 			}
 			add := func(name string) {

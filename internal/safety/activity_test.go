@@ -18,4 +18,13 @@ func TestProjectBusy(t *testing.T) {
 			t.Fatal(external)
 		}
 	}
+	unknown := Inspector{unknown: true, paths: map[string]bool{}}
+	if !unknown.ProjectBusy(item) {
+		t.Fatal("an incomplete process snapshot must protect project candidates")
+	}
+	ordinary := item
+	ordinary.Kind = scan.AgentSession
+	if unknown.ProjectBusy(ordinary) {
+		t.Fatal("an incomplete process snapshot must not protect unrelated temporary items")
+	}
 }

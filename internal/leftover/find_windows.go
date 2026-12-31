@@ -65,7 +65,7 @@ func (v *View) Deaf(root string) error {
 // format nobody here knows, or cut short. They may say that something is to stay.
 func (v *View) Foreign(root string) (out []string) {
 	for _, s := range v.v.foreign {
-		if s.home != "/" && Related(root, s.home) && !slices.Contains(out, s.agent) {
+		if (s.home == "/" || Related(root, s.home)) && !slices.Contains(out, s.agent) {
 			out = append(out, s.agent)
 		}
 	}

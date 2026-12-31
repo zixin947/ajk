@@ -7,8 +7,10 @@ import (
 	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -49,56 +51,56 @@ func visitArguments(buf []byte, visit func(string)) bool {
 }
 
 func darwinArguments(ctx context.Context, cwd map[int]string, resolved, unknown map[string]bool) bool {
-	// A fork/exec or a changing process count can invalidate a snapshot.
-	// Retry once, retaining any references already established.
-	for range 2 {
-		if readArguments(ctx, cwd, resolved, unknown) {
-			return true
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	return false
-}
-
-func exited(pid int) bool {
-	if unix.Kill(pid, 0) == unix.ESRCH {
-		return true
-	}
-	p, e := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	return e == nil && p != nil && p.Proc.P_stat == 5
-}
-
-func readArguments(ctx context.Context, cwd map[int]string, resolved, unknown map[string]bool) bool {
 	procs, e := unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
 	max, e2 := unix.SysctlUint32("kern.argmax")
+	if e != nil || len(procs) == 0 {
+		procs, e = unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
+	}
+	if e2 != nil || max == 0 {
+		max, e2 = unix.SysctlUint32("kern.argmax")
+	}
 	if e != nil || e2 != nil || max == 0 || len(procs) == 0 {
 		return false
 	}
 	buf := make([]byte, max)
 	resolver, ok := newArgumentResolver()
 	if !ok {
+		resolver, ok = newArgumentResolver()
+	}
+	if !ok {
 		return false
 	}
 	seen := map[string]bool{}
-	for _, p := range procs {
-		pid := int(p.Proc.P_pid)
-		if pid == os.Getpid() || p.Proc.P_stat == 5 {
-			continue
-		} // SZOMB
-		if ctx.Err() != nil {
+	refresh := func(ctx context.Context, ids []string) bool {
+		// Never resolve a replacement's relative arguments against the former
+		// process's cwd. Its open files were not in the original snapshot either.
+		dirs := map[int]string{}
+		paths, _, err := collectSnapshot(ctx, "-p", strings.Join(ids, ","), nil, dirs, false)
+		if err != nil {
 			return false
 		}
+		for path := range paths {
+			resolved[strings.ToLower(path)] = true
+		}
+		for _, id := range ids {
+			pid, _ := strconv.Atoi(id)
+			if dirs[pid] == "" {
+				return false
+			}
+			cwd[pid] = dirs[pid]
+		}
+		return true
+	}
+	return argumentSnapshot(ctx, procs, processNow, refresh, func(pid int) syscall.Errno {
 		mib := [3]int32{unix.CTL_KERN, 49, int32(pid)}
 		n := uintptr(len(buf))
 		_, _, errno := syscall.Syscall6(unix.SYS_SYSCTL, uintptr(unsafe.Pointer(&mib[0])), 3, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)), 0, 0)
 		if errno != 0 || n > uintptr(len(buf)) {
 			clear(buf)
-			if errno == syscall.ESRCH || exited(pid) {
-				continue
+			if errno == 0 {
+				return syscall.EIO
 			}
-			return false
+			return errno
 		}
 		check := func(arg string) {
 			if arg == "" || len(arg) >= unix.PathMax || strings.IndexByte(arg, 0) >= 0 {
@@ -126,11 +128,143 @@ func readArguments(ctx context.Context, cwd map[int]string, resolved, unknown ma
 			}
 		})
 		clear(buf[:n])
-		if !ok && !exited(pid) {
+		if !ok {
+			return syscall.EINVAL
+		}
+		return 0
+	})
+}
+
+func processNow(pid int) (*unix.KinfoProc, error) {
+	p, e := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	// An empty sysctl response can be reported as EIO. Confirm disappearance.
+	if e != nil && unix.Kill(pid, 0) == unix.ESRCH {
+		return nil, unix.ESRCH
+	}
+	return p, e
+}
+
+var snapshotBackoff = [...]time.Duration{25 * time.Millisecond, 100 * time.Millisecond, 250 * time.Millisecond, 450 * time.Millisecond}
+
+func snapshotWait(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+var argumentSnapshot = func(ctx context.Context, procs []unix.KinfoProc, lookup func(int) (*unix.KinfoProc, error), refresh func(context.Context, []string) bool, read func(int) syscall.Errno) bool {
+	return sampleArguments(ctx, procs, lookup, refresh, read, func() ([]unix.KinfoProc, error) {
+		return unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
+	})
+}
+
+// Retry just the failed PIDs in shared rounds. Preserve earlier matches,
+// and never accept a successful read across another PID replacement.
+func sampleArguments(ctx context.Context, procs []unix.KinfoProc, lookup func(int) (*unix.KinfoProc, error), refresh func(context.Context, []string) bool, read func(int) syscall.Errno, relist func() ([]unix.KinfoProc, error)) bool {
+	pending := map[int]unix.Timeval{}
+	for i := range procs {
+		p := &procs[i].Proc
+		pid := int(p.P_pid)
+		if pid == os.Getpid() || p.P_stat == 5 {
+			continue
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		if err := read(pid); err != 0 && err != unix.ESRCH {
+			pending[pid] = p.P_starttime
+		}
+	}
+	if len(pending) == 0 {
+		return ctx.Err() == nil
+	}
+	// Share one deadline across the retry and the final batch of open files.
+	bounded, stop := context.WithTimeout(ctx, occupancyTimeout)
+	defer stop()
+	retry, cancel := context.WithTimeout(bounded, time.Second)
+	defer cancel()
+	// New identities need cwd and open files even if their PID did not
+	// replace one of the original failures.
+	checkRound := func(round context.Context, supplement bool) bool {
+		var replaced []string
+		next := map[int]unix.Timeval{}
+		for pid, start := range pending {
+			p, e := lookup(pid)
+			if e == unix.ESRCH || e == nil && p != nil && p.Proc.P_stat == 5 {
+				delete(pending, pid)
+				continue
+			}
+			if e != nil || p == nil || int(p.Proc.P_pid) != pid {
+				continue
+			}
+			next[pid] = p.Proc.P_starttime
+			if supplement || start != next[pid] {
+				replaced = append(replaced, strconv.Itoa(pid))
+			}
+		}
+		refreshed := len(replaced) == 0 || refresh(round, replaced)
+		for pid, start := range next {
+			if round.Err() != nil {
+				return false
+			}
+			if (supplement || start != pending[pid]) && !refreshed {
+				continue
+			}
+			pending[pid] = start
+			err := read(pid)
+			current, e := lookup(pid)
+			if e == unix.ESRCH || e == nil && current != nil && int(current.Proc.P_pid) == pid && (current.Proc.P_stat == 5 || err == 0 && current.Proc.P_starttime == start) {
+				delete(pending, pid)
+			}
+		}
+		return round.Err() == nil
+	}
+	for _, delay := range snapshotBackoff {
+		if !snapshotWait(retry, delay) {
+			return false
+		}
+		if !checkRound(retry, false) {
+			return false
+		}
+		if len(pending) == 0 {
+			break
+		}
+	}
+	if len(pending) != 0 {
+		return false
+	}
+	// Re-enumerate once after the wait, retaining all previous matches.
+	seen := make(map[int32]unix.Timeval, len(procs))
+	for i := range procs {
+		p := &procs[i].Proc
+		if p.P_stat != 5 {
+			seen[p.P_pid] = p.P_starttime
+		}
+	}
+	current, e := relist()
+	if e != nil || len(current) == 0 {
+		return false
+	}
+	for i := range current {
+		p := &current[i].Proc
+		start, known := seen[p.P_pid]
+		if int(p.P_pid) != os.Getpid() && p.P_stat != 5 && (!known || start != p.P_starttime) {
+			pending[int(p.P_pid)] = p.P_starttime
+		}
+	}
+	// Supplement failures get one immediate retry, never a new wait cycle.
+	for range 2 {
+		if len(pending) == 0 {
+			break
+		}
+		if !checkRound(bounded, true) {
 			return false
 		}
 	}
-	return true
+	return len(pending) == 0 && bounded.Err() == nil
 }
 
 // Consult the cached mount table without making a request to remote servers.

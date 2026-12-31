@@ -69,7 +69,7 @@ var (
 	unkept = compile(`
 		(?:不需要|不用|不必|无需|没必要|不再|没有?)再?(?:保留|留着|留下)
 		|(?m:(?:不再?|没有?|无)(?:需要|必要)(?:的|了|[ ，,。；;！!、）)]|$))|不再需要|\bno need to keep
-		|\bonly needed\b|\bkeep (?:it|this) (?:lean|light|short|simple|small)\b
+		|\bonly needed\b|\bkeep (?:it|this) (?:lean|light|short|simple|small)\s*[.!?]?\s*$
 	`)
 	// A question that names nothing: "which of them are not to be deleted?" With
 	// a colon after it, the answer follows.

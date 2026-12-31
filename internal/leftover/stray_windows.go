@@ -13,6 +13,7 @@ type order struct {
 	n      *node
 	way    bool // only a place on the way there
 	new    bool // it is only the name that is new
+	exec   bool // this exact program was invoked
 	at     int64
 	run    int // the command, by its number in the session, or -1
 	output bool
@@ -178,6 +179,9 @@ func (n *node) obeys(o order, runs []span) {
 		n.outputs = append(n.outputs, in)
 		return
 	}
+	if o.exec {
+		n.executed = true
+	}
 	for d := range n.up() {
 		if d == n && !o.way {
 			d.orders = append(d.orders, in)
@@ -231,19 +235,6 @@ func (s *scene) strays() {
 	})
 }
 
-// explained says that an agent worked on n in the day before that time.
-func (n *node) explained(at int64, ways bool) bool {
-	i, _ := slices.BinarySearchFunc(n.orders, at+slack, func(s span, t int64) int { return cmp.Compare(s.from, t+1) })
-	if i > 0 && n.orders[i-1].to >= at-day {
-		return true
-	}
-	if !ways {
-		return false
-	}
-	i, _ = slices.BinarySearch(n.ways, at+slack+1)
-	return i > 0 && n.ways[i-1] >= at-day
-}
-
 // stray says that nothing an agent did explains how the file n came here. That it
 // came while one worked is no proof: so may a file of the user.
 func (n *node) stray(series map[string]int) bool {
@@ -256,6 +247,9 @@ func (n *node) stray(series map[string]int) bool {
 		return true
 	}
 	if n.outputAt(n.born) {
+		return false
+	}
+	if n.inUnpackedWhole() {
 		return false
 	}
 	if n.bytes == 0 || strings.HasSuffix(strings.ToLower(n.name), ".log") {
@@ -271,35 +265,70 @@ func (n *node) stray(series map[string]int) bool {
 		return false
 	}
 	parcel := kind == archive || kind == office // people put those anywhere
-	in, crossed := n, false                     // what n is in, right below d
+	crossed := false
 	for d := range n.above() {
-		fills := slices.ContainsFunc(d.outputs, func(r span) bool { return r.has(n.born) && (r.works[fetch] || r.works[unpack]) })
+		// An explicit output destination can account for a file immediately
+		// inside that destination, but not every descendant of a shared temp
+		// folder. A read or a later path mention is never creation evidence.
+		fills := d == n.parent && !d.shared && slices.ContainsFunc(d.outputs, func(r span) bool {
+			return r.has(n.born) && (r.works[fetch] || r.works[unpack] && kind != archive && kind != office)
+		})
 		switch {
 		case d.shared:
-			// What it unpacked there has a name that it learned later.
-			if fills && in.dir && len(in.orders)+len(in.ways) > 0 {
-				return false
-			}
 			crossed = true
+		case fills:
+			return false
 		case !d.under && (crossed || !d.aside): // a project, or a folder in one, where all of them put things
-		case d.built && n.by[build] == 0 && !fills:
+		case d.built && n.by[build] == 0:
 		case kind == archive && !d.built:
 		case (kind == picture || kind == media) && !fills && series[shape(n.name)] < 2:
 		case kind == data && !fills && !d.built && !n.browsed():
 		case (kind == other || kind == source || kind == text) && !fills && !d.built && !n.browsed():
 		case kind == program && !fills && !d.built && !d.whole():
-		case fills, d.built && !parcel && kind != picture && kind != media: // nobody else puts parts of a program there
+		case d.built && !parcel && kind != picture && kind != media:
 			return false
-		case (!parcel || d.built) && (d.named >= n.born || d.making(n.born)):
+		case (!parcel || d.built) && d.making(n.born):
 			return false
 		}
-		in = d
 	}
 	return true
 }
 
+// explained says that an agent worked on n in the day before that time.
+func (n *node) explained(at int64) bool {
+	i, _ := slices.BinarySearchFunc(n.orders, at+slack, func(s span, t int64) int { return cmp.Compare(s.from, t+1) })
+	return i > 0 && n.orders[i-1].to >= at-day
+}
+
 func (n *node) outputAt(at int64) bool {
 	return slices.ContainsFunc(n.outputs, func(r span) bool { return r.has(at) })
+}
+
+// inUnpackedWhole says that an unpack command put n inside a complete tool
+// folder. The output destination may be shared (like temp), so require a
+// non-shared subtree that arrived together and is mostly a program. A sibling
+// that merely appeared in the same shared folder does not inherit that proof.
+func (n *node) inUnpackedWhole() bool {
+	for d := n.parent; d != nil; d = d.parent {
+		if d.shared || !d.whole() || d.kinds[program]*2 < d.bytes {
+			continue
+		}
+		used := false
+		d.each(func(k *node) { used = used || k.executed })
+		waiting := false
+		for out := d; out != nil; out = out.parent {
+			waiting = waiting || slices.ContainsFunc(out.outputs, func(r span) bool { return r.wait && r.works[unpack] })
+		}
+		if !used && !waiting {
+			continue
+		}
+		for out := d; out != nil; out = out.parent {
+			if slices.ContainsFunc(out.outputs, func(r span) bool { return r.works[unpack] && r.has(n.born) }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Only a matching picture or recording can account for its metadata.
@@ -317,16 +346,13 @@ func (n *node) sidecar() bool {
 	return false
 }
 
-// making says that an agent made the folder n, and worked in it in the day before
-// that time. It may have named it only when the first of it was there.
+// A folder named by a command may account for files in it, but paths merely
+// mentioned inside it are kept in ways and cannot establish that the agent made
+// anything there.
 func (n *node) making(at int64) bool {
 	const soon = 120
-	first := int64(1 << 62)
-	if len(n.orders) > 0 {
-		first = n.orders[0].from
+	if len(n.orders) == 0 || n.orders[0].from > n.born+soon {
+		return false
 	}
-	if len(n.ways) > 0 {
-		first = min(first, n.ways[0])
-	}
-	return first <= n.born+soon && n.explained(max(at, n.born+soon), n.under)
+	return n.explained(max(at, n.born+soon))
 }

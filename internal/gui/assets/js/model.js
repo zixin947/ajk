@@ -39,7 +39,9 @@ export function kindOf(item) {
 // The rest could not be checked in full, so it is not ticked by itself and only goes
 // to the Trash.
 export const temp = (item) => item.storageKind === "agent-temp";
-export const toTrash = (item) => temp(item) && item.deleteMode === "trash";
+// A worktree goes there when it has something in it that Git does not have elsewhere.
+export const tree = (item) => item.kind === "worktree";
+export const toTrash = (item) => (temp(item) || tree(item)) && item.deleteMode === "trash";
 // The whole of such a folder, for whoever wants all of it gone. It has a row of its own
 // next to what was checked in there, whose size is not in it. Nothing but a tick on that
 // very row ever takes it.
@@ -68,17 +70,36 @@ export const pieces = (item) => (merged(item) ? Number(/ · (\d+) 个(?:已核�
 export const NONE = "none\0";
 const lot = (item, mode = item.deleteMode) => `out\0${item.project.root}\0${item.tempKind}\0${mode}`;
 const turned = (item) => lot(item, toTrash(item) ? "permanent" : "trash");
-export function tick(overrides, items, ids, on) {
-  const by = new Map(items.filter(merged).map((i) => [i.id, i])), have = new Set([...by.values()].map((i) => lot(i)));
+// Whether a row can be ticked now, be it something found or a branch (which has no size).
+export const tickable = (row) => (row.size ? selectable(row) : branchFree(row));
+// rows: what the ids are of. One that cannot go now is not ticked ahead of time: a tick
+// only takes back that it was taken out, so once it can go it is as the scan has it.
+export function tick(overrides, rows, ids, on) {
+  const all = new Map(rows.map((i) => [i.id, i])), have = new Set(rows.filter(merged).map((i) => lot(i)));
   for (const id of ids) {
-    overrides.set(id, on);
-    if (!by.has(id)) continue;
-    const key = lot(by.get(id)), other = turned(by.get(id));
+    const row = all.get(id);
+    if (on && row && !tickable(row)) overrides.delete(id); else overrides.set(id, on);
+    if (!row || !merged(row)) continue;
+    const key = lot(row), other = turned(row);
     if (!on) { overrides.set(key, true); continue; }
     // The last word counts. With both sorts there, each is a thing of its own. With
     // only this one, it is what became of the other, and nothing is held against it.
     overrides.delete(key);
     if (!have.has(other)) overrides.delete(other); else if (overrides.has(other)) overrides.set(other, false);
+  }
+}
+// Every row there has been so far, for "nothing at all": that is also meant for what is
+// not on the page just then. A merged row is there once, however often its id changes.
+export function know(known, now) {
+  // Only keep identities. Dropping old ids would allow a returning default to be selected.
+  for (const row of now) known.set(merged(row) ? lot(row) : row.id, row.id);
+}
+export function selectNone(overrides, known) {
+  overrides.clear();
+  overrides.set(NONE, true);
+  for (const [key, id] of known) {
+    overrides.set(id, false);
+    if (key !== id) overrides.set(key, true);
   }
 }
 // Found last time, and being looked at again. It stays on the page and keeps its
@@ -93,24 +114,24 @@ export const reportOnly = (item) => item.deleteMode === "report-only" || item.ki
 // So the backend has to say that they are ready, and only the user picks them.
 export const blob = (item) => item.storageKind === "blob";
 export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
-export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item) && !whole(item);
+export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item) && !whole(item) && !(tree(item) && toTrash(item));
 // What a box for several takes along. What only goes to the Trash was confirmed by
-// nobody, so that is ticked row by row.
+// nobody, or may be the only copy, so that is ticked row by row.
 export const together = (item) => selectable(item) && !toTrash(item) && !whole(item);
 export const byHand = (item) => selectable(item) && !together(item);
-// A tick by hand is for what someone saw. Once that is not there, or is another, the
-// tick is over: it is not back before the user picks it again. An agent's old programs
-// and caches go for good, so there it is over as soon as one of them cannot go.
-// was, now: the items and branches of the last result and of this one.
-export const lasting = (item) => kindOf(item) !== "agent";
+// A tick by hand is for what someone saw. Once that is not there, is another, or cannot
+// go (protected, or in use), the tick is over, whatever kind of row it is: when it can go
+// again it is as the scan has it, until the user picks it again. What was taken out by
+// hand stays out. was, now: the items and branches of the last result and of this one.
 export function lapse(overrides, was, now) {
   const there = new Map(now.map((i) => [i.id, i]));
   for (const item of was) {
     const next = there.get(item.id);
     if (!next && merged(item)) overrides.delete(item.id); // whether it was taken out is known by what it was
     if (overrides.get(item.id) !== true) continue;
-    if (!next || (temp(item) && (item.deleteMode !== next.deleteMode || item.tempKind !== next.tempKind)) || (!lasting(item) && !selectable(next))
-      || ((blob(item) || whole(item)) && (item.blobBatch !== next.blobBatch || item.size.bytes !== next.size.bytes || item.lastActivity !== next.lastActivity))) overrides.delete(item.id);
+    if (!next || ((temp(item) || tree(item)) && (item.deleteMode !== next.deleteMode || item.tempKind !== next.tempKind)) || !tickable(next)
+      || ((blob(item) || whole(item) || (tree(item) && toTrash(item))) && (item.blobBatch !== next.blobBatch || item.size.bytes !== next.size.bytes || item.lastActivity !== next.lastActivity))
+      || (tree(item) && toTrash(item) && item.notice !== next.notice)) overrides.delete(item.id);
   }
   // What was taken out stays out, however long it was away and whatever its id is now.
   // The same cache can have a row of each sort, and each goes by its own. Only where
@@ -123,6 +144,9 @@ export function lapse(overrides, was, now) {
     if (overrides.has(key)) overrides.set(item.id, false);
   }
 }
+// An agent's old programs and caches go for good, so for them the tick is over too when
+// a check comes to nothing because the list was replaced under it.
+export const lasting = (item) => kindOf(item) !== "agent";
 // Someone asks for a new scan. The next answer is ticked as usual again.
 export const anew = (overrides, scanId) => { if (overrides.has(NONE)) overrides.set(NONE, scanId); };
 export const answered = (overrides, scanId) => { if (typeof overrides.get(NONE) === "string" && overrides.get(NONE) !== scanId) overrides.delete(NONE); };
@@ -195,16 +219,17 @@ export const within = (parent, path) => path.length > parent.length && path.star
 // item: a worktree owns what its listed contents do not.
 export function index(items) {
   const worktrees = items.filter((i) => i.kind === "worktree").sort((a, b) => b.path.length - a.path.length);
-  const parent = new Map();
+  const parent = new Map(), inner = new Map(worktrees.map((w) => [w.id, []]));
   const own = new Map(items.map((i) => [i.id, estimate(i)]));
   for (const item of items) {
     const home = worktrees.find((w) => within(w.path, item.path));
     if (!home) continue;
     parent.set(item.id, home.id);
+    inner.get(home.id).push(item);
     own.set(home.id, Math.max(0, own.get(home.id) - estimate(item)));
   }
   // The row that takes all of a temporary folder, by that folder.
-  return { parent, own, whole: new Map(items.filter(whole).map((i) => [i.project.root, i.id])), alike: namesakes(items) };
+  return { parent, own, inner, trees: new Map(worktrees.map((w) => [w.id, w])), whole: new Map(items.filter(whole).map((i) => [i.project.root, i.id])), alike: namesakes(items) };
 }
 // The temporary folders that share their name with another one.
 export function namesakes(items) {
@@ -219,16 +244,35 @@ export function included(item, selected, idx) {
   const home = idx.parent.get(item.id);
   return home !== undefined && selected.has(home);
 }
+// Where it goes with what is picked: what is in a worktree goes the way of that.
+export const binnedWith = (item, selected, idx) => toTrash(included(item, selected, idx) ? idx.trees.get(idx.parent.get(item.id)) : item);
+
+// How much of these could still be picked by hand: what would go at once, and what only
+// to the Trash. Nothing that has to stay is in it, and nothing twice: what is in a
+// worktree is counted with that, and what of it is picked already is not left.
+export function unpicked(items, selected, idx) {
+  const sum = { free: 0, trash: 0 }, all = new Set(items.map((i) => i.id)), can = (i) => selectable(i) && !pending(i);
+  for (const item of items) {
+    if (!can(item) || selected.has(item.id) || included(item, selected, idx) || along(item, selected, idx)) continue;
+    const home = idx.trees.get(idx.parent.get(item.id));
+    if (home && can(home) && all.has(home.id) && !(toTrash(home) && together(item))) continue;
+    // A project checkbox can pick rebuildable children without their Trash-only parent.
+    const picked = (idx.inner.get(item.id) || []).reduce((n, i) => n + (selected.has(i.id) || (toTrash(item) && all.has(i.id) && can(i) && together(i)) ? estimate(i) : 0), 0);
+    sum[toTrash(item) || whole(item) ? "trash" : "free"] += Math.max(0, estimate(item) - picked);
+  }
+  return sum;
+}
 
 // chosen is what a clean-up now would free. trash: what is picked and only goes to
 // the Trash, and what goes along with a whole folder. held: what is picked and still
 // being checked, so it stays this time. sure: how many of those picked can be made
-// again. more: the temporary folders that could go as a whole and are not picked.
+// again. more: the temporary folders that could go as a whole and the worktrees that could
+// go to the Trash, and are not picked. free: the worktrees that could go at once.
 export function totals(items, selected, idx) {
   const byKind = new Map();
   // unknown: the tools picked that only say afterwards how much they freed.
   const unknown = [];
-  let chosen = 0, count = 0, all = 0, trash = 0, held = 0, sure = 0, more = 0;
+  let chosen = 0, count = 0, all = 0, trash = 0, held = 0, sure = 0;
   for (const item of items) {
     if (reportOnly(item) && kindOf(item) !== "agent") continue; // an old version that has to stay was still found
     if (later(item) && selected.has(item.id)) unknown.push(item.tool);
@@ -240,14 +284,14 @@ export function totals(items, selected, idx) {
     all += bytes;
     if (selected.has(item.id) || inside) {
       sum.chosen += bytes;
-      if (pending(item)) held += bytes; else if (toTrash(item) && !inside) trash += bytes; else chosen += bytes;
+      if (pending(item)) held += bytes; else if (binnedWith(item, selected, idx)) trash += bytes; else chosen += bytes;
     }
     else if (along(item, selected, idx)) { sum.chosen += bytes; if (pending(item)) held += bytes; else trash += bytes; }
-    else if (whole(item) && byHand(item) && !pending(item)) more += bytes;
     if (selected.has(item.id) && !inside) { count++; if (!pending(item) && !toTrash(item)) sure++; }
     byKind.set(kind, sum);
   }
-  return { byKind, chosen, count, all, unknown, trash, held, sure, more };
+  const { free, trash: more } = unpicked(items.filter((i) => tree(i) || whole(i)), selected, idx);
+  return { byKind, chosen, count, all, unknown, trash, held, sure, more, free };
 }
 
 // Sessions and logs are kept for later work, so the page only says how much
@@ -332,13 +376,18 @@ export function join(groups, units, items) {
   return groups;
 }
 
+// Worktrees by what can become of them: what can go at once, what only goes to the
+// Trash, and what has to stay.
+export const trees = (items) => [["free", items.filter(together)], ["trash", items.filter(byHand)], ["stay", items.filter((i) => !selectable(i))]].filter(([, of]) => of.length);
+
+export const ordered = (items, sort) => items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : takes(b) - takes(a)));
 export function sortGroups(groups, sort, idx) {
   const bytes = (g) => g.items.reduce((sum, i) => sum + takes(i, idx.own.get(i.id)), g.extra || 0);
   const newest = (g) => (g.items.length ? Math.max(...g.items.map((i) => Date.parse(i.lastActivity) || 0)) : g.touched);
   for (const g of groups) {
     g.bytes = bytes(g);
     g.newest = newest(g);
-    g.items.sort((a, b) => (sort === "idle" ? (Date.parse(a.lastActivity) || 0) - (Date.parse(b.lastActivity) || 0) : takes(b) - takes(a)));
+    ordered(g.items, sort);
   }
   return groups.sort((a, b) => (sort === "idle" ? (a.newest === b.newest ? 0 : a.newest - b.newest) : b.bytes - a.bytes));
 }
@@ -383,6 +432,8 @@ export const ownError = (item) => item.error.replace(MOVED, "");
 // How much of a clean-up went to the Trash, as the backend adds it up, in the history and
 // while it is on. null: it does not say, or it cannot be, so nobody can tell what was freed.
 export const inTrash = ({ bytes = 0, trashBytes: n }) => (Number.isFinite(n) && n >= 0 && n <= bytes ? n : null);
+// How much of that Undo has put back since. What was freed is not less for it.
+export const putBack = (run) => (run?.undoneTrashBytes > 0 ? Math.min(run.undoneTrashBytes, inTrash(run) ?? 0) : 0);
 // One that is on also names what it did last, and that has to fit in.
 export function inTrashYet(run) {
   const n = inTrash(run), did = (run.recent || []).filter((i) => !i.error && !i.skipped && i.bytes > 0);

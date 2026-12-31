@@ -38,7 +38,7 @@ func TestLinkedOutside(t *testing.T) {
 	var wg sync.WaitGroup
 	for n := range 40 {
 		wg.Go(func() {
-			if err := policy.validateItem(r.Items[n%2]); err != nil {
+			if err := policy.validateItem(r.Items[n%2]); (err != nil) != (r.Items[n%2].Kind == scan.Worktree) {
 				t.Error(err)
 			}
 		})
@@ -48,7 +48,13 @@ func TestLinkedOutside(t *testing.T) {
 		t.Fatal("shared backing array changed")
 	}
 	for _, v := range r.Items {
-		must(t, policy.validateItem(v))
+		if v.Kind == scan.Worktree {
+			if e := policy.validateItem(v); e == nil || e.Error() != "不在 AJK 扫描的文件夹里" {
+				t.Fatal(e)
+			}
+		} else {
+			must(t, policy.validateItem(v))
+		}
 	}
 	must(t, os.WriteFile(filepath.Join(repo, ".git/worktrees/wt/gitdir"), []byte(repo+"/.git"), 0600))
 	if len(run().Items) != 0 || policy.validateItem(r.Items[1]) == nil {

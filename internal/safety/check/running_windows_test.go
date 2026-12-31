@@ -2,12 +2,38 @@ package check
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
+
+func TestLoadedProbeOnlyIgnoresKnownDisappearance(t *testing.T) {
+	old := loadProbe
+	t.Cleanup(func() { loadProbe = old })
+	unknown := errors.New("unexpected open failure")
+	for _, c := range []struct {
+		name string
+		err  error
+		busy bool
+		want error
+	}{
+		{"sharing violation", windows.ERROR_SHARING_VIOLATION, true, nil},
+		{"file disappeared", windows.ERROR_FILE_NOT_FOUND, false, nil},
+		{"path disappeared", windows.ERROR_PATH_NOT_FOUND, false, nil},
+		{"unknown error", unknown, false, unknown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			loadProbe = func(string, uint32) error { return c.err }
+			busy, err := loaded("unused")
+			if busy != c.busy || !errors.Is(err, c.want) {
+				t.Fatalf("loaded = %v, %v; want %v, %v", busy, err, c.busy, c.want)
+			}
+		})
+	}
+}
 
 // Where nobody can say whether a file is in use, it is not taken for free.
 func TestNotKnown(t *testing.T) {

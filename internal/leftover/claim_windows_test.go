@@ -212,6 +212,15 @@ func TestMustStay(t *testing.T) {
 	}
 }
 
+func TestShortKeepPhraseDoesNotEraseAFileClaim(t *testing.T) {
+	if got := claims("keep this small file `temp/contract.zip`", user); len(got) == 0 {
+		t.Fatal("lost a file preservation claim")
+	}
+	if got := claims("keep it lean", user); len(got) != 0 {
+		t.Fatal("treated a general style request as a file preservation claim:", got)
+	}
+}
+
 // The user answers an offer without naming it again.
 func TestAnswerToAnOffer(t *testing.T) {
 	testenv.Home(t)

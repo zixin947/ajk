@@ -36,7 +36,7 @@ func cleanDetails(item scan.Item) string {
 			agent += " 永久删除"
 		}
 	}
-	if item.Temporary() || item.Unlockable || item.AgentCleanup() {
+	if item.Kind == scan.Worktree || item.Temporary() || item.Unlockable || item.AgentCleanup() {
 		agent += " " + item.Notice
 	}
 	if item.Tool != "" {
@@ -231,7 +231,7 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	}
 	if *yes {
 		for n := range result.Items {
-			if result.Items[n].Temporary() {
+			if result.Items[n].Temporary() || result.Items[n].Kind == scan.Worktree {
 				result.Items[n].Unattended = true
 			}
 		}

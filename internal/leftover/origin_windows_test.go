@@ -17,6 +17,8 @@ func TestInputsAreNotOutputs(t *testing.T) {
 		{"short number", "ffmpeg -i a.mp4 temp/frame_%04d.png", `temp\frame_1.png`},
 		{"subfolder", "python capture.py --out temp/shots", `temp\shots\family.jpg`},
 		{"quoted", `python inspect.py --input "temp/June report.zip"`, `temp\June report.zip`},
+		{"curl help is not an output", "curl --help all -o temp/contract.zip", `temp\contract.zip`},
+		{"curl version is not an output", "curl --version -o temp/contract.zip", `temp\contract.zip`},
 		{"read a program", `python inspect.py --input temp/setup.exe`, `temp\setup.exe`},
 		{"read a recording", `ffmpeg -i temp/meeting.mp4 final/video.mp4`, `temp\meeting.mp4`},
 		{"nested input", `python inspect.py --input temp/cache/users.json`, `temp\cache\users.json`},

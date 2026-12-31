@@ -197,7 +197,7 @@ func summed(out io.Writer, sum history.Summary, destroyed, unsure int64) {
 		fmt.Fprintf(out, "失败的里面有 %s 被系统直接删除，没有进回收站\n", formatSize(destroyed))
 	}
 	if unsure > 0 {
-		fmt.Fprintf(out, "失败的里面有 %s 已经不在原处，没能确认放进了回收站，请打开回收站看一看\n", formatSize(unsure))
+		fmt.Fprintf(out, "失败的项目有 %s 无法确认去向，请检查原路径和回收站\n", formatSize(unsure))
 	}
 }
 

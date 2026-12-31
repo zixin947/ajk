@@ -16,53 +16,54 @@ import (
 
 // node is a file or a folder with all that is in it.
 type node struct {
-	name    string
-	parent  *node
-	kids    map[string]*node // by lower case name
-	dir     bool
-	bytes   int64
-	files   int
-	born    int64 // the entry itself, in seconds
-	first   int64 // of the files inside
-	last    int64
-	write   int64 // the latest write inside
-	odd     bool  // links or unreadable parts inside
-	repo    bool  // holds .git, itself or below
-	said    []mention
-	kinds   [kindCount]int64 // bytes by kind of file
-	ages    int64            // bytes older than their arrival here
-	made    int64            // bytes that arrived while an agent worked
-	by      [workCount]int64 // bytes that arrived during such a command
-	twin    int64            // bytes in files that have a namesake of the same size
-	docs    int              // times other texts name it, or what is in it
-	needs   int              // the same, by a path that leads there
-	cited   int              // the same, by a report or a note
-	away    int              // times anything but what lies in the same temporary folder names it, or a project of some program does
-	lone    int              // times a script puts a path to it together with parts nobody can tell
-	aimed   bool             // something outside of the temporary folder it is in, or is, takes all of it
-	open    bool             // something goes on from here to anything inside, or takes all of it
-	late    bool             // a text that was not read, since there are so many
-	far     bool             // its content is not on this disk
-	own     int              // files an agent wrote by hand
-	pinned  int              // names that ask for it to stay
-	signed  bool             // a file right in here asks for all of it
-	lately  bool             // it holds what an agent made last, in one of the sessions
-	alien   int              // files that somebody else put there, or changed
-	lines   map[line]int64   // see heirs
-	runs    bool             // that is a program somebody can start
-	shown   []span           // turns of an agent that named this folder at the end
-	uses    []use            // when somebody used it
-	keys    int              // keys, databases and trained models, which may be the only ones
-	orders  []span           // when an agent worked on it, sorted by start
-	outputs []span           // calls with this particular output, not just a reference
-	ways    []int64          // when it only named something in it, sorted
-	named   int64            // when it got its name from an agent, or 0
-	strays  int              // files that nothing it did explains
-	aside   bool             // called like a place for what is not needed for long
-	built   bool             // or like one where something is built
-	shared  bool             // and like nothing else, so that anybody may use it
-	under   bool             // in one of those
-	gifts   []span           // when one named it, or a film in here, and not as what a film was made of
+	name     string
+	parent   *node
+	kids     map[string]*node // by lower case name
+	dir      bool
+	bytes    int64
+	files    int
+	born     int64 // the entry itself, in seconds
+	first    int64 // of the files inside
+	last     int64
+	write    int64 // the latest write inside
+	odd      bool  // links or unreadable parts inside
+	repo     bool  // holds .git, itself or below
+	said     []mention
+	kinds    [kindCount]int64 // bytes by kind of file
+	ages     int64            // bytes older than their arrival here
+	made     int64            // bytes that arrived while an agent worked
+	by       [workCount]int64 // bytes that arrived during such a command
+	twin     int64            // bytes in files that have a namesake of the same size
+	docs     int              // times other texts name it, or what is in it
+	needs    int              // the same, by a path that leads there
+	cited    int              // the same, by a report or a note
+	away     int              // times anything but what lies in the same temporary folder names it, or a project of some program does
+	lone     int              // times a script puts a path to it together with parts nobody can tell
+	aimed    bool             // something outside of the temporary folder it is in, or is, takes all of it
+	open     bool             // something goes on from here to anything inside, or takes all of it
+	late     bool             // a text that was not read, since there are so many
+	far      bool             // its content is not on this disk
+	own      int              // files an agent wrote by hand
+	pinned   int              // names that ask for it to stay
+	signed   bool             // a file right in here asks for all of it
+	lately   bool             // it holds what an agent made last, in one of the sessions
+	alien    int              // files that somebody else put there, or changed
+	lines    map[line]int64   // see heirs
+	runs     bool             // that is a program somebody can start
+	shown    []span           // turns of an agent that named this folder at the end
+	uses     []use            // when somebody used it
+	keys     int              // keys, databases and trained models, which may be the only ones
+	orders   []span           // when an agent worked on it, sorted by start
+	outputs  []span           // calls with this particular output, not just a reference
+	executed bool             // the agent ran this program as a command
+	ways     []int64          // when it only named something in it, sorted
+	named    int64            // when it got its name from an agent, or 0
+	strays   int              // files that nothing it did explains
+	aside    bool             // called like a place for what is not needed for long
+	built    bool             // or like one where something is built
+	shared   bool             // and like nothing else, so that anybody may use it
+	under    bool             // in one of those
+	gifts    []span           // when one named it, or a film in here, and not as what a film was made of
 }
 
 // tie is a text that names a place.

@@ -128,19 +128,19 @@ test("the first screen says why no project is ticked", async () => {
       await still(page);
       const said = await hero(page).innerText();
       assert.match(said, first, name);
-      assert.equal(await hero(page).locator(".sub").innerText(), why, name);
+      assert.equal(await hero(page).locator(".sub").first().innerText(), why, name);
       assert.doesNotMatch(said, /没有可以清理|WAL|SQLite/, name);
       if (name !== "one agent") return;
       // Picked by hand it is as always.
       await page.locator('[data-row="project /Users/demo/code/idle-1"] input').first().check();
       await still(page);
-      assert.equal(await hero(page).locator(".sub").innerText(), "已选 1 项");
+      assert.equal(await hero(page).locator(".sub").first().innerText(), "已选 1 项");
     } finally { await done(); }
   }));
   const data = sample("empty");
   Object.assign(data.state.result, { items: [idle(1)], warnings: [wal("opencode")] });
   const { page, done } = await visit({ usage: data, lang: "en" });
-  try { assert.equal(await hero(page).locator(".sub").innerText(), "AJK could not read which projects OpenCode used lately, so none of them is ticked for you. You can pick them below."); } finally { await done(); }
+  try { assert.equal(await hero(page).locator(".sub").first().innerText(), "AJK could not read which projects OpenCode used lately, so none of them is ticked for you. You can pick them below."); } finally { await done(); }
 });
 
 test("what could not be read in full is never a 0", async () => {
@@ -265,7 +265,7 @@ test("only the new sums change what the first screen says", async () => {
   for (const platform of ["darwin", "windows", "linux"]) {
     const { page, server, done } = await visit({ platform, items: caches().slice(0, 1) });
     try {
-      assert.equal(await hero(page).locator(".sub").innerText(), was, platform);
+      assert.equal(await hero(page).locator(".sub").first().innerText(), was, platform);
       assert.deepEqual(asks(server), []);
     } finally { await done(); }
   }
@@ -280,7 +280,7 @@ test("only the new sums change what the first screen says", async () => {
   const data = sample("empty");
   data.state.result.items = caches("/Users/demo").slice(0, 1);
   const { page, done } = await visit({ usage: data });
-  try { assert.match(await hero(page).locator(".sub").innerText(), /^找到的是缓存这类东西/); } finally { await done(); }
+  try { assert.match(await hero(page).locator(".sub").first().innerText(), /^找到的是缓存这类东西/); } finally { await done(); }
 });
 
 test("an old result says until when it counts, and that a new scan is on", async () => {
@@ -466,7 +466,7 @@ test("the project warning survives a selected cache and tells which records are 
   const { page, done } = await visit({ usage: data });
   try {
     await still(page);
-    const why = await hero(page).locator(".sub").innerText();
+    const why = await hero(page).locator(".sub").first().innerText();
     assert.match(why, /OpenCode/);
     assert.match(why, /没读全 ZCode/);
     assert.match(why, /离线/);

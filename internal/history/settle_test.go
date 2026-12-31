@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,5 +236,74 @@ func TestParentIdentity(t *testing.T) {
 				t.Fatal("错误取消待核对", runs, events)
 			}
 		})
+	}
+}
+
+func TestBranchReceiptRetry(t *testing.T) {
+	h, err := filepath.EvalSymlinks(testenv.Home(t))
+	mustHistory(t, err)
+	git := func(args ...string) string {
+		t.Helper()
+		b, e := exec.Command("git", append([]string{"-C", h, "-c", "user.name=Tester", "-c", "user.email=test@example.invalid"}, args...)...).CombinedOutput()
+		if e != nil {
+			t.Fatal(e, string(b))
+		}
+		return string(bytes.TrimSpace(b))
+	}
+	git("init", "-b", "main")
+	git("commit", "--allow-empty", "-m", "first")
+	head := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "second")
+	other := git("rev-parse", "HEAD")
+	path := filepath.Join(h, "journal")
+	j, e := Start(path, "run")
+	mustHistory(t, e)
+	mustHistory(t, j.Write(Event{Type: "item", ID: "ref", Path: h, Repo: h, Branch: "topic", Head: head, Result: &safety.Result{Mode: scan.BranchDelete}}))
+	mustHistory(t, j.Write(Event{Type: "run-end"}))
+	mustHistory(t, j.Close())
+	git("symbolic-ref", "refs/heads/topic", "refs/heads/missing")
+	if _, err := Undo(path, "run"); err == nil || git("symbolic-ref", "refs/heads/topic") != "refs/heads/missing" {
+		t.Fatal("dangling symbolic ref overwritten")
+	}
+	git("symbolic-ref", "--delete", "refs/heads/topic")
+	injected := errors.New("receipt write failed")
+	lines, e := undoWithRecorder(path, "run", func(receipts, string, Event) error { return injected })
+	if !errors.Is(e, injected) {
+		t.Fatalf("did not reach receipt write: %v, %v", lines, e)
+	}
+	if git("rev-parse", "topic") != head {
+		t.Fatal("expected restored branch without receipt")
+	}
+	git("update-ref", "refs/heads/topic", other)
+	if _, e = Undo(path, "run"); e == nil || git("rev-parse", "topic") != other {
+		t.Fatal("changed branch accepted")
+	}
+	git("update-ref", "refs/heads/topic", head)
+	before, err := Detail(path, "run")
+	mustHistory(t, err)
+	marker := pendingUnlock(path, before[0])
+	object := filepath.Join(h, ".git", "objects", head[:2], head[2:])
+	saved := filepath.Join(h, "saved-object")
+	git("replace", head, other)
+	mustHistory(t, os.Rename(object, saved))
+	if _, err = Undo(path, "run"); err == nil {
+		t.Fatal("missing object accepted")
+	}
+	pending, err := Detail(path, "run")
+	mustHistory(t, err)
+	if pending[0].Undone {
+		t.Fatal("broken ref marked restored")
+	}
+	if _, err = os.Stat(marker); err != nil {
+		t.Fatal("lost retry marker", err)
+	}
+	mustHistory(t, os.Rename(saved, object))
+	git("replace", "-d", head)
+	_, e = Undo(path, "run")
+	mustHistory(t, e)
+	items, e := Detail(path, "run")
+	mustHistory(t, e)
+	if len(items) != 1 || !items[0].Undone {
+		t.Fatal("receipt missing")
 	}
 }

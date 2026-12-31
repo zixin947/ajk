@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/zixin947/ajk/internal/appdir"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -153,6 +154,42 @@ func (b Branch) Delete(ctx context.Context, c appdir.Config) error {
 
 var oid = regexp.MustCompile("^[a-f0-9]{40}([a-f0-9]{24})?$")
 
+// git disables replacement objects, lazy fetching and network transports.
+// Check the exact type before reading the entire object (no tag peeling).
+func readableCommit(ctx context.Context, repo, head string) bool {
+	kind, err := git(ctx, repo, "cat-file", "-t", head)
+	if err != nil || kind != "commit" {
+		return false
+	}
+	_, err = git(ctx, repo, "cat-file", "commit", head)
+	return err == nil
+}
+
+// A zero old OID alone does not protect a dangling symbolic ref.
+// On older Git check loose, symbolic and packed refs separately.
+func branchAbsent(ctx context.Context, repo, ref string) bool {
+	_, err := git(ctx, repo, "show-ref", "--exists", ref)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	if exit.ExitCode() == 2 {
+		return true
+	}
+	if exit.ExitCode() != 129 {
+		return false
+	}
+	if _, err = os.Lstat(filepath.Join(repo, ".git", ref)); !os.IsNotExist(err) {
+		return false
+	}
+	for _, args := range [][]string{{"symbolic-ref", "--quiet", ref}, {"show-ref", "--verify", "--quiet", ref}} {
+		if _, err = git(ctx, repo, args...); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return false
+		}
+	}
+	return true
+}
+
 func RestoreBranch(repo, name, head string) error {
 	if !oid.MatchString(head) || !realDir(filepath.Join(repo, ".git")) {
 		return errors.New("分支记录无效")
@@ -160,6 +197,9 @@ func RestoreBranch(repo, name, head string) error {
 	ctx := context.Background()
 	if _, e := git(ctx, repo, "check-ref-format", "refs/heads/"+name); e != nil {
 		return e
+	}
+	if !readableCommit(ctx, repo, head) || !branchAbsent(ctx, repo, "refs/heads/"+name) {
+		return errors.New("分支已变化或受保护")
 	}
 	_, e := git(ctx, repo, "update-ref", "--no-deref", "refs/heads/"+name, head, strings.Repeat("0", len(head)))
 	return e
@@ -277,4 +317,18 @@ func squashed(ctx context.Context, r, base, h, tip string) string {
 		}
 	}
 	return "no"
+}
+
+// RestoredBranch verifies the exact direct reference without changing it.
+func RestoredBranch(repo, name, head string) bool {
+	if !oid.MatchString(head) || !realDir(filepath.Join(repo, ".git")) {
+		return false
+	}
+	ctx := context.Background()
+	ref := "refs/heads/" + name
+	if _, err := git(ctx, repo, "check-ref-format", ref); err != nil {
+		return false
+	}
+	out, err := git(ctx, repo, "for-each-ref", "--format=%(refname) %(objectname) %(symref)", ref)
+	return err == nil && out == ref+" "+head+" " && readableCommit(ctx, repo, head)
 }

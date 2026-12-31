@@ -1,6 +1,6 @@
-import { active, blob, branchFree, direct, downloads, estimate, holds, kindOf, lasting, later, namesakes, temp, toTrash, unsized, takes, unlocks, unpacked, whole } from "./model.js";
+import { active, blob, branchFree, direct, downloads, estimate, holds, kindOf, lasting, later, namesakes, temp, toTrash, tree, unsized, takes, unlocks, unpacked, whole } from "./model.js";
 import { h, add, button, icon, mark } from "./dom.js";
-import { t, appOf, fullName, listing, reason, reopens, sentences, toolName, wholeNotice } from "./i18n.js";
+import { t, appOf, fullName, listing, reason, reopens, sentences, toolName, treeHolds, treeWhy, wholeNotice } from "./i18n.js";
 import { dirName, size, tilde } from "./format.js";
 import { store, send, load, hold, explain } from "./store.js";
 import { api } from "./api.js";
@@ -58,8 +58,8 @@ export function confirmClean(pick, from) {
       });
       const plan = await answer;
       waiting = false;
-      // What has changed starts over: ticked only if the user ticks it again.
-      for (const item of [...(plan.changed || []), ...(plan.protected || []).filter((i) => !lasting(i))]) store.overrides.delete(item.id);
+      // What has changed or cannot go starts over: ticked only if the user ticks it again.
+      for (const item of [...(plan.changed || []), ...(plan.protected || [])]) store.overrides.delete(item.id);
       if (!gone) load();
       if (!gone) { grow(dialog, () => show(plan, lost, wait, cut), body); foot.firstElementChild.focus(); } // Cancel: Return must not start a deletion by accident.
     } catch (error) {
@@ -94,9 +94,9 @@ export function confirmClean(pick, from) {
     const open = items.filter(later), names = listing(open.map((i) => toolName(i.tool))), n = items.length + twigs.length;
     // What goes to the Trash still takes its room there. The title and the button only promise the rest.
     const trash = items.filter(toTrash), freed = trash.length ? plan.permanentBytes : plan.plannedBytes, onlyTrash = trash.length > 0 && trash.length === n;
-    title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(trash.length === n && trash.every(whole) ? "whole.title" : onlyTrash ? "sheet.titleTrash" : !freed && (open.length || trash.length) ? "sheet.titleLater" : open.length ? "sheet.titleAlso" : trash.length ? "sheet.titleNow" : "sheet.title", { n, size: size(freed), names });
-    const worktrees = items.filter((i) => i.kind === "worktree");
-    const locked = worktrees.filter(unlocks).length;
+    title.textContent = !items.length ? t("sheet.branchTitle", { n }) : t(onlyTrash && trash.every(whole) ? "whole.title" : onlyTrash && trash.every(tree) ? "tree.sheetTitle" : onlyTrash ? "sheet.titleTrash" : !freed && (open.length || trash.length) ? "sheet.titleLater" : open.length ? "sheet.titleAlso" : trash.length ? "sheet.titleNow" : "sheet.title", { n, size: size(freed), names });
+    const worktrees = items.filter((i) => tree(i) && !toTrash(i)), trees = trash.filter(tree);
+    const locked = worktrees.filter(unlocks).length, kept = worktrees.filter((i) => i.unpushed > 0).length;
     const treeBytes = worktrees.reduce((sum, i) => sum + estimate(i), 0);
     const caches = items.filter((i) => i.kind === "tool-cache" && !direct(i)), cargo = items.filter((i) => direct(i) && i.tool?.startsWith("cargo-")), xcode = items.filter((i) => direct(i) && i.tool === "xcode-derived");
     // Sources that were ticked too go along, or have just been found unfit.
@@ -107,7 +107,7 @@ export function confirmClean(pick, from) {
     const others = items.filter((i) => !apart.includes(i) && !trash.includes(i));
     // Whole folders are said apart from the rest that goes to the Trash. What was checked in
     // them and does not go by itself goes along. The backend has that in their size here.
-    const full = trash.filter(whole), loose = trash.filter((i) => !whole(i)), roots = full.map((i) => i.project.root), inside = (store.state.result?.items || []).filter((i) => temp(i) && !whole(i) && roots.includes(i.project.root) && !items.some((x) => x.id === i.id));
+    const full = trash.filter(whole), loose = trash.filter((i) => !whole(i) && !tree(i)), roots = full.map((i) => i.project.root), inside = (store.state.result?.items || []).filter((i) => temp(i) && !whole(i) && roots.includes(i.project.root) && !items.some((x) => x.id === i.id));
     const care = holds(full), extra = [...new Set(full.map((i) => wholeNotice(i)[0]).filter(Boolean))];
     const rest = Math.max(0, plan.permanentBytes - total(apart));
     const way = (name, why, bytes, items, tone) => items.length > 0 && h("section", { class: "way " + tone },
@@ -123,9 +123,10 @@ export function confirmClean(pick, from) {
       busyList(dropped),
       caches.some((i) => i.bunLinked) && h("section", { class: "way care" }, h("h3", {}, toolName("bun")), h("p", {}, t("tool.bunLinked"))),
       (busy.length > 0 || bare > 0 || notes.size > 0) && h("section", { class: "way care" }, busy.length > 0 && h("h3", {}, t("sheet.active")), busy.length > 0 && h("p", {}, t("sheet.activeWhy", { names: listing(busy) })), bare > 0 && h("p", {}, t("sheet.noRestore", { n: bare })), [...notes].map(([why, n]) => h("p", {}, t("sheet.notice", { n, why: reason(why).join(" ") })))),
-      way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy")), size(treeBytes), worktrees, "care"),
+      way(t("sheet.worktree"), sentences(locked > 0 && t(locked === worktrees.length ? "sheet.unlockAll" : "sheet.unlock", { n: locked }), t("sheet.worktreeWhy"), kept > 0 && t("tree.sheetKept", { n: kept })), size(treeBytes), worktrees, "care"),
       way(t("sheet.temp"), t("sheet.tempWhy"), size(total(temps)), temps, ""),
       way(t("sheet.trash"), t("sheet.trashWhy"), size(total(loose)), loose, "care"),
+      way(t("tree.sheet"), [t("tree.sheetWhy"), t("tree.sheetCare")], size(total(trees)), trees, "care"),
       way(t("whole.sheet"), [h("span", {}, sentences(t("whole.sheetWhy"), inside.length > 0 && t("whole.alongWhy", { n: inside.length, size: size(total(inside)) }))), care.length + extra.length > 0 && h("span", { class: "why" }, sentences(care.length > 0 && t("whole.care", { list: listing(care.map((what) => t("whole." + what))) }), ...extra))], size(total(full)), full, "care"),
       way(t("sheet.permanent"), t("sheet.permanentWhy"), size(rest), others, ""),
       way(t("sheet.own"), sentences(t("sheet.ownWhy"), own.some((i) => i.kind === "agent-version") && t("sheet.ownVersions"), own.some((i) => i.kind === "agent-cache" && !blob(i)) && t("sheet.ownCaches"), ...[["sheet.ownBlob", own.filter(blob)], ["sheet.ownReopen", own.filter((i) => blob(i) && reopens(i))]].map(([key, some]) => some.length > 0 && t(key, { app: listing([...new Set(some.map(appOf))]) }))), size(total(own)), own, ""),
@@ -205,12 +206,14 @@ export function showList(name, items, from) {
   done.focus();
 }
 
+const moves = (item) => tree(item) && toTrash(item) && !item.protected && !item.reason;
 let alike = new Set(); // the temporary folders whose name alone does not tell which it is
 function preview(items, side = (i) => h("span", { class: "num" }, later(i) ? t("later.takes", { size: size(takes(i)) }) : [unlocks(i) && t("sheet.unlockFirst"), size(estimate(i))].filter(Boolean).join(" · "))) {
   const sorted = [...items].sort((a, b) => takes(b) - takes(a));
   const list = h("ul", { class: "paths" });
   const limit = items.some(i => i.extraPaths?.length) ? items.length : 4;
-  const row = (i) => h("li", {}, h("span", { class: "path" + (temp(i) && alike.has(i.project.root) ? " whole" : ""), title: i.path }, i.kind === "branch" ? i.branch : temp(i) ? fullName(i, dirName(i.project.root, alike)) : kindOf(i) === "agent" ? fullName(i) : i.tool === "xcode-derived" ? i.path.split("/").pop() : tilde(i.path)), side(i));
+  // All of a worktree goes, so what is only in there is told of each.
+  const row = (i) => h("li", { class: moves(i) && "tell" }, h("span", { class: "path" + ((temp(i) && alike.has(i.project.root)) || tree(i) ? " whole" : ""), title: i.path }, i.kind === "branch" ? i.branch : temp(i) ? fullName(i, dirName(i.project.root, alike)) : kindOf(i) === "agent" ? fullName(i) : i.tool === "xcode-derived" ? i.path.split("/").pop() : tilde(i.path)), side(i), moves(i) && h("span", { class: "say" }, treeHolds(i)));
   add(list, sorted.slice(0, limit).map(row));
   if (sorted.length > limit) {
     const more = h("button", { type: "button", class: "more", onclick: () => grow(more.closest("dialog"), () => { more.parentElement.remove(); add(list, sorted.slice(4).map(row)); }) }, t("sheet.more", { n: sorted.length - 4 }));
@@ -252,5 +255,5 @@ function droppedList(items) {
   return h("section", { class: "way kept" },
     h("div", { class: "way-head" }, h("h3", {}, t("sheet.dropped", { n: items.length }))),
     items.some((i) => i.reason && i.reason !== "已经不在了") && h("p", {}, t("sheet.changed")),
-    preview(items, (i) => h("span", { class: "why" }, reason(i.reason || i.protected).join(" "))));
+    preview(items, (i) => h("span", { class: "why" }, tree(i) ? treeWhy(i, i.reason || i.protected) : reason(i.reason || i.protected).join(" "))));
 }

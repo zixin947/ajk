@@ -88,9 +88,10 @@ func move(path string, before func(string) error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// This also reads which file it is, while it is there.
+	// Windows may only fill the file ID in a FileInfo on the first comparison.
+	// Cache it before the shell moves the source path away.
 	if !os.SameFile(was, was) {
-		return "", errors.New("trash source changed")
+		return "", errors.New("trash source identity is unknown")
 	}
 	since := time.Now()
 	if err := before("recycle-bin"); err != nil {
@@ -103,7 +104,7 @@ func move(path string, before func(string) error) (string, error) {
 	if err == nil && os.SameFile(was, now) {
 		return "", cmp.Or(failed, ErrStill)
 	}
-	became := fate(dir, path, names, since)
+	became := fate(dir, path, names, since, was)
 	if became == ErrDestroyed {
 		// Where nobody can look, as on a drive that was pulled out, that is not known.
 		if _, e := os.Lstat(filepath.Dir(path)); e != nil || err != nil && !errors.Is(err, fs.ErrNotExist) {

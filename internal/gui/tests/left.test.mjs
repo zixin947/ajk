@@ -1179,6 +1179,29 @@ test("takes that were used since are no longer ticked, and their row says so", a
   } finally { await done(); }
 });
 
+test("a take used again since it was ticked needs a fresh choice even if it is rested", async () => {
+  let used = false;
+  const found = () => {
+    const r = filmed();
+    if (used) Object.assign(r.units.find((u) => u.id === "t1"), { rested: true, since: new Date().toISOString(), days: 0 });
+    return r;
+  };
+  const left = { found }, { page, done } = await visit(windows({}, { left }));
+  try {
+    const store = project(page, "素材整理"), row = store.locator("[data-row=t1]"), on = async () => await store.locator(".twin input:checked").count();
+    await store.locator(".group-head").click();
+    await row.locator("input").click();
+    assert.equal(await on(), 1);
+    used = left.held = true;
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
+    assert.equal(await on(), 1, "keep the old choice while the scan is still reading");
+    left.held = false;
+    await row.locator("input:enabled").waitFor();
+    assert.equal(await on(), 0, "the newer since date invalidates the old choice");
+  } finally { await done(); }
+});
+
 test("a box that can tick none of them says why", async () => {
   const early = () => { const r = filmed(), root = r.units[1].root; r.units = r.units.filter((u) => u.root !== root || ["l2", "t2", "t3"].includes(u.id)); r.units.find((u) => u.id === "t3").signs.push("unclear"); r.units.find((u) => u.id === "t2").signs.push("offered"); return r; };
   const { page, done } = await visit(windows({}, { left: { found: early } }));

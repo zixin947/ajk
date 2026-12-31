@@ -102,7 +102,11 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 		if !discover || i.Agent == "" && len(i.Project.Agents) == 0 && len(remembered[i.Project.Root]) == 0 && history[i.ActivityRoot].IsZero() {
 			i.markNoRecord(discover, time.Now())
 		}
-		if i.Kind == Worktree {
+		if discover && i.LinkedRoot != "" && i.ActivityRoot == i.LinkedRoot && i.Kind != Worktree && i.NoRecord {
+			i.interactiveIdle = true
+			i.InteractiveOnly = true
+		}
+		if i.Kind == Worktree && i.LinkedRoot == "" {
 			continue
 		}
 		if discover && i.ActivityRoot != "" {
@@ -120,7 +124,15 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 		for d := filepath.Dir(items[0].ActivityRoot); len(s.sessionContainers) > 0 && filepath.Dir(d) != d; d = filepath.Dir(d) {
 			if s.sessionContainers[d] {
 				k := strings.ToLower(d)
-				containers[k] = append(containers[k], items...)
+				for _, item := range items {
+					if item.LinkedRoot != "" && item.LinkedRoot == item.ActivityRoot && item.Kind != Worktree {
+						// Keep container vetoes in unattended scans. A separate
+						// copy of the local time survives into the picker.
+						item.filterFinder = true
+						item.interactiveIdle = true
+					}
+					containers[k] = append(containers[k], item)
+				}
 			}
 		}
 	}
@@ -179,7 +191,7 @@ func (s *scanner) restrictDefaults(remembered map[string][]string, discover bool
 			}
 			raw := filepath.Clean(path)
 			path = strings.ToLower(raw)
-			veto(containers[path], at)
+			vetoContainer(containers[path], at)
 			for d := path; filepath.Dir(d) != d; d = filepath.Dir(d) {
 				veto(roots[d], at)
 			}
@@ -331,4 +343,14 @@ func folderActivity(entries []os.DirEntry, dir, reviewed time.Time, source bool)
 		return newest, true
 	}
 	return dir, false
+}
+
+func vetoContainer(items []*Item, at time.Time) {
+	for _, i := range items {
+		local := i.projectWork
+		veto([]*Item{i}, at)
+		if i.LinkedRoot != "" && i.LinkedRoot == i.ActivityRoot {
+			i.projectWork = local
+		}
+	}
 }

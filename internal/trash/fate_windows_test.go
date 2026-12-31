@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/zixin947/ajk/internal/testenv"
 )
@@ -43,10 +44,11 @@ func pretend(t *testing.T) (file, bin string) {
 	file, bin = filepath.Join(home, "p", "film.mp4"), filepath.Join(home, "bin")
 	must(t, os.MkdirAll(filepath.Dir(file), 0700))
 	must(t, os.WriteFile(file, []byte("abc"), 0600))
-	oldBin, oldShell, oldQuery := binOf, shell, query
-	t.Cleanup(func() { binOf, shell, query = oldBin, oldShell, oldQuery })
+	oldBin, oldShell, oldQuery, oldSetting := binOf, shell, query, setting
+	t.Cleanup(func() { binOf, shell, query, setting = oldBin, oldShell, oldQuery, oldSetting })
 	binOf = func(string) (string, error) { return bin, nil }
 	query = func(*uint16) (int64, bool) { return 0, true }
+	setting = func(_ registry.Key, _ string, _ string, missing uint64) (uint64, error) { return missing, nil }
 	shell = func(string) error { t.Fatal("nobody said what the shell does"); return nil }
 	return file, bin
 }
@@ -101,6 +103,15 @@ func TestFate(t *testing.T) {
 			put(t, bin, "BBBBBB.mp4", note(time.Now(), filepath.Join(filepath.Dir(bin), "film.mp4")))
 			must(t, os.WriteFile(filepath.Join(bin, "$RBBBBBB.mp4"), nil, 0600))
 			return os.Remove(file)
+		}, ErrUnsure, false},
+		{"a replacement with the same path went instead", false, func(t *testing.T, file, bin string) error {
+			replacement := filepath.Join(filepath.Dir(file), "replacement.mp4")
+			must(t, os.WriteFile(replacement, []byte("different file"), 0600))
+			must(t, os.Remove(file))
+			must(t, os.Rename(replacement, file))
+			put(t, bin, "BBBBBB.mp4", note(time.Now(), file))
+			must(t, os.Rename(file, filepath.Join(bin, "$RBBBBBB.mp4")))
+			return nil
 		}, ErrUnsure, false},
 		{"a record nobody can read", false, func(t *testing.T, file, bin string) error {
 			must(t, os.Mkdir(filepath.Join(bin, "$IAAAAAA.mp4"), 0700))
