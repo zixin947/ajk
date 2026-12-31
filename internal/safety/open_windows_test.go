@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/zixin947/ajk/internal/scan"
 )
 
@@ -68,6 +70,19 @@ func TestProcessPathBehindJunctionMatchesScannedProject(t *testing.T) {
 }
 
 func TestWorkingDirOfThisProcess(t *testing.T) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(os.Getpid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CloseHandle(h)
+	sameUser, err := processBelongsToCurrentUser(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameUser {
+		t.Fatal("current process was not recognized as belonging to the current user")
+	}
+
 	want, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
