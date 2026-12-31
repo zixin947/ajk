@@ -183,6 +183,9 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	plan.Items = slices.DeleteFunc(plan.Items, func(choice clean.Choice) bool {
 		v := choice.Item
 		before := previous[v.ID]
+		if v.TempRemainder() {
+			v.Size = before.Size
+		}
 		checked[v.ID] = v
 		if v.BunLinked && !before.BunLinked || before.DefaultSelected && (before.Project.Root != v.Project.Root || !v.DefaultSelected || refresh && before.Restore == "locked" && v.Restore != "locked") {
 			v.DefaultSelected = false
@@ -248,28 +251,6 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 	}
 	next.Branches = slices.DeleteFunc(next.Branches, func(b scan.Branch) bool { _, ok := fresh[b.ID]; return branches[b.ID] && !ok })
 	next.Recount()
-	// Keep display sizes disjoint. The move also includes verified
-	// blocks that will not be deleted separately in this plan.
-	separate := map[string]bool{}
-	for _, choice := range plan.Items {
-		if choice.Selected {
-			separate[choice.ID] = true
-		}
-	}
-	extra := map[string]int64{}
-	for _, v := range disk.Items {
-		if v.Temporary() && v.DeleteMode == scan.Permanent && !separate[v.ID] {
-			extra[v.ActivityRoot] += v.Size.Estimate()
-		}
-	}
-	for j := range plan.Items {
-		row := &plan.Items[j]
-		if row.TempRemainder() {
-			total := row.Size.Estimate() + extra[row.Path]
-			row.Size.Bytes = total
-			row.Size.Freeable = &total
-		}
-	}
 	plan.Total()
 	return &reviewed{plan, next, changed}, ""
 }

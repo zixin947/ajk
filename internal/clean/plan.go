@@ -51,6 +51,12 @@ func (p *Plan) warn(w string) {
 func (p *Plan) Total() {
 	p.Planned = 0
 	p.PlannedBytes = 0
+	separate := map[string]int64{}
+	for _, c := range p.Items {
+		if c.Selected && c.Temporary() && c.DeleteMode == scan.Permanent {
+			separate[c.ActivityRoot] += c.Size.Estimate()
+		}
+	}
 	for i := range p.Items {
 		c := &p.Items[i]
 		c.Included = ""
@@ -64,6 +70,11 @@ func (p *Plan) Total() {
 					break
 				}
 			}
+		}
+		if c.TempRemainder() {
+			n := max(0, c.MovedBytes()-separate[c.Path])
+			c.Size.Bytes = n
+			c.Size.Freeable = &n
 		}
 		if c.Included == "" {
 			p.Planned++

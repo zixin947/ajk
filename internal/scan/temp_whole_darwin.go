@@ -126,6 +126,9 @@ func readRemainder(ctx context.Context, root string, now time.Time, blocks map[s
 		if !tempOwner(st, dev) || !info.IsDir() && !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
 			return tempChanged
 		}
+		if agentDataName(d.Name()) {
+			return tempChanged
+		}
 		name := strings.ToLower(d.Name())
 		switch name {
 		case "local state", "login data", "cookies", "places.sqlite", "prefs.js", "user data", "browser-profile", "chrome-profile", "firefox-profile", "profiles.ini", "indexeddb", "session storage", "preferences", "local storage", "profiles", "browser-data", "prefs.sqlite":

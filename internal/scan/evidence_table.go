@@ -145,10 +145,11 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 		}
 		r := records[n]
 		old, known := t.Records[r.Path]
-		if old.DeferredTemp && !t.background {
+		fresh[n] = old
+		upgrade := old.DeferredTemp && !t.background
+		if upgrade {
 			old, known = recordTable{}, false
 		}
-		fresh[n] = old
 		info, err := os.Lstat(r.Path)
 		if err != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
 			return
@@ -158,6 +159,11 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 			return
 		}
 		next, size, err := readRecordMode(ctx, r, old, t.background)
+		if upgrade && (err != nil || ctx.Err() != nil) {
+			late.Add(1)
+			total.Add(size)
+			return
+		}
 		if runtime.GOOS == "darwin" && ctx.Err() != nil && next.Read > old.Read {
 			late.Add(1)
 			next.Size = -1
@@ -220,7 +226,9 @@ func readRecordMode(ctx context.Context, record Item, old recordTable, backgroun
 	next := recordTable{Size: info.Size(), Modified: info.ModTime(), DeferredTemp: background}
 	packed := strings.HasSuffix(record.Path, ".zst")
 	// Records are only ever added to. One that shrank or differs is read anew.
-	if !packed && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
+	// An unterminated last line was parsed but is not in Read. Rebuild
+	// rather than applying it twice when the newline arrives.
+	if !packed && (old.Size < 0 || old.Read == old.Size) && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
 		next.Read = old.Read
 		next.Creations = slices.Clone(old.Creations)
 		next.Commands = slices.Clone(old.Commands)

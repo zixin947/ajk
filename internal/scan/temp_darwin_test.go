@@ -168,3 +168,42 @@ func TestTempCacheWithReport(t *testing.T) {
 		t.Fatal("unexpected file in default selection")
 	}
 }
+
+func TestTempEvidenceRetry(t *testing.T) {
+	testenv.Home(t)
+	item, _ := TempFixture(t)
+	r := Item{Path: item.TempSession(), Agent: "codex"}
+	b, e := os.ReadFile(r.Path)
+	mustTemp(t, e)
+	first, _, _ := strings.Cut(string(b), "\n")
+	mustTemp(t, os.WriteFile(r.Path, []byte("{}\n"+first), 0600))
+	old, _, e := readRecord(t.Context(), r, recordTable{})
+	mustTemp(t, e)
+	mustTemp(t, os.WriteFile(r.Path, append([]byte("{}\n"), b...), 0600))
+	next, _, e := readRecord(t.Context(), r, old)
+	mustTemp(t, e)
+	if len(next.Creations) != 1 {
+		t.Fatal(len(next.Creations))
+	}
+	next.DeferredTemp = true
+	table := writeTable{Records: map[string]recordTable{r.Path: next}}
+	mustTemp(t, os.Remove(r.Path))
+	table.update(t.Context(), []Item{r})
+	if !table.Records[r.Path].DeferredTemp || table.Records[r.Path].Read != next.Read {
+		t.Fatal("lost deferred evidence")
+	}
+}
+func TestTempAgentData(t *testing.T) {
+	s, root, _ := mixedTemp(t, 1)
+	resolveTemps(s)
+	node := filepath.Join(root, "home/code/node_modules")
+	write(t, filepath.Join(node, ".claude/projects/session.jsonl"), "keep")
+	write(t, filepath.Join(root, ".codex/sessions/example.jsonl"), "keep")
+	file := filepath.Join(root, "notes/report.png")
+	mustTemp(t, os.Truncate(file, 110<<20))
+	for _, i := range tempItems(t.Context(), s.temps[0], futureTemp, map[string]tempRecord{}) {
+		if i.TempRemainder() || i.Path == node {
+			t.Fatal("agent data offered")
+		}
+	}
+}

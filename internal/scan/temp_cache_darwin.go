@@ -54,7 +54,7 @@ func displayTemps(ctx context.Context, v Item, sessions map[string]tempRecord) [
 	if e != nil {
 		return tempItems(ctx, v, tempNow, sessions)
 	}
-	dir := filepath.Join(paths.Cache, "temp-display-v9")
+	dir := filepath.Join(paths.Cache, "temp-display-v10")
 	file := filepath.Join(dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(v.Path+"\x00"+v.Session))))
 	current := tempSummary{Root: stampTemp(v.Path, true), Session: stampTemp(v.Session, false), Activity: v.LastActivity, Measured: tempNow()}
 	if current.Root.Inode == 0 || v.Session != "" && current.Session.Inode == 0 {

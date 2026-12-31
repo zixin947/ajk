@@ -741,7 +741,12 @@ func (a *api) forget(p *clean.Plan) {
 				g.Project = strings.Replace(g.Project, fmt.Sprintf("，%d 个", old), fmt.Sprintf("，%d 个", len(g.Members)), 1)
 			}
 		}
-		next.Inventory = slices.DeleteFunc(next.Inventory, func(g scan.Occupancy) bool { return g.Path == "" && len(g.Members) == 0 })
+		next.Inventory = slices.DeleteFunc(next.Inventory, func(g scan.Occupancy) bool {
+			return g.Path == "" && len(g.Members) == 0 || slices.ContainsFunc(trees, func(tree string) bool {
+				rel, err := filepath.Rel(tree, g.Path)
+				return err == nil && filepath.IsLocal(rel)
+			})
+		})
 	}
 	next.Branches = slices.DeleteFunc(slices.Clone(next.Branches), func(b scan.Branch) bool { return gone[b.ID] })
 	next.Items = []scan.Item{}

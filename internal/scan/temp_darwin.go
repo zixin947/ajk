@@ -213,6 +213,10 @@ func measureTemp(ctx context.Context, path string, now time.Time, staged bool, k
 				candidates = append(candidates, child)
 			}
 		}
+		if kind != "" && agentDataName(d.Name()) {
+			t.wholeBlocked = true
+			t.cache = false
+		}
 		if kind == "" && info.IsDir() && rel != "." && runtimeName(d.Name()) {
 			t.omittedRuntime = true
 			return fs.SkipDir
@@ -634,4 +638,12 @@ func runtimeAncestor(path, root string) bool {
 }
 func runtimeData(path string) bool {
 	return runtimeName(path) || marker(path, "Local State", "places.sqlite", "Login Data", "Cookies", "Preferences", "prefs.js")
+}
+
+func agentDataName(name string) bool {
+	switch strings.ToLower(name) {
+	case ".claude", ".codex", ".t3", "sessions", ".credentials.json", "auth.json":
+		return true
+	}
+	return false
 }

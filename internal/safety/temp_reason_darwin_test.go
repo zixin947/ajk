@@ -12,7 +12,8 @@ import (
 
 func TestTempOccupancyReasons(t *testing.T) {
 	home := testenv.Home(t)
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
 	item := scan.Item{Kind: scan.Build, ActivityRoot: root, Path: filepath.Join(root, "cache"), StorageKind: "agent-temp"}
 	for _, tc := range []struct {
 		i    *Inspector

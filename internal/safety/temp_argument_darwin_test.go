@@ -3,12 +3,14 @@ package safety
 import (
 	"github.com/zixin947/ajk/internal/scan"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestTemporaryArgumentScope(t *testing.T) {
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
 	alias := t.TempDir() + "/alias"
 	if err := os.Symlink(root, alias); err != nil {
 		t.Fatal(err)
@@ -58,7 +60,8 @@ func TestRelativeUncertaintyAndRemote(t *testing.T) {
 		t.Fatal("missing cwd scope")
 	}
 	dir := t.TempDir()
-	target := t.TempDir()
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
 	alias := dir + "/alias"
 	if e := os.Symlink(target, alias); e != nil {
 		t.Fatal(e)
