@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/zixin947/ajk/internal/safety/check"
+	"github.com/zixin947/ajk/internal/scan"
 )
 
 // openPaths lists where programs run from and the folders they work in, as a
@@ -40,29 +41,41 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 			includeSelf(paths, own)
 			return paths, 0, err
 		}
-		addProcessPath(paths, own, seen, image(id), self)
-		addProcessPath(paths, own, seen, dir, self)
+		if err := addProcessPath(paths, own, seen, image(id), self); err != nil {
+			return paths, 0, err
+		}
+		if err := addProcessPath(paths, own, seen, dir, self); err != nil {
+			return paths, 0, err
+		}
 	}
 	includeSelf(paths, own)
 	return paths, 0, nil
 }
 
-func addProcessPath(paths, own, seen map[string]bool, path string, self bool) {
+func addProcessPath(paths, own, seen map[string]bool, path string, self bool) error {
 	if path == "" || !self && seen[path] {
-		return
+		return nil
 	}
 	if !self {
 		seen[path] = true
 	}
-	// The scan has every name as the disk spells it.
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
+	// Resolve junctions exactly as the scan does. If a live external process's
+	// path cannot be normalized, snapshotPaths marks occupancy unknown instead
+	// of silently missing the project behind its alias.
+	real, err := scan.ResolvePath(path)
+	if err != nil {
+		if self {
+			return nil
+		}
+		return fmt.Errorf("process path is unknown: %w", err)
 	}
+	path = real
 	if self {
 		mark(own, path)
 	} else {
 		mark(paths, path)
 	}
+	return nil
 }
 
 // image is the file a process was started from, or "" if nobody may know.

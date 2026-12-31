@@ -2,10 +2,22 @@ package scan
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/crew"
 )
+
+// ResolvePath returns the filesystem's canonical spelling for path. Windows
+// also resolves junctions here, so process paths and scanned roots use the
+// same identity. An error means callers must not treat the original spelling
+// as a reliable canonical path.
+func ResolvePath(path string) (string, error) {
+	if platformReal != nil {
+		return platformReal(path)
+	}
+	return filepath.EvalSymlinks(path)
+}
 
 // A platform may set these in its own files. nil keeps the shared behaviour.
 var (

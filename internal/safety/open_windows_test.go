@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/zixin947/ajk/internal/scan"
 )
 
 func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
@@ -16,7 +18,11 @@ func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 	}
 	for _, selfFirst := range []bool{false, true} {
 		paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		add := func(self bool) { addProcessPath(paths, own, seen, root, self) }
+		add := func(self bool) {
+			if err := addProcessPath(paths, own, seen, root, self); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if selfFirst {
 			add(true)
 			add(false)
@@ -28,6 +34,28 @@ func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 		if !paths[root] || paths["\x00"+root] {
 			t.Errorf("selfFirst=%v: paths=%v own=%v", selfFirst, paths, own)
 		}
+	}
+}
+
+func TestProcessPathBehindJunctionMatchesScannedProject(t *testing.T) {
+	real := filepath.Join(t.TempDir(), "elsewhere", "project")
+	if err := os.MkdirAll(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(t.TempDir(), "project")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", linked, real).CombinedOutput(); err != nil {
+		t.Fatalf("create junction: %v: %s", err, out)
+	}
+	t.Cleanup(func() { _ = os.Remove(linked) })
+
+	paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	if err := addProcessPath(paths, own, seen, linked, false); err != nil {
+		t.Fatal(err)
+	}
+	item := scan.Item{Kind: scan.Dependency, Path: filepath.Join(real, "node_modules"), Project: scan.Project{Root: real}}
+	ins := &Inspector{paths: paths}
+	if !ins.ProjectBusy(item) {
+		t.Fatalf("process path %q did not protect scanned project %q; paths=%v", linked, real, paths)
 	}
 }
 
