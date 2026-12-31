@@ -83,27 +83,21 @@ func first(ctx context.Context, root string, ask func(path string, dir bool) (bo
 
 // loaded asks to write to a file, which Windows refuses while it runs. Nothing
 // is written, and its time stays. A read-only file is refused to everybody, so
-// there Windows has to say who uses it, which takes a hundred times as long. A
-// file with a second name can always be deleted, wherever it runs: pnpm gives
-// every project a name for the same one.
+// there Windows has to say who uses it, which takes a hundred times as long.
+// A second hard link does not guarantee that this one can be removed.
 func loaded(path string) (bool, error) {
 	err := try(path, windows.FILE_WRITE_DATA)
-	denied := errors.Is(err, windows.ERROR_ACCESS_DENIED)
-	if !denied && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return true, nil
+	}
+	if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 		return false, nil
 	}
 	h, err := open(path, windows.FILE_READ_ATTRIBUTES)
 	if err != nil {
-		return !denied, nil
+		return false, err
 	}
 	defer windows.CloseHandle(h)
-	var info windows.ByHandleFileInformation
-	if windows.GetFileInformationByHandle(h, &info) == nil && info.NumberOfLinks > 1 {
-		return false, nil
-	}
-	if !denied {
-		return true, nil
-	}
 	return used(h)
 }
 

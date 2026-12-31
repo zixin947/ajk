@@ -192,17 +192,25 @@ func TestWindowsStartedMeanwhile(t *testing.T) {
 	}
 }
 
-// pnpm gives the same file a name in every project. One that runs elsewhere does
-// not keep this name from being deleted.
+// An executable in a pnpm store can keep its other link from being removed.
 func TestWindowsRunsUnderAnotherName(t *testing.T) {
 	p, home, exe, find := project(t)
 	other := filepath.Join(home, "store", "esbuild.exe")
 	must(t, os.MkdirAll(filepath.Dir(other), 0700))
 	must(t, os.Link(exe, other))
 	item := find()
-	start(t, other)
+	before := count(t, item.Path)
+	stop := start(t, other)
+	reject(t, p, item, "正被占用")
+	if got := count(t, item.Path); got != before {
+		t.Fatal("files left:", got, "of", before)
+	}
+	stop()
 	if got := p.Delete(t.Context(), item); got.Error != "" {
 		t.Fatal(got.Error)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Lstat(item.Path); !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -293,13 +301,20 @@ func TestWindowsReadOnlyElsewhere(t *testing.T) {
 	t.Cleanup(func() { _, _ = os.Chmod(dll, 0600), os.Chmod(far, 0600) })
 	h, err := windows.LoadLibrary(dll)
 	must(t, err)
-	defer windows.FreeLibrary(h)
+	defer func() {
+		if h != 0 {
+			windows.FreeLibrary(h)
+		}
+	}()
 	look := func(want string) {
 		t.Helper()
 		if file, err := check.Running(t.Context(), filepath.Join(dir, "in")); file != want || err != nil {
 			t.Fatal(file, err)
 		}
 	}
+	look(filepath.Join(dir, "in", "a.dll"))
+	must(t, windows.FreeLibrary(h))
+	h = 0
 	look("")
 	k, err := windows.LoadLibrary(`\\?\` + far)
 	must(t, err)
