@@ -124,7 +124,13 @@ func (s *scanner) activity() {
 			for d := filepath.Dir(root); len(s.sessionContainers) > 0 && d != filepath.Dir(d); d = filepath.Dir(d) {
 				if s.sessionContainers[d] {
 					parent := s.times[d]
-					a.include(parent.latest, parent.work)
+					// A parent session still vetoes unattended selection. The
+					// picker dates a registered checkout by its own work.
+					if runtime.GOOS == "darwin" && root == i.LinkedRoot {
+						a.include(parent.latest, time.Time{})
+					} else {
+						a.include(parent.latest, parent.work)
+					}
 					a.bad = a.bad || parent.bad
 				}
 			}

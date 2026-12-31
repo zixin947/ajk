@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -196,6 +197,61 @@ func Restore(src, dst string) error {
 		if err := os.Remove(filepath.Join(base, "info", name+".trashinfo")); err != nil {
 			return fmt.Errorf("文件已恢复，但回收站元数据未清除: %w", err)
 		}
+	}
+	return nil
+}
+
+// FinishRestore completes a Linux rename interrupted before metadata removal.
+// The caller has verified the restored object's fingerprint and stage marker.
+func FinishRestore(src, dst string) error {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	base, original, err := destination(dst)
+	if err != nil {
+		return err
+	}
+	name := filepath.Base(src)
+	if filepath.Dir(src) != filepath.Join(base, "files") || !regexp.MustCompile(`^[A-Z2-7]{26}[-.]`).MatchString(name) {
+		return errors.New("回收站来源异常")
+	}
+	if _, err = os.Lstat(src); !os.IsNotExist(err) {
+		return errors.New("回收站来源异常")
+	}
+	// XDG_DATA_HOME may itself be a symlink. Anchor below its resolved
+	// directory but reject redirections of Trash, info or the metadata file.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(base))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	info := filepath.Join(parent, filepath.Base(base), "info", name+".trashinfo")
+	st, err := os.Lstat(info)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	real, err := filepath.EvalSymlinks(info)
+	if err != nil || real != info || !st.Mode().IsRegular() || st.Size() > 65536 {
+		return errors.New("回收站来源异常")
+	}
+	data, err := os.ReadFile(info)
+	if err != nil {
+		return err
+	}
+	prefix := "[Trash Info]\nPath=" + (&url.URL{Path: original}).EscapedPath() + "\nDeletionDate="
+	if !strings.HasPrefix(string(data), prefix) {
+		return errors.New("回收站来源异常")
+	}
+	if _, err := time.Parse("2006-01-02T15:04:05", strings.TrimSuffix(strings.TrimPrefix(string(data), prefix), "\n")); err != nil {
+		return errors.New("回收站来源异常")
+	}
+	if err = os.Remove(info); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("文件已恢复，但回收站元数据未清除: %w", err)
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,8 @@ import (
 	"github.com/zixin947/ajk/internal/safety/check"
 )
 
+type statusRetry struct{}
+
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	return gitInput(ctx, dir, "", args...)
 }
@@ -31,6 +34,9 @@ func gitInputObjects(ctx context.Context, dir, input, objects string, args ...st
 	}
 	removing := len(args) == 3 && args[0] == "worktree" && args[1] == "remove"
 	limit := 5 * time.Second
+	if args[0] == "status" && ctx.Value(statusRetry{}) != nil {
+		limit = 30 * time.Second
+	}
 	if removing {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
@@ -63,6 +69,9 @@ func gitInputObjects(ctx context.Context, dir, input, objects string, args ...st
 	cmd.Stdin = strings.NewReader(input)
 	cmd.WaitDelay = time.Second
 	b, err := cmd.Output()
+	if err != nil && ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		if e, ok := err.(*exec.ExitError); ok {
 			return "", fmt.Errorf("%w: %s", err, e.Stderr)
@@ -284,6 +293,10 @@ func checkWorktree(ctx context.Context, home string, item *Item, found map[strin
 	if main == "" || main != item.Project.Root || (item.Agent == "" && !Linked(home, main, path)) || (registered(home, path) != item.Agent && !(item.LinkedRoot == path && agent.PrivateOwner(home, path) == item.Agent && Linked(home, main, path))) {
 		return "工作树身份未知"
 	}
+	return checkGit(ctx, item, main, meta, found, "")
+}
+func checkGit(ctx context.Context, item *Item, main, meta string, found map[string]Item, ownLock string) string {
+	path := item.Path
 	var reasons []string
 	add := func(reason string) { reasons = append(reasons, reason) }
 	head, e := git(ctx, path, "rev-parse", "--verify", "HEAD^{commit}")
@@ -297,12 +310,31 @@ func checkWorktree(ctx context.Context, home string, item *Item, found map[strin
 	item.Head = head
 	item.Branch = branch
 	item.Merged, item.MergedInto = merged(ctx, main, head)
-	if !reachable(ctx, main, head) && !(be == nil && branch != "" && branch != "HEAD" && item.Merged == "yes") {
-		add("未推送或合并状态未知")
+	item.DirtyFiles, item.Unpushed, item.IgnoredPaths, item.npmLocks = 0, 0, nil, nil
+	unsafeHead := !reachable(ctx, main, head) && !(be == nil && branch != "" && branch != "HEAD" && item.Merged == "yes")
+	branchRetained := false
+	if runtime.GOOS == "darwin" {
+		if !item.Unattended && branch != "" && branch != "HEAD" {
+			ref, err := git(ctx, path, "symbolic-ref", "-q", "HEAD")
+			if err == nil && strings.HasPrefix(ref, "refs/heads/") {
+				tip, err := git(ctx, main, "show-ref", "--verify", "--hash", ref)
+				branchRetained = err == nil && tip == head
+			}
+		}
+		count, err := git(ctx, path, "rev-list", "--count", head, "--not", "--remotes")
+		n, parse := strconv.Atoi(count)
+		if err != nil || parse != nil {
+			add("未推送状态未知")
+		} else {
+			item.Unpushed = n
+		}
 	}
 	for _, name := range []string{"locked", "MERGE_HEAD", "rebase-apply", "rebase-merge", "CHERRY_PICK_HEAD", "BISECT_START", "sequencer", "REVERT_HEAD"} {
 		if _, err := os.Lstat(filepath.Join(meta, name)); err == nil {
 			if name == "locked" {
+				if ownLock != "" && pointer(filepath.Join(meta, "locked")) == ownLock {
+					continue
+				}
 
 				if runtime.GOOS == "darwin" {
 					item.WorkspaceState = "locked"
@@ -351,11 +383,19 @@ func checkWorktree(ctx context.Context, home string, item *Item, found map[strin
 	}
 	status, e := git(ctx, path, "status", "--porcelain=v2", "-z", "--ignored=matching", "--untracked-files=all", "--ignore-submodules=none", "--no-renames")
 	if e != nil {
-		add("Git 状态未知")
+		if errors.Is(e, context.DeadlineExceeded) {
+			add("Git 状态查询超时")
+		} else {
+			add("Git 状态命令失败")
+		}
 	} else {
-		dirty := false
+		var local []string
 		for _, line := range strings.Split(status, "\x00") {
 			if line == "" {
+				continue
+			}
+			if runtime.GOOS == "darwin" && !item.Unattended && (strings.HasPrefix(line, "! ") || strings.HasPrefix(line, "? ")) && finderMetadata(path, line[2:]) {
+				item.InteractiveOnly = true
 				continue
 			}
 			if name, ok := strings.CutPrefix(line, "! "); ok {
@@ -366,26 +406,51 @@ func checkWorktree(ctx context.Context, home string, item *Item, found map[strin
 					rebuildable = ignoredArtifact(ctx, path, name, found)
 				}
 				if !rebuildable {
-					add("忽略的非产物 " + strconv.Quote(name))
+					item.IgnoredPaths = append(item.IgnoredPaths, name)
+					local = append(local, "忽略的非产物 "+strconv.Quote(name))
 				}
 			} else {
-				dirty = true
+				if runtime.GOOS == "darwin" && !item.Unattended {
+					if name := npmFlags(ctx, path, line); name != "" {
+						item.npmLocks = append(item.npmLocks, name)
+						continue
+					}
+				}
+				item.DirtyFiles++
 			}
 		}
-		if dirty {
-			add("存在未提交或未跟踪改动")
+		if item.DirtyFiles > 0 {
+			local = append(local, "存在未提交或未跟踪改动")
+		}
+		if len(local) > 0 && runtime.GOOS == "darwin" && !item.Unattended && item.WorkspaceState == "" && len(reasons) == 0 && (branchRetained || branch == "HEAD" && item.Unpushed == 0) {
+			item.DeleteMode = Trash
+			item.InteractiveOnly = true
+			item.Notice = fmt.Sprintf("整棵工作树移入废纸篓，保留 Git 登记。未提交或未跟踪 %d 个文件，未推送 %d 个提交，忽略路径 %q", item.DirtyFiles, item.Unpushed, item.IgnoredPaths)
+			return ""
+		}
+		reasons = append(reasons, local...)
+	}
+	if unsafeHead {
+		if branchRetained && item.WorkspaceState == "" {
+			item.InteractiveOnly = true
+			item.Notice = fmt.Sprintf("保留本地分支，未推送 %d 个提交", item.Unpushed)
+		} else {
+			add("未推送或合并状态未知")
 		}
 	}
 	return strings.Join(reasons, "；")
 }
 
-func RemoveWorktree(ctx context.Context, home string, item Item, free func() error) error {
+func RemoveWorktree(ctx context.Context, home string, item Item, free func() error, isolate func(Item) error) error {
 	original := item
 	if item.WorkspaceState != "" && !item.Unlockable || item.Head == "" || item.Kind != Worktree || item.DeleteMode != GitWorktreeRemove {
 		return fmt.Errorf("工作树身份未知")
 	}
 	if reason := CheckWorktree(ctx, home, &item); reason != "" {
 		return fmt.Errorf("%s", reason)
+	}
+	if item.DeleteMode != GitWorktreeRemove {
+		return errors.New("工作树有新增改动")
 	}
 	if fp, err := check.Capture(item.Path); err != nil || fp != item.Fingerprint {
 		return fmt.Errorf("扫描后有改动")
@@ -394,7 +459,10 @@ func RemoveWorktree(ctx context.Context, home string, item Item, free func() err
 		if !original.Unlockable || original.lockPath != item.lockPath || original.lockIdentity != item.lockIdentity || original.LockReason != item.LockReason {
 			return errors.New("工作树锁已变化")
 		}
-		return removeLocked(ctx, home, original, free)
+		return removeLocked(ctx, home, original, free, isolate)
+	}
+	if runtime.GOOS == "darwin" {
+		return isolate(item)
 	}
 	remove := func() error {
 		_, err := git(ctx, item.Project.Root, "worktree", "remove", item.Path)
@@ -428,7 +496,7 @@ func (i Item) MayUnlock() bool {
 	return e == nil && st.Mode().IsRegular() && st.Size() == int64(len(i.LockReason)+1)
 }
 
-func removeLocked(ctx context.Context, home string, item Item, free func() error) (err error) {
+func removeLocked(ctx context.Context, home string, item Item, free func() error, isolate func(Item) error) (err error) {
 	if free == nil || !item.Unlockable || !item.MayUnlock() {
 		return errors.New("锁状态已变化")
 	}
@@ -454,5 +522,57 @@ func removeLocked(ctx context.Context, home string, item Item, free func() error
 	if err = free(); err != nil {
 		return err
 	}
-	return RemoveWorktree(ctx, home, item, nil)
+	return RemoveWorktree(ctx, home, item, nil, isolate)
+}
+
+// TrackedBuild exempts a clean, entirely tracked packaging directory only
+// when its enclosing checkout is being removed.
+func TrackedBuild(ctx context.Context, tree, child Item) bool {
+	if runtime.GOOS != "darwin" || tree.Unattended || tree.Kind != Worktree || child.Kind != Build || child.Protected != "含打包资源" || child.Size.Status != "complete" || !contains(tree.Path, child.Path) {
+		return false
+	}
+	rel, e := filepath.Rel(tree.Path, child.Path)
+	if e != nil || !filepath.IsLocal(rel) {
+		return false
+	}
+	files, e := git(ctx, tree.Path, "ls-files", "-z", "--", rel)
+	if e != nil || files == "" {
+		return false
+	}
+	status, e := git(ctx, tree.Path, "status", "--porcelain=v2", "--ignored=matching", "--untracked-files=all", "-z", "--", rel)
+	if e != nil {
+		return false
+	}
+	for _, line := range strings.Split(status, "\x00") {
+		if line != "" && (!(strings.HasPrefix(line, "! ") || strings.HasPrefix(line, "? ")) || !finderMetadata(tree.Path, line[2:])) {
+			return false
+		}
+	}
+	return true
+}
+
+func finderMetadata(root, name string) bool {
+	if !filepath.IsLocal(name) || filepath.Base(name) != ".DS_Store" && filepath.Base(name) != ".localized" {
+		return false
+	}
+	path := filepath.Join(root, name)
+	st, e := os.Lstat(path)
+	if e != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	if filepath.Base(name) == ".localized" {
+		return st.Size() == 0
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	opened, e := f.Stat()
+	if e != nil || !os.SameFile(st, opened) {
+		return false
+	}
+	var header [8]byte
+	_, e = io.ReadFull(f, header[:])
+	return e == nil && string(header[:]) == "\x00\x00\x00\x01Bud1"
 }

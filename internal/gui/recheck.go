@@ -152,7 +152,7 @@ func review(ctx context.Context, p appdir.Paths, c appdir.Config, home string, o
 			if before.Path != v.Path || before.Kind != v.Kind {
 				return nil, "scan_expired"
 			}
-			if v.Kind == scan.Worktree && (v.WorkspaceState != before.WorkspaceState || v.LockReason != before.LockReason) {
+			if v.Kind == scan.Worktree && (v.DeleteMode != before.DeleteMode || v.WorkspaceState != before.WorkspaceState || v.LockReason != before.LockReason) {
 				return nil, "scan_expired"
 			}
 			if v.Kind == scan.Worktree && (v.Head != before.Head || v.Branch != before.Branch) {

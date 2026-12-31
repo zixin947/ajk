@@ -4,10 +4,10 @@
 // Windows says is not looked at here: it is worked on by itself.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { blobWhy, dictionaries, reason, setLang, storeNote, t } from "../assets/js/i18n.js";
+import { blobWhy, dictionaries, reason, setLang, storeNote, t, undoWhy } from "../assets/js/i18n.js";
 import { movedAlong, ownError } from "../assets/js/model.js";
 import { sample } from "./usage.mjs";
 
@@ -49,7 +49,9 @@ const elsewhere = new Set([
   // Progress, and errors that are answered with another reason or a code.
   "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
   // Said by the command line, and by the history when something is put back.
-  "预计 X，清理后 X", "（未量到净减少，可能仍被引用或已重新生成）", "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"", "分支记录无效", "回收站来源异常", "回收站文件不可用", "原路径异常", "原目录不存在或已改变", "无法还原，不覆盖已有文件: X", "文件已恢复，但回收站元数据未清除: X",
+  "预计 X，清理后 X", "（未量到净减少，可能仍被引用或已重新生成）", "随 worktree 一起删除", "成功 X", "跳过 X", "失败 X", "，暂存路径 \"X\"",
+  // What a whole worktree holds. The page says it from the numbers and paths that come along.
+  '整棵工作树移入废纸篓，保留 Git 登记。未提交或未跟踪 3 个文件，未推送 3 个提交，忽略路径 "X"', "保留本地分支，未推送 3 个提交",
 ]);
 const main = [...["internal/scan", "internal/safety", "internal/clean", "internal/trash"].flatMap(sources), ..."api cache recheck".split(" ").map((f) => `internal/gui/${f}.go`)];
 // Warnings of a scan are not drawn. Of the page's own server only what it says
@@ -70,6 +72,19 @@ test("each reason the backend can give is said on the page, in both languages", 
   assert.deepEqual(missing, [], "no English for these");
   const known = new Set(strings(main).map((s) => s.text));
   assert.deepEqual([...elsewhere, ...whole.keys()].filter((text) => !known.has(text)), [], "listed here, but not said by the backend any more");
+});
+
+test("each thing Undo can answer is said on the page, in both languages", () => {
+  const lines = strings(["internal/history/undo.go", ...sources("internal/trash"), "internal/scan/branches.go"].filter((f) => existsSync(join(root, f)))).filter(({ line }) => /lines = append|errors\.New|Errorf/.test(line)).map(({ text }) => text).filter((text) => !/^(已还原 (3|X) 项|已还原 "|已还原分支|永久删除无法撤销|工作树不能撤销|请在 Windows)/.test(text));
+  assert.ok(lines.length > 9, `the sources were read: ${lines.length}`);
+  for (const text of lines) {
+    setLang("en");
+    const { said } = undoWhy(`${text}已还原 0 项，失败 1 项，没有其他可还原项`);
+    assert.doesNotMatch(said.join(" "), han, text);
+    assert.notDeepEqual(said, [t("his.undoOther")], `no words for ${text}`);
+  }
+  assert.match(readFileSync(join(root, "internal/history/undo.go"), "utf8"), /fmt\.Errorf\("已还原 %d 项，失败 %d 项，没有其他可还原项"/, "how it ends");
+  setLang("zh");
 });
 
 test("what went to the Trash with its folder is known by the backend's own words", () => {

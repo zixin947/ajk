@@ -452,7 +452,8 @@ test("a tick by hand is over once its row is gone or is another", () => {
   const plain = { id: "deps", kind: "dependency", deleteMode: "permanent", path: "/a/node_modules", project: { root: "/a" }, size: { bytes: 5 } }, twig = { id: "twig", kind: "branch", merged: "yes" };
   const overrides = new Map([["A", true], ["deps", true], ["twig", true]]);
   model.lapse(overrides, [cache("A", true), plain, twig], [cache("A", true), { ...plain, protected: "正被占用" }, twig]);
-  assert.deepEqual([...overrides.keys()], ["A", "deps", "twig"], "what cannot go for now keeps it");
+  assert.deepEqual([...overrides.keys()], ["A", "twig"], "what cannot go for now loses it");
+  overrides.set("deps", true);
   model.lapse(overrides, [cache("A", true), plain, twig], [cache("B", true)]);
   assert.deepEqual([...overrides], []);
   model.lapse(overrides, [cache("B", true)], [cache("A", true)]);
@@ -464,6 +465,56 @@ test("a tick by hand is over once its row is gone or is another", () => {
     model.lapse(ticked, [dist], [{ ...dist, ...change }]);
     assert.equal(ticked.size, 0);
   }
+});
+
+test("whatever cannot go any more loses its tick by hand, and is as the scan has it once it can go again", () => {
+  const at = (id, more) => ({ id, path: `/c/${id}`, project: { root: "/c" }, size: { bytes: 5, status: "complete" }, lastActivity: "2026-12-01T00:00:00Z", protected: "", ...more });
+  const [temp] = folder("/private/tmp/a.1", "", 3, [["node", 9, "node_modules"]], { picked: false }), twig = { id: "twig", repo: "/c", merged: "yes", protected: "" };
+  const kinds = {
+    dependency: at("d", { kind: "dependency", deleteMode: "permanent", defaultSelected: false }), chosen: at("c", { kind: "build", deleteMode: "permanent", defaultSelected: true }),
+    worktree: at("w", { kind: "worktree", deleteMode: "git-worktree-remove" }), "worktree for the Trash": at("t", { kind: "worktree", deleteMode: "trash", notice: "" }),
+    tool: at("u", { kind: "tool-cache", tool: "npm", deleteMode: "tool" }), "old program": at("o", { kind: "agent-version", deleteMode: "permanent" }), temporary: temp,
+    folder: at("f", { kind: "build", storageKind: "agent-temp", tempKind: "remainder", deleteMode: "trash" }), branch: twig,
+  };
+  for (const [name, row] of Object.entries(kinds)) {
+    const base = Boolean(row.defaultSelected);
+    for (const next of [[{ ...row, protected: "正被占用" }], [{ ...row, protected: "含打包资源" }], [], ...(row.size ? [[{ ...row, deleteMode: "report-only" }]] : [[{ ...row, merged: "no" }]])]) {
+      const overrides = new Map([[row.id, true]]), on = (rows) => [...model.selection(rows.filter((i) => i.size), overrides), ...model.pickedBranches(rows.filter((i) => !i.size), overrides).map((b) => b.id)];
+      assert.deepEqual(on([row]), [row.id], name);
+      model.lapse(overrides, [row], next);
+      assert.equal(overrides.size, 0, name);
+      model.lapse(overrides, next, [row]);
+      assert.deepEqual(on([row]), base ? [row.id] : [], name);
+      // A no by hand is not a tick: it holds.
+      overrides.set(row.id, false);
+      model.lapse(overrides, [row], next);
+      model.lapse(overrides, next, [row]);
+      assert.deepEqual(on([row]), [], name);
+    }
+    // Looked at again, it can still be ticked, and keeps its tick.
+    const overrides = new Map([[row.id, true]]);
+    model.lapse(overrides, [row], [{ ...row, pending: true }]);
+    assert.equal(overrides.get(row.id), true, name);
+    // A tick meant for several is no tick for one that cannot go. It only ends an earlier no.
+    model.tick(overrides, [{ ...row, protected: "正被占用" }], [row.id], false);
+    assert.equal(overrides.get(row.id), false, name);
+    model.tick(overrides, [{ ...row, protected: "正被占用" }], [row.id], true);
+    assert.equal(overrides.has(row.id), false, name);
+  }
+});
+
+test("nothing at all is also said to what is away, and to a cache whatever its id is by then", () => {
+  const known = new Map(), overrides = new Map(), plain = { id: "deps", kind: "dependency", deleteMode: "permanent", defaultSelected: true, project: { root: "/a" }, size: { bytes: 5 } };
+  model.know(known, [cache("A"), plain]);
+  model.know(known, [cache("B")]);
+  assert.deepEqual([...known.values()], ["B", "deps"], "one cache, however often its id changes");
+  model.know(known, Array.from({ length: 20001 }, (_, n) => ({ id: String(n) })));
+  model.know(known, []);
+  model.selectNone(overrides, known);
+  model.anew(overrides, "old");
+  model.answered(overrides, "new");
+  model.lapse(overrides, [], [cache("C"), plain]);
+  assert.deepEqual([...model.selection([cache("C"), plain], overrides)], []);
 });
 
 test("what was taken out by hand stays out until it is ticked again", () => {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/zixin947/ajk/internal/safety/check"
@@ -29,6 +30,8 @@ func macPersonalFiles(i Item, treeReason *string) PersonalFiles {
 	a.copies.project = i.Project.Root
 	a.copies.treeReason = treeReason
 	switch {
+	case kind == Worktree:
+		return &checkoutFiles{root: i.Path}
 	case kind == Build:
 		a.bin = name == "bin" && hasFile(filepath.Dir(i.Path), ".csproj", ".fsproj", ".vbproj")
 	case kind == TestOutput:
@@ -254,4 +257,67 @@ func (a *artifactFiles) buildDatabase(rel string) bool {
 		return rel == "data.mdb" || rel == "lock.mdb"
 	}
 	return false
+}
+
+// A checkout can contain agent state outside recognized outputs. A matching
+// name in a clean tracked fixture is reproducible from the retained commit.
+type checkoutFiles struct {
+	root       string
+	mu         sync.Mutex
+	candidates []string
+}
+
+func (c *checkoutFiles) Finish(ctx context.Context) string {
+	if len(c.candidates) == 0 {
+		return ""
+	}
+	const keep = "含本地登录资料、浏览器数据或 Agent 设置"
+	if len(c.candidates) > 256 {
+		return keep
+	}
+	if _, err := git(ctx, c.root, append([]string{"ls-files", "--error-unmatch", "-z", "--"}, c.candidates...)...); err != nil {
+		return keep
+	}
+	if out, err := git(ctx, c.root, append([]string{"status", "--porcelain=v2", "-z", "--no-renames", "--"}, c.candidates...)...); err != nil || out != "" {
+		return keep
+	}
+	return ""
+}
+
+func (c *checkoutFiles) Entry(path string, d os.DirEntry, reason string) string {
+	if reason == "" && d.IsDir() {
+		switch strings.ToLower(filepath.Base(filepath.Dir(path))) {
+		case ".claude", ".codex", ".cursor", ".opencode", ".t3":
+			switch strings.ToLower(d.Name()) {
+			case "sessions", "archived_sessions", "projects", "transcripts", "history":
+				return "含 Agent 设置或记录"
+			}
+		}
+	}
+	if reason != "" || d.IsDir() {
+		return reason
+	}
+	name := strings.ToLower(d.Name())
+	sensitive := userState(name) != ""
+	switch strings.ToLower(filepath.Base(filepath.Dir(path))) {
+	case ".claude", ".codex", ".cursor", ".opencode", ".t3":
+		switch name {
+		case "settings.local.json":
+			return "含 Agent 设置或记录"
+		case "settings.json", "config.toml", "history.jsonl", "config.json":
+			sensitive = true
+		}
+	}
+	if sensitive {
+		rel, err := filepath.Rel(c.root, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return "无法检查登录资料"
+		}
+		c.mu.Lock()
+		if len(c.candidates) <= 256 {
+			c.candidates = append(c.candidates, rel)
+		}
+		c.mu.Unlock()
+	}
+	return ""
 }
