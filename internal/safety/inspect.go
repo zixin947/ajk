@@ -23,13 +23,14 @@ import (
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
 	holderCache
-	owners   map[string][]int
-	Items    []scan.Item
-	Policy   Policy
-	commands map[string]bool
-	paths    map[string]bool
-	unknown  bool
-	Warning  string
+	owners        map[string][]int
+	Items         []scan.Item
+	Policy        Policy
+	commands      map[string]bool
+	paths         map[string]bool
+	unknown       bool
+	snapshotError error
+	Warning       string
 }
 
 var occupancyTimeout = 5 * time.Second
@@ -56,7 +57,11 @@ func newInspector(ctx context.Context, p Policy, cwd map[int]string) *Inspector 
 	defer cancel()
 	owners := map[string][]int{}
 	paths, denied, err := snapshotPaths(ctx, owners, cwd)
-	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
+	snapshotErr := err
+	if snapshotErr == nil {
+		snapshotErr = ctx.Err()
+	}
+	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: snapshotErr != nil, snapshotError: snapshotErr}
 	if denied > 0 {
 		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
 	}
