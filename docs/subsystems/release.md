@@ -29,3 +29,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 在 macOS 上验证用 scripts/package.sh v0.0.0-preview dist、scripts/test-install.sh dist 和 go test ./internal/update。测试安装在临时 HOME，使用本地模拟下载，验证首次安装、覆盖安装、缺包和校验失败时保留旧版。Ubuntu 用 scripts/package.sh v0.0.0-preview fixture linux 和 scripts/test-install.sh fixture 验证。
 
 桌面更新见 [macOS 应用更新](update.md)。命令行也先检查正式标签，再按标签下载，已是最新时不下载。
+
+## npm 命令行包装包
+
+`packaging/npm/package.json` 的版本与 macOS 标签去掉 v 后一致。确认对应 GitHub Release 公开且两个架构的压缩包和 SHA256SUMS 齐全后，在该目录执行 `npm test` 和 `npm pack --dry-run`。发布时可先 `export NPM_CONFIG_USERCONFIG="$HOME/.npmrc-ajk"`，用 `npm whoami --registry=https://registry.npmjs.org/` 核对账号为 zixin947，再手动执行 `npm publish`。不要提交凭据。此包独立发布，使用 npm 升级。

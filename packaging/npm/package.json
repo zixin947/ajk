@@ -1,0 +1,14 @@
+{
+  "name": "@zixin947/ajk",
+  "version": "0.6.0",
+  "description": "AJK macOS 命令行安装包装包",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/zixin947/ajk.git", "directory": "packaging/npm" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "os": ["darwin"],
+  "engines": { "node": ">=18" },
+  "bin": { "ajk": "bin/ajk.js" },
+  "files": ["bin/ajk.js", "install.js"],
+  "scripts": { "postinstall": "node install.js", "test": "node --test test.js" },
+  "dependencies": {}
+}
