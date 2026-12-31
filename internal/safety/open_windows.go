@@ -59,12 +59,16 @@ func addProcessPath(paths, own, seen map[string]bool, path string, self bool) er
 	if !self {
 		seen[path] = true
 	}
-	// Resolve junctions exactly as the scan does. If a live external process's
-	// path cannot be normalized, snapshotPaths marks occupancy unknown instead
-	// of silently missing the project behind its alias.
+	// Resolve junctions exactly as the scan does. A process can exit after
+	// enumeration and leave an image path behind; a path that has disappeared
+	// cannot identify a project that is still in use. Existing but unresolved
+	// paths remain unknown so a junction alias cannot silently bypass safety.
 	real, err := scan.ResolvePath(path)
 	if err != nil {
 		if self {
+			return nil
+		}
+		if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
 			return nil
 		}
 		return fmt.Errorf("process path is unknown: %w", err)

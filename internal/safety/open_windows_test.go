@@ -16,6 +16,10 @@ func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		t.Fatal(err)
 	}
+	root, err := scan.ResolvePath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, selfFirst := range []bool{false, true} {
 		paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		add := func(self bool) {
@@ -40,6 +44,10 @@ func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 func TestProcessPathBehindJunctionMatchesScannedProject(t *testing.T) {
 	real := filepath.Join(t.TempDir(), "elsewhere", "project")
 	if err := os.MkdirAll(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	real, err := scan.ResolvePath(real)
+	if err != nil {
 		t.Fatal(err)
 	}
 	linked := filepath.Join(t.TempDir(), "project")
