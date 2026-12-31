@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -239,7 +240,8 @@ func TestParentIdentity(t *testing.T) {
 }
 
 func TestBranchReceiptRetry(t *testing.T) {
-	h := testenv.Home(t)
+	h, err := filepath.EvalSymlinks(testenv.Home(t))
+	mustHistory(t, err)
 	git := func(args ...string) string {
 		t.Helper()
 		b, e := exec.Command("git", append([]string{"-C", h, "-c", "user.name=Tester", "-c", "user.email=test@example.invalid"}, args...)...).CombinedOutput()
@@ -259,8 +261,12 @@ func TestBranchReceiptRetry(t *testing.T) {
 	mustHistory(t, j.Write(Event{Type: "item", ID: "ref", Path: h, Repo: h, Branch: "topic", Head: head, Result: &safety.Result{Mode: scan.BranchDelete}}))
 	mustHistory(t, j.Write(Event{Type: "run-end"}))
 	mustHistory(t, j.Close())
-	_, e = undoWithRecorder(path, "run", func(receipts, string, Event) error { return os.ErrPermission })
-	if e == nil || git("rev-parse", "topic") != head {
+	injected := errors.New("receipt write failed")
+	lines, e := undoWithRecorder(path, "run", func(receipts, string, Event) error { return injected })
+	if !errors.Is(e, injected) {
+		t.Fatalf("did not reach receipt write: %v, %v", lines, e)
+	}
+	if git("rev-parse", "topic") != head {
 		t.Fatal("expected restored branch without receipt")
 	}
 	git("update-ref", "refs/heads/topic", other)
