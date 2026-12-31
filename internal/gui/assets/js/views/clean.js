@@ -316,7 +316,7 @@ export function cleanView() {
       // since is not there any more.
       const trash = model.trashed(run), binned = trash.reduce((n, i) => n + (i.bytes || 0), 0), onlyTrash = trash.length > 0 && cleaned.every((i) => i.trashPath || i.kind === "branch");
       const back = Math.min(binned, model.putBack((store.state.history || []).find((r) => r.runId === run.runId))), there = binned - back, undone = back > 0 && !there;
-      const noted = (run.items || []).filter((i) => !i.error && !(undone && i.trashPath) && treeNote(i));
+      const noted = (run.items || []).filter((i) => !i.error && !(back > 0 && i.trashPath) && treeNote(i));
       const onlyBranches = cleaned.length > 0 && cleaned.every((i) => i.kind === "branch"), reinstall = cleaned.some((i) => i.kind === "dependency");
       // What could not be said before.
       const freed = cleaned.filter((i) => toolIn(i) === "uv").map((i) => h("span", {}, i.bytes > 0 ? cleaned.length > 1 && t("later.freed", { name: toolName("uv"), size: size(i.bytes) }) : t("later.none", { name: toolName("uv") })));
@@ -336,6 +336,7 @@ export function cleanView() {
         h("ul", { class: "paths" }, failures.map((f) => h("li", { class: f.stagingPath && "tall" }, where(f), h("span", { class: "why", title: f.stagingPath && f.error }, reason(f.error).join(" ")), f.stagingPath && left(f, f.stagingPath))))),
       skips.length > 0 && h("div", { class: "skips" }, !passed && h("h3", {}, t("run.skipped", { n: skips.length })), h("p", { class: "say" }, t("run.skippedWhy")),
         h("ul", { class: "paths" }, skips.map((i) => h("li", {}, where(i), h("span", { class: "why" }, reason(i.error).join(" ")))))),
+      back > 0 && there > 0 && trash.some(treeNote) && h("p", { class: "why" }, t("run.checkLocks")),
       noted.length > 0 && h("div", { class: "skips" }, h("h3", {}, t("run.notes", { n: noted.length })),
         h("ul", { class: "paths" }, noted.map((i) => h("li", { class: "tall" }, where(i), h("span", { class: "why names" }, treeNote(i)))))),
       // They are in the Trash, and in what is said to have gone there.

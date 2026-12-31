@@ -58,7 +58,7 @@ test("with a worktree ticked, what is in it is not counted again, and goes the s
   const stay = many().filter((i) => i.id.startsWith("stay"));
   assert.deepEqual(model.unpicked(stay, new Set(), model.index(stay)), { free: 0, trash: 0 }, "nothing of what has to stay");
   const loose = [few()[3], { ...few()[4], defaultSelected: false }];
-  assert.deepEqual(model.unpicked(loose, new Set(), model.index(loose)), { free: 0, trash: 1.5e9 }, "what is in one is not counted next to it");
+  assert.deepEqual(model.unpicked(loose, new Set(), model.index(loose)), { free: 600e6, trash: 900e6 }, "the group can pick the child alone, leaving only the balance for the Trash");
   assert.deepEqual(model.unpicked([loose[1]], new Set(), model.index(loose)), { free: 600e6, trash: 0 }, "but by itself where only that is shown");
 });
 
@@ -135,13 +135,13 @@ test("dozens of them stand in one line, what can go at once first and what has t
   const once = (all) => all.filter((x, n) => x !== all[n - 1]);
   const { page, done } = await visit({ items: many() });
   try {
-    await head(group(page, "lantern")).click();
+    await unfold(page, head(group(page, "lantern")));
     assert.match(await text(head(bundle(page))), /工作区\s+30 个能直接清 · 9 个能移到废纸篓 · 7 个现在不能清\s+9\.5 GB/);
     assert.equal(await box(bundle(page)).getAttribute("aria-label"), "选择能直接清的 30 个工作区，7.3 GB");
     await unfold(page, head(bundle(page)));
     assert.deepEqual(once(await order(page)), ["free", "bin", "stay", "lantern", "bin", "free"], "then the rest of the project");
     const heads = await bundle(page).locator(".hint").allInnerTexts();
-    assert.match(heads[0], /能直接清的 30 个，共 7\.3 GB。改动都提交过，本地分支会留着。/);
+    assert.match(heads[0], /能直接清的 30 个，共 7\.3 GB。移除后不能撤销，本地分支会留着。/);
     assert.match(heads[1], /能移到废纸篓的 9 个，共 2\.2 GB。里面有没存进 Git 的东西，要清就逐个勾。/);
     assert.match(heads[2], /现在不能清的 7 个，共 350 MB。/);
     const sizes = async (lot) => (await page.locator(`.item[data-row^="${lot}-"]:has(> .num)`).evaluateAll((all) => all.map((e) => parseFloat(e.querySelector(".num").innerText)))).slice(0, 9);

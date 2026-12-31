@@ -255,8 +255,9 @@ export function unpicked(items, selected, idx) {
   for (const item of items) {
     if (!can(item) || selected.has(item.id) || included(item, selected, idx) || along(item, selected, idx)) continue;
     const home = idx.trees.get(idx.parent.get(item.id));
-    if (home && can(home) && all.has(home.id)) continue;
-    const picked = (idx.inner.get(item.id) || []).reduce((n, i) => n + (selected.has(i.id) ? estimate(i) : 0), 0);
+    if (home && can(home) && all.has(home.id) && !(toTrash(home) && together(item))) continue;
+    // A project checkbox can pick rebuildable children without their Trash-only parent.
+    const picked = (idx.inner.get(item.id) || []).reduce((n, i) => n + (selected.has(i.id) || (toTrash(item) && all.has(i.id) && can(i) && together(i)) ? estimate(i) : 0), 0);
     sum[toTrash(item) || whole(item) ? "trash" : "free"] += Math.max(0, estimate(item) - picked);
   }
   return sum;

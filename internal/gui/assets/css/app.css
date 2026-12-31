@@ -258,7 +258,7 @@ input[type="search"]::-webkit-search-decoration { display: none; }
 .item > .dot { margin-inline: 13px; }
 .group-head:has(> .team) { gap: 10px; padding-left: 9px; }
 .item .cover:empty { display: none; }
-.cover { color: var(--accent); font-size: 12px; }
+.cover { color: var(--ink-2); font-size: 12px; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 3px; background: var(--k); }
 .tools { display: flex; opacity: 0; transition: opacity .12s; }
 .item:hover .tools, .tools:focus-within { opacity: 1; }
