@@ -50,6 +50,10 @@ func Undo(path, id string) ([]string, error) {
 	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
 		return nil, fmt.Errorf("历史文件类型异常")
 	}
+	// Reject an unreadable ledger before restoring a branch or moving any directory.
+	if _, err := readReceipts(path + ".undo.json"); err != nil {
+		return nil, fmt.Errorf("无法读取撤销记录：%w", err)
+	}
 	record := func(v Event) error {
 		if err := recordUndo(path, v); err != nil {
 			return fmt.Errorf("已还原但无法记录撤销状态：%w", err)

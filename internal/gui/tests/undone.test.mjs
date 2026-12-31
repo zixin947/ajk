@@ -184,3 +184,13 @@ test("what is back reads well everywhere, and a click or a key on Undo leaves th
     return page.locator(".card:has(.ask)");
   });
 });
+
+test("an unlock failure retains its specific cause in both languages", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const detail = (cause) => undoWhy("目录已移回，工作树核验或解锁失败：" + cause).said.join(" ");
+    assert.match(detail("工作树指针已变化"), lang === "zh" ? /指针已变化/ : /worktree pointer changed/);
+    assert.match(detail("permission denied"), /permission denied/);
+  }
+  setLang("zh");
+});

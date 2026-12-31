@@ -63,6 +63,12 @@ func TestUndoReceiptCompatibility(t *testing.T) {
 	verify("sample", false)
 	mustHistory(t, os.WriteFile(receipts, []byte("{"), 0600))
 	verify("sample", false)
+	if _, err := Undo(path, "early"); err == nil {
+		t.Fatal("accepted broken receipts")
+	}
+	if _, err := os.Lstat(filepath.Join(home, "early")); !os.IsNotExist(err) || string(read(receipts)) != "{" {
+		t.Fatal("restored before checking receipts")
+	}
 	mustHistory(t, os.WriteFile(receipts, original, 0600))
 	_, e = Undo(path, "early")
 	mustHistory(t, e)

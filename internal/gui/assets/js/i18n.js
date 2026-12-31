@@ -525,7 +525,8 @@ const plain = [
   [/^历史文件类型异常$/, "清理历史的文件不是普通文件，AJK 没有读它", "The file with the cleaning history is not a regular file, so AJK did not read it"],
   [/^已还原但无法记录撤销状态：[^]*$/, "有一项已经放回原处，但没能记进历史，所以停在这里。后面要是还有，可以再撤销一次", "One thing is back where it was, but the history could not be updated, so AJK stopped there. If there is more to put back, undo again"],
   [/^未还原：工作树登记、锁或索引缺失或已变化$/, "这个工作区没有放回去。它在 Git 里的登记、锁或暂存记录不见了，或者和移走时不一样。东西还在废纸篓里，请先别清空", "This worktree was not put back. Its entry, its lock or what was staged in Git is gone, or is not what it was. It is still in the Trash, so do not empty that yet"],
-  [/^目录已移回，工作树核验或解锁失败(?:：[^]*)?$/, "文件夹已经放回原处，但它在 Git 里的登记没核对上，或者没能解锁。先打开看看，再接着用", "The folder is back where it was, but its entry in Git did not match or could not be unlocked. Take a look before you carry on"],
+  [/^无法读取撤销记录：[^]*$/, "撤销记录无法读取，请先修复记录再重试。尚未还原任何项目", "The undo record could not be read. Repair it before retrying. Nothing has been restored"],
+  [/^目录已移回，工作树核验或解锁失败$/, "文件夹已经放回原处，但它在 Git 里的登记没核对上，或者没能解锁。先打开看看，再接着用", "The folder is back where it was, but its entry in Git did not match or could not be unlocked. Take a look before you carry on"],
   [/^已还原或回收站文件不存在$/, "已经放回去过，或者废纸篓里找不到了", "It was put back before, or it is not in the Trash any more"],
   [/^缺少回收站文件指纹，无法核实身份$|^回收站文件已变化$|^回收站文件不可用$|^回收站来源异常$/, "废纸篓里的那份和移走时对不上，或者读不出来，所以没有放回去", "What is in the Trash is not what was moved there, or could not be read, so it was not put back"],
   [/^原路径异常$|^原目录不存在或已改变$/, "原来的位置不在了，或者变了，所以没有放回去。东西还在废纸篓里", "The place it came from is gone or has changed, so it was not put back. It is still in the Trash"],
@@ -812,7 +813,7 @@ export const treeMoves = (item) => { const has = treeHolds(item); return t(has ?
 export function undoWhy(text = "") {
   const [, all, back] = /^([^]*?)已还原 (\d+) 项，失败 \d+ 项，没有其他可还原项$/.exec(text) || [, text, 0];
   const lines = all.replace(/(?=已还原但无法记录撤销状态：)/, "；"), lost = lines !== all;
-  const fine = /^(已还原 "|已还原分支 |永久删除无法撤销 |工作树不能撤销，可重建：)/, why = lines.split("；").filter((line) => line && !fine.test(line)).map((line) => reason(line).join(" "));
+  const fine = /^(已还原 "|已还原分支 |永久删除无法撤销 |工作树不能撤销，可重建：)/, why = lines.split("；").filter((line) => line && !fine.test(line)).flatMap((line) => reason(line));
   const said = [...new Set(why)].filter((line) => current === "zh" || !/[\u4e00-\u9fff]/.test(line));
   return { some: lost || Number(back) > 0, lost, said: said.length ? said : [t("his.undoOther")] };
 }
@@ -836,6 +837,16 @@ export function t(key, vars = {}) {
   return text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
 }
 export function reason(text) {
+  const unlock = "目录已移回，工作树核验或解锁失败";
+  if (text.startsWith(unlock + "：")) {
+    const detail = text.slice(unlock.length + 1);
+    const translated = {
+      "工作树指针已变化": "The worktree pointer changed.",
+      "工作树登记、锁、HEAD 或索引不匹配": "The registration, lock, HEAD or index does not match.",
+      "主仓库不可访问": "The main repository is unavailable.",
+    };
+    return [...reason(unlock), current === "zh" ? detail : translated[detail] || detail];
+  }
   const parts = text.split(/；|\n/).filter(Boolean); // several errors in one have a line each
   const [head, words] = heads.find(([start]) => text.startsWith(start)) || [];
   if (head) return [(current === "zh" ? head.replace(": ", "：") : words) + reason(text.slice(head.length)).join(" ")];
