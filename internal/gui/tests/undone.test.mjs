@@ -220,3 +220,16 @@ test("restoring a regular folder leaves only outstanding worktree warnings", asy
     } finally { await done(); }
   }
 });
+
+test("a later receipt preparation failure stays visible after a successful restore", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const join of ["", "；"]) {
+      const why = undoWhy('已还原 "/sample"' + join + "无法准备撤销记录：permission denied");
+      assert.equal(why.some, true);
+      assert.equal(why.lost, false);
+      assert.match(why.said.join(" "), lang === "zh" ? /检查历史目录的权限/ : /Check permissions/);
+    }
+  }
+  setLang("zh");
+});

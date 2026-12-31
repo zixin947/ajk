@@ -75,3 +75,32 @@ func checkInterrupted(t *testing.T, link bool) {
 		t.Fatal(e)
 	}
 }
+
+func TestFinishAfterDataDirectoryRemoved(t *testing.T) {
+	h, err := filepath.EvalSymlinks(testenv.Home(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(h, "isolated-data")
+	t.Setenv("XDG_DATA_HOME", data)
+	dst := filepath.Join(h, "folder")
+	if err = os.Mkdir(dst, 0700); err != nil {
+		t.Fatal(err)
+	}
+	src, err := Move(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.RemoveAll(data); err != nil {
+		t.Fatal(err)
+	}
+	if err = FinishRestore(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Lstat(data); !os.IsNotExist(err) {
+		t.Fatal("recreated data directory")
+	}
+}

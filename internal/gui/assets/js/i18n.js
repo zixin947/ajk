@@ -815,10 +815,12 @@ export const treeMoves = (item) => { const has = treeHolds(item); return t(has ?
 // why something is not back, once each. What is back needs no reason.
 export function undoWhy(text = "") {
   const [, all, back] = /^([^]*?)已还原 (\d+) 项，失败 \d+ 项，没有其他可还原项$/.exec(text) || [, text, 0];
-  const lines = all.replace(/(?=已还原但无法记录撤销状态：)/, "；"), lost = lines !== all;
+  const lost = all.includes("已还原但无法记录撤销状态：");
+  // Older servers joined the final error directly to the preceding success.
+  const lines = all.replace(/(?=已还原但无法记录撤销状态：|无法准备撤销记录：)/, "；");
   const fine = /^(已还原 "|已还原分支 |永久删除无法撤销 |工作树不能撤销，可重建：)/, why = lines.split("；").filter((line) => line && !fine.test(line)).flatMap((line) => reason(line));
   const said = [...new Set(why)].filter((line) => current === "zh" || !/[\u4e00-\u9fff]/.test(line) || /permission denied|operation not permitted|no such file|read-only file system|access is denied|file exists|not a directory|timed out/i.test(line));
-  return { verify: /(?:^|；)目录已移回，工作树核验或解锁失败/.test(lines), some: lost || Number(back) > 0, lost, said: said.length ? said : [t("his.undoOther")] };
+  return { verify: /(?:^|；)目录已移回，工作树核验或解锁失败/.test(lines), some: lost || Number(back) > 0 || /(?:^|；)已还原(?: "|分支 )/.test(lines), lost, said: said.length ? said : [t("his.undoOther")] };
 }
 // Said of a worktree that is gone all the same. What else the backend notes there is about
 // other programs, and nothing to act on.

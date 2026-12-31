@@ -364,7 +364,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 		lines, err := history.Undo(paths.HistoryFile(), q.RunID)
 		a.plan = nil
 		if err != nil {
-			problem(w, 409, "undo", strings.Join(lines, "；")+err.Error())
+			problem(w, 409, "undo", strings.Join(append(lines, err.Error()), "；"))
 			return
 		}
 	case "/api/reveal":

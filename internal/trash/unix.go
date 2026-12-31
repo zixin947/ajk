@@ -221,6 +221,9 @@ func FinishRestore(src, dst string) error {
 	// XDG_DATA_HOME may itself be a symlink. Anchor below its resolved
 	// directory but reject redirections of Trash, info or the metadata file.
 	parent, err := filepath.EvalSymlinks(filepath.Dir(base))
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
