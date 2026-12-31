@@ -52,7 +52,7 @@ const zh = {
   "tree.select": "选择 {name}，{size}，整个移到废纸篓", "tree.selectAll": "选择能直接清的 {n} 个工作区，{size}", "tree.trashWhy": "里面有没存进 Git 的东西，所以没有替你勾，要清也只移到废纸篓",
   "tree.dirty": "{n} 个没提交的文件", "tree.unpushed": "{n} 个没推送的提交", "tree.has": "有 {list}", "tree.ignored": "有被 Git 忽略的 {names}", "tree.andIgnored": "，还有被 Git 忽略的 {names}", "tree.some": "{names} 等 {n} 个", "tree.moves": "{has}，会整个移到废纸篓，可以撤销", "tree.movesOnly": "会整个移到废纸篓，可以撤销", "tree.kept": "有 {n} 个没推送的提交，本地分支会留着",
   "tree.along": "随工作区一起移到废纸篓", "tree.name": "整个工作区", "tree.recent": "最近一天动过，里面还有没存进 Git 的东西。闲置满一天后重新扫描再看", "tree.outsideToo": "它也不在 AJK 扫描的文件夹里", "tree.unsure": "里面有没存进 Git 的东西，又看不出上次什么时候动过，所以不清理",
-  "tree.sheet": "把整个工作区移到废纸篓", "tree.sheetWhy": "整个文件夹都会移走，包括没提交的和被忽略的文件。Git 里的登记会锁住留着，可以在历史里撤销。", "tree.sheetCare": "清空废纸篓后才会真正腾出空间。以后可能想撤销的话，先别清空废纸篓。", "tree.sheetTitle": "把 {n} 个工作区整个移到废纸篓？", "tree.sheetKept": "其中 {n} 个有没推送的提交，本地分支会留着。",
+  "tree.sheet": "把整个工作区移到废纸篓", "tree.sheetWhy": "整个文件夹都会移走，包括没提交的和被忽略的文件。Git 登记会保留。撤销移回或清空废纸篓后，需要核对锁的归属并手动解锁。", "tree.sheetCare": "清空废纸篓后才会真正腾出空间。以后可能想撤销的话，先别清空废纸篓。", "tree.sheetTitle": "把 {n} 个工作区整个移到废纸篓？", "tree.sheetKept": "其中 {n} 个有没推送的提交，本地分支会留着。",
   "rest.trees": "还有 {free} 工作区可以手动清", "rest.both": "还有 {free} 工作区可以手动清，{trash} 可以手动移到废纸篓", "rest.free": "还能手动清 {free}", "rest.trash": "还能手动移到废纸篓 {trash}", "rest.also": "还能手动清 {free}、移到废纸篓 {trash}", "sum.byHandTrees": "工作区清不清由你定，需要的话可以在下面手动勾选。",
   "only.title": "仅显示占用", "only.sub": "{n} 条，AJK 不清理，展开看原因", "only.note": "大小会互相包含，所以不加总。里面能清的，已经单独列在上面。", "only.alike": "名字以 {name} 开头的临时目录", "only.rest": "其他临时目录", "only.places": "{n} 个目录",
   "only.partial": "可能没算全", "only.partialWhy": "统计时有些内容没读到，或者正好在变，实际可能更大", "only.copy": "复制 {name} 的路径", "only.stop": "{why}。", "only.more": "再看一些，还有 {n} 条", "only.morePlaces": "再看一些，还有 {n} 个目录",
@@ -60,7 +60,7 @@ const zh = {
   "sheet.wait": "这次先不清 {n} 项", "sheet.waitWhy": "上次在临时目录里找到的，要重新核对过才能清，勾选会留着。", "sheet.waitTrash": "其中 {size} 会移到废纸篓。", "sheet.waitStop": "清理时会先停下扫描，核对过的会记住，清完接着来。", "sheet.waitTitle": "正在重新扫描，扫描完再清这些", "sheet.waitFailed": "扫描没有完成，重新扫描后再清这些", "sheet.waitNow": "{now}。", "sheet.stop": "临时目录还在核对。清理时会先停下，刚核对过的会记住，清完接着来。",
   "sheet.temp": "删除临时测试缓存", "sheet.tempWhy": "都逐个核对过，闲置满一天，没有程序在用。直接删除，不能撤销。以后用到会重新下载或生成，离线时可能不行。",
   "sheet.trash": "移到废纸篓", "sheet.trashWhy": "没法全部核对，所以只移到废纸篓，不直接删除。清空废纸篓后才会真正腾出空间。", "sheet.titleNow": "清理 {n} 项，马上腾出约 {size}？", "sheet.titleTrash": "把 {n} 项移到废纸篓？", "sheet.goTrash": "移到废纸篓",
-  "run.checkLocks": "部分工作区已放回。请在历史中核对其余工作区的锁，再清空废纸篓。",
+  "run.checkLocks": "部分项目已放回。请在历史中核对其余工作区的锁，再清空废纸篓。",
   "run.pieces": "{done} / {total} 处", "run.places": "处", "run.things": "项", "run.doneAt": "清理了 {n} 处", "run.notes": "{n} 个工作区清掉了，还有一点没收尾", "run.along": "{n} 项没能直接删除，已随整个文件夹移到废纸篓",
   "nav.clean": "清理", "nav.history": "历史", "nav.settings": "设置", "nav.label": "页面",
   "act.rescan": "重新扫描", "act.scan": "开始扫描", "act.cancel": "取消", "act.close": "关闭", "act.retry": "重试", "act.add": "添加", "act.remove": "移除", "act.reveal": "在文件夹中显示", "act.revealNamed": "在文件夹中显示 {name}", "act.revealFailed": "没能显示它在哪里，可能已经不在了", "act.explorer": "打开所在文件夹", "act.explorerOther": "打开留下的那份所在文件夹", "act.protect": "永不清理", "act.undo": "撤销", "act.done": "完成",
@@ -279,7 +279,7 @@ const en = {
   "tree.select": "Select {name}, {size}, all of it moved to the Trash", "tree.selectAll": "Select the {n} worktrees that can go right away, {size}", "tree.trashWhy": "It holds things that are not in Git, so it is not ticked for you and only goes to the Trash",
   "tree.dirty": "{n} uncommitted files", "tree.unpushed": "{n} unpushed commits", "tree.has": "Holds {list}", "tree.ignored": "Holds what Git ignores: {names}", "tree.andIgnored": ", and what Git ignores: {names}", "tree.some": "{names} and more, {n} in all", "tree.moves": "{has}. All of it goes to the Trash, and you can undo that", "tree.movesOnly": "All of it goes to the Trash, and you can undo that", "tree.kept": "{n} unpushed commits. The local branch is kept",
   "tree.along": "Goes to the Trash with its worktree", "tree.name": "Whole worktree", "tree.recent": "It changed in the last day and holds things that are not in Git. Scan again once it has been idle for a day", "tree.outsideToo": "It is outside the folders AJK scans, too", "tree.unsure": "It holds things that are not in Git, and AJK could not tell when it last changed, so it is left alone",
-  "tree.sheet": "Move whole worktrees to the Trash", "tree.sheetWhy": "The whole folder goes, with uncommitted and ignored files. Git keeps its entry, locked, and you can undo this from History.", "tree.sheetCare": "Space is only freed once you empty the Trash. If you may want to undo this, do not empty it yet.", "tree.sheetTitle": "Move {n} whole worktrees to the Trash?", "tree.sheetKept": "{n} of them have unpushed commits. Their local branches are kept.",
+  "tree.sheet": "Move whole worktrees to the Trash", "tree.sheetWhy": "The whole folder goes, with uncommitted and ignored files. Git keeps its entry locked. After restoring from History or emptying the Trash, verify the lock owner and unlock manually.", "tree.sheetCare": "Space is only freed once you empty the Trash. If you may want to undo this, do not empty it yet.", "tree.sheetTitle": "Move {n} whole worktrees to the Trash?", "tree.sheetKept": "{n} of them have unpushed commits. Their local branches are kept.",
   "rest.trees": "{free} of worktrees can still be cleaned if you pick them", "rest.both": "If you pick them, {free} of worktrees can still be cleaned and {trash} can go to the Trash", "rest.free": "{free} more to pick", "rest.trash": "{trash} more for the Trash if you pick it", "rest.also": "{free} more to pick, {trash} for the Trash", "sum.byHandTrees": "Worktrees are up to you: you can pick them below.",
   "only.title": "Sizes only", "only.sub": "{n} entries AJK does not clean. Open to see why", "only.note": "One can be inside another, so there is no total. What can be cleaned in them is listed above.", "only.alike": "Temporary folders starting with {name}", "only.rest": "Other temporary folders", "only.places": "{n} folders",
   "only.partial": "may be incomplete", "only.partialWhy": "Some of it could not be read, or was changing. There may be more", "only.copy": "Copy the path of {name}", "only.stop": "{why}.", "only.more": "Show more, {n} entries left", "only.morePlaces": "Show more, {n} folders left",
@@ -287,7 +287,7 @@ const en = {
   "sheet.wait": "{n} items not cleaned this time", "sheet.waitWhy": "Found in temporary folders last time, they have to be checked again first. They stay ticked.", "sheet.waitTrash": "{size} of it will go to the Trash.", "sheet.waitStop": "The scan stops for the clean-up. It remembers what it has just checked, and goes on from there.", "sheet.waitTitle": "Scanning again. These can go once that is done", "sheet.waitFailed": "The scan did not finish. Scan again to clean these", "sheet.waitNow": "{now}.", "sheet.stop": "Temporary folders are still being checked. That stops for the clean-up, remembers what it has just checked, and goes on from there.",
   "sheet.temp": "Delete temporary test caches", "sheet.tempWhy": "Checked one by one, idle for at least a day and not in use. Deleted for good. Downloaded or built again when needed, which may not work offline.",
   "sheet.trash": "Move to the Trash", "sheet.trashWhy": "These could not be checked in full, so they only go to the Trash and are not deleted for good. Space is only freed once you empty the Trash.", "sheet.titleNow": "Clean {n} items and free about {size} right away?", "sheet.titleTrash": "Move {n} items to the Trash?", "sheet.goTrash": "Move to the Trash",
-  "run.checkLocks": "Some worktrees were put back. Check the remaining locks in History before emptying the Trash.",
+  "run.checkLocks": "Some items were put back. Check the remaining locks in History before emptying the Trash.",
   "run.pieces": "{done} of {total} places", "run.places": "places", "run.things": "items", "run.doneAt": "{n} places cleaned", "run.notes": "{n} worktrees are gone, but something is left to look at", "run.along": "{n} items could not be deleted by themselves and went to the Trash with their folder",
   "nav.clean": "Clean up", "nav.history": "History", "nav.settings": "Settings", "nav.label": "Pages",
   "act.rescan": "Scan again", "act.scan": "Scan", "act.cancel": "Cancel", "act.close": "Close", "act.retry": "Try again", "act.add": "Add", "act.remove": "Remove", "act.reveal": "Show in folder", "act.revealNamed": "Show {name} in folder", "act.revealFailed": "Could not show where it is. It may be gone.", "act.explorer": "Open file location", "act.explorerOther": "Open location of the copy that stays", "act.protect": "Never clean", "act.undo": "Undo", "act.done": "Done",
@@ -525,6 +525,8 @@ const plain = [
   [/^历史文件类型异常$/, "清理历史的文件不是普通文件，AJK 没有读它", "The file with the cleaning history is not a regular file, so AJK did not read it"],
   [/^已还原但无法记录撤销状态：[^]*$/, "有一项已经放回原处，但没能记进历史，所以停在这里。后面要是还有，可以再撤销一次", "One thing is back where it was, but the history could not be updated, so AJK stopped there. If there is more to put back, undo again"],
   [/^未还原：工作树登记、锁或索引缺失或已变化$/, "这个工作区没有放回去。它在 Git 里的登记、锁或暂存记录不见了，或者和移走时不一样。东西还在废纸篓里，请先别清空", "This worktree was not put back. Its entry, its lock or what was staged in Git is gone, or is not what it was. It is still in the Trash, so do not empty that yet"],
+  [/^无法(锁定|准备)撤销记录：[^]*$/, "无法锁定或准备撤销记录，请检查历史目录的权限后重试", "Could not lock or prepare the undo record. Check permissions on the history folder and retry."],
+  [/^请核对工作树登记和锁的归属，确认后手动解锁$/, "请核对工作区登记和锁的归属，确认后手动解锁", "Verify the worktree registration and lock owner before unlocking manually."],
   [/^无法读取撤销记录：[^]*$/, "撤销记录无法读取，请先修复记录再重试。尚未还原任何项目", "The undo record could not be read. Repair it before retrying. Nothing has been restored"],
   [/^目录已移回，工作树核验或解锁失败$/, "文件夹已经放回原处，但它在 Git 里的登记没核对上，或者没能解锁。先打开看看，再接着用", "The folder is back where it was, but its entry in Git did not match or could not be unlocked. Take a look before you carry on"],
   [/^已还原或回收站文件不存在$/, "已经放回去过，或者废纸篓里找不到了", "It was put back before, or it is not in the Trash any more"],
@@ -814,7 +816,7 @@ export function undoWhy(text = "") {
   const [, all, back] = /^([^]*?)已还原 (\d+) 项，失败 \d+ 项，没有其他可还原项$/.exec(text) || [, text, 0];
   const lines = all.replace(/(?=已还原但无法记录撤销状态：)/, "；"), lost = lines !== all;
   const fine = /^(已还原 "|已还原分支 |永久删除无法撤销 |工作树不能撤销，可重建：)/, why = lines.split("；").filter((line) => line && !fine.test(line)).flatMap((line) => reason(line));
-  const said = [...new Set(why)].filter((line) => current === "zh" || !/[\u4e00-\u9fff]/.test(line));
+  const said = [...new Set(why)].filter((line) => current === "zh" || !/[\u4e00-\u9fff]/.test(line) || /permission denied|operation not permitted|no such file|read-only file system|access is denied|file exists|not a directory|timed out/i.test(line));
   return { some: lost || Number(back) > 0, lost, said: said.length ? said : [t("his.undoOther")] };
 }
 // Said of a worktree that is gone all the same. What else the backend notes there is about
@@ -841,10 +843,12 @@ export function reason(text) {
   if (text.startsWith(unlock + "：")) {
     const detail = text.slice(unlock.length + 1);
     const translated = {
+      "请核对工作树登记和锁的归属，确认后手动解锁": "Verify the registration and lock owner, unlock manually, then retry Undo.",
       "工作树指针已变化": "The worktree pointer changed.",
       "工作树登记、锁、HEAD 或索引不匹配": "The registration, lock, HEAD or index does not match.",
       "主仓库不可访问": "The main repository is unavailable.",
     };
+    if (detail === "请核对工作树登记和锁的归属，确认后手动解锁") return [current === "zh" ? "目录已移回。请核对工作区登记和锁的归属，确认后手动解锁，再点撤销完成记录" : "The folder is back. " + translated[detail]];
     return [...reason(unlock), current === "zh" ? detail : translated[detail] || detail];
   }
   const parts = text.split(/；|\n/).filter(Boolean); // several errors in one have a line each

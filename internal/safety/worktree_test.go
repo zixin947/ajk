@@ -201,7 +201,7 @@ func TestWorktree(t *testing.T) {
 					must(t, root.Remove(filepath.Join(name, "package.json")))
 					return os.ErrPermission
 				})
-				if !called || result.Error == "" || git(wt, "write-tree") != index || git(wt, "status", "--porcelain") != "" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked") {
+				if !called || result.Error == "" || git(wt, "write-tree") != index || git(wt, "status", "--porcelain") != "" || !strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked AJK-") || !strings.Contains(result.Error, "手动解锁") {
 					t.Fatal(result)
 				}
 				return

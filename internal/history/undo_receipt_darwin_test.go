@@ -17,7 +17,7 @@ func TestUndoReceiptCompatibility(t *testing.T) {
 	home, e := filepath.EvalSymlinks(testenv.Home(t))
 	mustHistory(t, e)
 	path := filepath.Join(home, "history.jsonl")
-	receipts := path + ".undo.json"
+	receiptFile := path + ".undo.json"
 	add := func(id string) {
 		src := filepath.Join(home, id)
 		mustHistory(t, os.Mkdir(src, 0700))
@@ -51,38 +51,76 @@ func TestUndoReceiptCompatibility(t *testing.T) {
 	early := read(path)
 	add("sample")
 	before := read(path)
+	guard := receiptFile + ".lock"
+	for _, dir := range []bool{true, false} {
+		if dir {
+			mustHistory(t, os.Mkdir(guard, 0700))
+		} else {
+			mustHistory(t, os.WriteFile(guard, nil, 0000))
+		}
+		if _, err := Undo(path, "sample"); err == nil {
+			t.Fatal("invalid guard accepted")
+		}
+		if _, err := os.Lstat(filepath.Join(home, "sample")); !os.IsNotExist(err) {
+			t.Fatal("moved before obtaining guard")
+		}
+		mustHistory(t, os.Remove(guard))
+	}
+	events, err := Detail(path, "sample")
+	mustHistory(t, err)
+	marker := pendingUnlock(path, events[0])
+	mustHistory(t, prepareMarker(marker)) // interruption before the rename
+	for attempt := 0; attempt < 2; attempt++ {
+		_, err = undoWithRecorder(path, "sample", func(_ receipts, _ string, v Event) error {
+			if !canResume(path, v) {
+				t.Fatal("marker missing before commit")
+			}
+			return os.ErrPermission
+		})
+		if err == nil || !canResume(path, events[0]) {
+			t.Fatal("missing repair state", err)
+		}
+		runs, err := Read(path)
+		mustHistory(t, err)
+		if !runs[0].Undoable || runs[0].UndoneTrashBytes != 0 {
+			t.Fatal("missing retry", runs)
+		}
+	}
 	_, e = Undo(path, "sample")
+	if _, err := os.Lstat(marker); !os.IsNotExist(err) {
+		t.Fatal("stale marker")
+	}
 	mustHistory(t, e)
 	if !bytes.Equal(before, read(path)) {
 		t.Fatal("undo changed the downgrade-compatible journal")
 	}
 	verify("early", false)
 	verify("sample", true)
-	original := read(receipts)
-	mustHistory(t, os.Remove(receipts))
+	original := read(receiptFile)
+	mustHistory(t, os.Remove(receiptFile))
 	verify("sample", false)
-	mustHistory(t, os.WriteFile(receipts, []byte("{"), 0600))
+	mustHistory(t, os.WriteFile(receiptFile, []byte("{"), 0600))
 	verify("sample", false)
 	if _, err := Undo(path, "early"); err == nil {
 		t.Fatal("accepted broken receipts")
 	}
-	if _, err := os.Lstat(filepath.Join(home, "early")); !os.IsNotExist(err) || string(read(receipts)) != "{" {
+	if _, err := os.Lstat(filepath.Join(home, "early")); !os.IsNotExist(err) || string(read(receiptFile)) != "{" {
 		t.Fatal("restored before checking receipts")
 	}
-	mustHistory(t, os.WriteFile(receipts, original, 0600))
+	mustHistory(t, os.WriteFile(receiptFile, original, 0600))
 	_, e = Undo(path, "early")
 	mustHistory(t, e)
 	verify("early", true)
 	verify("sample", true)
 	mustHistory(t, os.WriteFile(path, early, 0600))
 	verify("early", true)
-	if bytes.Contains(read(receipts), []byte("sample")) {
+	if bytes.Contains(read(receiptFile), []byte("sample")) {
 		t.Fatal("stale receipt")
 	}
 	mustHistory(t, os.Remove(path))
 	_, e = Read(path)
 	mustHistory(t, e)
-	if _, e = os.Stat(receipts); !os.IsNotExist(e) {
+	if _, e = os.Stat(receiptFile); !os.IsNotExist(e) {
 		t.Fatal("receipts after history removed")
 	}
 	add("legacy")

@@ -72,13 +72,25 @@ func (r receipts) save(path string) error {
 
 // Lock a stable sibling: the receipt file itself is atomically replaced.
 func lockReceipts(path string) (*os.File, error) {
-	f, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	name := path + ".lock"
+	if st, err := os.Lstat(name); err == nil && !st.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
 	if err := lockReceiptFile(f); err != nil {
 		f.Close()
 		return nil, err
+	}
+	st, err := f.Stat()
+	current, lookup := os.Lstat(name)
+	if err != nil || lookup != nil || !st.Mode().IsRegular() || !os.SameFile(st, current) {
+		f.Close()
+		return nil, os.ErrInvalid
 	}
 	return f, nil
 }
@@ -99,6 +111,10 @@ func recordUndo(path string, e Event) error {
 	if r == nil {
 		r = receipts{}
 	}
+	return r.recordLocked(path, e)
+}
+
+func (r receipts) recordLocked(path string, e Event) error {
 	if r[e.RunID] == nil {
 		r[e.RunID] = map[string]time.Time{}
 	}

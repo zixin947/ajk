@@ -18,7 +18,7 @@ import (
 
 func TestIdleCheckout(t *testing.T) {
 	testenv.AgedOutputs(t, &scan.OutputEntryTime)
-	for _, mode := range []string{"retryUnlock", "sessionData", "nestedTrash", "outsideTrash", ".localized", ".DS_Store", "failedStatus", "changedLock", "missingMeta", "timeout", "raceLock", "raceNote", "peerMeta", "array", "prune", "goneIndex", "emptyTrash", "packed", "trackedExample", "localAuth", "changedExample", "settings", "lateOther", "lateLock", "lateNested", "ignoredOnly", "unpublished", "t3", "root", "flags", "staged", "dirty", "nested", "detached", "recent", "late", "deps", "build", "youngDeps"} {
+	for _, mode := range []string{"failedAcquire", "retryUnlock", "sessionData", "nestedTrash", "outsideTrash", ".localized", ".DS_Store", "failedStatus", "changedLock", "missingMeta", "timeout", "raceLock", "raceNote", "peerMeta", "array", "prune", "goneIndex", "emptyTrash", "packed", "trackedExample", "localAuth", "changedExample", "settings", "lateOther", "lateLock", "lateNested", "ignoredOnly", "unpublished", "t3", "root", "flags", "staged", "dirty", "nested", "detached", "recent", "late", "deps", "build", "youngDeps"} {
 		t.Run(mode, func(t *testing.T) {
 			must := func(e error) {
 				t.Helper()
@@ -228,6 +228,41 @@ exec "$REAL_GIT" "$@"`)
 					t.Fatal("unattended removal")
 				}
 			}
+			if mode == "failedAcquire" {
+				l, err := scan.NewTreeLock(t.Context(), tree)
+				must(err)
+				real, err := exec.LookPath("git")
+				must(err)
+				t.Setenv("REAL_GIT", real)
+				t.Setenv("MAIN", main)
+				t.Setenv("TREE", wt)
+				write(h, "git", `#!/bin/sh
+case "$*" in
+ *"worktree lock "*) "$REAL_GIT" "$@" || exit 2; exit 1;;
+ *"worktree unlock "*) "$REAL_GIT" -C "$MAIN" worktree unlock "$TREE"; "$REAL_GIT" -C "$MAIN" worktree lock --reason OTHER "$TREE";;
+esac
+exec "$REAL_GIT" "$@"`)
+				must(os.Chmod(filepath.Join(h, "git"), 0700))
+				t.Setenv("PATH", h+":"+os.Getenv("PATH"))
+				if err = l.Acquire(t.Context()); err == nil || !strings.Contains(err.Error(), "手动解锁") {
+					t.Fatal(err)
+				}
+				b, err := os.ReadFile(filepath.Join(l.Meta, "locked"))
+				must(err)
+				if strings.TrimSpace(string(b)) != l.Reason {
+					t.Fatal("failed acquire released a lock")
+				}
+				write(l.Meta, "locked", "OTHER\n")
+				if l.Release(t.Context()) == nil {
+					t.Fatal("accepted foreign lock")
+				}
+				b, err = os.ReadFile(filepath.Join(l.Meta, "locked"))
+				must(err)
+				if string(b) != "OTHER\n" {
+					t.Fatal("foreign lock changed")
+				}
+				return
+			}
 			if strings.HasPrefix(mode, "race") {
 				real, e := exec.LookPath("git")
 				must(e)
@@ -331,8 +366,8 @@ exec "$REAL_GIT" "$@"`)
 						}
 						must(os.RemoveAll(p.Items[0].Result.TrashPath))
 						scan.Run(h, appdir.Config{}, []string{main})
-						if _, e := os.Stat(filepath.Join(meta, "locked")); !os.IsNotExist(e) {
-							t.Fatal("lock retained")
+						if _, e := os.Stat(filepath.Join(meta, "locked")); e != nil {
+							t.Fatal("emptying trash must not unlock by path")
 						}
 						return
 					}
@@ -346,26 +381,27 @@ exec "$REAL_GIT" "$@"`)
 					git(main, "worktree", "prune", "--expire", "now")
 					git(main, "prune", "--expire", "now")
 				}
+				if _, err := history.Undo(paths.HistoryFile(), p.RunID); err == nil {
+					t.Fatal("expected manual unlock")
+				}
+				runsBefore, err := history.Read(paths.HistoryFile())
+				must(err)
+				if !runsBefore[0].Undoable || runsBefore[0].UndoneTrashBytes != 0 {
+					t.Fatal("missing retry")
+				}
 				if mode == "retryUnlock" {
-					real, err := exec.LookPath("git")
-					must(err)
-					t.Setenv("REAL_GIT", real)
-					write(h, "git", `#!/bin/sh
-case "$*" in *"worktree unlock"*) exit 1;; esac
-exec "$REAL_GIT" "$@"`)
-					must(os.Chmod(filepath.Join(h, "git"), 0700))
-					oldPath := os.Getenv("PATH")
-					t.Setenv("PATH", h+":"+oldPath)
+					git(main, "worktree", "unlock", wt)
+					git(main, "worktree", "lock", "--reason", "OTHER", wt)
 					if _, err := history.Undo(paths.HistoryFile(), p.RunID); err == nil {
-						t.Fatal("unlock unexpectedly succeeded")
+						t.Fatal("accepted replacement lock")
 					}
-					t.Setenv("PATH", oldPath)
-					runs, err := history.Read(paths.HistoryFile())
+					b, err := os.ReadFile(filepath.Join(meta, "locked"))
 					must(err)
-					if !runs[0].Undoable || runs[0].UndoneTrashBytes != 0 {
-						t.Fatal("missing retry", runs)
+					if strings.TrimSpace(string(b)) != "OTHER" {
+						t.Fatal("foreign lock removed")
 					}
 				}
+				git(main, "worktree", "unlock", wt)
 				_, e = history.Undo(paths.HistoryFile(), p.RunID)
 				if indexed && (git(wt, "show", ":src/file") != "staged-only" || strings.Contains(git(main, "worktree", "list", "--porcelain"), "locked")) {
 					t.Fatal("index or lock")

@@ -16,11 +16,14 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") +
 // Only an interrupted AJK restore may resume. A missing Trash path alone
 // does not authorize unlocking a worktree manually moved by the user.
 func pendingUnlock(path string, v Event) string {
+	if v.Result.TreeLock == nil {
+		return fmt.Sprintf("%s.restore-%x", path, sha256.Sum256([]byte(v.RunID+"\x00"+v.ID+"\x00"+v.Time.UTC().String())))
+	}
 	return fmt.Sprintf("%s.unlock-%x", path, sha256.Sum256([]byte(v.Result.TreeLock.Reason)))
 }
 
 func canResume(path string, v Event) bool {
-	if v.Kind != scan.Worktree || v.Result.TreeLock == nil || v.Fingerprint == nil {
+	if v.Fingerprint == nil || (v.Kind == scan.Worktree && v.Result.TreeLock == nil) {
 		return false
 	}
 	st, err := os.Lstat(pendingUnlock(path, v))
@@ -31,7 +34,26 @@ func canResume(path string, v Event) bool {
 	return err == nil && fp.Device == v.Fingerprint.Device && fp.Inode == v.Fingerprint.Inode && fp.Modified.Equal(v.Fingerprint.Modified)
 }
 
+// The source fingerprint was verified under the receipt lock. A crash before
+// the rename may have left this exact event's empty marker behind.
+func prepareMarker(name string) error {
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if os.IsExist(err) {
+		if st, e := os.Lstat(name); e == nil && st.Mode().IsRegular() && st.Size() == 0 {
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 func Undo(path, id string) ([]string, error) {
+	return undoWithRecorder(path, id, receipts.recordLocked)
+}
+
+func undoWithRecorder(path, id string, persist func(receipts, string, Event) error) ([]string, error) {
 	runs, e := Read(path)
 	if e != nil {
 		return nil, e
@@ -51,11 +73,24 @@ func Undo(path, id string) ([]string, error) {
 		return nil, fmt.Errorf("历史文件类型异常")
 	}
 	// Reject an unreadable ledger before restoring a branch or moving any directory.
-	if _, err := readReceipts(path + ".undo.json"); err != nil {
+	// Read and Detail above may prune receipts. Never call them under this lock.
+	receiptMu.Lock()
+	defer receiptMu.Unlock()
+	ledger := path + ".undo.json"
+	guard, err := lockReceipts(ledger)
+	if err != nil {
+		return nil, fmt.Errorf("无法锁定撤销记录：%w", err)
+	}
+	defer guard.Close()
+	r, err := readReceipts(ledger)
+	if err != nil {
 		return nil, fmt.Errorf("无法读取撤销记录：%w", err)
 	}
+	if r == nil {
+		r = receipts{}
+	}
 	record := func(v Event) error {
-		if err := recordUndo(path, v); err != nil {
+		if err := persist(r, ledger, v); err != nil {
 			return fmt.Errorf("已还原但无法记录撤销状态：%w", err)
 		}
 		return nil
@@ -66,7 +101,7 @@ func Undo(path, id string) ([]string, error) {
 			lines = append(lines, fmt.Sprintf("操作未确认，未自动移动：%q 暂存 %q 回收站 %q", v.Path, v.Result.StagingPath, v.Result.TrashPath))
 			continue
 		}
-		if v.Undone || v.Result.Error != "" || v.Result.Skipped {
+		if v.Undone || (!v.Time.IsZero() && r[v.RunID][v.ID].Equal(v.Time)) || v.Result.Error != "" || v.Result.Skipped {
 			continue
 		}
 		switch v.Result.Mode {
@@ -109,46 +144,46 @@ func Undo(path, id string) ([]string, error) {
 			}
 			lock := v.Result.TreeLock
 			if v.Kind == scan.Worktree {
-				if lock == nil || lock.Path != v.Path || lock.Main != v.Main || lock.Head != v.Head || lock.Branch != v.Branch || lock.Check(context.Background(), src) != nil {
+				if lock == nil || lock.Path != v.Path || lock.Main != v.Main || lock.Head != v.Head || lock.Branch != v.Branch || (!moved && lock.Check(context.Background(), src) != nil) {
 					failed++
 					lines = append(lines, "未还原：工作树登记、锁或索引缺失或已变化")
 					continue
 				}
 			}
+			marker := ""
+			if src != "recycle-bin" {
+				marker = pendingUnlock(path, v)
+				if !moved {
+					if err := prepareMarker(marker); err != nil {
+						return lines, fmt.Errorf("无法准备撤销记录：%w", err)
+					}
+				}
+			}
 			if !moved {
 				if err := trash.Restore(src, v.Path); err != nil {
+					if marker != "" && !canResume(path, v) {
+						_ = os.Remove(marker)
+					}
 					failed++
 					lines = append(lines, err.Error())
 					continue
 				}
 			}
 			if v.Kind == scan.Worktree {
-				ctx := context.Background()
-				err := lock.Check(ctx, v.Path)
-				if err == nil {
-					err = lock.Release(ctx)
-				}
-				if err != nil {
+				if err := lock.CheckRestored(context.Background()); err != nil {
 					failed++
-					if !moved {
-						f, e := os.OpenFile(pendingUnlock(path, v), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-						if e == nil {
-							e = f.Close()
-						}
-						if e != nil {
-							err = fmt.Errorf("%w; %v", err, e)
-						}
-					}
 					lines = append(lines, fmt.Sprintf("目录已移回，工作树核验或解锁失败：%v", err))
 					continue
 				}
-				if moved {
-					_ = os.Remove(pendingUnlock(path, v))
-				}
-				lock.ForgetTrash()
 			}
 			if err := record(v); err != nil {
 				return lines, err
+			}
+			if marker != "" {
+				_ = os.Remove(marker)
+			}
+			if v.Kind == scan.Worktree {
+				lock.ForgetTrash()
 			}
 			restored++
 			lines = append(lines, fmt.Sprintf("已还原 %q", v.Path))

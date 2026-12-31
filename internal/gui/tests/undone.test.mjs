@@ -191,6 +191,32 @@ test("an unlock failure retains its specific cause in both languages", () => {
     const detail = (cause) => undoWhy("目录已移回，工作树核验或解锁失败：" + cause).said.join(" ");
     assert.match(detail("工作树指针已变化"), lang === "zh" ? /指针已变化/ : /worktree pointer changed/);
     assert.match(detail("permission denied"), /permission denied/);
+    assert.match(detail("open /样本/locked: permission denied"), /样本.*permission denied/);
   }
   setLang("zh");
+});
+
+test("restoring a regular folder leaves only outstanding worktree warnings", async () => {
+  for (const lang of ["zh", "en"]) {
+    const { page, done } = await visit({ lang });
+    try {
+      const update = async (ids) => page.evaluate(async (ids) => {
+        const { accept, store } = await import("/js/store.js");
+        const items = ["folder", "first", "second"].map((id) => ({
+          id, kind: id === "folder" ? "build" : "worktree", path: "/sample/" + id,
+          bytes: 100, trashPath: "/bin/" + id, warning: id === "folder" ? "" : "保留工作树锁，清空后需手动核验：error",
+        }));
+        const run = { runId: "mixed", status: "done", success: 3, total: 3, bytes: 300, trashBytes: 300, items };
+        accept({ ...store.state, run, history: [{ ...run, undoneIds: ids, undoneTrashBytes: ids.length * 100 }] });
+      }, ids);
+      await update(["folder"]);
+      await page.locator(".summary.finished").waitFor();
+      assert.match(await text(page.locator(".summary")), lang === "zh" ? /部分项目已放回/ : /Some items were put back/);
+      const warnings = page.locator(".summary .skips li");
+      assert.equal(await warnings.count(), 2);
+      await update(["folder", "first"]);
+      assert.equal(await warnings.count(), 1);
+      assert.match(await text(warnings), /second/);
+    } finally { await done(); }
+  }
 });

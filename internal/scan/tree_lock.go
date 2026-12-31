@@ -72,7 +72,7 @@ func (l *TreeLock) Acquire(ctx context.Context) error {
 	_, e := git(ctx, l.Main, "worktree", "lock", "--reason", l.Reason, l.Path)
 	// Git can finish writing the lock just before cancellation.
 	if e != nil && pointer(filepath.Join(l.Meta, "locked")) == l.Reason {
-		return errors.Join(e, l.Release(context.WithoutCancel(ctx)))
+		return errors.Join(e, errManualLock)
 	}
 	return e
 }
@@ -88,12 +88,38 @@ func (l *TreeLock) Check(ctx context.Context, dir string) error {
 	}
 	return nil
 }
+
+// Git has no compare-and-unlock operation. Even after Check succeeds,
+// another owner may replace locked before Git removes it by pathname.
+var errManualLock = errors.New("请核对工作树登记和锁的归属，确认后手动解锁")
+
 func (l *TreeLock) Release(ctx context.Context) error {
 	if e := l.Check(ctx, ""); e != nil {
 		return e
 	}
-	_, e := git(ctx, l.Main, "worktree", "unlock", l.Path)
-	return e
+	return errManualLock
+}
+
+// CheckRestored only observes the result of a manual unlock. Never remove a lock.
+func (l *TreeLock) CheckRestored(ctx context.Context) error {
+	if !l.valid(ctx) {
+		return errors.New("工作树登记、锁、HEAD 或索引不匹配")
+	}
+	target, ok := strings.CutPrefix(pointer(filepath.Join(l.Path, ".git")), "gitdir: ")
+	if !ok || absolute(l.Path, target) != l.Meta {
+		return errors.New("工作树指针已变化")
+	}
+	name := filepath.Join(l.Meta, "locked")
+	if st, err := os.Lstat(name); !os.IsNotExist(err) {
+		if err != nil {
+			return err
+		}
+		if !st.Mode().IsRegular() || pointer(name) != l.Reason {
+			return errors.New("工作树登记、锁、HEAD 或索引不匹配")
+		}
+		return errManualLock
+	}
+	return nil
 }
 
 type trashReceipt struct {
@@ -158,7 +184,7 @@ func releaseEmpty(ctx context.Context, home, main, path, meta string) {
 	if !r.folderGone(os.Lstat) {
 		return
 	}
-	if r.Lock.Release(ctx) == nil {
+	if _, err := os.Lstat(filepath.Join(meta, "locked")); os.IsNotExist(err) {
 		r.Lock.ForgetTrash()
 	}
 }

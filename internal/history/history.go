@@ -53,6 +53,7 @@ type Event struct {
 }
 
 type Summary struct {
+	UndoneIDs        []string  `json:"undoneIds,omitempty"`
 	UndoneTrashBytes int64     `json:"undoneTrashBytes,omitempty"`
 	Skipped          int       `json:"skipped,omitempty"`
 	Pending          int       `json:"pending,omitempty"`
@@ -269,6 +270,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 		key := [2]string{e.RunID, e.ID}
 		if found && e.Type == "undo" {
 			if v, ok := targets[key]; ok {
+				runs[i].UndoneIDs = append(runs[i].UndoneIDs, e.ID)
 				runs[i].UndoneTrashBytes += v.bytes
 				delete(targets, key)
 			}
@@ -297,6 +299,7 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			runs[i].Count(*e.Result)
 			if e.Undone {
 				if e.Result.TrashPath != "" {
+					runs[i].UndoneIDs = append(runs[i].UndoneIDs, e.ID)
 					runs[i].UndoneTrashBytes += e.Result.Bytes
 				}
 				continue
