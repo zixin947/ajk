@@ -201,11 +201,27 @@ func TestWindowsRunsUnderAnotherName(t *testing.T) {
 	item := find()
 	before := count(t, item.Path)
 	stop := start(t, other)
+	waitForUse := func(want bool) {
+		t.Helper()
+		end := time.Now().Add(5 * time.Second)
+		for {
+			file, err := check.InUse(t.Context(), item.Path)
+			if err == nil && (file != "") == want {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("process use %q, error %v; wanted active=%t", file, err, want)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	waitForUse(true)
 	reject(t, p, item, "正被占用")
 	if got := count(t, item.Path); got != before {
 		t.Fatal("files left:", got, "of", before)
 	}
 	stop()
+	waitForUse(false)
 	if got := p.Delete(t.Context(), item); got.Error != "" {
 		t.Fatal(got.Error)
 	}
