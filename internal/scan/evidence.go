@@ -25,13 +25,20 @@ func (e evidence) writes(owner string) []string {
 		var blocks []struct {
 			Type, Name string
 			Input      struct {
-				FilePath string `json:"file_path"`
+				FilePath     string `json:"file_path"`
+				NotebookPath string `json:"notebook_path"`
 			}
 		}
 		if json.Unmarshal(e.Message.Content, &blocks) == nil {
 			for _, b := range blocks {
-				if b.Type == "tool_use" && b.Name == "Write" {
+				if b.Type != "tool_use" {
+					continue
+				}
+				switch b.Name {
+				case "Write", "Edit", "MultiEdit":
 					out = append(out, b.Input.FilePath)
+				case "NotebookEdit":
+					out = append(out, b.Input.NotebookPath)
 				}
 			}
 		}
@@ -51,6 +58,13 @@ func (e evidence) writes(owner string) []string {
 	}
 	return out
 }
+
+func mayContainFileMutation(line []byte) bool {
+	return bytes.Contains(line, []byte("Write")) ||
+		bytes.Contains(line, []byte("Edit")) ||
+		bytes.Contains(line, []byte("apply_patch"))
+}
+
 func (s *scanner) recentEvidence(since time.Time) {
 	// platformWrites remembers what it read, and reads what is new in any case.
 	if since.IsZero() || platformWrites != nil {
@@ -132,7 +146,7 @@ func (s *scanner) evidence() {
 		lines.Buffer(nil, 1<<20)
 		for s.ctx.Err() == nil && lines.Scan() {
 			raw := lines.Bytes()
-			if !bytes.Contains(raw, []byte("Write")) && !bytes.Contains(raw, []byte("apply_patch")) {
+			if !mayContainFileMutation(raw) {
 				continue
 			}
 			var event evidence

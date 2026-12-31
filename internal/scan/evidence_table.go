@@ -326,7 +326,7 @@ func (r *recordTable) parse(owner string, line []byte) {
 			r.addFolder(folder)
 		}
 	}
-	if !bytes.Contains(line, []byte("Write")) && !bytes.Contains(line, []byte("apply_patch")) {
+	if !mayContainFileMutation(line) {
 		return
 	}
 	var event evidence
