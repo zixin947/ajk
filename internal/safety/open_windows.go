@@ -109,19 +109,28 @@ func workingDir(id uint32) (dir string, result error) {
 	}
 	// Addresses in there mean nothing here, so they are numbers and no pointers.
 	var info [6]uintptr // PROCESS_BASIC_INFORMATION
-	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), nil) != nil {
+	if err := windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), nil); err != nil {
 		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	if info[1] == 0 {
+		return "", nil
 	}
 	var params uintptr
 	if !peek(h, info[1]+unsafe.Offsetof(windows.PEB{}.ProcessParameters), &params, unsafe.Sizeof(params)) {
 		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
+	if params == 0 {
+		return "", nil
+	}
 	var name struct { // NTUnicodeString
 		length, _ uint16
 		buffer    uintptr
 	}
-	if !peek(h, params+unsafe.Offsetof(windows.RTL_USER_PROCESS_PARAMETERS{}.CurrentDirectory), &name, unsafe.Sizeof(name)) || name.length < 2 {
+	if !peek(h, params+unsafe.Offsetof(windows.RTL_USER_PROCESS_PARAMETERS{}.CurrentDirectory), &name, unsafe.Sizeof(name)) {
 		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	if name.length < 2 {
+		return "", nil
 	}
 	path := make([]uint16, name.length/2)
 	if !peek(h, name.buffer, &path[0], uintptr(len(path))*2) {
@@ -133,14 +142,23 @@ func workingDir(id uint32) (dir string, result error) {
 // workingDir32 reads the 32-bit PEB of a WoW64 process from this 64-bit one.
 func workingDir32(h windows.Handle, peb uintptr, id uint32) (string, error) {
 	var params uint32
-	if !peek(h, peb+0x10, &params, unsafe.Sizeof(params)) || params == 0 {
+	if !peek(h, peb+0x10, &params, unsafe.Sizeof(params)) {
 		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	if params == 0 {
+		return "", nil
 	}
 	var name struct {
 		length, maximum uint16
 		buffer          uint32
 	}
-	if !peek(h, uintptr(params)+0x24, &name, unsafe.Sizeof(name)) || name.length < 2 || name.buffer == 0 {
+	if !peek(h, uintptr(params)+0x24, &name, unsafe.Sizeof(name)) {
+		return "", fmt.Errorf("process %d working directory is unknown", id)
+	}
+	if name.length < 2 {
+		return "", nil
+	}
+	if name.buffer == 0 {
 		return "", fmt.Errorf("process %d working directory is unknown", id)
 	}
 	path := make([]uint16, name.length/2)

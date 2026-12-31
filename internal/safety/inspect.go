@@ -78,9 +78,9 @@ func (i *Inspector) ProjectBusy(item scan.Item) bool {
 	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
-	// If a process snapshot is incomplete, its working directory may be this
-	// project. Keep the conservative default for every project-shaped candidate.
-	if i.Incomplete() {
+	// If a live process's working directory could not be read, it may be this
+	// project. Keep the conservative default for project-shaped candidates.
+	if i.unknown {
 		return true
 	}
 	root := projectRoot(item)
