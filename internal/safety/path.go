@@ -86,6 +86,15 @@ func (p Policy) Validate(path string) error {
 	if protected(p.Home, path) {
 		return denied
 	}
+	// Losing an unrelated project after confirmation does not invalidate
+	// the other roots. Never ignore an ancestor, descendant or broken link.
+	unrelatedMissing := func(root string, err error) bool {
+		if runtime.GOOS != "darwin" || !os.IsNotExist(err) || root == path || below(root, path) || below(path, root) {
+			return false
+		}
+		_, e := os.Lstat(root)
+		return os.IsNotExist(e)
+	}
 	// Reject unrelated paths before touching the filesystem.
 	inScope := false
 	for _, root := range p.Roots {
@@ -99,6 +108,9 @@ func (p Policy) Validate(path string) error {
 	if !inScope {
 		for _, root := range p.Roots {
 			resolved, err := filepath.EvalSymlinks(root)
+			if unrelatedMissing(root, err) {
+				continue
+			}
 			if err != nil {
 				return denied
 			}
@@ -147,6 +159,9 @@ func (p Policy) Validate(path string) error {
 			return denied
 		}
 		resolved, err := filepath.EvalSymlinks(root)
+		if unrelatedMissing(root, err) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("根目录未知: %w", err)
 		}

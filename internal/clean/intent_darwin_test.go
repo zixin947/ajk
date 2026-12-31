@@ -73,7 +73,7 @@ func TestJournalBoundary(t *testing.T) {
 				t.Fatal("未找到未完成操作", events, e)
 			}
 			dest := events[0].Result.TrashPath
-			_, e = os.Stat(filepath.Join(dest, "file"))
+			_, e = os.Stat(filepath.Join(dest, ".package-lock.json"))
 			checked(t, e)
 			if _, e = history.Undo(file, "run"); e == nil {
 				t.Fatal("仅凭意图执行了撤销")
@@ -114,7 +114,7 @@ func TestLegacyUndo(t *testing.T) {
 			_, e = history.Undo(paths.HistoryFile(), "old")
 			if mode == "original" {
 				checked(t, e)
-				_, e = os.Stat(filepath.Join(i.Path, "file"))
+				_, e = os.Stat(filepath.Join(i.Path, ".package-lock.json"))
 				checked(t, e)
 				return
 			}

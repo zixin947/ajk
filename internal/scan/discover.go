@@ -43,9 +43,17 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
-	actions           []action
-	newSource         func(string) bool
-	sessionContainers map[string]bool
+	background              bool
+	personalEnabled         bool
+	reports, inventoryRoots []string
+	preview                 func(Result)
+	bunRoots                []string
+	usageOnly               bool
+	actions                 []action
+	temps                   []Item
+	tempCalls               []tempCall
+	newSource               func(string) bool
+	sessionContainers       map[string]bool
 
 	linkedDirs     map[string]string
 	routes, expand map[string]bool
@@ -261,10 +269,27 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 			return
 		}
 		name := e.Name()
+		if runtime.GOOS == "darwin" && name == "node_modules" && (e.IsDir() || e.Type()&os.ModeSymlink != 0) {
+			s.mu.Lock()
+			s.bunRoots = append(s.bunRoots, filepath.Join(dir, name))
+			s.mu.Unlock()
+		}
 		if e.Type().IsRegular() && name != ".git" {
 			if f, err := e.Info(); err == nil {
 				a.visible = a.visible || !strings.HasPrefix(name, ".")
-				a.add(f.ModTime())
+				switch name {
+				case "package.json", "pyproject.toml", "setup.py", "go.mod", "Cargo.toml", "pom.xml", "build.gradle", "pubspec.yaml":
+					a.projectMarker = true
+				}
+				if runtime.GOOS == "darwin" && finderFile(e) {
+					work := time.Now()
+					if st, err := os.Lstat(dir); err == nil && st.IsDir() {
+						work, _ = folderActivity(entries, st.ModTime(), time.Time{}, true)
+					}
+					a.include(f.ModTime(), work)
+				} else {
+					a.add(f.ModTime())
+				}
 			} else {
 				a.bad = true
 			}
@@ -273,6 +298,7 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		s.collectReport(path)
 		if !expand && !s.routes[path] {
 			continue
 		}
@@ -371,12 +397,12 @@ func Run(home string, config appdir.Config, roots []string) Result {
 }
 
 func RunWithDiscovery(home string, config appdir.Config, roots []string, discover bool) Result {
-	return run(context.Background(), home, config, roots, discover, nil, nil, nil)
+	return newScanner().run(context.Background(), home, config, roots, discover, nil, nil, nil)
 }
 
 // RunWatched scans the usual places and reports how far it is.
 func RunWatched(home string, config appdir.Config, watch func(Progress)) Result {
-	return run(context.Background(), home, config, nil, true, watch, nil, nil)
+	return newScanner().run(context.Background(), home, config, nil, true, watch, nil, nil)
 }
 
 // Selection contains identities only. Paths never become search roots.
@@ -390,26 +416,35 @@ type Selection struct {
 }
 
 func RunContext(ctx context.Context, home string, config appdir.Config, watch func(Progress), sel *Selection) Result {
-	return run(ctx, home, config, nil, true, watch, sel, nil)
+	return newScanner().run(ctx, home, config, nil, true, watch, sel, nil)
 }
 
 // RunDisplay permits reuse only for an automatic UI refresh.
 func RunDisplay(ctx context.Context, home string, config appdir.Config, watch func(Progress), prior map[string]Item) Result {
-	return run(ctx, home, config, nil, true, watch, nil, prior)
+	return newScanner().run(ctx, home, config, nil, true, watch, nil, prior)
 }
 
 var collectStorage func(*scanner)
 var allocatedSize func(string) (int64, error)
 
-func run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
-	s := newScanner()
+func (s *scanner) run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s.ctx = ctx
+	s.personalEnabled = config.Preferences.PersonalFolders
 	s.times = map[string]activity{}
 	s.home = home
 	s.watch = watch
 	s.pool = crew.New()
 	s.linkedDirs = map[string]string{}
 	s.result.Found = s.roots(home, config, roots, discover)
+	// A Bun cache is shared across projects. Checking only its own path
+	// would miss links from unselected projects. Rediscover the same roots
+	// but keep the normal selection filter before measuring.
+	allRoots := sel == nil
+	if runtime.GOOS == "darwin" && sel != nil {
+		if h, err := filepath.EvalSymlinks(home); err == nil {
+			allRoots = sel.IDs[fmt.Sprintf("%x", sha256.Sum256([]byte(appdir.ToolCaches(h)["bun"])))]
+		}
+	}
 	if sel != nil {
 		// Hints may prune a walk but never authorize an access. Only enter
 		// directories reached from current roots through normal discovery.
@@ -429,8 +464,8 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		}
 	}
 	for _, r := range s.result.Found {
-		if sel == nil || s.routes[r.Path] {
-			s.pool.Add(func() { s.visitPath(r.Path, 0, sel == nil) })
+		if allRoots || s.routes[r.Path] {
+			s.pool.Add(func() { s.visitPath(r.Path, 0, allRoots) })
 		}
 	}
 	s.pool.RunContext(ctx, crew.Size())
@@ -442,24 +477,40 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	}
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
+	var tempScan *scanner
+	var tempDone sync.WaitGroup
 	if len(roots) == 0 {
 		s.records(false)
+		if s.usageOnly {
+			return s.measureUsage(config)
+		}
 		if sel != nil {
 			// New records get a separate budget so old sessions cannot crowd them
 			// out. Also recheck older evidence: the saved timestamp is not trusted.
 			s.recentEvidence(sel.Since)
 		}
 		s.evidence()
-		s.tools()
+		// Only manual temporary choices need command evidence. Overlap
+		// independent filesystem work with normal project and cache measurement.
+		if !s.background && s.preview == nil && addTemps != nil && discover && inventoryBases != nil && ctx.Err() == nil {
+			tempScan = &scanner{ctx: ctx, home: home, tempCalls: s.tempCalls, inventoryRoots: inventoryBases(home)}
+			tempDone.Add(1)
+			defer tempDone.Wait()
+			go func() { defer tempDone.Done(); addTemps(tempScan, sel) }()
+		}
+		s.tools(allRoots, sel)
 		s.agentCleanup()
 		for k := range s.result.Items {
 			i := &s.result.Items[k]
 			if i.Kind != ToolCache || i.DirectCleanup() {
 				continue
 			}
+			if why := i.CheckScope(home, config.Protect); why != "" {
+				i.Protected = why
+			}
 			old := prior[i.Path]
 			age := time.Since(old.MeasuredAt)
-			if old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
+			if !(runtime.GOOS == "darwin" && (i.Tool == "go-mod" || i.Tool == "bun" || i.Tool == "brew")) && old.Kind == ToolCache && old.Tool == i.Tool && old.Path == i.Path && old.Size.Status == "complete" && age >= 0 && age < 6*time.Hour {
 				i.Size, i.LastActivity, i.MeasuredAt = old.Size, old.LastActivity, old.MeasuredAt
 			}
 		}
@@ -509,6 +560,9 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 		})
 		s.repos = slices.DeleteFunc(s.repos, func(repo string) bool { return !sel.Repos[repo] })
 	}
+	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
+		collectStorage(s)
+	}
 	items := s.result.Items
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Project.Root != items[j].Project.Root {
@@ -526,6 +580,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	slices.Sort(s.repos)
 	groups := make([][]Branch, len(s.repos))
 	gitItems := make(map[int]*Item)
+	ignored := make(map[int]map[string]Item)
 	jobs := crew.New()
 	for n, r := range s.repos {
 		jobs.Add(func() { groups[n] = s.oldBranches(ctx, r, config) })
@@ -533,8 +588,16 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	for n, v := range items {
 		if v.Kind == Worktree && v.WorkspaceState == "" {
 			gitItems[n] = &v
-			jobs.Add(func() { v.Protected = CheckWorktree(ctx, home, &v) })
+			found := map[string]Item{}
+			ignored[n] = found
+			jobs.Add(func() { v.Protected = checkWorktree(ctx, home, &v, found) })
 		}
+	}
+	// Read supplemental activity alongside existing Git and size jobs, but
+	// only apply it after both have finished computing the original defaults.
+	var restrict func()
+	if platformDefaults != nil {
+		restrict = platformDefaults(s, config, discover, len(roots) > 0, jobs)
 	}
 	var gitDone sync.WaitGroup
 	gitDone.Go(func() { jobs.RunContext(ctx, crew.Size()) })
@@ -582,6 +645,22 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if ctx.Err() != nil {
 		return Result{}
 	}
+	if restrict != nil {
+		restrict()
+	}
+	if len(ignored) > 0 {
+		measured := make(map[string]Item, len(items))
+		for _, child := range items {
+			if child.Kind == Dependency || child.Kind.BuildLike() {
+				measured[child.Path] = child
+			}
+		}
+		for n, roots := range ignored {
+			if reason := checkIgnoredContents(ctx, roots, measured, &s.result); reason != "" && gitItems[n].Protected == "" {
+				gitItems[n].Protected = reason
+			}
+		}
+	}
 	for i := range items {
 		item := &items[i]
 		if item.Kind == Worktree {
@@ -607,7 +686,7 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 				item.DefaultSelected = false
 			}
 			item.Head, item.Branch, item.Merged, item.MergedInto = v.Head, v.Branch, v.Merged, v.MergedInto
-			if v.Protected != "" {
+			if v.Protected != "" && !strings.Contains(item.Protected, v.Protected) {
 				item.Protected = strings.Trim(item.Protected+"；"+v.Protected, "；")
 			}
 		}
@@ -620,16 +699,63 @@ func run(ctx context.Context, home string, config appdir.Config, roots []string,
 	if applyOrigins != nil && sel == nil && len(roots) == 0 && ctx.Err() == nil {
 		applyOrigins(s)
 	}
-	if s.result.finishSources != nil {
-		s.result.finishSources(&s.result)
-		s.result.finishSources = nil
-	}
-	if collectStorage != nil && sel == nil && discover && len(roots) == 0 {
-		collectStorage(s)
-	}
 	if sel != nil {
 		s.result.Items = slices.DeleteFunc(items, IsRecord)
 		s.result.Recount()
 	}
+	if runtime.GOOS == "darwin" {
+		for j, v := range s.result.Items {
+			if HeldLocation(home, v.Path) {
+				const kept = "应用数据、验证或恢复目录，保留"
+				// Preserve tool-specific probe failures separately from retention policy.
+				if v.Kind == ToolCache {
+					s.result.Items[j].Notice = kept
+				} else {
+					s.result.Items[j].Protected = kept
+				}
+				s.result.Items[j].DefaultSelected = false
+				s.result.Items[j].DeleteMode = ReportOnly
+			}
+		}
+		s.result.Recount()
+	}
+	if s.preview != nil && addTemps != nil && (len(s.tempCalls) > 0 || len(s.inventoryRoots) > 0) && ctx.Err() == nil {
+		partial := s.result
+		partial.Items = slices.Clone(partial.Items)
+		s.preview(partial)
+		tempScan = &scanner{ctx: ctx, home: home, tempCalls: s.tempCalls, inventoryRoots: s.inventoryRoots, preview: s.preview}
+		addTemps(tempScan, nil)
+	}
+	if tempScan != nil {
+		tempDone.Wait()
+		if ctx.Err() != nil {
+			return Result{}
+		}
+		original := s.result.Items
+		overlap := map[string]bool{}
+		for _, v := range tempScan.result.Items {
+			root := v.ActivityRoot
+			if _, ok := overlap[root]; !ok {
+				overlap[root] = slices.ContainsFunc(original, func(i Item) bool { return contains(root, i.Path) || contains(i.Path, root) })
+			}
+			if overlap[root] {
+				continue
+			}
+			if Protected(config.Protect, v) {
+				v.Protected = "白名单"
+			}
+			s.result.Items = append(s.result.Items, v)
+			s.result.TotalBytes += v.Size.Bytes
+		}
+	}
+	if inventory != nil && len(s.inventoryRoots) > 0 && ctx.Err() == nil {
+		inventory(s)
+	}
 	return s.result
+}
+
+func RunBackground(ctx context.Context, home string, c appdir.Config) Result {
+	s := newScanner()
+	s.background = runtime.GOOS == "darwin"
+	return s.run(ctx, home, c, nil, true, nil, nil, nil)
 }

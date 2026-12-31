@@ -36,11 +36,11 @@ func TestMismatchedRegistrationIndex(t *testing.T) {
 					dep := filepath.Join(project, "node_modules")
 					must(t, os.MkdirAll(dep, 0700))
 					must(t, os.WriteFile(filepath.Join(project, "package.json"), []byte("{}"), 0600))
-					must(t, os.WriteFile(filepath.Join(dep, "keep"), []byte(name), 0600))
+					must(t, os.WriteFile(filepath.Join(dep, ".package-lock.json"), []byte(name), 0600))
 				}
-				git(wt, "add", "-f", "committed/node_modules/keep")
+				git(wt, "add", "-f", "committed/node_modules/.package-lock.json")
 				git(wt, "commit", "-m", "tracked dependency")
-				git(wt, "add", "-f", "staged/node_modules/keep")
+				git(wt, "add", "-f", "staged/node_modules/.package-lock.json")
 				switch mode {
 				case "move":
 					must(t, os.Rename(wt, wt+"-moved"))

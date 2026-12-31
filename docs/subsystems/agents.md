@@ -25,9 +25,9 @@
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | `type=session_meta` 的 `payload.cwd` |
 | T3 | `~/.t3/userdata/statev2.sqlite` | `projection_projects.workspace_root`，排除已删除的项目 |
 
-每个插件有 3 秒发现预算。JSONL 每个插件最多遍历 20,000 个条目、读取 2,048 个文件和 32 MiB，每个文件最多检查前 16 行、512 KiB，找到路径即停。Codex 查找深度最多 8 层，每层按名称倒序遍历，优先读取最新日期。Claude Code 按设计只读取每个项目最近修改的 3 个会话，正常抽样不会产生提示。达到全局读取上限时会提示截取数量。预算在文件和行之间检查，无法中断已阻塞的文件系统调用。T3 通过本机 sqlite3 只读查询，最多取 2,048 条，输出上限 1 MiB。使用 immutable 模式避免创建锁和日志，可能遗漏尚未写回主数据库的记录。读取异常或超限会返回警告，保留已识别的路径。Windows 不用 sqlite3 命令，见[Windows 项目来源](#windows-项目来源)。
+每个插件有 3 秒发现预算。JSONL 每个插件最多遍历 20,000 个条目、读取 2,048 个文件和 32 MiB，每个文件最多检查前 16 行、512 KiB，找到路径即停。Codex 查找深度最多 8 层，每层按名称倒序遍历，优先读取最新日期。Claude Code 按设计只读取每个项目最近修改的 3 个会话，正常抽样不会产生提示。达到全局读取上限时会提示截取数量。预算在文件和行之间检查，无法中断已阻塞的文件系统调用。T3 通过本机 sqlite3 只读查询，最多取 2,048 条，输出上限 1 MiB。macOS 使用下文的私有快照。Linux 使用 immutable 模式，可能遗漏尚未写回主数据库的记录。读取异常或超限会返回警告，保留已识别的路径。Windows 不用 sqlite3 命令，见[Windows 项目来源](#windows-项目来源)。
 
-`ajk roots list` 和默认扫描共用根目录解析。发现的路径必须是已存在的本地绝对目录，解析软链后排除家目录及上级、系统目录和同步盘。相同目录合并来源，嵌套路径只保留外层，同时保留内层的项目活动记录。显式 `--root` 覆盖默认范围。关闭发现后不读上述记录，项目的 agents 为空数组。
+`ajk roots list` 和默认扫描共用根目录解析。发现的路径必须是已存在的本地绝对目录，解析软链后排除家目录及上级、系统目录和同步盘。相同目录合并来源，嵌套路径只保留外层，同时保留内层的项目活动记录。显式 `--root` 覆盖默认范围。`--no-agent-roots` 停止从会话扩展根目录。macOS 还会跳过补充活动查询和 Agent 占用汇总。未指定 `--root` 时仍会读取部分会话记录，同时指定 `--root` 时不读取会话记录。
 
 验证可运行 `go test . ./internal/cli ./plugins/t3`、`ajk roots list` 和 `ajk scan --no-agent-roots`。
 
@@ -67,7 +67,22 @@
 | StepCode | .stepcode/agent/sessions 下 Pi 格式 JSONL 的 cwd | stepcode.go |
 | CatPaw | .sankuai/CatPawAI/sqliteDB/globalCache.sqlite 的 t_conversations.workspace_id | catpaw.go |
 
-新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 8 行、1 MiB。只读 SQLite 使用 immutable，最多 2048 行、1 MiB，可能未看到 WAL 内尚未合并的更新。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+新增来源每个最多检查 20000 个目录条目、2048 个文件头，每文件至多 64 行、1 MiB。SQLite 按最近活动取前 2048 个工作目录，最多 1 MiB。超限会提示，结构未知仅暂停相关项目的交互预选。近期 WAL 本身无法验证仍从严处理。仅覆盖默认位置，非标准配置和无法识别的格式会漏计。
+
+### macOS 项目使用依据与活动核对
+
+已有的 `projects.json` 保留上次见过的 Agent 与项目路径。会话过期后，仍存在且通过原来源检查的项目可沿用这份记录。显式指定根也只匹配扫描实际到达的项目，不能从记忆中追加根。禁用的 Agent 和编辑器不提供预选依据。
+
+启用 Claude Code 时还核对 [history.jsonl](https://code.claude.com/docs/en/claude-directory.md)。普通会话到期后历史通常保留，HIPAA 配置等情况例外。只解析绝对项目路径 `project` 和[毫秒时间戳](https://github.com/anthropics/claude-code/issues/86761) `timestamp`，不保存提示词，不写入项目记忆。完整读到的历史只有与已扫描活动根精确匹配时才提供使用依据。取最近时间，路径已知但时间异常则该项目不预选。单文件最多 32 MiB、每行最多 1 MiB、少于 10 万行、限时 3 秒。历史不会补齐原本未知的文件活动，不改项目归属或安装者。
+
+以下线索只在项目发现、归组结束后用于核对活动。它们不增加项目、扫描范围、安装者、清理权限或持久化的项目来源。只在原本满足条件时保留预选。每个补充来源限时 3 秒，文件来源最多 20,000 个条目和 2,048 个文件头。
+
+- OpenCode、ZCode、Devin、Hermes、Antigravity、MiniMax、CatPaw 和 T3 的 SQLite 项目和活动查询只取路径、时间。OpenCode 对同目录取最新的 [time_updated 毫秒值](https://github.com/anomalyco/opencode/issues/25392)。没有可用时间列、时间单位异常或同一项目含无效值时，不自动勾选该项目。
+- macOS 用 clonefile 将主库及非空 WAL 克隆到权限 0700 的临时子目录。克隆前后复核设备、文件编号、大小、修改和状态变更时间，有变化最多试三次。只读打开副本，由 [SQLite](https://sqlite.org/wal.html) 在临时目录重建共享内存，并检查 [WAL 索引](https://sqlite.org/walformat.html)是否读到已提交帧。不复制原共享内存，不在来源目录写入。用完立即清理，启动时只清掉未被其他进程锁定的遗留副本。超过限制时每库按最近活动取前 2,048 个目录并提示。表或字段不认识时，交互预选只避开能关联到这个 Agent 的项目。近期非空 WAL 本身读不出，无法判断受影响项目时，仍警告并取消全部项目预选。没有非空 WAL 或 WAL 早于七天且不能克隆时，沿用主库 immutable 只读查询。手选仍要通过其他检查。
+- Copilot 补读[启动事件](https://github.com/github/copilot-cli/issues/2000)的 `data.context.cwd`，与旧字段冲突则双方都不预选。WorkBuddy 另外检查两个已登记 projects 路径下子目录的 JSONL。
+- Gemini 只用 [项目标记](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/config/projectRegistry.ts) `.project_root` 关联同项目 chats 内会话的修改时间。没有标记的旧哈希不能反推目录。
+
+单份坏文件不阻断同来源的后续记录，可确定目录的异常时间只影响对应项目。超限、超时、目录不可读等来源级失败会提示并取消该来源已知项目及本次读到的相关项目的预选。仅凭其他来源记录的项目照常判断，无法归属的活动可能漏计。macOS 对家目录内没有直接命中的路径补查目录身份，识别软链接、Unicode 写法和系统卷别名。家目录本身可以是链接。别名复核复用扫描来源的路径限制，先排除同步盘和关闭的个人目录（桌面、文稿、下载），再逐级查目录。已经扫描到的项目及内部路径允许核对，每次链接跳转都重新判断，不能用相邻的未扫描项目扩大范围。会话工作目录及其中间链接在访问前排除云盘，Agent 在桌面、文稿和下载中实际工作过的项目仍按原规则发现。读到链接时先判断下一跳，越出家目录、落入排除位置、无法解析或超过 40 步就停止。只用文件系统元数据比对已经扫描的项目及外层会话目录，不新增扫描根或安装者证据。别名只能取消预选或推进活动时间，无法解析的别名可能漏计。会话文件仍然只报告占用。
 
 ## Windows 项目来源
 
@@ -126,19 +141,24 @@ macOS 读取 VS Code 系编辑器 workspaceStorage 的本地文件 URI 和 JetBr
 
 ## macOS 的只读占用明细
 
-完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读条目不参加趋势、提醒或清理授权。
+完整扫描按启用的插件登记汇总位置。新增的扫描只取目录与文件元数据，不打开会话、数据库或虚拟机内容。既有项目发现和会话详情仍按原规则工作。跳过符号链接，沿用并发目录读取和单项超时，部分读到为 partial，完全量不到为 unknown。数据库与存在的 [SQLite 预写日志](https://sqlite.org/wal.html) 各占一行，ID 与旧会话详情分离。总量优先计汇总，不重复计其下的会话、日志。只读项可以参与 Agent 增长统计与提醒，不能授权清理。固定数据库还计同名 -shm、-journal，备份不通配旁文件。
 
 - Claude Code 的 [项目记录及子会话](https://code.claude.com/docs/en/sub-agents)、工具输出在 `~/.claude/projects` 一并统计，保留天数见 [cleanupPeriodDays](https://code.claude.com/docs/en/settings)。另列 `debug` 和 `file-history`，参见[更新记录](https://code.claude.com/docs/en/changelog)与[检查点说明](https://code.claude.com/docs/en/checkpointing)。Claude Desktop 的 [Cowork 虚拟机](https://support.claude.com/en/articles/17828685-run-your-endpoint-detection-and-response-edr-sensor-in-claude-cowork-on-claude-desktop) 路径依据[公开检测脚本](https://gist.github.com/nwlucas/3ad9447b57672c70107bf8d9d2569039)，仅统计 `~/Library/Application Support/Claude/vm_bundles` 中常规文件的 st_blocks × 512，不提供删除指引。
-- Codex 的 [会话和归档](https://github.com/openai/codex/tree/main/codex-rs/rollout) 以及 [SQLite 诊断库](https://github.com/openai/codex/blob/main/codex-rs/state/src/sqlite.rs) 分列，识别 `~/.codex/{sessions,archived_sessions,logs_1.sqlite,logs_2.sqlite}`。
+- Codex 的 [会话和归档](https://github.com/openai/codex/tree/main/codex-rs/rollout) 分列为 sessions 和 archived_sessions。[Codex 运行时](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/state/src/sqlite.rs) 将日志、目标、记忆、队列、状态和线程历史分别存储。仅按元数据汇总 `~/.codex` 直接子文件中的 .sqlite、.sqlite3、.db 和 .db3 及其 -wal、-shm、-journal，包括 turn_metadata、未来编号和只剩旁文件的情况。不会据此打开这些文件或遍历其他子目录。
 - OpenCode 的 [snapshot 源码](https://github.com/anomalyco/opencode/blob/dev/packages/opencode/src/snapshot/index.ts) 和[数据库文档](https://opencode.ai/docs/troubleshooting/)对应 `~/.local/share/opencode/{snapshot,opencode.db}`。
 - Cursor 全局状态文件 `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` 的位置依据[公开脚本](https://gist.github.com/jameslk/a26297fc78205978858a035ada1a42e4)，不读取键值。
-- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，整个临时目录按 other 统计。
+- [Gemini CLI 会话](https://geminicli.com/docs/cli/session-management/)位于 `~/.gemini/tmp` 下，识别出的会话归 session，其余文件归 other。另计 `~/.gemini/history` 下的[快照](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/checkpointing.md)。
+
+- Codex 另计 `rollout-images` 和 `log/codex-tui.log`。Cursor 另计 `User/globalStorage/state.vscdb.backup` 与 `User/workspaceStorage/<一级目录>/state.vscdb`。不扫描工作区存储的其他内容。
+- OpenCode 另计 `tool-output`、`log` 和 `opencode-next.db`。T3、Antigravity、Devin、Hermes、MiniMax、ZCode、CatPaw 也按已登记的项目数据库和旁文件计量。同一文件出现在旧会话清单时只计一次。CatPaw 的 globalCache.sqlite 归共用数据库。Cursor 和 Antigravity 的单会话数据库旁文件归其他，不增加会话数。[Copilot](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) 计 `.copilot/session-store.db`、`logs` 以及 `session-state`，单列 events.jsonl 后其余算 other。
+- [Claude Code 2.1.332 的变更记录](https://code.claude.com/docs/en/changelog?v=2.1.332)说明插件下载失败可能留下临时目录。仅计 `.claude/plugins/cache/temp_*` 的直接匹配目录。
+- Claude、Codex、Cursor 桌面版另计 `~/Library/Application Support/<应用名>/blob_storage`。上次删除中断留下的 Cursor 暂存目录按原有随机名称格式识别，每个目录单列，只显示占用，不能再加入清理。见[安全限制](safety.md)。
 
 Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.1.1](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.1.tgz) 的 `package/cli.js`，macOS 缓存目录以 claude-cli 和默认 nodejs 后缀命名，mcpLogs 在工作目录对应的子目录下按服务器分开。只合计 `~/Library/Caches/claude-cli-nodejs/<项目>/mcp-logs-*/`，不计同级 messages、errors 或其他文件，不展示项目和服务器名。只在该已核实路径统计，其他版本若改变布局可能不显示。
 
 ## 手选旧版程序和可重建缓存（macOS）
 
-不从 PATH 猜安装位置，不执行 Agent 或安装脚本。只识别下列默认布局。旧版按版本排序，保留当前和前一版。当前不是最高版、入口断开、多入口不一致、构建日期重复、出现临时目录或版本不完整时不列候选。正在占用、无法核验、含疑似凭据、会话、设置、日志或数据库时不删。只手选，直接删除，无法撤销。复核时重新解析入口，检查白名单和目录内容，改名暂存后再查一次版本、进程与文件身份，若发现切换则尝试无覆盖恢复。新项不在只读汇总目录中。
+不从 PATH 猜安装位置，不执行 Agent 或安装脚本。只识别下列默认布局。Codex 独立版按选择历史保留当前和上次选择的版本。即使当前版本不是最高版，其他通过核验的版本也可列为候选。Claude Code 和 Cursor CLI 按版本排序，保留当前和前一版。对这两类工具，当前不是最高版、入口断开、多入口不一致、构建日期重复、出现临时目录或版本不完整时不列候选。正在占用、无法核验、含疑似凭据、会话、设置、日志或数据库时不删。可核验的旧版本和可重建缓存会在 macOS 交互清理中预选，Cursor 图片临时文件只手选。直接删除，无法撤销。复核时重新解析入口，检查白名单和目录内容，改名暂存后再查一次版本、进程与文件身份，若发现切换则尝试无覆盖恢复。新项不在只读汇总目录中。
 
 - **Claude Code**。[官方包 2.1.101](https://registry.npmjs.org/@anthropic-ai/claude-code/-/claude-code-2.1.101.tgz) 的 package/cli.js 原生安装器使用数据目录的 claude/versions、缓存目录的 claude/staging 和 ~/.local/bin/claude。仅识别 ~/.local/share/claude/versions 中三段数字的普通可执行文件，检查多级入口的最终目标，暂存区非空时保留。可按[官方安装说明](https://code.claude.com/docs/en/setup)更新或指定版本重新安装，不清理 staging、锁、配置或插件。
 - **Cursor CLI**。[官方安装脚本](https://cursor.com/install) 静态核对构建 2026.12.23-045d656，先在 versions 内临时解包再切换 agent 和 cursor-agent 两个链接。仅识别 ~/.local/share/cursor-agent/versions/日期-提交号，要求两入口最终指向同一版本的 cursor-agent。官方脚本也会回收旧版本，未核实可靠的官方降级命令，不承诺可以回滚。排除桌面版、编辑器状态及未证实可重建的缓存。
@@ -161,4 +181,4 @@ Claude Code 的 MCP 日志另列一条 log。依据 [Anthropic 官方 npm 包 2.
 
 - Cursor 安装脚本在解包、移动之后 touch 版本目录，官方 SHA-256 校验的是下载压缩包。新增文件也会改写父目录时间，安装后没有可据以核对整个目录的持久清单。旧版 Cursor CLI 只展示占用，指定 ID 或篡改删除方式也不能清理。此限制不影响 Cursor 的桌面缓存。
 - Codex 独立版核对 [0.133.0 安装器](https://github.com/openai/codex/blob/rust-v0.133.0/scripts/install/install.sh) 与[当前安装器](https://github.com/openai/codex/blob/main/scripts/install/install.sh)。解包并设置权限后才建立 codex → bin/codex，之后移动整个目录。因此只接受 bin、codex-path、codex-resources、codex-package.json 和该链接。逐项检查创建时间，普通文件再查修改时间及状态变更时间，不得晚于链接创建时间。目录时间可因访达或暂存改名变化，不作为文件修改依据。复制、迁移或元数据改变可能触发保护；时间检查依赖原始安装链接，不能验证被重新创建链接之前的内容或检测所有缺失文件。
-- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。Codex 与网页缓存均忽略访达生成的普通 .DS_Store。识别路径不等于验证文件内容。OpenCode 的 node_modules 保留现有依赖目录规则，普通自放文件可能随依赖一起删除。
+- 三个 Electron 应用的缓存只接受 [Chromium HTTP 缓存根布局](https://chromium.googlesource.com/chromium/src.git/+/HEAD/content/browser/network_service_instance_impl.h)、[脚本缓存子目录](https://github.com/chromium/chromium/blob/main/content/browser/code_cache/generated_code_cache_context.cc)、[旧版块文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/disk_format.h)与[外置文件](https://github.com/chromium/chromium/blob/main/net/disk_cache/blockfile/backend_impl.cc)、[简单缓存条目](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_util.cc)、[索引](https://github.com/chromium/chromium/blob/main/net/disk_cache/simple/simple_index_file.cc)和[查询缓存文件](https://github.com/chromium/chromium/blob/main/net/http/no_vary_search_cache_storage.cc)对应的名字和位置。陌生文件、目录或链接会保护整项。Codex 与网页缓存均忽略访达生成的普通 .DS_Store 和 .localized。识别路径不等于验证文件内容。OpenCode 的 node_modules 复用项目依赖目录规则，不从 Agent 家目录寻找副本。

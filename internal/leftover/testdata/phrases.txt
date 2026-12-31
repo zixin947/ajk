@@ -3668,7 +3668,7 @@ robocopy a b /xd temp
 robocopy a b /xf c.mp4
 robocopy a b /xd temp old
 - a--exclude=temp
-- tar --exclude= 
+- tar --exclude=
 - 7z a -x temp
 - robocopy a/xd temp
 - robocopy a b /xd /s

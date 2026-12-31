@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -62,13 +63,22 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		if tool == "npm" && (strings.Contains(i.Tool, "-t3") || strings.HasPrefix(args, "cache ")) {
 			argv = append(argv, "--cache", root)
 		}
+		if runtime.GOOS == "darwin" && tool == "pnpm" && args == "store prune" {
+			argv = append(argv, "--config.cache-dir="+scan.PnpmCache(home))
+		}
 		if tool == "uv" && args == "cache prune" {
 			argv = append(argv, "--offline", "--cache-dir", root)
 		}
 		cmd := quiet.Run(exec.CommandContext(c, bin, argv...))
 		cmd.Dir = home
-		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_logs_max=0", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
-		b, e := cmd.Output()
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "COREPACK_ENABLE_NETWORK=0", "npm_config_offline=true", "npm_config_update_notifier=false", "PIP_NO_INDEX=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "YARN_ENABLE_NETWORK=0")
+		var b []byte
+		var e error
+		if tool == "npm" {
+			b, e = quiet.NpmOutput(cmd)
+		} else {
+			b, e = cmd.Output()
+		}
 		return strings.TrimSpace(string(b)), e
 	}
 	target, e := run(args[tool], 10*time.Second)
@@ -82,20 +92,51 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return 0, errNpxBusy
 	}
 	before := i.Size.Estimate()
-	if tool == "uv" {
+	if tool == "uv" || len(i.ExtraPaths) > 0 {
 		before, e = scan.CacheRemaining(i.Path)
 		if e != nil {
 			return 0, e
 		}
-		if uvBusy(ctx) {
-			return 0, errUVBusy
+		if tool == "uv" {
+			if err := uvJob(ctx); err != nil {
+				return 0, errUVBusy
+			}
 		}
+	}
+	if tool == "pnpm" && runtime.GOOS == "darwin" {
+		paths, e := appdir.Resolve()
+		if e != nil {
+			return 0, e
+		}
+		cfg, e := paths.ReadConfig()
+		if e != nil {
+			return 0, e
+		}
+		if why := i.CheckScope(home, cfg.Protect); why != "" {
+			return 0, errors.New(why)
+		}
+	}
+	// The tool's directory query can take several seconds. Reject files
+	// added while it was running before asking Go to remove the whole tree.
+	if runtime.GOOS == "darwin" && i.Tool == "go-mod" {
+		if e := inspectTree(ctx, i); e != nil {
+			return 0, e
+		}
+	}
+	if err := i.RecheckBun(ctx); err != nil {
+		return 0, err
+	}
+	if e := toolJob(ctx, i); e != nil {
+		return 0, e
 	}
 	if err := verify(i); err != nil {
 		return 0, err
 	}
 	if _, err := run(clean[tool], 30*time.Minute); err != nil {
-		return 0, err
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 0, errors.New("工具未能清理缓存，请检查版本或占用后重试")
 	}
 	left, err := scan.CacheRemaining(i.Path)
 	if err != nil {
@@ -111,24 +152,24 @@ func cacheProcessBusy(ctx context.Context, path string) bool {
 	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "command=").Output()
 	// macOS also exposes /private/tmp and /private/var without /private.
 	commands := string(out)
-	return err != nil || len(out) == 0 || strings.Contains(commands, strings.TrimPrefix(path, "/private")+"/")
+	return err != nil || len(out) == 0 || mentionsMacPath(strings.ToLower(strings.ReplaceAll(commands, "\n", " ")), strings.ToLower(path))
 }
 
 var errNpxBusy = errors.New("npx 副本正在使用或占用状态未知")
 var errUVBusy = errors.New("uv 正在运行或占用状态未知")
 
-func uvBusy(ctx context.Context) bool {
+func uvJob(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/bin/ps", "-axww", "-o", "comm=").Output()
 	if err != nil || len(out) == 0 {
-		return true
+		return errUVBusy
 	}
 	for _, line := range strings.Split(string(out), "\n") {
 		switch filepath.Base(strings.TrimSpace(line)) {
 		case "uv", "uvx":
-			return true
+			return errToolBusy
 		}
 	}
-	return false
+	return nil
 }

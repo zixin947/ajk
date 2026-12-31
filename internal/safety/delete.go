@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/zixin947/ajk/internal/safety/check"
 	"github.com/zixin947/ajk/internal/scan"
@@ -45,24 +46,42 @@ func (p Policy) Delete(ctx context.Context, item scan.Item) Result {
 func (p Policy) apply(ctx context.Context, item scan.Item, remove func(*os.Root, string) error) Result {
 	return p.applyBatch(ctx, item, remove, nil, func(Result) error { return nil })
 }
+
+// Only the macOS implementation may unlink the entries of a verified
+// Homebrew download list. Never pass them to recursive directory deletion.
+var unlinkBrew func(context.Context, Policy, scan.Item, func(Result) error) Result
+
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if scan.HeldLocation(p.Home, item.Path) {
+		return fail(errors.New("应用数据、验证或恢复目录，保留"))
+	}
+	if item.Tool == "brew" && item.Kind == scan.ToolCache {
+		if unlinkBrew == nil || !item.BrewDownloads(p.Home) {
+			return fail(errors.New("缓存路径异常"))
+		}
+		return unlinkBrew(ctx, p, item, before)
+	}
 	if item.Kind == scan.ToolCache && !item.DirectCleanup() {
 		ins := NewInspector(ctx, p)
 		result.Warning = ins.Warning
 		if reason := ins.Inspect(ctx, item); reason != "" {
-			result.Skipped = strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
+			result.Skipped = reason == errToolBusy.Error() || reason == errJobUnknown.Error() || reason == errUVBusy.Error() || strings.HasPrefix(item.Tool, "npx") && (reason == "正被占用" || reason == "占用状态未知")
 			return fail(errors.New(reason))
 		}
-		if err := inspectTree(ctx, item); err != nil {
-			return fail(err)
+		// go-mod is walked in owner after the path query, immediately
+		// before the final job and fingerprint checks.
+		if runtime.GOOS != "darwin" || item.Tool != "go-mod" {
+			if err := inspectTree(ctx, item); err != nil {
+				return fail(err)
+			}
 		}
 		if e := before(result); e != nil {
 			return fail(e)
 		}
 		n, err := owner(ctx, p.Home, item)
-		result.Skipped = errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
+		result.Skipped = errors.Is(err, scan.ErrBunChanged) || errors.Is(err, errToolBusy) || errors.Is(err, errJobUnknown) || errors.Is(err, errUVBusy) || errors.Is(err, errNpxBusy)
 		if err != nil {
 			return fail(err)
 		}
@@ -132,12 +151,34 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(e)
 			}
 		}
+		// The journal callback and lock recovery can run after the first
+		// worktree check. An ignored child can change without touching the
+		// worktree root, so check its contents again before handing it to Git.
+		children := append(current.Items[:len(current.Items):len(current.Items)], current.WorktreeArtifacts...)
+		recheckChildren := func() error {
+			if runtime.GOOS == "darwin" {
+				for _, child := range children {
+					if child.PersonalFiles() != nil || child.Kind.BuildLike() {
+						if err := verify(child); err != nil {
+							return err
+						}
+						if err := inspectTree(ctx, child); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			return ctx.Err()
+		}
+		if err := recheckChildren(); err != nil {
+			return fail(err)
+		}
 		if err := scan.RemoveWorktree(ctx, p.Home, item, func() error {
 			ins := NewInspector(ctx, p)
 			if ins.Incomplete() || ins.Occupied(item.Path) {
 				return errors.New("工作区正在使用或占用状态未知")
 			}
-			return ctx.Err()
+			return recheckChildren()
 		}); err != nil {
 			return fail(err)
 		}
@@ -157,12 +198,22 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		return fail(errors.New("不支持的清理方式"))
 	}
 	if err := p.validateItem(item); err != nil {
+		if runtime.GOOS == "darwin" && errors.Is(err, os.ErrNotExist) {
+			result.Skipped = true
+			return fail(errors.New("已经不在了"))
+		}
 		return fail(err)
 	}
 	if err := verify(item); err != nil {
+		if !item.ReviewedAt.IsZero() {
+			result.Skipped = true
+		}
 		return fail(err)
 	}
 	if err := inspectTree(ctx, item); err != nil {
+		if !item.ReviewedAt.IsZero() {
+			result.Skipped = true
+		}
 		return fail(err)
 	}
 	if inUse != nil {
@@ -182,19 +233,45 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 	// for this item, but cannot be carried over to the next one.
 	checkCurrent := func() error {
 		for {
-			inspector, reused := b.occupancy(ctx, p)
+			var inspector *Inspector
+			reused := false
+			if item.Temporary() {
+				inspector = NewProjectInspector(ctx, p, []scan.Item{item})
+			} else if !item.ReviewedAt.IsZero() {
+				var removed map[string]time.Time
+				if b != nil {
+					removed = b.afterRemoval
+				}
+				if !item.ProjectUnchanged(ctx, removed) {
+					result.Skipped = true
+					return errors.New(projectChanged)
+				}
+				inspector = NewProjectInspector(ctx, p, []scan.Item{item})
+				if inspector.ProjectBusy(item) {
+					result.Skipped = true
+					return errors.New("项目正在使用")
+				}
+			} else {
+				inspector, reused = b.occupancy(ctx, p)
+			}
 			result.Warning = inspector.Warning
 			reason := inspector.Inspect(ctx, item)
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if err := verify(item); err != nil {
+				if !item.ReviewedAt.IsZero() {
+					result.Skipped = true
+				}
 				return err
 			}
 			if reused && b.expired() {
 				continue
 			}
 			if reason != "" {
+				if !item.ReviewedAt.IsZero() {
+					result.Skipped = true
+				}
 				return errors.New(reason)
 			}
 			return nil
@@ -217,6 +294,24 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		if err != nil {
 			return err
+		}
+		if !item.ReviewedAt.IsZero() || item.DeleteMode == scan.Trash && item.PersonalFiles() != nil {
+			if err := inspectTree(ctx, item); err != nil {
+				result.Skipped = true
+				return err
+			}
+		}
+		if item.TempRemainder() && item.DeleteMode == scan.Trash {
+			// The whole-tree check can take minutes. Refresh occupancy immediately
+			// before the move. Reports and databases are warnings for this row.
+			current := NewProjectInspector(ctx, p, []scan.Item{item})
+			if why := current.TempBusy(item); why != "" {
+				return errors.New(why)
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return verify(item)
 		}
 		if item.ChecksRootFiles() {
 			if err := ctx.Err(); err != nil {
@@ -302,13 +397,30 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		if item.ChecksRootFiles() {
+		recheckTree := item.Temporary() || !item.ReviewedAt.IsZero() || item.PersonalFiles() != nil
+		if item.ChecksRootFiles() || recheckTree {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}
-			reason := inspectRootFiles(ctx, staged)
+			var reason error
+			if item.Temporary() {
+				reason = item.CheckTemp(ctx, staged.Path)
+				if reason == nil {
+					current := NewProjectInspector(ctx, p, []scan.Item{item})
+					if current.Incomplete() || current.ProjectBusy(item) || current.paths[staged.Path] || current.paths[item.TempSession()] {
+						reason = errors.New("临时目录正在使用或占用未知")
+					}
+				}
+			} else if recheckTree {
+				reason = inspectTree(ctx, staged)
+			} else {
+				reason = inspectRootFiles(ctx, staged)
+			}
 			if reason == nil && !item.RecoveryMatches(staged.Path) {
 				reason = errors.New(RecoveryChanged)
+			}
+			if reason == nil {
+				reason = verifyRoot(staged, true)
 			}
 			if reason != nil {
 				if err := sameStage(root, stage, staged); err != nil {
@@ -335,7 +447,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(reason)
 			}
 		}
-		if err := verify(staged); err != nil {
+		if err := verifyRoot(staged, true); err != nil {
 			return stageFailure(err)
 		}
 		if err := remove(root, stage); err != nil {
@@ -343,7 +455,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		result.StagingPath = ""
 	}
-	result.Bytes = item.Size.Estimate()
+	result.Bytes = item.MovedBytes()
 	return result
 }
 

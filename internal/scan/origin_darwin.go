@@ -175,6 +175,9 @@ type savedOrigin struct {
 
 func collect(s *scanner, t writeTable, records []Item) {
 	for _, r := range records {
+		if !s.background {
+			collectTemps(s, r, t.Records[r.Path])
+		}
 		for _, a := range t.Records[r.Path].Commands {
 			a.Dir = resolveDir(r.Project.Root, a.Dir)
 			a.owner = r.Agent

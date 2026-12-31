@@ -23,7 +23,12 @@ type ParentID struct {
 	Inode  uint64 `json:"inode"`
 }
 
+const MovedWithFolder = "；该项已随整个文件夹移入废纸篓"
+
 type Event struct {
+	MovedIDs       []string           `json:"movedIds,omitempty"`
+	PlannedBytes   *int64             `json:"plannedBytes,omitempty"`
+	Unestimated    bool               `json:"unestimated,omitempty"`
 	Tool           string             `json:"tool,omitempty"`
 	Parent         *ParentID          `json:"parent,omitempty"`
 	Settled        string             `json:"settled,omitempty"`
@@ -47,19 +52,24 @@ type Event struct {
 }
 
 type Summary struct {
-	Skipped  int       `json:"skipped,omitempty"`
-	Pending  int       `json:"pending,omitempty"`
-	Trigger  string    `json:"trigger"`
-	Undoable bool      `json:"undoable"`
-	RunID    string    `json:"runId"`
-	Time     time.Time `json:"time"`
-	Bytes    int64     `json:"bytes"`
-	Success  int       `json:"success"`
-	Failed   int       `json:"failed"`
-	Complete bool      `json:"complete"`
+	Skipped    int       `json:"skipped,omitempty"`
+	Pending    int       `json:"pending,omitempty"`
+	Trigger    string    `json:"trigger"`
+	Undoable   bool      `json:"undoable"`
+	RunID      string    `json:"runId"`
+	Time       time.Time `json:"time"`
+	Bytes      int64     `json:"bytes"`
+	TrashBytes *int64    `json:"trashBytes,omitempty"`
+	Success    int       `json:"success"`
+	Failed     int       `json:"failed"`
+	Complete   bool      `json:"complete"`
 }
 
 func (s *Summary) Count(r safety.Result) {
+	// A missing split must stay unknown even after later known results.
+	if s.Success == 0 && s.TrashBytes == nil {
+		s.TrashBytes = new(int64)
+	}
 	if r.Skipped {
 		s.Skipped++
 		return
@@ -69,6 +79,15 @@ func (s *Summary) Count(r safety.Result) {
 	} else {
 		s.Success++
 		s.Bytes += r.Bytes
+		if s.TrashBytes != nil {
+			switch {
+			case r.Mode == scan.Trash || r.TrashPath != "":
+				*s.TrashBytes += r.Bytes
+			case r.Mode == scan.Permanent || r.Mode == scan.OwnerCommand || r.Mode == scan.GitWorktreeRemove || r.Mode == scan.BranchDelete:
+			default:
+				s.TrashBytes = nil
+			}
+		}
 	}
 }
 
@@ -154,6 +173,21 @@ func Detail(path, id string) ([]Event, error) {
 			e.Pending = e.Settled == ""
 		}
 	}
+	// Earlier failures are already durable when a later move succeeds.
+	// Join them on read without rewriting or recounting the journal.
+	moved := map[string]bool{}
+	for _, e := range events {
+		if !e.Pending && e.Result != nil && e.Result.Error == "" && e.Result.TrashPath != "" {
+			for _, id := range e.MovedIDs {
+				moved[id] = true
+			}
+		}
+	}
+	for _, e := range events {
+		if moved[e.ID] && e.Result != nil {
+			e.Result.Error += MovedWithFolder
+		}
+	}
 	return events, err
 }
 func read(path string, visit func(Event)) ([]Summary, error) {
@@ -181,9 +215,9 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			continue
 		}
 		var e Event
-		invalid := fmt.Errorf("历史记录第 %d 行损坏", n)
+		invalid := func() error { return fmt.Errorf("历史记录第 %d 行损坏", n) }
 		if json.Unmarshal(line, &e) != nil || e.RunID == "" || e.Time.IsZero() {
-			return nil, invalid
+			return nil, invalid()
 		}
 		e.Settled = ""
 		if visit != nil {
@@ -192,27 +226,27 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 		i, found := index[e.RunID]
 		if e.Type == "run-start" {
 			if found {
-				return nil, invalid
+				return nil, invalid()
 			}
 			index[e.RunID] = len(runs)
 			if e.Trigger == "" {
 				e.Trigger = "manual"
 			}
-			runs = append(runs, Summary{Trigger: e.Trigger, RunID: e.RunID, Time: e.Time})
+			runs = append(runs, Summary{TrashBytes: new(int64), Trigger: e.Trigger, RunID: e.RunID, Time: e.Time})
 			continue
 		}
 		if !found || runs[i].Complete {
-			return nil, invalid
+			return nil, invalid()
 		}
 		switch e.Type {
 		case "item":
 			if e.Result == nil || e.Path == "" || e.ID == "" {
-				return nil, invalid
+				return nil, invalid()
 			}
 			key := [2]string{e.RunID, e.ID}
 			if e.Pending {
 				if e.Result.Error == "" || pending[key].Pending {
-					return nil, invalid
+					return nil, invalid()
 				}
 				pending[key] = e
 				runs[i].Pending++
@@ -233,11 +267,11 @@ func read(path string, visit func(Event)) ([]Summary, error) {
 			}
 		case "run-end":
 			if runs[i].Pending != 0 {
-				return nil, invalid
+				return nil, invalid()
 			}
 			runs[i].Complete = true
 		default:
-			return nil, invalid
+			return nil, invalid()
 		}
 	}
 	// Detail resolves only its requested run. Raw visitors need no disk probes.

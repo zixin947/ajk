@@ -233,3 +233,22 @@ func TestPackageCheckouts(t *testing.T) {
 		})
 	}
 }
+
+func TestFinderInCheckouts(t *testing.T) {
+	for _, swift := range []bool{false, true} {
+		h, _ := filepath.EvalSymlinks(testenv.Home(t))
+		root, repo, _ := checkoutFixture(t, h, swift)
+		i := scan.Item{Kind: scan.ToolCache, Tool: "cargo-checkouts", Path: root}
+		if swift {
+			i.Tool = "xcode-derived"
+		}
+		for _, p := range []string{repo, filepath.Dir(repo), root} {
+			for _, name := range []string{".DS_Store", ".localized"} {
+				fixtureFile(t, filepath.Join(p, name), "finder")
+			}
+		}
+		if e := i.CheckPackages(t.Context()); e != nil {
+			t.Error(e)
+		}
+	}
+}

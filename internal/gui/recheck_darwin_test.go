@@ -36,6 +36,7 @@ func repoGit(t *testing.T, d string, args ...string) {
 	}
 }
 func cachedV(t *testing.T) (*api, string, object) {
+	testenv.AgedOutputs(t, &scan.OutputEntryTime)
 	h, e := filepath.EvalSymlinks(testenv.Home(t))
 	mustV(t, e)
 	d := filepath.Join(h, "code/demo")
@@ -45,6 +46,7 @@ func cachedV(t *testing.T) (*api, string, object) {
 		mustV(t, os.MkdirAll(filepath.Dir(p), 0700))
 		mustV(t, os.WriteFile(p, []byte("{}"), 0600))
 	}
+	mustV(t, os.WriteFile(filepath.Join(d, "node_modules/a/package.json"), []byte(`{"name":"a","version":"1"}`), 0600))
 	mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
 		if e != nil {
 			return e
@@ -55,6 +57,7 @@ func cachedV(t *testing.T) (*api, string, object) {
 	mustV(t, e)
 	cfg, e := paths.ReadConfig()
 	mustV(t, e)
+	testenv.Remember(t, "fixture", d)
 	r := scan.Run(h, cfg, nil)
 	if len(r.Items) != 1 || !r.Items[0].DefaultSelected {
 		t.Fatal(r)
@@ -393,9 +396,10 @@ func TestLooseReview(t *testing.T) {
 				mustV(t, os.MkdirAll(filepath.Dir(path), 0700))
 				mustV(t, os.WriteFile(path, []byte(body), 0600))
 			}
-			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/file", "api/main.py"} {
+			for _, n := range []string{"README", "web/package.json", "web/package-lock.json", "web/node_modules/pkg/index.js", "api/main.py"} {
 				put(filepath.Join(d, n), "{}")
 			}
+			put(filepath.Join(d, "web/node_modules/pkg/package.json"), `{"name":"pkg","version":"1"}`)
 			old := time.Now().Add(-720 * time.Hour)
 			mustV(t, filepath.Walk(d, func(p string, _ os.FileInfo, e error) error {
 				if e != nil {
@@ -407,6 +411,7 @@ func TestLooseReview(t *testing.T) {
 			mustV(t, e)
 			c, e := paths.ReadConfig()
 			mustV(t, e)
+			testenv.Remember(t, "fixture", d)
 			r := scan.Run(h, c, nil)
 			i := r.Items[0]
 			if !i.DefaultSelected {
@@ -444,7 +449,7 @@ func TestSessionContainer(t *testing.T) {
 			for j, n := range []string{"one", "two", "three"} {
 				d := filepath.Join(root, n)
 				put(filepath.Join(d, "package.json"), "{}")
-				put(filepath.Join(d, "node_modules/a"), "")
+				put(filepath.Join(d, "node_modules/.package-lock.json"), "")
 				mustV(t, os.Chtimes(filepath.Join(d, "node_modules"), old, old))
 				if j == 0 || mode != "single" {
 					put(filepath.Join(h, "sessions", fmt.Sprintf("group%d", j)), d)

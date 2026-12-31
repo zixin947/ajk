@@ -11,19 +11,22 @@ import (
 
 func TestStageOutput(t *testing.T) {
 	a, d, q := cachedV(t)
-	code, res := post(t, a, "/api/plan", q)
-	if code != 200 || a.plan.Planned != 1 {
-		t.Fatal(code, res)
-	}
 	target := filepath.Join(d, "node_modules")
 	mustV(t, os.Chmod(target, 0500))
 	defer func() {
+		if _, err := os.Stat(target); err == nil {
+			mustV(t, os.Chmod(target, 0700))
+		}
 		matches, e := filepath.Glob(filepath.Join(d, ".node_modules.ajk-deleting-*"))
 		mustV(t, e)
 		for _, path := range matches {
 			mustV(t, os.Chmod(path, 0700))
 		}
 	}()
+	code, res := post(t, a, "/api/plan", q)
+	if code != 200 || a.plan.Planned != 1 {
+		t.Fatal(code, res)
+	}
 	paths, e := appdir.Resolve()
 	mustV(t, e)
 	h, e := os.UserHomeDir()

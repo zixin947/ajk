@@ -1,7 +1,7 @@
 // What only Windows has: what agents left behind, and the deep check of a folder.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dock, engine, sheet, still, visit, watchCopies } from "./browser.mjs";
+import { dock, endpoint, engine, sheet, still, visit, watchCopies } from "./browser.mjs";
 import { branches, deepResult, leftResult, richer } from "./mock.mjs";
 
 // The deep check is for Windows, where paths look like this.
@@ -83,7 +83,7 @@ test("an answer from before the check began does not end it", async () => {
   const { page, done } = await visit(windows({ readMs: 60000 }));
   try {
     let first = true;
-    await page.route("**/api/deep", async (route) => {
+    await page.route(endpoint("deep"), async (route) => {
       const late = first && (first = false, true), answer = await route.fetch();
       if (late) await new Promise((next) => setTimeout(next, 700));
       await route.fulfill({ response: answer });
@@ -890,7 +890,13 @@ test("a project with many leftovers shows the largest first, and the rest when a
 test("history names a duplicate as one", async () => {
   const { page, done } = await visit(windows({}), { path: "#history" });
   try {
-    await page.route("**/api/history/detail", (route) => route.fulfill({ json: { items: [{ type: "item", kind: "duplicate", path: "J:\\素材整理\\资料包第三版.zip", result: { bytes: 281e6, warning: "系统没有放进回收站，已经直接删除" } }, { type: "item", kind: "duplicate", path: "J:\\素材整理\\a.mp4", result: { bytes: 0, error: "要留下的那份变了或不在了" } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\frames", result: { bytes: 1.4e9 } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\takes", result: { bytes: 733e6, mode: "permanent", error: "系统没有放进回收站，已经直接删除" } }, { type: "item", kind: "leftover", path: "J:\\素材整理\\maybe", result: { bytes: 512e6, mode: "unknown", error: "没能确认放进了回收站，请打开回收站看一看" } }] } }));
+    await page.route(endpoint("history/detail"), (route) => route.fulfill({ json: { items: [
+      { type: "item", kind: "duplicate", path: "J:\\素材整理\\资料包第三版.zip", result: { bytes: 281e6, warning: "系统没有放进回收站，已经直接删除" } },
+      { type: "item", kind: "duplicate", path: "J:\\素材整理\\a.mp4", result: { bytes: 0, error: "要留下的那份变了或不在了" } },
+      { type: "item", kind: "leftover", path: "J:\\素材整理\\frames", result: { bytes: 1.4e9 } },
+      { type: "item", kind: "leftover", path: "J:\\素材整理\\takes", result: { bytes: 733e6, mode: "permanent", error: "系统没有放进回收站，已经直接删除" } },
+      { type: "item", kind: "leftover", path: "J:\\素材整理\\maybe", result: { bytes: 512e6, mode: "unknown", error: "没能确认放进了回收站，请打开回收站看一看" } },
+    ] } }));
     await page.locator(".group-head").first().click();
     await page.getByText("重复文件 · J:\\素材整理\\资料包第三版.zip").waitFor();
     // Older versions noted it as a warning, and it is a failure since.

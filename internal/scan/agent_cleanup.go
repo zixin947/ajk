@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -11,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/appdir"
 )
 
 const (
@@ -28,7 +32,12 @@ func (s *scanner) agentCleanup() {
 		return
 	}
 	for _, p := range s.plugins {
-		s.result.Items = append(s.result.Items, agentTargets(home, p.ID, "", "")...)
+		for _, i := range agentTargets(home, p.ID, "", "") {
+			if i.StorageKind == "blob" {
+				s.result.Meter.put(i.ID, Source{Location: i.Path})
+			}
+			s.result.Items = append(s.result.Items, i)
+		}
 	}
 }
 
@@ -49,7 +58,7 @@ func AgentAllowed(home string, i Item, stage string) bool {
 		return toolAllowed(h, i, stage)
 	}
 	for _, v := range agentTargets(h, i.Agent, i.Path, stage) {
-		if v.DeleteMode == Permanent && v.Path == i.Path && v.ID == i.ID && v.Kind == i.Kind && v.Version == i.Version {
+		if v.DeleteMode == Permanent && v.Path == i.Path && v.ID == i.ID && v.Kind == i.Kind && v.Version == i.Version && v.StorageKind == i.StorageKind && i.SameBlob(v) {
 			return true
 		}
 	}
@@ -78,6 +87,7 @@ func executableFile(path string) bool {
 	return e == nil && f.Mode().IsRegular() && f.Size() > 0 && f.Mode().Perm()&0100 != 0
 }
 
+var cursorBlob func(home, root, original, stage string) *Item
 var standaloneTargets func(string, string, string) []Item
 
 func agentTargets(home, agent, original, stage string) []Item {
@@ -94,6 +104,11 @@ func agentTargets(home, agent, original, stage string) []Item {
 	root := filepath.Join(home, "Library/Application Support", app)
 	if !realDir(root) {
 		return out
+	}
+	if agent == "cursor" && cursorBlob != nil {
+		if i := cursorBlob(home, root, original, stage); i != nil {
+			out = append(out, *i)
+		}
 	}
 	for _, name := range []string{"Cache", "Code Cache", "GPUCache"} {
 		path := filepath.Join(root, name)
@@ -219,4 +234,77 @@ func cliTargets(home, agent, original, stage string) []Item {
 		out = append(out, agentArtifact(home, agent, filepath.Join(root, v.name), v.name))
 	}
 	return out
+}
+
+// ProtectBlob converts every failed inspection to a display-only row.
+// In particular a whitelisted or stale result never regains authority.
+func (i *Item) ProtectBlob() {
+	if i.Kind != AgentCache || i.StorageKind != "blob" {
+		return
+	}
+	i.DefaultSelected = false
+	switch {
+	case i.Protected == "白名单":
+		i.BlobState = "protected"
+	case i.BlobState == "invalid":
+	case i.Size.Status != "complete" || i.Protected == "占用状态未知" || i.Protected == "Cursor 运行状态未知":
+		i.BlobState = "unknown"
+	case i.Protected == "Cursor 正在运行":
+		i.BlobState = "running"
+	case i.Protected == "正被占用":
+		i.BlobState = "busy"
+	case i.Protected != "" && i.BlobState == "ready":
+		i.BlobState = "protected"
+	}
+	if i.BlobState != "ready" || i.Protected != "" {
+		i.DeleteMode = ReportOnly
+		i.Rebuildable = false
+		if i.Protected == "" {
+			i.Protected = "无法确认临时文件状态"
+		}
+	}
+}
+
+// A cached or changed layout cannot grant permission, even under the same ID.
+func (i Item) SameBlob(fresh Item) bool {
+	if i.StorageKind != "blob" {
+		return fresh.StorageKind != "blob"
+	}
+	return i.Kind == AgentCache && fresh.Kind == AgentCache && i.BlobState == "ready" && i.Protected == "" && i.Size.Status == "complete" && i.blobVersion != "" && i.blobVersion == fresh.blobVersion && i.blobProof != "" && i.blobProof == fresh.blobProof
+}
+
+// CursorRemainder measures just the fixed location after an attempted
+// deletion. It cannot discover projects or create a new growth observation.
+func CursorRemainder(ctx context.Context, home string, c appdir.Config) Result {
+	if collectStorage == nil || cursorBlob == nil {
+		return Result{}
+	}
+	s := newScanner()
+	s.ctx = ctx
+	s.home = home
+	s.plugins = slices.DeleteFunc(s.plugins, func(p agent.Plugin) bool { return p.ID != "cursor" })
+	for j, p := range s.plugins {
+		s.plugins[j].Storage = slices.DeleteFunc(slices.Clone(p.Storage), func(l agent.Storage) bool { return l.Kind != "blob" })
+	}
+	if len(s.plugins) == 0 {
+		return Result{}
+	}
+	h, e := filepath.EvalSymlinks(home)
+	if e != nil {
+		return Result{Meter: Meter{Gaps: []Gap{{"cursor", "blob", filepath.Join(home, "Library/Application Support/Cursor/blob_storage"), "io"}}}}
+	}
+	s.addCursorBlob(h, c)
+	collectStorage(s)
+	measureContext(ctx, &s.result, func(int, int) {})
+	return s.result
+}
+
+func (s *scanner) addCursorBlob(h string, c appdir.Config) {
+	if i := cursorBlob(h, filepath.Join(h, "Library/Application Support/Cursor"), "", ""); i != nil {
+		s.result.Meter.put(i.ID, Source{Location: i.Path})
+		if Protected(c.Protect, *i) {
+			i.Protected = "白名单"
+		}
+		s.result.Items = append(s.result.Items, *i)
+	}
 }

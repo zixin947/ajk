@@ -1,9 +1,9 @@
 export const estimate = (item) => item.size.freeable ?? item.size.bytes;
 
 // uv only clears what nothing uses, and does not say beforehand how much that
-// is. Homebrew and some others are never cleaned. Their estimate is a plain 0,
+// is. Report-only items also carry an estimate of 0,
 // which means "not known" there, so what they take has to be read from their size.
-export const unsized = (item) => item.kind === "tool-cache" && (["uv", "brew"].includes(item.tool) || reportOnly(item));
+export const unsized = (item) => item.kind === "tool-cache" && (item.tool === "uv" || item.extraPaths?.length || reportOnly(item));
 export const later = (item) => unsized(item) && selectable(item);
 export const takes = (item, own = estimate(item)) => (unsized(item) ? item.size.bytes : own);
 
@@ -28,17 +28,110 @@ export function kindOf(item) {
   if (item.kind === "agent-log" || item.kind === "agent-session") return "session";
   if (item.kind === "agent-storage") return "storage";
   if (item.kind === "tool-cache") return "cache";
-  if (item.kind === "test-output") return "test";
+  if (item.kind === "test-output" || temp(item)) return "test";
   // Old copies of an agent's own program, and what its app can fetch again.
   if (item.kind === "agent-version" || item.kind === "agent-cache") return "agent";
   return item.kind;
 }
 
+// Test caches in the system's temporary place, whoever made them. Of some of it every
+// file was compared with where it came from: that can be made again, and goes for good.
+// The rest could not be checked in full, so it is not ticked by itself and only goes
+// to the Trash.
+export const temp = (item) => item.storageKind === "agent-temp";
+export const toTrash = (item) => temp(item) && item.deleteMode === "trash";
+// The whole of such a folder, for whoever wants all of it gone. It has a row of its own
+// next to what was checked in there, whose size is not in it. Nothing but a tick on that
+// very row ever takes it.
+export const whole = (item) => temp(item) && item.tempKind === "remainder";
+// What is in it, the most first, and what of it is worth a look before it goes. That one
+// of these is not named does not mean that there is none.
+export function contents(item) {
+  const of = item.tempContents || {}, all = ["dependencies", "environments", "build", "other"].map((kind) => ({ kind, bytes: of[kind] || 0 })).filter((c) => c.bytes > 0).sort((a, b) => b.bytes - a.bytes);
+  return all.filter((c) => c.bytes >= all[0].bytes / 100);
+}
+export const holds = (items) => ["reports", "scripts", "database", "sensitive", "git"].filter((what) => items.some((i) => i.tempContents?.[what]));
+// Caches of the same tool in one folder share a row. The backend makes its id out
+// of what is in it, and takes it apart again to clean it.
+export const MERGED = ["uv-wheel", "npm-content", "pip", "cargo", "mod", "go"];
+export const merged = (item) => temp(item) && MERGED.includes(item.tempKind);
+// How many pieces are in it. Their names only the backend knows.
+export const pieces = (item) => (merged(item) ? Number(/ · (\d+) 个(?:已核验)?分块/.exec(item.notice || "")?.[1] || 1) : 1);
+
+// What the user ticked and took out, by id, on top of the scan's own defaults. Two
+// more things are kept with it, so that asking for the defaults ends them as well.
+// NONE: "nothing at all" also holds for what is found later. It has the scan after
+// which it is over, once someone has asked for a new one.
+// And what a merged row was, once it is taken out by hand: with something new in it it
+// has another id. true: that also holds for the other sort, should all of it turn into
+// that. false: the other sort has had its own say since.
+export const NONE = "none\0";
+const lot = (item, mode = item.deleteMode) => `out\0${item.project.root}\0${item.tempKind}\0${mode}`;
+const turned = (item) => lot(item, toTrash(item) ? "permanent" : "trash");
+export function tick(overrides, items, ids, on) {
+  const by = new Map(items.filter(merged).map((i) => [i.id, i])), have = new Set([...by.values()].map((i) => lot(i)));
+  for (const id of ids) {
+    overrides.set(id, on);
+    if (!by.has(id)) continue;
+    const key = lot(by.get(id)), other = turned(by.get(id));
+    if (!on) { overrides.set(key, true); continue; }
+    // The last word counts. With both sorts there, each is a thing of its own. With
+    // only this one, it is what became of the other, and nothing is held against it.
+    overrides.delete(key);
+    if (!have.has(other)) overrides.delete(other); else if (overrides.has(other)) overrides.set(other, false);
+  }
+}
+// Found last time, and being looked at again. It stays on the page and keeps its
+// tick, but the backend cleans nothing of it before that is over.
+export const pending = (item) => item.pending === true;
+
 // A lock Claude Code left behind when it quit. Whether that is so only the
 // backend can tell. If anything it says is missing, the lock stands.
 export const unlocks = (item) => item.kind === "worktree" && item.workspaceState === "locked" && item.unlockable === true && !item.protected && item.deleteMode === "git-worktree-remove";
 export const reportOnly = (item) => item.deleteMode === "report-only" || item.kind === "agent-file" || ["session", "storage"].includes(kindOf(item)) || (item.kind === "worktree" && Boolean(item.workspaceState) && !unlocks(item));
-export const selectable = (item) => !item.protected && !reportOnly(item);
+// Temporary files of a desktop app go for good, and the app must not be running.
+// So the backend has to say that they are ready, and only the user picks them.
+export const blob = (item) => item.storageKind === "blob";
+export const selectable = (item) => !item.protected && !reportOnly(item) && (!blob(item) || item.blobState === "ready");
+export const byDefault = (item) => Boolean(item.defaultSelected) && !blob(item) && !whole(item);
+// What a box for several takes along. What only goes to the Trash was confirmed by
+// nobody, so that is ticked row by row.
+export const together = (item) => selectable(item) && !toTrash(item) && !whole(item);
+export const byHand = (item) => selectable(item) && !together(item);
+// A tick by hand is for what someone saw. Once that is not there, or is another, the
+// tick is over: it is not back before the user picks it again. An agent's old programs
+// and caches go for good, so there it is over as soon as one of them cannot go.
+// was, now: the items and branches of the last result and of this one.
+export const lasting = (item) => kindOf(item) !== "agent";
+export function lapse(overrides, was, now) {
+  const there = new Map(now.map((i) => [i.id, i]));
+  for (const item of was) {
+    const next = there.get(item.id);
+    if (!next && merged(item)) overrides.delete(item.id); // whether it was taken out is known by what it was
+    if (overrides.get(item.id) !== true) continue;
+    if (!next || (temp(item) && (item.deleteMode !== next.deleteMode || item.tempKind !== next.tempKind)) || (!lasting(item) && !selectable(next))
+      || ((blob(item) || whole(item)) && (item.blobBatch !== next.blobBatch || item.size.bytes !== next.size.bytes || item.lastActivity !== next.lastActivity))) overrides.delete(item.id);
+  }
+  // What was taken out stays out, however long it was away and whatever its id is now.
+  // The same cache can have a row of each sort, and each goes by its own. Only where
+  // the other sort is all there is now, it is that one that has changed.
+  const rows = now.filter(merged), have = new Set(rows.map((i) => lot(i)));
+  for (const item of rows) {
+    if (overrides.has(item.id)) continue;
+    const key = lot(item), other = turned(item);
+    if (!overrides.has(key) && !have.has(other) && overrides.get(other) === true) overrides.set(key, true);
+    if (overrides.has(key)) overrides.set(item.id, false);
+  }
+}
+// Someone asks for a new scan. The next answer is ticked as usual again.
+export const anew = (overrides, scanId) => { if (overrides.has(NONE)) overrides.set(NONE, scanId); };
+export const answered = (overrides, scanId) => { if (typeof overrides.get(NONE) === "string" && overrides.get(NONE) !== scanId) overrides.delete(NONE); };
+// Whose databases of late could not be read. Nobody can tell then which projects
+// are in use, so none of them is ticked by itself.
+export const unread = ({ warnings, items }) => (items.some((i) => ["dependency", "build", "test-output"].includes(i.kind) && selectable(i) && !i.defaultSelected)
+  ? [...new Set((warnings || []).map((said) => /^(\S+) 近期的 SQLite WAL 无法读取/.exec(said)?.[1]).filter(Boolean))] : []);
+// What could go if only its app were quit, where nothing else can.
+export const waiting = (items) => (items.some(selectable) ? [] : items.filter((i) => blob(i) && i.blobState === "running" && takes(i) > 0));
 
 // Caches AJK deletes by itself. The others are cleared by their own tool.
 export const direct = (item) => item.kind === "tool-cache" && item.deleteMode === "permanent";
@@ -110,19 +203,32 @@ export function index(items) {
     parent.set(item.id, home.id);
     own.set(home.id, Math.max(0, own.get(home.id) - estimate(item)));
   }
-  return { parent, own };
+  // The row that takes all of a temporary folder, by that folder.
+  return { parent, own, whole: new Map(items.filter(whole).map((i) => [i.project.root, i.id])), alike: namesakes(items) };
 }
+// The temporary folders that share their name with another one.
+export function namesakes(items) {
+  const by = new Map(), name = (root) => root.split("/").pop().toLowerCase(), roots = [...new Set(items.filter(temp).map((i) => i.project.root))];
+  for (const root of roots) by.set(name(root), (by.get(name(root)) || 0) + 1);
+  return new Set(roots.filter((root) => by.get(name(root)) > 1));
+}
+// Not ticked itself, but in a folder that goes as a whole.
+export const along = (item, selected, idx) => temp(item) && !whole(item) && !selected.has(item.id) && selected.has(idx.whole.get(item.project.root));
 
 export function included(item, selected, idx) {
   const home = idx.parent.get(item.id);
   return home !== undefined && selected.has(home);
 }
 
+// chosen is what a clean-up now would free. trash: what is picked and only goes to
+// the Trash, and what goes along with a whole folder. held: what is picked and still
+// being checked, so it stays this time. sure: how many of those picked can be made
+// again. more: the temporary folders that could go as a whole and are not picked.
 export function totals(items, selected, idx) {
   const byKind = new Map();
   // unknown: the tools picked that only say afterwards how much they freed.
   const unknown = [];
-  let chosen = 0, count = 0, all = 0;
+  let chosen = 0, count = 0, all = 0, trash = 0, held = 0, sure = 0, more = 0;
   for (const item of items) {
     if (reportOnly(item) && kindOf(item) !== "agent") continue; // an old version that has to stay was still found
     if (later(item) && selected.has(item.id)) unknown.push(item.tool);
@@ -132,11 +238,16 @@ export function totals(items, selected, idx) {
     const inside = included(item, selected, idx);
     sum.all += bytes;
     all += bytes;
-    if (selected.has(item.id) || inside) { sum.chosen += bytes; chosen += bytes; }
-    if (selected.has(item.id) && !inside) count++;
+    if (selected.has(item.id) || inside) {
+      sum.chosen += bytes;
+      if (pending(item)) held += bytes; else if (toTrash(item) && !inside) trash += bytes; else chosen += bytes;
+    }
+    else if (along(item, selected, idx)) { sum.chosen += bytes; if (pending(item)) held += bytes; else trash += bytes; }
+    else if (whole(item) && byHand(item) && !pending(item)) more += bytes;
+    if (selected.has(item.id) && !inside) { count++; if (!pending(item) && !toTrash(item)) sure++; }
     byKind.set(kind, sum);
   }
-  return { byKind, chosen, count, all, unknown };
+  return { byKind, chosen, count, all, unknown, trash, held, sure, more };
 }
 
 // Sessions and logs are kept for later work, so the page only says how much
@@ -193,6 +304,7 @@ export function groupBy(items, by) {
     if (by === "agent") { key = maker(item); name = key; }
     else if (by === "kind") { key = kindOf(item); name = key; }
     else if (["cache", "agent"].includes(kindOf(item))) { key = kindOf(item); name = item.project.name; } // no project's, wherever they are
+    else if (temp(item)) { key = "temp"; name = key; }
     else if (!item.project.root) { key = ""; name = ""; }
     else { key = item.project.root; name = item.project.name; path = item.project.root; }
     if (!groups.has(key)) groups.set(key, { key, name, path, items: [] });
@@ -234,7 +346,49 @@ export function sortGroups(groups, sort, idx) {
 // Someone is still working in this project, so what is cleaned here has to be
 // installed or built again right away.
 const WEEK = 7 * 86400e3;
-export const active = (item, now = Date.now()) => ["dependency", "build"].includes(item.kind) && now - (Date.parse(item.projectActivity) || 0) < WEEK;
+export const active = (item, now = Date.now()) => ["dependency", "build"].includes(item.kind) && !temp(item) && now - (Date.parse(item.projectActivity) || 0) < WEEK;
+
+// The temporary folders, each with what is in it: first what was checked and goes by
+// itself, and then what only goes to the Trash. Folders with none of the first come last.
+// Who made one is often not known. Then agents is empty.
+export function folders(items, sort, idx) {
+  const by = new Map();
+  for (const item of items) {
+    const { root } = item.project;
+    if (!by.has(root)) by.set(root, { key: root, name: root.split("/").pop(), items: [], agents: [] });
+    by.get(root).items.push(item);
+  }
+  for (const g of by.values()) g.agents = [...new Set(g.items.flatMap(makers))];
+  const groups = sortGroups([...by.values()], sort, idx);
+  for (const g of groups) g.items.sort((a, b) => toTrash(a) - toTrash(b));
+  return groups.sort((a, b) => b.items.some(together) - a.items.some(together));
+}
+const makers = (item) => [...(item.project.agents || []), item.agent].filter(Boolean);
+// Whose all of these are. Nobody is named for the lot of them because one is known.
+export const owners = (items) => (items.every((i) => makers(i).length) ? [...new Set(items.flatMap(makers))].sort() : []);
+// Which row the nth thing of a clean-up is most likely in, going by the order that was
+// confirmed, for when the backend does not name the row. This is good enough to let
+// something fly from there, and for nothing else.
+export const rowAt = (rows, n) => rows.find((row) => (n -= pieces(row)) < 0);
+
+// What a clean-up moved to the Trash still takes its room there, so it is not in
+// what was freed. The backend counts both as cleaned.
+export const trashed = (run) => (run?.items || []).filter((i) => i.trashPath && !i.error);
+export const freed = (run) => Math.max(0, (run?.bytes || 0) - trashed(run).reduce((n, i) => n + (i.bytes || 0), 0));
+// One that could not be cleaned by itself, and then went to the Trash with all of its
+// folder. The backend counts it as failed or skipped, and its size with the folder's.
+const MOVED = /；该项已随整个文件夹移入废纸篓$/;
+export const movedAlong = (item) => MOVED.test(item.error || "");
+export const ownError = (item) => item.error.replace(MOVED, "");
+// How much of a clean-up went to the Trash, as the backend adds it up, in the history and
+// while it is on. null: it does not say, or it cannot be, so nobody can tell what was freed.
+export const inTrash = ({ bytes = 0, trashBytes: n }) => (Number.isFinite(n) && n >= 0 && n <= bytes ? n : null);
+// One that is on also names what it did last, and that has to fit in.
+export function inTrashYet(run) {
+  const n = inTrash(run), did = (run.recent || []).filter((i) => !i.error && !i.skipped && i.bytes > 0);
+  const sum = (bin) => did.reduce((all, i) => all + ((i.deleteMode === "trash") === bin ? i.bytes : 0), 0);
+  return n === null || did.some((i) => !i.deleteMode) || sum(true) > n || sum(false) > run.bytes - n ? null : n;
+}
 
 // Branches agents left behind. Only what the default branch already contains
 // can be picked, and never by default.
@@ -280,7 +434,7 @@ export function ticks(high) {
 
 export function matches(item, query) {
   if (!query) return true;
-  const text = (item.project ? `${item.project.name} ${item.path} ${maker(item)} ${item.branch || ""}` : `${item.name} ${item.repo} ${item.agent}`).toLowerCase();
+  const text = (item.project ? `${item.project.name} ${temp(item) ? item.project.root + " " : ""}${item.path} ${maker(item)} ${item.branch || ""}` : `${item.name} ${item.repo} ${item.agent}`).toLowerCase();
   return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
 }
 
@@ -289,7 +443,7 @@ export function selection(items, overrides) {
   const chosen = new Set();
   for (const item of items) {
     if (!selectable(item)) continue;
-    if (overrides.get(item.id) ?? item.defaultSelected) chosen.add(item.id);
+    if (overrides.get(item.id) ?? (!overrides.has(NONE) && byDefault(item))) chosen.add(item.id);
   }
   return chosen;
 }

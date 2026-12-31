@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as model from "../assets/js/model.js";
-import { dictionaries, reason, setLang, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { blobNote, blobWhy, cacheNote, dictionaries, fullName, itemName, reason, setLang, spot, storeName, storeNote, t, toolName, toolNote } from "../assets/js/i18n.js";
+import { folder } from "./temps.mjs";
 import { AWKWARD, caches, deepResult, fixture, spares, stored, strays } from "./mock.mjs";
 
 globalThis.document ??= { documentElement: {} };
@@ -68,6 +69,19 @@ test("nothing agents keep can be chosen, or is part of a total", () => {
   const chosen = model.selection(everything, new Map(everything.map((i) => [i.id, true])));
   assert.equal(everything.some((i) => i.kind === "agent-storage" && chosen.has(i.id)), false, "not even when it is sent without a word of protection");
   assert.deepEqual(model.totals(everything, chosen, model.index(everything)), model.totals(items, chosen, idx));
+});
+
+test("temporary files can only be picked by hand, and only once they are ready", () => {
+  const blob = { id: "b", kind: "agent-cache", agent: "cursor", storageKind: "blob", blobState: "ready", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", project: { root: "/Users/demo", name: "" }, size: { status: "complete", bytes: 5 }, deleteMode: "permanent", defaultSelected: true };
+  assert.equal(model.selectable(blob), true);
+  assert.equal(model.selection([blob], new Map()).size, 0, "whatever the backend would have ticked");
+  assert.deepEqual([...model.selection([blob], new Map([["b", true]]))], ["b"]);
+  for (const blobState of ["running", "busy", "unknown", "invalid", "protected", "unverified", "later", undefined]) assert.equal(model.selection([{ ...blob, blobState }], new Map([["b", true]])).size, 0, blobState);
+  assert.equal(model.selectable({ ...blob, protected: "Cursor 正在运行" }), false);
+  assert.equal(model.selectable({ ...blob, deleteMode: "report-only" }), false);
+  // Any other cache of a desktop app is as it was.
+  const { blobState, storageKind, ...cache } = blob;
+  assert.deepEqual([...model.selection([cache], new Map())], ["b"]);
 });
 
 test("a sum of what was only half measured says so", () => {
@@ -178,6 +192,43 @@ test("what the backend says about a place is put plainly, in both languages", ()
   setLang("zh");
   assert.equal(storeNote("other", "以后新增的说明"), "以后新增的说明");
   assert.equal(storeNote("vm"), t("store.note.vm"));
+});
+
+test("every place says what it is and why it stays, each kind that is not known too", () => {
+  const known = [["codex", "other", ".codex/rollout-images"], ["opencode", "other", ".local/share/opencode/tool-output"], ["gemini", "other", ".gemini/tmp"], ["codex", "database", ".codex/state_5.sqlite"], ["codex", "database", ".codex/state_5.sqlite-wal"], ["cursor", "database", "Library/Application Support/Cursor/User/globalStorage/state.vscdb"]];
+  const said = { zh: new Set(), en: new Set() };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    for (const [agent, kind, path] of known) {
+      const [name, why] = spot({ kind, path: `/Users/demo/${path}` }, agent), plain = spot({ kind, path: "/Users/demo/somewhere" }, agent);
+      assert.notEqual(name, plain[0], path);
+      said[lang].add(name);
+      if (lang === "en") assert.doesNotMatch(name + why, /[一-鿿]/); else assert.match(why, /AJK 不删$/);
+    }
+    for (const kind of ["session", "log", "snapshot", "vm", "database", "other", "later"]) {
+      const [name, why] = spot({ kind, path: "/Users/demo/somewhere" }, "newcomer");
+      assert.doesNotMatch(name + why, /^(store|keep)\.|undefined/);
+      assert.ok(name && why, kind);
+    }
+  }
+  assert.deepEqual([said.zh.size, said.en.size], [known.length, known.length]);
+  setLang("zh");
+  assert.deepEqual([storeName("blob"), storeName("later")], ["临时文件", storeName("other")]);
+});
+
+test("temporary files are named, and each state of theirs has a reason of its own", () => {
+  const blob = { kind: "agent-cache", agent: "cursor", storageKind: "blob", path: "/Users/demo/Library/Application Support/Cursor/blob_storage", notice: "重开 Cursor 通常也会清掉上次留下的临时文件。", protected: "", project: {} };
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const states = ["ready", "running", "busy", "unknown", "invalid", "protected", "unverified"], all = states.map((blobState) => blobWhy({ ...blob, blobState }));
+    assert.equal(new Set(all).size, states.length);
+    for (const why of [...all, blobNote(blob), itemName(blob)]) assert.doesNotMatch(why, lang === "en" ? /[一-鿿]|\{/ : /\{|^blob\./);
+    assert.equal(blobWhy({ ...blob, blobState: "later" }), blobWhy({ ...blob, blobState: "unknown" }));
+    assert.notEqual(blobNote(blob), blobNote({ ...blob, notice: "" }), "it only promises what the backend does");
+    assert.equal(cacheNote(blob), blobNote(blob));
+    assert.match(fullName(blob), /^Cursor · .+blob_storage/);
+  }
+  setLang("zh");
 });
 
 test("search looks at project, path, agent and branch, all words together", () => {
@@ -359,4 +410,183 @@ test("what a deep check answers is said in the page's language", () => {
   assert.deepEqual(reason("没有移入回收站: 读不出回收站里的内容"), ["没有移入回收站：读不出回收站里的内容"]);
   assert.deepEqual(reason("没有移入回收站: trash source changed"), ["没有移入回收站：检查后有改动"]);
   assert.equal(t("deep.unsure", { n: 1 }), "1 项没能确认放进了回收站，请打开回收站看一看");
+});
+
+test("a different ready batch does not inherit a tick even with the same size", () => {
+ const a={id:"id",kind:"agent-cache",storageKind:"blob",blobState:"ready",blobBatch:"one",size:{bytes:7}};
+ const m=new Map([[a.id,true]]);
+ model.lapse(m,[a],[{...a}]); assert.equal(m.get(a.id),true);
+ model.lapse(m,[a],[{...a,blobBatch:"two"}]);assert.equal(m.has(a.id),false);
+});
+
+test("what is in temporary folders counts as test output, and nobody develops there", () => {
+  const all = folder("/private/tmp/a.1", "codex", 3, [["go", 900, "gocache", 3], ["node", 500, "web/node_modules"]]);
+  assert.deepEqual(all.map(model.kindOf), ["test", "test"]);
+  assert.deepEqual(all.map(model.pieces), [3, 1]);
+  assert.equal(all.some((i) => model.active(i, Date.parse(i.projectActivity))), false);
+  // One in a worktree goes along with that, as anything else in there.
+  const tree = { id: "w", kind: "worktree", path: "/private/tmp/a.1/web", project: { root: "/private/tmp/a.1/web" }, size: { bytes: 800 } }, sum = model.totals([tree, ...all], new Set(["w"]), model.index([tree, ...all]));
+  assert.deepEqual([sum.all, sum.chosen, sum.count], [1700, 800, 1]);
+});
+
+test("temporary folders are listed with what is in them", () => {
+  const all = [...folder("/private/tmp/a.1", "codex", 3, [["node", 5000, "node_modules"], ["build", 4000, "web/dist"]]), ...folder("/private/tmp/b.2", "claudecode", 9, [["go", 900, "gocache", 3]])], idx = model.index(all);
+  const names = (sort) => model.folders(all, sort, idx).map((g) => [g.name, g.agents.join(), g.items.map((i) => itemName(i, g.name))]);
+  assert.deepEqual(names("size"), [["a.1", "codex", ["node_modules", "web · dist"]], ["b.2", "claudecode", ["Go 编译缓存"]]]);
+  assert.deepEqual(names("idle").map(([name]) => name), ["b.2", "a.1"]);
+  assert.deepEqual(model.groupBy(all, "project").map((g) => g.key), ["temp"], "in the panel they are one line");
+  assert.equal(fullName(all[0]), "a.1 · node_modules");
+  setLang("en");
+  assert.deepEqual(names("size").flatMap(([, , items]) => items), ["node_modules", "web · dist", "Go build cache"]);
+  setLang("zh");
+});
+
+test("temporary folders nobody is known to have made have no name to them, and those with nothing ticked come last", () => {
+  const hand = folder("/private/tmp/hand.1", "codex", 9, [["build", 9000, "dist"]]), none = folder("/private/tmp/none.2", "", 3, [["go", 900, "gocache", 3]]), bare = folder("/private/tmp/bare.3", "", 5, [["node", 500, "node_modules"]], { bare: true }), all = [...hand, ...none, ...bare], idx = model.index(all);
+  assert.deepEqual([none[0].agent, none[0].project.agents, bare[0].agent, bare[0].project.agents], ["", null, undefined, undefined], "both ways the backend may say so");
+  const listed = (sort) => model.folders(all, sort, idx).map((g) => [g.name, g.agents]);
+  assert.deepEqual(listed("size"), [["none.2", []], ["bare.3", []], ["hand.1", ["codex"]]]);
+  assert.deepEqual(listed("idle").map(([name]) => name), ["bare.3", "none.2", "hand.1"]);
+  assert.deepEqual([model.owners(all), model.owners(none), model.owners(bare), model.owners(hand)], [[], [], [], ["codex"]]);
+  for (const i of [...none, ...bare]) {
+    assert.equal(model.maker(i), "");
+    assert.equal(model.matches(i, "undefined"), false);
+    assert.equal(model.matches(i, "null"), false);
+    assert.doesNotMatch(fullName(i), /undefined|null/);
+  }
+  // Known by one of its rows only: it is still the same folder.
+  assert.deepEqual(model.folders([{ ...hand[0], id: "x", agent: "", project: { ...hand[0].project, agents: null } }, ...hand], "size", idx)[0].agents, ["codex"]);
+});
+
+// One cache in one folder. Its id goes by what is in it.
+const cache = (id, unsure = false, extra = {}) => ({ ...folder("/private/tmp/a.1", "codex", 3, [["go", 900, "gocache", 3, unsure]])[0], id, ...extra });
+
+test("a tick by hand is over once its row is gone or is another", () => {
+  const plain = { id: "deps", kind: "dependency", deleteMode: "permanent", path: "/a/node_modules", project: { root: "/a" }, size: { bytes: 5 } }, twig = { id: "twig", kind: "branch", merged: "yes" };
+  const overrides = new Map([["A", true], ["deps", true], ["twig", true]]);
+  model.lapse(overrides, [cache("A", true), plain, twig], [cache("A", true), { ...plain, protected: "正被占用" }, twig]);
+  assert.deepEqual([...overrides.keys()], ["A", "deps", "twig"], "what cannot go for now keeps it");
+  model.lapse(overrides, [cache("A", true), plain, twig], [cache("B", true)]);
+  assert.deepEqual([...overrides], []);
+  model.lapse(overrides, [cache("B", true)], [cache("A", true)]);
+  assert.deepEqual([...model.selection([cache("A", true)], overrides)], [], "and it is not back with the row");
+  // A single folder keeps its id, whatever AJK thinks of it by now.
+  const [dist] = folder("/private/tmp/a.1", "codex", 3, [["node", 9, "node_modules"]]);
+  for (const change of [{ deleteMode: "trash", defaultSelected: false }, { tempKind: "venv" }]) {
+    const ticked = new Map([[dist.id, true]]);
+    model.lapse(ticked, [dist], [{ ...dist, ...change }]);
+    assert.equal(ticked.size, 0);
+  }
+});
+
+test("what was taken out by hand stays out until it is ticked again", () => {
+  const overrides = new Map(), on = (items) => [...model.selection(items, overrides)], [A, B, C] = ["A", "B", "C"].map((id) => cache(id)), other = { ...cache("Z"), project: { root: "/private/tmp/b.2" } };
+  assert.deepEqual(on([A]), ["A"]);
+  model.tick(overrides, [A], ["A"], false);
+  model.lapse(overrides, [A], []);
+  model.lapse(overrides, [], [B, other]);
+  assert.deepEqual(on([B, other]), ["Z"], "away for a while, back as another");
+  model.lapse(overrides, [B, other], [cache("T", true)]);
+  model.lapse(overrides, [cache("T", true)], [C]);
+  assert.deepEqual(on([C]), []);
+  model.tick(overrides, [C], ["C"], true);
+  assert.deepEqual([...overrides], [["C", true]], "then nothing is held against it any more");
+  model.lapse(overrides, [C], [A]);
+  assert.deepEqual(on([A]), ["A"]);
+});
+
+test("the same cache can have a row of each sort, and taking out one says nothing of the other", () => {
+  const overrides = new Map(), was = [cache("A"), cache("T", true)];
+  model.tick(overrides, was, ["T"], true);
+  model.tick(overrides, was, ["T"], false);
+  const now = [cache("A2"), cache("T2", true)];
+  model.lapse(overrides, was, now);
+  assert.deepEqual([...model.selection(now, overrides)], ["A2"]);
+  // Now all of it could be confirmed. It is the one that was taken out, so it is not ticked.
+  const next = [cache("A3")];
+  model.lapse(overrides, now, next);
+  assert.deepEqual([...model.selection(next, overrides)], []);
+});
+
+test("the last thing said of a cache counts, also when it goes another way by then", () => {
+  // Each step is a new result, or a tick in the one there is. The answer is what is ticked in the end.
+  const play = (...steps) => {
+    const overrides = new Map();
+    let items = [];
+    for (const step of steps) {
+      if (Array.isArray(step)) { model.lapse(overrides, items, step); items = step; } else for (const [id, on] of Object.entries(step)) model.tick(overrides, items, [id], on);
+    }
+    return [...model.selection(items, overrides)];
+  };
+  const good = (id) => cache(id), bad = (id) => cache(id, true);
+  assert.deepEqual(play([bad("A")], { A: true }, { A: false }, [good("B")]), [], "taken out, and still out when it can be made again after all");
+  assert.deepEqual(play([bad("A")], { A: true }, { A: false }, [good("B")], { B: true }, [good("C")]), ["C"], "ticked again since");
+  assert.deepEqual(play([bad("A")], { A: true }, { A: false }, [good("B")], { B: true }, [], [good("C")]), ["C"]);
+  assert.deepEqual(play([bad("A")], { A: true }, { A: false }, [good("B")], { B: true }, { B: false }, [good("C")]), [], "and taken out once more");
+  assert.deepEqual(play([good("A")], { A: false }, [bad("T")], { T: true }, [good("C")]), ["C"], "the other way round");
+  assert.deepEqual(play([good("A")], { A: false }, [bad("T")], { T: true }, [good("A")]), ["A"], "also when it is the old one again");
+  assert.deepEqual(play([bad("A")], { A: true }, { A: false }, [good("B")], [good("C"), bad("T")]), [], "nobody ticked it, so it is out in two rows as well");
+  // Two rows at once are two things, and each has its own last word.
+  assert.deepEqual(play([good("A"), bad("T")], { A: false }, { T: true }, [good("C")]), [], "ticking the one is no word on the other");
+  assert.deepEqual(play([good("A"), bad("T")], { T: true }, { T: false }, { A: false }, { A: true }, [good("C")]), ["C"]);
+  assert.deepEqual(play([good("A"), bad("T")], { T: true }, { T: false }, { A: false }, { A: true }, [good("C"), bad("T2")]), ["C"]);
+});
+
+test("nothing at all is also nothing of what comes later, until a scan someone asked for is there", () => {
+  const overrides = new Map([[model.NONE, true]]), on = () => [...model.selection([cache("A"), cache("B")], overrides)];
+  assert.deepEqual(on(), []);
+  model.answered(overrides, "S2");
+  assert.deepEqual(on(), [], "one that goes on by itself does not end it");
+  overrides.set("B", true);
+  assert.deepEqual(on(), ["B"], "but a tick by hand counts");
+  model.anew(overrides, "S2");
+  model.answered(overrides, "S2");
+  assert.deepEqual(on(), ["B"], "the old answer is still there");
+  model.answered(overrides, "S3");
+  assert.deepEqual(on(), ["A", "B"]);
+  model.anew(overrides, "S3");
+  assert.equal(overrides.has(model.NONE), false, "a scan by itself says nothing");
+});
+
+test("what is freed, what goes to the Trash and what is still being checked are three sums", () => {
+  const rows = [cache("A"), cache("T", true), { ...cache("P"), pending: true }, { ...cache("Q", true), pending: true }], sum = model.totals(rows, new Set(rows.map((i) => i.id)), model.index(rows));
+  assert.deepEqual([sum.chosen, sum.trash, sum.held, sum.count, sum.sure], [900, 900, 1800, 4, 1]);
+  assert.equal(sum.byKind.get("test").chosen, 3600, "the bar shows what is ticked");
+  assert.deepEqual(rows.map(model.together), [true, false, true, false]);
+  assert.deepEqual(rows.map(model.byHand), [false, true, false, true]);
+  assert.deepEqual([{ ...cache("T", true), protected: "x" }].map(model.byHand), [false]);
+});
+
+test("where a piece flies from goes by the order that was confirmed", () => {
+  const rows = [...folder("/private/tmp/a.1", "codex", 3, [["go", 900, "gocache", 3], ["node", 500, "web/node_modules"], ["go", 80, "gocache", 2, true]]), { id: "twig", kind: "branch" }];
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((n) => rows.indexOf(model.rowAt(rows, n))), [0, 0, 0, 1, 2, 2, 3, -1]);
+  assert.equal(model.rowAt([], 0), undefined);
+});
+
+test("what went to the Trash is only told where the backend says so, and it adds up", () => {
+  for (const [trashBytes, is] of [[0, 0], [40, 40], [100, 100], [101, null], [-1, null], [NaN, null], ["40", null], [null, null], [undefined, null]]) {
+    assert.equal(model.inTrash({ bytes: 100, trashBytes }), is, String(trashBytes));
+    assert.equal(model.inTrashYet({ bytes: 100, trashBytes }), is, String(trashBytes));
+  }
+  // One under way names what it did last, and that has to fit.
+  const did = (bytes, deleteMode, extra) => ({ bytes, deleteMode, ...extra }), run = (...recent) => model.inTrashYet({ bytes: 100, trashBytes: 40, recent });
+  assert.equal(run(did(60, "permanent"), did(40, "trash")), 40);
+  assert.equal(run(did(30, "owner-command")), 40, "the rest was before");
+  assert.equal(run(did(61, "permanent")), null);
+  assert.equal(run(did(41, "trash")), null);
+  assert.equal(run(did(10, "")), null, "one that does not say");
+  assert.equal(run(did(0, "")), 40, "it took no room anyway");
+  assert.equal(run(did(90, "trash", { error: "x" }), did(90, "trash", { skipped: true })), 40, "these went nowhere");
+});
+
+test("what nobody can tell of only goes to the Trash, and is not freed by that", () => {
+  const all = folder("/private/tmp/a.1", "codex", 3, [["go", 900, "gocache", 3, true], ["pip", 100, "pip"], ["node", 500, "node_modules"]]), idx = model.index(all);
+  assert.deepEqual(all.map(model.toTrash), [true, true, false]);
+  assert.equal(all.every(model.selectable), true);
+  assert.deepEqual([...model.selection(all, new Map())], [all[2].id]);
+  assert.deepEqual(model.folders(all, "size", idx)[0].items.map((i) => itemName(i, "a.1")), ["node_modules", "Go 编译缓存", "pip 缓存"], "what can be made again comes first");
+  const run = { bytes: 1000, items: [{ bytes: 700 }, { bytes: 300, trashPath: "/Users/sam/.Trash/go" }, { bytes: 0, trashPath: "/Users/sam/.Trash/pip", error: "x" }] };
+  assert.equal(model.freed(run), 700);
+  assert.equal(model.trashed(run).length, 1);
+  assert.equal(model.freed({ bytes: 1000 }), 1000);
 });

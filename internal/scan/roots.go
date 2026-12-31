@@ -69,6 +69,10 @@ func Spelled(path string) string {
 
 var errProtected = errors.New("protected scan root")
 
+// A session path can also reach grouping and attribution without becoming a
+// scan root. Check it at both entry points, before any call follows links.
+var excludedSession func(string) bool
+
 func ValidateRoot(home, path string) (string, error) {
 	if platformRoot != nil {
 		return platformRoot(home, path)
@@ -80,6 +84,9 @@ func ValidateRoot(home, path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
+	}
+	if excludedSession != nil && excludedSession(abs) {
+		return "", errProtected
 	}
 	real, err := filepath.EvalSymlinks(abs)
 	if err != nil {
@@ -262,6 +269,9 @@ func (s *scanner) roots(home string, c appdir.Config, explicit []string, discove
 					}
 					if p.DiscoverRecords {
 						clean := filepath.Clean(path)
+						if excludedSession != nil && excludedSession(clean) {
+							continue
+						}
 						if !contains(home, clean) || contains(filepath.Join(home, "Documents"), clean) || contains(filepath.Join(home, "Downloads"), clean) || contains(filepath.Join(home, "Desktop"), clean) || !realDir(clean) {
 							continue
 						}

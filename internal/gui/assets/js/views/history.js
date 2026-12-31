@@ -4,6 +4,17 @@ import { size, sizeParts, clock, tilde } from "../format.js";
 import { store, send, load, busy } from "../store.js";
 import { growth } from "../trend.js";
 import { left, unsure } from "../place.js";
+import { inTrash } from "../model.js";
+
+const binned = (item, result) => !result.error && !result.skipped && (result.mode === "trash" || Boolean(result.trashPath));
+// All of a temporary folder, and not only something in it.
+const entire = (item, result) => Boolean(item.projectRoot) && item.path === item.projectRoot && binned(item, result);
+
+function account(item,result) {
+  const before = item.unestimated ? t("his.pendingEstimate") : t("his.selectedEstimate", {before:size(item.plannedBytes)});
+  if (binned(item, result)) return t("his.toTrash", { before });
+  return result.error || result.skipped ? before : t(result.mode ? "his.amounts" : "his.didItem", {before, after:size(result.bytes)});
+}
 
 export function historyView() {
   const column = h("div", { class: "column" });
@@ -11,6 +22,7 @@ export function historyView() {
   const open = new Set();
   let seen = "";
 
+  const mac = () => store.state.platform === "darwin"; // elsewhere nothing goes there but what says so
   // One that is still going on has an item without a result too, for a moment.
   const live = (run) => store.state.run?.status === "running" && store.state.run.runId === run.runId;
 
@@ -28,7 +40,11 @@ export function historyView() {
         // Cut short, but known by now. Its error only says that nobody knew then.
         const known = i.settled && ({ untouched: "his.untouched", gone: "his.gone", replaced: "his.replaced", cache: "his.cache" }[i.settled] || "his.unclear");
         const r = i.result || i, bad = r.error && !r.skipped && !i.pending && !i.settled, byBin = ["duplicate", "leftover"].includes(i.kind);
-        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
+        return h("div", { class: "item still" + (bad ? " bad" : "") }, h("div", { class: "what" }, h("span", { class: "path", title: i.path || i.repo }, i.kind === "branch" ? `${t("his.branch", { name: i.branch || i.name })} · ${tilde(i.repo || "")}` : (byBin ? `${t("kind." + i.kind)} · ` : entire(i, r) ? `${t("whole.name")} · ` : "") + tilde(i.path)), known && h("p", { class: "say" }, t(known)),
+          mac() && Number.isFinite(i.plannedBytes) && !i.pending && !known && h("p",{class:"say"},
+            account(i,r),
+            !r.error && !r.bytes && !binned(i, r) && " "+t("his.noDrop")),
+          mac() && !Number.isFinite(i.plannedBytes) && !i.pending && !known && binned(i, r) && h("p", { class: "say" }, t("his.inTrash")), (i.settled ? i.settled === "gone" : !r.error) && i.restoreCommand && h("span", { class: "path restore", title: i.restoreDir }, i.restoreDir ? t("list.restoreIn", { cmd: i.restoreCommand, dir: tilde(i.restoreDir) }) : t("list.restore", { cmd: i.restoreCommand })), bad && h("span", { class: "why", title: r.stagingPath && r.error }, reason(r.error).join(" ")), bad && r.stagingPath && left(i, r.stagingPath), byBin && !r.error && r.warning && h("span", { class: "why" }, reason(r.warning).join(" ")), r.skipped && h("p", { class: "say" }, t("his.skipped", { why: reason(r.error || "").join(" ") })), i.pending && h("p", { class: "say" }, t("run.title"))), h("span", { class: "num" }, Number.isFinite(i.plannedBytes) || r.error || i.settled || i.kind === "branch" ? "" : size(r.bytes)));
       }) : [h("p", { class: "loading" }, t("his.noDetail"))]);
       shown = JSON.stringify(data.items);
     };
@@ -50,7 +66,9 @@ export function historyView() {
   function draw() {
     const runs = store.state.history || [];
     const { historyError: broken, trend } = store.state;
-    const key = JSON.stringify([runs, broken, trend, busy(), document.documentElement.lang]);
+    const review = store.reviewRun;
+    store.reviewRun = "";
+    const key = JSON.stringify([review,runs, broken, trend, store.state.result?.usage?.usageId, busy(), document.documentElement.lang]);
     if (key === seen) return;
     seen = key;
     looks.clear();
@@ -71,7 +89,10 @@ export function historyView() {
       column.append(h("section", { class: "summary first" }, h("div", { class: "face" }, mark(56)), h("p", { class: "headline" }, t("his.empty")), h("p", { class: "sub" }, t("his.emptySub"))));
       return;
     }
-    const freed = runs.reduce((sum, r) => sum + r.bytes, 0), [n, unit] = sizeParts(freed), count = { n: runs.length };
+    // What was freed, and what only went to the Trash. Where nobody can tell, it is only
+    // said how much was handled.
+    const all = runs.reduce((sum, r) => sum + r.bytes, 0), count = { n: runs.length };
+    const binnedOf = (run) => (!mac() || !run.bytes ? 0 : inTrash(run));
     // Everything in it was left alone. A 0 would read as if cleaning had failed.
     const idle = (run) => run.skipped > 0 && !run.success && !run.failed && !run.pending && !live(run);
     const card = h("section", { class: "card" });
@@ -83,8 +104,11 @@ export function historyView() {
       if (run.skipped) facts.push(t("his.skips", { n: run.skipped }));
       if (!run.complete) facts.push(t("his.incomplete"));
       if (run.pending && !live(run)) facts.push(t("his.pending", { n: run.pending }));
+      const trash = binnedOf(run);
+      if (trash > 0) facts.splice(1, 0, t("his.binned", { size: size(trash) }));
       const head = h("button", { type: "button", class: "group-head past", "aria-expanded": "false", onclick: () => toggle() },
-        h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))), h("span", { class: "num" }, idle(run) ? t("his.idle") : size(run.bytes)), icon("chevron", 16));
+        h("span", { class: "what" }, h("span", { class: "name" }, clock(run.time), run.trigger === "auto" && h("em", {}, t("his.auto"))), h("span", { class: "path" + (run.failed || !run.complete ? " care" : "") }, facts.join(" · "))),
+        h("span", { class: "num" }, idle(run) ? t("his.idle") : trash === null ? t("his.did", { size: size(run.bytes) }) : trash && trash === run.bytes ? "" : size(run.bytes - trash)), icon("chevron", 16));
       const look = detail(run, inner, () => { asked = false; });
       let asked = false; // once is enough, unless it failed: then opening it again asks again
       const toggle = (now = head.getAttribute("aria-expanded") !== "true") => {
@@ -100,10 +124,13 @@ export function historyView() {
       inner.inert = true;
       add(wrap, [h("div", { class: "group-row" }, head, undo), h("div", { class: "fold" }, inner)]);
       card.append(wrap);
-      if (open.has(run.runId)) toggle(true);
+      if (open.has(run.runId) || review===run.runId) toggle(true);
+      if (review===run.runId) requestAnimationFrame(()=>head.scrollIntoView({block:"start"}));
     }
-    if (grown.length) column.append(block(freed ? t("his.sum", { size: size(freed), ...count }) : t("his.sumNone", count), card));
-    else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t("his.total")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, t("his.runs", count))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, t("his.records", count))])), card]);
+    const parts = runs.map(binnedOf), sure = !parts.includes(null), trash = sure ? parts.reduce((a, b) => a + b, 0) : 0, freed = all - trash, [n, unit] = sizeParts(freed);
+    const line = (first) => [first, trash > 0 && t("his.alsoBinned", { size: size(trash) }), !sure && t("his.unsure")].filter(Boolean).join(" · ");
+    if (grown.length) column.append(block(line(freed ? t(sure ? "his.sum" : "his.sumDone", { size: size(freed), ...count }) : t("his.sumNone", count)), card));
+    else add(column, [h("section", { class: "summary" }, h("div", { class: "lead" }, freed ? [h("p", { class: "label" }, t(sure ? "his.total" : "his.handled")), h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)), h("p", { class: "sub" }, line(t("his.runs", count)))] : [h("p", { class: "headline" }, t("his.none")), h("p", { class: "sub" }, line(t("his.records", count)))])), card]);
   }
   // Where files are is looked up when asked, and nobody tells AJK when someone
   // has dealt with them in another window. So it asks again on the way back. The

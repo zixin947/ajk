@@ -110,7 +110,7 @@ ajk roots add PATH       # scan another folder
 ajk web                  # the same interface in your browser
 ```
 
-`scan`, `clean` and `history` accept `--json`. `ajk clean --safe --yes` cleans everything ticked by default without asking, so be careful with it in scripts.
+`scan`, `clean` and `history` accept `--json`. `ajk clean --safe --yes` cleans eligible dependencies, build output and test output without asking. On macOS, the UI and interactive `ajk clean` also tick eligible developer tool caches. Automatic cleaning, `--safe` and `--yes` without explicit IDs skip these caches.
 
 ## What it finds
 
@@ -121,29 +121,49 @@ ajk web                  # the same interface in your browser
 | Test output | Coverage and test reports, `.pytest_cache` | Idle for more than 7 days | Deleted, test again |
 | Worktrees | Git worktrees made by agents | Never | `git worktree remove`, keeping branches and commits |
 | Old local branches | Made by agents, merged, no commits for 30 days | Never | Only the local branch goes, and you can undo it |
-| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | Never | With each tool's own command |
-| Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Never. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
-| Tool caches shown for their size (macOS) | Homebrew, Gradle, Playwright browsers | Cannot be ticked | Size only |
-| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Never. Cannot be ticked while the program is running | Deleted. The version in use and the one before it are kept |
+| Tool caches | npm, pnpm, Yarn, Bun, pip, Go. On macOS also npx and uv | On macOS, eligible caches. Choose Bun manually if a project links into its cache. The estimate excludes uv and pnpm | With each tool's own command |
+| Cargo caches and Xcode build data (macOS) | Dependencies downloaded and unpacked in `~/.cargo`, and Xcode's DerivedData, one row per project | Yes, when eligible. Xcode data used in the last 7 days, or of a project AJK cannot verify, cannot be ticked | Deleted, downloaded or made again later |
+| Homebrew downloads (macOS) | Downloads named with a 64-digit hex prefix and `--` in the default folder, plus direct links to them | Yes when verified. Busy downloads are skipped | Installed software stays. Files are downloaded again when needed, unless an old version is no longer available upstream |
+| Tool caches shown for their size (macOS) | Gradle, Playwright browsers | Cannot be ticked | Size only |
+| Old agent versions and caches (macOS) | Old program versions and desktop app web caches of Claude Code, Codex and Cursor, and what OpenCode downloaded for itself. Old Cursor versions are shown for their size only | Verified unused versions and rebuildable caches only. Select Cursor temporary images by hand | Deleted. The version in use and the one before it are kept |
 | Agents' own data | Sessions and logs. On macOS also file snapshots, databases and virtual machines | Cannot be ticked | Size only |
+| Local models (macOS) | Standard Ollama and LM Studio folders | Cannot be ticked | Size only. Hard links to the same file count once |
 | Files agents wrote | Scripts and tests not in Git | Cannot be ticked | Listed only |
 
 Idle means that neither the project nor the item has changed. The full rules are in the [scan notes](docs/subsystems/scan.md) (in Chinese).
 
 The 26 agents AJK knows: Claude Code, Codex, Cursor, T3 Code, Orca, Antigravity, OpenCode, Copilot CLI, Droid, Devin, Cline, Kimi Code, Qoder, Grok Build, Kiro, Gemini CLI, DeepSeek Harness, Hermes, Pi, oh-my-pi, OpenClaw, ZCode, WorkBuddy, MiniMax Code, Step Code and CatPaw. On macOS, AJK can only tell how big the sessions of Kiro and Gemini CLI are, not which projects they worked in.
 
-Dependencies and build output left by other agents are found as well, only without a name on them. Projects with no record of any agent are listed too, but never ticked for you.
+Dependencies and build output left by other agents are found as well, only without a name on them. On macOS, interactive cleanup selects projects without agent records only after at least 30 idle days for the project files, Git activity and output. At least one regular file in the project root must also have a status change time at least 30 days old. If there are no regular files there, the selected folder must have been created and last changed more than 30 days ago. Recent copies and extractions, unknown dates and active projects stay unchecked. A service started elsewhere also counts when its command line names the project. If a service starts or source files change after review, AJK skips that project’s selected defaults.
+
+On macOS, the app and interactive CLI use the later of the modification and status change times for directories and regular files with a single link in outputs and dependencies. Files with multiple hard links use only the modification time. If the directory timestamp falls within three seconds of a regular `.DS_Store` or `.localized` file’s creation, modification or status change, AJK uses the latest status change among all other direct entries, including subdirectories. Moving old files, changing permissions or adding tags can clear a default selection. After confirmation, even a Finder write can cause AJK to skip the directory. Scan again to review it. Automatic cleanup, low-disk alerts, `--safe` and `--yes` still use the original timestamps.
+
+On macOS, choose **Start unchecked** on a cache row to keep that tool’s cache by default. You can still select it once or restore the default in Settings. The initial estimate includes busy caches. At confirmation, AJK lists any caches still in use and deducts their estimated savings. Clearing a cache may require a new download or build, which can fail offline.
+
+Search sessions by project name or path. **Show locations** under growth lists the three largest files in that category at scan time. History shows each estimate, how much space the cleanup appears to have freed and why an item was skipped.
 
 ## Safety
 
 Dependencies, build output, test output, old agent versions and caches, Cargo caches and Xcode build data are **deleted for good and cannot be undone**. So AJK checks a lot before it acts.
 
 - **Every item is checked again.** Anything that changed since the scan, is in use, or cannot be checked is skipped.
-- **Never deleted:** Git-tracked files, nested repositories, and build or dependency folders with detected keys, environment files or databases. AJK also keeps Electron packaging icons and signing files, system folders, synced folders and projects you marked to keep.
+- **AJK keeps** Git-tracked files, nested repositories, Electron packaging icons and signing files, system folders, synced folders and projects you marked to keep.
 - **Worktrees have to pass every check before you can tick them.** No uncommitted changes, commits pushed or [known to be merged](docs/subsystems/worktrees.md), no lock, and no private files that Git ignores. On macOS there is one exception, a lock Claude Code left behind when it quit: once you confirm, AJK unlocks the worktree first and then removes it.
 - **Everything is on record.** History shows what was deleted, how big it was, where it was, and how to get it back.
 
-AJK recognises common file names and may miss sensitive files. In build folders it checks all levels for keys and `.env` files, but only the top level for databases and their sidecars. SwiftPM’s own `.build/build.db` and its sidecars are exempt. In dependency folders both checks cover only regular files at the top level. They skip packages and other subfolders. Review the list and keep important files outside these folders.
+On macOS, AJK checks dependencies, builds and test outputs for databases, sign-in data, keys and `.env` files, audio and video recordings, office documents, PDFs and spreadsheets. AJK protects the whole folder if a file looks personal and no identical copy will remain outside the cleanup. Common scripts and notes placed directly at the top of `node_modules` or a virtual environment also trigger protection.
+
+Clearing npm’s cache also removes temporary clones under `_cacache/tmp/git-cloneXXXXXX`, including interrupted downloads. Keep your work elsewhere.
+
+In a Git repository, AJK looks for surviving copies up to the repository root, including originals under `vendor`. PEM files containing only public certificates can be cleaned with dependencies and build output. A `.pem` file in build output or at the top level of a dependency folder still requires interactive confirmation.
+
+In build output, AJK treats documents, audio and video inside an app’s `Contents` folder as part of the app if it has an `Info.plist` file or a `MacOS` directory. AJK still checks databases, sign-in files, keys, spreadsheets and photos with camera filenames. Keep personal files outside app bundles.
+
+In `node_modules`, AJK compares the creation times of certificates, keys and files such as `token.json` with the creation time of the package’s valid `package.json`. A difference of up to three minutes usually means the file shipped with the package. Since pnpm reuses files during upgrades, certificates and keys inside valid packages under `.pnpm` may be older than the manifest. AJK may also remove older keys moved there, or personal keys and sign-in files added during installation or replaced in place. Keep them outside the dependency folder. Profile directories and `.env` files have separate checks.
+
+**Ordinary images and CSVs are deleted with build outputs, test results and coverage reports.** AJK still checks CSVs inside recognized app bundles. AJK still checks HEIC files, raw camera images and names that look like camera photos or system screenshots, such as `IMG_1234.jpg` and `Screenshot 2026-05-10.png`. Common copy names such as `IMG_1234 copy.jpg` are also checked. Images with a hash or size suffix, such as `IMG_1234-800w.jpg`, count as generated output. In dependency folders, AJK checks whether images and CSVs came with a package.
+
+Ordinary scripts and notes inside packages, logs, ordinary JSON, web pages and archives may also be deleted. AJK can miss personal files in copied projects, files added soon after installation and in-place replacements. Other systems check only the top level for sensitive dependency files and build databases. Review the list, back up what you need, move it out of the folder and scan again. [See the rules and exceptions](docs/subsystems/safety.md#macos-夹带文件保护).
 
 ## Questions
 

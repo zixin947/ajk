@@ -40,10 +40,11 @@ export function panelView() {
     when.textContent = s?.finishedAt ? t("sum.scanned", { ago: ago(s.finishedAt) }) : "";
     while (blank.nextSibling !== foot) blank.nextSibling.remove();
     blank.after(add(document.createDocumentFragment(), [
-      result && h("p", { class: "label" }, result.stale || busy() ? t("scan.refresh") : t("sum.ready")),
+      result && h("p", { class: "label" }, result.stale || (busy() && !result.partial) ? t("scan.refresh") : result.partial ? t("sum.more") : t("sum.ready")),
       result && h("p", { class: "figure" }, h("strong", {}, n), h("span", {}, unit)),
+      result && sums.held > 0 && h("p", { class: "sub" }, t("temp.waiting", { size: size(sums.held) })),
       kinds.length > 0 && h("div", { class: "bar" }, kinds.map((k) => { const sum = sums.byKind.get(k); const p = h("span", { class: "part", vars: { "--k": `var(--k-${k}, var(--ink-3))` }, title: `${t("kind." + k)}: ${size(sum.all)}` }, h("i", { vars: { width: "0" } })); p.style.flexGrow = Math.max(sum.all, sums.all * 0.01); p.firstChild.style.width = (sum.all ? sum.chosen / sum.all : 0) * 100 + "%"; return p; })),
-      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, model.kindOf(g.items[0]) === "cache" ? common() : team([...new Set(g.items.flatMap((i) => [...(i.project.agents || []), i.agent]))]), h("div", { class: "what" }, h("span", { class: "name" }, { cache: t("cache.title"), agent: t("own.title") }[g.key] || g.name)), h("span", { class: "num" }, size(g.bytes))))),
+      groups.length > 0 && h("section", { class: "card" }, groups.map((g) => h("div", { class: "setting" }, model.kindOf(g.items[0]) === "cache" || (g.key === "temp" && !model.owners(g.items).length) ? common() : team([...new Set(g.items.flatMap((i) => [...(i.project.agents || []), i.agent]))]), h("div", { class: "what" }, h("span", { class: "name" }, { cache: t("cache.title"), agent: t("own.title"), temp: t("temp.title") }[g.key] || g.name)), h("span", { class: "num" }, size(g.bytes))))),
     ]));
   }
   return { el, update: draw, shown: draw };

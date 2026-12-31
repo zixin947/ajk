@@ -27,6 +27,11 @@ func (i Item) Ownership(ctx context.Context) (notice, block string) {
 	case "bin":
 		return "", checkBinFiles(ctx, i.Path)
 	case "build":
+		if runtime.GOOS == "darwin" && marker(parent, "CMakeLists.txt") {
+			if _, err := os.Lstat(filepath.Join(i.Path, "CMakeCache.txt")); !os.IsNotExist(err) {
+				return "", "可能是 CMake 构建目录，不能当作网页产物清理"
+			}
+		}
 		if marker(parent, "build.gradle") {
 			return
 		}
@@ -132,6 +137,7 @@ func addRuntimeDLLs(path string, allowed map[string]bool) error {
 }
 
 func checkBinFiles(ctx context.Context, dir string) string {
+	original := filepath.Join(filepath.Dir(dir), "bin")
 	allowed := map[string]bool{}
 	obj := filepath.Join(filepath.Dir(dir), "obj")
 	err := filepath.WalkDir(obj, func(p string, d fs.DirEntry, e error) error {
@@ -153,6 +159,13 @@ func checkBinFiles(ctx context.Context, dir string) string {
 			path := strings.TrimSuffix(line, "\r")
 			if !filepath.IsAbs(path) {
 				continue
+			}
+			if dir != original && staged(filepath.Base(dir)) {
+				rel, err := filepath.Rel(original, path)
+				if err != nil || !filepath.IsLocal(rel) {
+					continue
+				}
+				path = filepath.Join(dir, rel)
 			}
 			real, e := filepath.EvalSymlinks(path)
 			if e != nil || !contains(dir, real) {
@@ -178,7 +191,7 @@ func checkBinFiles(ctx context.Context, dir string) string {
 			return ctx.Err()
 		}
 		// Finder leaves one in every folder it has shown.
-		if d.IsDir() || d.Type().IsRegular() && d.Name() == ".DS_Store" {
+		if d.IsDir() || finderFile(d) {
 			return nil
 		}
 		info, e := d.Info()
