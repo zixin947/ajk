@@ -36,8 +36,9 @@ func (a *api) compactResult(result object) {
 		return
 	}
 	items := []*scan.Item{}
-	for n := range a.result.Items {
-		i := &a.result.Items[n]
+	rows, _ := scan.TempRows(a.result.Items)
+	for n := range rows {
+		i := &rows[n]
 		if !scan.IsRecord(*i) {
 			items = append(items, i)
 		}

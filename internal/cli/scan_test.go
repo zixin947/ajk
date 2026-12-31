@@ -115,3 +115,18 @@ func TestRoots(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestScanInteractivePreview(t *testing.T) {
+	home := testenv.Home(t)
+	dir := filepath.Join(home, "project")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if run("dev", []string{"scan", "--json", "--interactive-defaults", "--root", dir}, &out, &out) != 0 || !json.Valid(out.Bytes()) {
+		t.Fatal(out.String())
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal(err)
+	}
+}

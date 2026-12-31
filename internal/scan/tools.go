@@ -123,10 +123,15 @@ func (r *Result) InteractiveDefaults(manual []string) {
 		if i.interactiveIdle && i.Protected == "" && i.Size.Status == "complete" && i.Rebuildable && i.Restore != "none" && !i.LastActivity.IsZero() {
 			at, e := time.Parse(time.RFC3339Nano, i.ProjectActivity)
 			days := 7
+			now := time.Now()
+			if i.Temporary() {
+				now = tempNow()
+				days = 1
+			}
 			if i.NoRecord {
 				days = 30
 			}
-			cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+			cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
 			idle = e == nil && at.Unix() > 0 && i.LastActivity.Unix() > 0 && !at.After(cutoff) && !i.LastActivity.After(cutoff)
 		}
 		// A move can be newer than all the modification times. Withdraw

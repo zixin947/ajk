@@ -3,6 +3,7 @@ import { t } from "./i18n.js";
 import { size } from "./format.js";
 import { note, send, store, subscribe } from "./store.js";
 import { light } from "./motion.js";
+import { freed } from "./model.js";
 
 // A star on GitHub, given with the gh this computer is signed in with. Nothing
 // goes online before somebody presses. A backend that cannot do it says nothing
@@ -46,7 +47,7 @@ function changing(press) {
 let seen = "", asked = "";
 subscribe(() => { const run = store.state?.run; if (run?.status === "running") seen = run.runId; });
 const open = () => { const s = store.state.star; return Boolean(s) && !s.starred && !s.dismissed; };
-const worth = (run) => run?.status === "done" && run.runId === seen && run.runId !== store.dismissed && run.success > 0 && !run.failed && run.bytes >= ENOUGH;
+const worth = (run) => run?.status === "done" && run.runId === seen && run.runId !== store.dismissed && run.success > 0 && !run.failed && freed(run) >= ENOUGH;
 
 // The line under the result of a clean-up. It is on the page all the time,
 // folded away, so what it says later is read out. next: where the keyboard goes
@@ -101,7 +102,7 @@ export function askLine(next) {
       const run = store.state.run, fits = open() && worth(run);
       if (going || step === "thanks") return;
       if (step && !fits) show("");
-      else if (!step && fits && run.runId !== asked) { asked = run.runId; show("ask", t("star.ask", { size: size(run.bytes) })); }
+      else if (!step && fits && run.runId !== asked) { asked = run.runId; show("ask", t("star.ask", { size: size(freed(run)) })); }
     },
     // Not answering is no refusal, but once is enough for one clean-up.
     left() { if (step && !going) show(""); },

@@ -274,7 +274,7 @@ test("only the new sums change what the first screen says", async () => {
     try {
       if (twig) { await unfold(page, card(page, "branches").locator(".group-head")); await card(page, "branches").locator(".item input").first().check(); }
       // On Windows it looks for something else first.
-      await page.waitForFunction(() => /^没有可以清理的东西\s*扫描范围里没有找到 Agent 留下的垃圾。\s*重新扫描$/.test(document.querySelector(".summary").innerText.trim()));
+      await page.waitForFunction(() => /^没有可以清理的东西\s*扫描范围里没有找到能清理的依赖、产物或缓存。\s*重新扫描$/.test(document.querySelector(".summary").innerText.trim()));
     } finally { await done(); }
   }
   const data = sample("empty");

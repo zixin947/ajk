@@ -271,7 +271,7 @@ func cycle(ctx context.Context, now time.Time, notify func(Update), prepare prep
 		skip("家目录未知")
 		return
 	}
-	r := scan.Run(home, c, nil)
+	r := scan.RunBackground(ctx, home, c)
 	if ctx.Err() != nil {
 		return
 	}

@@ -21,7 +21,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 只有 `GET /api/progress` 返回下列增量数据，`/api/state` 不带这些数组。
 
 - 扫描中，`scan.projects` 按已计空间降序排列。每项有 root、name、agents、items、done、bytes 和 kinds。kinds 分为 dependency、build、test、worktree、cache、agent。超过 60 个项目时，前 59 个单列，其余合计为 root 为 `…`、rest 为 true 的一条。工具缓存的 root 为 cache。Agent 旧版本和缓存合并到 root 为 agent 的独立行，字节数记在 kinds.agent。会话、日志和只报告的文件不计入，工作区扣除内部已列项目。硬链接在统计完成时统一校正。
-- 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error、skipped。skipped 为布尔值，与 run.items 中同名字段相同。seq 从 1 开始，对应当时的 done。
+- 清理中，`run.recent` 按完成顺序给出最近 12 项的 seq、id、kind、bytes、error、skipped。skipped 为布尔值，与 run.items 中同名字段相同。seq 从 1 开始，对应当时的 done。每项另有 rowId 和 deleteMode，rowId 是它在 result.items 里所属那一行的 ID，单独成行时与 id 相同。`run.trashBytes` 是 `run.bytes` 中移到废纸篓的部分。
 - `size.bytes` 和 `totalBytes` 仍按内容大小计算。空间估算取 `size.freeable ?? size.bytes`，零是有效估算。默认选择、计划、进度、清理结果和新历史使用估算值。旧历史不会重算。
 
 硬链接的内容按全局顺序去重，可释放量按当前项是否包含全部链接判断。工作区与子项分别估算，汇总时避免重复。macOS 对可能共享且小于 32 KiB 的文件按零估算，更大的文件按私有大小估算，查询失败按内容大小回退。
@@ -34,7 +34,7 @@ POST /api/scan 启动后台扫描，GET /api/progress 返回轻量进度，GET /
 - 工作区的 merged 为 yes、no 或 unknown，mergedInto 给出目标分支。result.branches 单列旧分支，不计入空间。计划可传 branches ID 数组，允许只选分支。清理结果与历史用 branch、repo 和 head 描述本地引用。
 - `POST /api/clean` 在开始前获取跨进程锁。锁冲突返回 409 `busy`，不消耗计划，在原有效期内可重试。
 - settings.autoClean 可写 enabled、intervalDays、idleDays。lastRunAt、nextRunAt、skipped 和 preview 只读。预告包含 at、runAfter、bytes 和 items。向 `POST /api/auto-clean` 提交 `{"action":"cancel"}` 可取消预告。网页只管理设置，不运行调度器。
-- 历史 trigger 区分 manual 和 auto，旧记录按 manual 读取。每项保留 restoreCommand。
+- 历史 trigger 区分 manual 和 auto，旧记录按 manual 读取。每项保留 restoreCommand。摘要的 trashBytes 是 bytes 中移到废纸篓的部分，清掉的项里有没写处理方式的，就没有这个字段。
 
 ## 磁盘空间
 

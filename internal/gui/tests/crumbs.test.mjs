@@ -3,8 +3,9 @@
 // the test ends it with server.step().
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dock, endpoint, sheet, visit } from "./browser.mjs";
+import { dock, endpoint, sheet, unfold, visit } from "./browser.mjs";
 import { fixture } from "./mock.mjs";
+import { folder } from "./temps.mjs";
 
 // Notes every piece as it sets off, and counts the answers the page has dealt with.
 const watch = (page) => page.evaluate(() => {
@@ -166,6 +167,25 @@ test("crumbs come from the item whose turn it is, also when two have changed pla
     run.done = 2;
     server.state.rev++;
     await from("id-2");
+  } finally { await done(); }
+});
+
+test("with more of the same row to come, crumbs come from that row, whatever was first on the page", async () => {
+  const root = "/private/tmp/probe", items = folder(root, "claudecode", 3, [["go", 900e6, "gocache", 2], ["npm-content", 400e6, "npm/_cacache", 3]]);
+  const unfolded = async (page) => { await unfold(page, page.locator('.card[data-row="temp"] .group-head').first()); await unfold(page, page.locator('.card[data-row="temp"] .items .group-head').first()); };
+  // The backend starts with two of the three in the second row.
+  const { page, server, done } = await cleaning({ items: [], late: { items, inventory: [] }, turns: ([a, b, c, d, e]) => [c, d, a, b, e] }, {}, unfolded);
+  try {
+    for (const [steps, id] of [[2, items[1].id], [1, items[0].id], [1, items[1].id]]) {
+      for (let n = 0; n < steps; n++) server.step();
+      await ask(page, 2);
+      await landed(page);
+      await page.evaluate(() => { window.flown = []; });
+      await ask(page, 8);
+      const row = await middle(page, `.item[data-row="${id}"]`), all = await flown(page);
+      assert.ok(all.length > 1);
+      for (const p of all) assert.ok(p.crumb && Math.abs(p.x - row.x) <= 60 && Math.abs(p.y - row.y) < 1, `${id}: ${JSON.stringify([p, row])}`);
+    }
   } finally { await done(); }
 });
 

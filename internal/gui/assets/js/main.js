@@ -41,7 +41,7 @@ function open(name, focus) {
 // open, and after a change to where or for whom AJK looks.
 function wake() {
   const s = store.state;
-  if (s && !store.checking && !moving() && (s.result?.stale || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
+  if (s && !store.checking && !moving() && (s.result?.stale || s.result?.partial || (!panel && current === "clean" && !s.result)) && s.scan?.status === "idle") scan();
 }
 
 // The word about a new version leads to the row that installs it.

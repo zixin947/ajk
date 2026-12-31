@@ -26,6 +26,9 @@ type plan = clean.Plan
 
 func cleanDetails(item scan.Item) string {
 	agent := item.Agent
+	if item.DisplayName != "" {
+		agent += " " + item.DisplayName
+	}
 	if item.Unlockable || item.AgentCleanup() {
 		agent += " " + item.Notice
 	}
@@ -56,12 +59,14 @@ func cleanDetails(item scan.Item) string {
 }
 
 func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...func()) bool {
-	for _, item := range p.Protected {
+	protected, _ := scan.TempRows(p.Protected)
+	for _, item := range protected {
 		fmt.Fprintf(out, "保护 [%s] %s\n", item.Protected, cleanDetails(item))
 	}
 	input := bufio.NewScanner(in)
 	for {
-		for i, c := range p.Items {
+		rows, indices := clean.DisplayChoices(p.Items)
+		for i, c := range rows {
 			if !interactive && !p.DryRun && !c.Selected {
 				continue
 			}
@@ -86,8 +91,10 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...
 			for i := range p.Items {
 				p.Items[i].Selected = cmd == "a" && p.Items[i].DefaultSelected
 			}
-		} else if n, err := strconv.Atoi(cmd); err == nil && n > 0 && n <= len(p.Items) {
-			p.Items[n-1].Selected = !p.Items[n-1].Selected
+		} else if n, err := strconv.Atoi(cmd); err == nil && n > 0 && n <= len(rows) {
+			for _, idx := range indices[rows[n-1].ID] {
+				p.Items[idx].Selected = !rows[n-1].Selected
+			}
 		}
 	}
 	if interactive {
@@ -199,7 +206,20 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if err != nil {
 		return finish(err)
 	}
-	result := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+	var result scan.Result
+	if runtime.GOOS == "darwin" && (*safe || *yes) && len(roots) == 0 && !*noAgents {
+		result = scan.RunBackground(context.Background(), home, cfg)
+	} else {
+		result = scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+	}
+	if *yes {
+		for n := range result.Items {
+			if result.Items[n].Temporary() {
+				result.Items[n].Unattended = true
+			}
+		}
+	}
+	scan.ExpandTemps(result.Items, ids)
 	explicit := len(ids) > 0
 	if interactive && !*safe && !explicit {
 		result.InteractiveDefaults(cfg.Preferences.ManualTools)

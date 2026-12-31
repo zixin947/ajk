@@ -37,6 +37,23 @@ const zh = {
   "sum.incomplete": "没读全 {names} 的使用记录，相关项目请手选",
   "sum.limit": "{names} 只核对了最近 2048 个工作目录",
   "sum.schema": "不认识 {names} 的数据库格式，相关项目请手选",
+  "temp.title": "临时测试缓存", "temp.sub": "{n} 个临时目录，能重新生成", "temp.can": "{n} 项能重新生成", "temp.bin": "{n} 项只移到废纸篓", "temp.held": "{n} 项现在不能清", "temp.open": "展开逐个勾", "temp.and": "，", "temp.byHand": "逐个勾了 {n} 项", "temp.alsoByHand": "另外逐个勾了 {n} 项",
+  "temp.selectAll": "选择临时目录里能重新生成的 {n} 项，{size}，直接删除", "temp.selectIn": "选择 {dir} 里能重新生成的 {n} 项，{size}，直接删除", "temp.selectRow": "选择 {dir} 里的 {name}，{size}，{way}", "temp.at": "{name}（{path}）", "temp.forGood": "直接删除", "temp.toBin": "移到废纸篓", "temp.trashOnly": "只移到废纸篓，展开逐个勾", "temp.again": "上次找到的，正在重新核对", "temp.search": "正在找临时测试缓存",
+  "temp.looking": "第一次会比较久", "temp.rest": "其他的可以先清", "temp.paused": "先停在这里，清理完接着核对", "temp.stopped": "没有核对完，请重新扫描", "temp.waiting": "另有 {size} 还在核对，这次先不清",
+  "temp.pieces": "{n} 处", "temp.others": " 等 {n} 种", "temp.moreDirs": "再看一些，还有 {n} 个目录",
+  "temp.trash": "移到废纸篓", "temp.trashWhy": "没法全部核对，所以没有替你勾，要清也只移到废纸篓", "temp.note": "默认勾上的都逐个核对过：能重新下载或生成，闲置满一天，没有程序在用。清理时直接删除。", "temp.noteBin": "标着“移到废纸篓”的没法全部核对，要清就逐个勾，清空废纸篓后才会真正腾出空间。", "temp.toTrash": "另有 {size} 移到废纸篓，清空后才腾出",
+  "whole.name": "整个文件夹", "whole.rest": "其余内容", "whole.in": "里面有{list}", "whole.besides": "缓存之外还有{list}", "whole.dependencies": "依赖", "whole.environments": "虚拟环境", "whole.build": "构建产物", "whole.other": "其他文件",
+  "whole.reports": "报告或笔记", "whole.scripts": "脚本", "whole.database": "数据库", "whole.sensitive": "密钥", "whole.git": "Git 提交", "whole.care": "里面可能有{list}，先打开看看再决定。",
+  "whole.select": "把整个 {dir} 文件夹移到废纸篓，{size}", "whole.open": "展开可勾整个文件夹", "whole.on": "整个文件夹移到废纸篓", "whole.along": "跟着整个文件夹移到废纸篓",
+  "whole.more": "另有 {size} 没勾，可以整个文件夹移到废纸篓", "whole.all": "{n} 个文件夹整个移到废纸篓", "whole.left": "还有 {size} 可以手动移到废纸篓", "whole.note": "还想多清，就展开文件夹，单独勾“整个文件夹”，全选不会带上它。",
+  "whole.sheet": "把整个文件夹移到废纸篓", "whole.sheetWhy": "文件夹里的全部内容都会移走，清空废纸篓后才会真正腾出空间。", "whole.alongWhy": "里面没勾的 {n} 项缓存也会一起移走，{size} 已算在内。", "whole.title": "把 {n} 个文件夹整个移到废纸篓？",
+  "only.title": "仅显示占用", "only.sub": "{n} 条，AJK 不清理，展开看原因", "only.note": "大小会互相包含，所以不加总。里面能清的，已经单独列在上面。", "only.alike": "名字以 {name} 开头的临时目录", "only.rest": "其他临时目录", "only.places": "{n} 个目录",
+  "only.partial": "可能没算全", "only.partialWhy": "统计时有些内容没读到，或者正好在变，实际可能更大", "only.copy": "复制 {name} 的路径", "only.stop": "{why}。", "only.more": "再看一些，还有 {n} 条", "only.morePlaces": "再看一些，还有 {n} 个目录",
+  "sum.more": "还在找更多", "sum.recheck": "还在核对临时目录", "sum.paused": "临时目录还没核对完", "sum.temp": "已选 {n} 项，其中 {size} 是临时测试缓存",
+  "sheet.wait": "这次先不清 {n} 项", "sheet.waitWhy": "上次在临时目录里找到的，要重新核对过才能清，勾选会留着。", "sheet.waitTrash": "其中 {size} 会移到废纸篓。", "sheet.waitStop": "清理时会先停下扫描，核对过的会记住，清完接着来。", "sheet.waitTitle": "正在重新扫描，扫描完再清这些", "sheet.waitFailed": "扫描没有完成，重新扫描后再清这些", "sheet.waitNow": "{now}。", "sheet.stop": "临时目录还在核对。清理时会先停下，刚核对过的会记住，清完接着来。",
+  "sheet.temp": "删除临时测试缓存", "sheet.tempWhy": "都逐个核对过，闲置满一天，没有程序在用。直接删除，不能撤销。以后用到会重新下载或生成，离线时可能不行。",
+  "sheet.trash": "移到废纸篓", "sheet.trashWhy": "没法全部核对，所以只移到废纸篓，不直接删除。清空废纸篓后才会真正腾出空间。", "sheet.titleNow": "清理 {n} 项，马上腾出约 {size}？", "sheet.titleTrash": "把 {n} 项移到废纸篓？", "sheet.goTrash": "移到废纸篓",
+  "run.pieces": "{done} / {total} 处", "run.places": "处", "run.things": "项", "run.doneAt": "清理了 {n} 处", "run.along": "{n} 项没能直接删除，已随整个文件夹移到废纸篓",
   "nav.clean": "清理", "nav.history": "历史", "nav.settings": "设置", "nav.label": "页面",
   "act.rescan": "重新扫描", "act.scan": "开始扫描", "act.cancel": "取消", "act.close": "关闭", "act.retry": "重试", "act.add": "添加", "act.remove": "移除", "act.reveal": "在文件夹中显示", "act.revealNamed": "在文件夹中显示 {name}", "act.revealFailed": "没能显示它在哪里，可能已经不在了", "act.explorer": "打开所在文件夹", "act.explorerOther": "打开留下的那份所在文件夹", "act.protect": "永不清理", "act.undo": "撤销", "act.done": "完成",
 
@@ -45,14 +62,14 @@ const zh = {
   "sum.why": "{n} 项能重新生成，所在的项目也有 7 天没动过", "sum.whyPicked": "已选 {n} 项",
   "sum.found": "共找到 {size}", "sum.scanned": "{ago}扫描",
   "disk.left": "磁盘剩余 {size}", "disk.free": "剩余", "disk.drive": "{name} 剩余从 {a} 到 {b}", "disk.total": "共 {total}", "disk.change": "磁盘剩余从 {a} 到 {b}", "disk.note": "共 {total}。访达显示的会多一些，因为它把系统随时能腾出的部分也算进去了。",
-  "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到 Agent 留下的垃圾。",
+  "sum.nothing": "没有可以清理的东西", "sum.nothingWhy": "扫描范围里没有找到能清理的依赖、产物或缓存。",
   "sum.unread": "没读出 {names} 最近用过哪些项目，所以没有替你勾。想清的可以在下面自己勾。", "sum.unreadElse": "没读出 {names} 最近用过哪些项目，所以别的项目没有替你勾", "sum.recordsWhy": "没找到 Agent 的使用记录，或者最近有改动，所以没有替你勾。想清的可以在下面自己勾。",
   "sum.twigs": "已选 {n} 个分支", "sum.quit": "暂时没有能清理的东西", "sum.quitWhy": "退出 {app} 再重新扫描，可以清掉 {size} 临时文件。",
   "sum.recentOnly": "暂时没有默认要清理的", "sum.recentOnlyWhy": "找到的项目最近都有改动，需要的话可以在下面手动勾选。", "sum.byHand": "找到的是缓存这类东西，清不清由你定，需要的话可以在下面手动勾选。",
   "scan.refresh": "这是上次的结果，正在后台更新", "scan.title": "正在扫描", "scan.soFar": "已经找到", "scan.rest": "其余项目", "scan.found": "已找到 {n} 项", "scan.records": "正在读取 Agent 的记录，{done} / {total}", "scan.measured": "正在计算大小，{done} / {total}", "scan.note": "只读取，不会改动任何文件", "scan.asking": "macOS 可能正在询问是否允许访问文件夹。选择允许后会继续；不允许的话，AJK 会跳过那里。",
-  "scan.failed": "扫描没有完成", "scan.first": "看看 Agent 留下了多少垃圾",
-  "run.title": "正在清理", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
-  "run.freed": "已腾出约", "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
+  "scan.failed": "扫描没有完成", "scan.first": "看看有多少可以清理",
+  "run.title": "正在清理", "run.binning": "正在移到废纸篓", "run.progress": "{done} / {total} 项", "run.freed": "已腾出约 {size}",
+  "run.freed": "已腾出约", "run.done": "已腾出约", "run.doneSub": "清理了 {n} 项", "run.failedCount": "{n} 项没有清理", "run.failedAll": "没有清理成功", "run.stopped": "清理中途停止", "run.branches": "已删除 {n} 个分支", "run.trashed": "已移到废纸篓", "run.trashedAlso": "另有 {size} 移到了废纸篓，清空后才会腾出", "run.trashedAll": "清空废纸篓后才会真正腾出空间", "run.reinstall": "接着开发前先重装依赖，命令在历史里",
   "run.skipped": "跳过了 {n} 项", "run.skippedAll": "跳过了 {n} 项，没有删除文件", "run.skippedWhy": "文件没有删，还在原来的位置。想清理的话，重新扫描后再选一次。",
   "left.files": "剩下的文件没有丢，现在放在这里，但可能已经不完整：", "left.filesNext": "不用了的话，重新扫描后它会出现在列表里，可以再清理一次。还要用的话，请重新安装或构建。",
   "left.tree": "里面的文件没有动，现在放在这里：", "left.treeNext": "把文件夹名改回 {name}，就能接着用。",
@@ -138,7 +155,7 @@ const zh = {
   "sheet.titleLater": "清理 {n} 项？", "sheet.titleAlso": "清理 {n} 项，腾出约 {size}，{names} 另算？", "sheet.goLater": "清理 {n} 项", "sheet.cachePart": "清理工具缓存", "sheet.cacheOwn": "由 {names} 自己的命令清理。以后用到时会重新下载，不能撤销。", "sheet.cacheLater": "{names} 只清掉没在用的部分，能腾出多少，清完才知道。",
 
   "his.empty": "还没有清理记录", "his.emptySub": "每次清理的内容都会记在这里。", "his.freed": "腾出约 {size}", "his.items": "{n} 项", "his.failed": "{n} 项失败", "his.incomplete": "中途中断",
-  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理", "his.none": "还没有腾出空间", "his.records": "{n} 条记录", "his.sumNone": "还没有腾出空间，{n} 条记录", "his.idle": "没有清理",
+  "his.undoing": "正在撤销", "his.undone": "已放回原处", "his.total": "累计腾出约", "his.handled": "累计处理了", "his.did": "处理了 {size}", "his.didItem": "{before} · 处理了 {after}", "his.unsure": "有的可能只是移到了废纸篓", "his.binned": "{size} 移到废纸篓", "his.alsoBinned": "另有 {size} 移到废纸篓", "his.sumDone": "累计处理了 {size}，{n} 次清理", "his.inTrash": "移到了废纸篓，清空后才腾出", "his.toTrash": "{before} · 移到废纸篓，清空后才腾出", "his.runs": "{n} 次清理", "his.title": "清理记录", "his.sum": "累计腾出约 {size}，{n} 次清理", "his.none": "还没有腾出空间", "his.records": "{n} 条记录", "his.sumNone": "还没有腾出空间，{n} 条记录", "his.idle": "没有清理",
   "grow.title": "最近 {n} 天新增", "grow.none": "最近 {n} 天没有新增", "grow.short": "{n} 天新增 {size}", "grow.cleaned": "清掉 {size}", "grow.more": "现在多占 {size}", "grow.less": "现在少占 {size}", "grow.top": "涨得最多的", "grow.agentsSub": "会话、日志、快照这类数据的变化。只给你看，AJK 不会删，也不算在可清理的里面。", "grow.usageSub": "会话、数据库、临时文件这类数据的变化。这里只显示占用，不算在可清理的里面。", "grow.now": "现在 {size}", "grow.mostly": "涨的主要是{kind}", "grow.up": "{n} 天涨了 {size}", "grow.down": "{n} 天少了 {size}", "grow.spike": "涨得很快", "grow.chart": "占用变化",
   "his.noDetail": "这次没有逐项记录", "his.skipped": "跳过了，没有删。{why}", "his.skips": "{n} 项跳过", "his.untouched": "还在原来的位置", "his.gone": "已经不在了", "his.replaced": "原来的那份已经不在了，现在这里是新的，不用管", "his.cache": "清理到一半停下了。缺了会自动重新下载，不用管", "his.unclear": "清理到这里时停下了，可以打开原来的位置看一看",
   "his.pending": "{n} 项需要核对", "his.pendingTitle": "这 {n} 项不确定有没有删掉", "his.pendingWhy": "清理到这里时中断了，AJK 没有等到结果。请打开下面的位置看一看。AJK 不会自动移动它们，“撤销”也不包括它们。",
@@ -239,6 +256,23 @@ const en = {
   "sum.incomplete": "Some activity records for {names} could not be read. Pick related projects manually.",
   "sum.limit": "Only the latest 2,048 folders were checked for {names}",
   "sum.schema": "Unknown database format for {names}. Pick related projects manually.",
+  "temp.title": "Temporary test caches", "temp.sub": "in {n} temporary folders, can be made again", "temp.can": "{n} can be made again", "temp.bin": "{n} only go to the Trash", "temp.held": "{n} cannot be cleaned now", "temp.open": "open it to pick one by one", "temp.and": ", ", "temp.byHand": "{n} picked one by one", "temp.alsoByHand": "{n} more picked one by one",
+  "temp.selectAll": "Select the {n} items in temporary folders that can be made again, {size}, deleted for good", "temp.selectIn": "Select the {n} items in {dir} that can be made again, {size}, deleted for good", "temp.selectRow": "Select {name} in {dir}, {size}, {way}", "temp.at": "{name} ({path})", "temp.forGood": "deleted for good", "temp.toBin": "moved to the Trash", "temp.trashOnly": "only goes to the Trash, open it to pick one by one", "temp.again": "Found last time, being checked again", "temp.search": "Looking for temporary test caches",
+  "temp.looking": "The first time takes a while", "temp.rest": "The rest can be cleaned already", "temp.paused": "Paused. It goes on after the clean-up", "temp.stopped": "Not checked. Please scan again", "temp.waiting": "{size} more still being checked, not cleaned this time",
+  "temp.pieces": "{n} places", "temp.others": " and more, {n} kinds", "temp.moreDirs": "Show more, {n} folders left",
+  "temp.trash": "To the Trash", "temp.trashWhy": "It could not be checked in full, so it is not ticked for you and only goes to the Trash", "temp.note": "What is ticked for you was checked one by one: it can be downloaded or built again, has been idle for at least a day and is not in use. It is deleted for good.", "temp.noteBin": "What is marked “To the Trash” could not be checked in full, so tick it row by row if you want it gone. It only frees space once you empty the Trash.", "temp.toTrash": "{size} more goes to the Trash and is freed once you empty that",
+  "whole.name": "Whole folder", "whole.rest": "everything else", "whole.in": "Holds {list}", "whole.besides": "Besides the caches: {list}", "whole.dependencies": "dependencies", "whole.environments": "virtual environments", "whole.build": "build output", "whole.other": "other files",
+  "whole.reports": "reports or notes", "whole.scripts": "scripts", "whole.database": "databases", "whole.sensitive": "keys", "whole.git": "Git commits", "whole.care": "There may be {list} in it. Take a look before you decide.",
+  "whole.select": "Move the whole folder {dir} to the Trash, {size}", "whole.open": "open it to pick the whole folder", "whole.on": "the whole folder goes to the Trash", "whole.along": "Goes to the Trash with the whole folder",
+  "whole.more": "{size} more not ticked, can go to the Trash as whole folders", "whole.all": "{n} whole folders go to the Trash", "whole.left": "{size} more can go to the Trash if you pick it", "whole.note": "To clear more, open a folder and tick “Whole folder”. Selecting all never includes it.",
+  "whole.sheet": "Move whole folders to the Trash", "whole.sheetWhy": "Everything in them goes. Space is only freed once you empty the Trash.", "whole.alongWhy": "{n} caches in there that are not ticked go along. Their {size} is included.", "whole.title": "Move {n} whole folders to the Trash?",
+  "only.title": "Sizes only", "only.sub": "{n} entries AJK does not clean. Open to see why", "only.note": "One can be inside another, so there is no total. What can be cleaned in them is listed above.", "only.alike": "Temporary folders starting with {name}", "only.rest": "Other temporary folders", "only.places": "{n} folders",
+  "only.partial": "may be incomplete", "only.partialWhy": "Some of it could not be read, or was changing. There may be more", "only.copy": "Copy the path of {name}", "only.stop": "{why}.", "only.more": "Show more, {n} entries left", "only.morePlaces": "Show more, {n} folders left",
+  "sum.more": "Still finding more", "sum.recheck": "Still checking temporary folders", "sum.paused": "Temporary folders not checked yet", "sum.temp": "{n} items selected, {size} of it temporary test caches",
+  "sheet.wait": "{n} items not cleaned this time", "sheet.waitWhy": "Found in temporary folders last time, they have to be checked again first. They stay ticked.", "sheet.waitTrash": "{size} of it will go to the Trash.", "sheet.waitStop": "The scan stops for the clean-up. It remembers what it has just checked, and goes on from there.", "sheet.waitTitle": "Scanning again. These can go once that is done", "sheet.waitFailed": "The scan did not finish. Scan again to clean these", "sheet.waitNow": "{now}.", "sheet.stop": "Temporary folders are still being checked. That stops for the clean-up, remembers what it has just checked, and goes on from there.",
+  "sheet.temp": "Delete temporary test caches", "sheet.tempWhy": "Checked one by one, idle for at least a day and not in use. Deleted for good. Downloaded or built again when needed, which may not work offline.",
+  "sheet.trash": "Move to the Trash", "sheet.trashWhy": "These could not be checked in full, so they only go to the Trash and are not deleted for good. Space is only freed once you empty the Trash.", "sheet.titleNow": "Clean {n} items and free about {size} right away?", "sheet.titleTrash": "Move {n} items to the Trash?", "sheet.goTrash": "Move to the Trash",
+  "run.pieces": "{done} of {total} places", "run.places": "places", "run.things": "items", "run.doneAt": "{n} places cleaned", "run.along": "{n} items could not be deleted by themselves and went to the Trash with their folder",
   "nav.clean": "Clean up", "nav.history": "History", "nav.settings": "Settings", "nav.label": "Pages",
   "act.rescan": "Scan again", "act.scan": "Scan", "act.cancel": "Cancel", "act.close": "Close", "act.retry": "Try again", "act.add": "Add", "act.remove": "Remove", "act.reveal": "Show in folder", "act.revealNamed": "Show {name} in folder", "act.revealFailed": "Could not show where it is. It may be gone.", "act.explorer": "Open file location", "act.explorerOther": "Open location of the copy that stays", "act.protect": "Never clean", "act.undo": "Undo", "act.done": "Done",
 
@@ -247,14 +281,14 @@ const en = {
   "sum.why": "{n} items that can be rebuilt, in projects untouched for 7 days", "sum.whyPicked": "{n} items selected",
   "sum.found": "{size} found", "sum.scanned": "Scanned {ago}",
   "disk.left": "{size} free on disk", "disk.free": "Free", "disk.drive": "{name} went from {a} to {b} free", "disk.total": "Of {total}", "disk.change": "Free space went from {a} to {b}", "disk.note": "Of {total}. Finder shows a little more, because it also counts what the system can clear when needed.",
-  "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No agent leftovers were found in the folders AJK scans.",
+  "sum.nothing": "Nothing to clean", "sum.nothingWhy": "No dependencies, build output or caches to clean were found in the folders AJK scans.",
   "sum.unread": "AJK could not read which projects {names} used lately, so none of them is ticked for you. You can pick them below.", "sum.unreadElse": "AJK could not read which projects {names} used lately, so the other projects are not ticked for you", "sum.recordsWhy": "No record of an agent using them was found, or they changed recently, so nothing is ticked for you. You can pick them below.",
   "sum.twigs": "{n} branches selected", "sum.quit": "Nothing can be cleaned right now", "sum.quitWhy": "Quit {app}, then scan again to clean {size} of temporary files.",
   "sum.recentOnly": "Nothing selected by default", "sum.recentOnlyWhy": "Everything found changed recently. You can still pick items below.", "sum.byHand": "Only caches and the like were found. They are up to you: you can pick them below.",
   "scan.refresh": "These are the last results. Updating in the background", "scan.title": "Scanning", "scan.soFar": "Found so far", "scan.rest": "Other projects", "scan.found": "{n} items so far", "scan.records": "Reading agent records, {done} of {total}", "scan.measured": "Measuring {done} of {total}", "scan.note": "Read only. No files are changed.", "scan.asking": "macOS may be asking whether AJK can open a folder. Allow it to continue, or AJK skips that folder.",
-  "scan.failed": "The scan did not finish", "scan.first": "See what your agents left behind",
-  "run.title": "Cleaning", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
-  "run.freed": "Space freed", "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
+  "scan.failed": "The scan did not finish", "scan.first": "See how much can be cleaned",
+  "run.title": "Cleaning", "run.binning": "Moving to the Trash", "run.progress": "{done} of {total}", "run.freed": "About {size} freed",
+  "run.freed": "Space freed", "run.done": "Estimated savings", "run.doneSub": "{n} items cleaned", "run.failedCount": "{n} items were not cleaned", "run.failedAll": "Nothing was cleaned", "run.stopped": "Cleaning stopped early", "run.branches": "{n} branches deleted", "run.trashed": "Moved to the Trash", "run.trashedAlso": "{size} more went to the Trash and is freed once you empty that", "run.trashedAll": "Space is only freed once you empty the Trash", "run.reinstall": "Install dependencies again before you continue. The commands are in History.",
   "run.skipped": "{n} items were skipped", "run.skippedAll": "{n} items were skipped. No files were deleted", "run.skippedWhy": "The files were not deleted and are where they were. To clean them, scan again and pick them again.",
   "left.files": "The rest is not lost. It is here now, but may be incomplete:", "left.filesNext": "If you do not need it, scan again: it will be in the list, and you can clean it once more. If you do, install or build it again.",
   "left.tree": "The files in it were not touched. They are here now:", "left.treeNext": "Name the folder {name} again, and you can carry on.",
@@ -340,7 +374,7 @@ const en = {
   "sheet.titleLater": "Clean {n} items?", "sheet.titleAlso": "Clean {n} items and free about {size}, plus {names}?", "sheet.goLater": "Clean {n} items", "sheet.cachePart": "Clean tool caches", "sheet.cacheOwn": "Cleaned with {names}’s own command. Downloaded again when needed. This cannot be undone.", "sheet.cacheLater": "{names} only clears what is not in use. How much that frees is known afterwards.",
 
   "his.empty": "No clean-ups yet", "his.emptySub": "Everything you clean is recorded here.", "his.freed": "About {size} freed", "his.items": "{n} items", "his.failed": "{n} failed", "his.incomplete": "Interrupted",
-  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups", "his.none": "No space freed yet", "his.records": "{n} records", "his.sumNone": "No space freed yet, {n} records", "his.idle": "Not cleaned",
+  "his.undoing": "Undoing", "his.undone": "Put back", "his.total": "Estimated total savings", "his.handled": "Handled in total", "his.did": "{size} handled", "his.didItem": "{before} · {after} handled", "his.unsure": "Some of it may only have gone to the Trash", "his.binned": "{size} moved to the Trash", "his.alsoBinned": "{size} more moved to the Trash", "his.sumDone": "{size} handled in {n} clean-ups", "his.inTrash": "Moved to the Trash. It takes its room until you empty that", "his.toTrash": "{before} · Moved to the Trash. It takes its room until you empty that", "his.runs": "{n} clean-ups", "his.title": "Clean-ups", "his.sum": "About {size} freed in {n} clean-ups", "his.none": "No space freed yet", "his.records": "{n} records", "his.sumNone": "No space freed yet, {n} records", "his.idle": "Not cleaned",
   "grow.title": "Added in {n} days", "grow.none": "Nothing added in {n} days", "grow.short": "{size} added in {n} days", "grow.cleaned": "{size} cleaned", "grow.more": "{size} more than before", "grow.less": "{size} less than before", "grow.top": "Growing most", "grow.agentsSub": "How sessions, logs, snapshots and the like have changed. This is for your information: AJK never deletes them, and they do not count as cleanable.", "grow.usageSub": "How sessions, databases, temporary files and the like have changed. These are sizes only, and do not count as cleanable.", "grow.now": "now {size}", "grow.mostly": "growth mostly from {kind}", "grow.up": "up {size} in {n} days", "grow.down": "down {size} in {n} days", "grow.spike": "growing fast", "grow.chart": "Space taken over time",
   "his.noDetail": "No item records for this run", "his.skipped": "Skipped, not deleted. {why}", "his.skips": "{n} skipped", "his.untouched": "It is still where it was", "his.gone": "It is gone", "his.replaced": "The old one is gone. What is here now is new, so there is nothing to do", "his.cache": "The clean-up stopped part way. What is missing is downloaded again, so there is nothing to do", "his.unclear": "The clean-up stopped here. You can open the place and look",
   "his.pending": "{n} items to check", "his.pendingTitle": "AJK cannot tell whether these {n} items were deleted", "his.pendingWhy": "The clean-up was cut short here, and AJK never got an answer. Please open the places below and look. AJK does not move anything by itself, and Undo leaves these alone.",
@@ -404,6 +438,9 @@ const en = {
 
 // English needs a second form for one thing.
 const one = {
+  "whole.all": "1 whole folder goes to the Trash", "whole.alongWhy": "1 cache in there that is not ticked goes along. Its {size} is included.", "whole.title": "Move 1 whole folder to the Trash?",
+  "temp.sub": "in 1 temporary folder, can be made again", "temp.bin": "1 only goes to the Trash", "temp.selectAll": "Select the 1 item in temporary folders that can be made again, {size}, deleted for good", "temp.selectIn": "Select the 1 item in {dir} that can be made again, {size}, deleted for good", "run.places": "place", "run.things": "item", "sheet.titleNow": "Clean 1 item and free about {size} right away?", "sheet.titleTrash": "Move 1 item to the Trash?", "temp.moreDirs": "Show more, 1 folder left", "only.sub": "1 entry AJK does not clean. Open to see why", "only.places": "1 folder", "only.more": "Show more, 1 entry left", "only.morePlaces": "Show more, 1 folder left", "temp.pieces": "1 place",
+  "sum.temp": "1 item selected, {size} of it temporary test caches", "sheet.wait": "1 item not cleaned this time", "run.doneAt": "1 place cleaned", "run.along": "1 item could not be deleted by itself and went to the Trash with its folder",
   "sum.twigs": "1 branch selected",
   "sum.why": "1 item that can be rebuilt, in a project untouched for 7 days", "sum.whyPicked": "1 item selected", "scan.found": "1 item so far", "run.doneSub": "1 item cleaned", "run.failedCount": "1 item was not cleaned", "run.skipped": "1 item was skipped", "run.skippedAll": "1 item was skipped. No files were deleted", "his.pending": "1 item to check", "his.pendingTitle": "AJK cannot tell whether this item was deleted",
   "find.personal": "1 folder you opened recently is in Desktop, Documents or Downloads, where AJK does not look by default.", "set.personalSkipped": "1 folder you opened recently is in there and has not been scanned. macOS will ask for your permission.",
@@ -416,7 +453,7 @@ const one = {
   "left.count": "1 item", "left.recent": "unused for 1 day, ticked after 3", "left.placed": "1 item, listed with its project", "left.gone": "1 item, {size}, in the recycle bin", "left.all": "1 leftover", "left.mayErr": "1 has no other copy. Look at it first.",
   "deep.sure": "1 item, with the same content staying", "deep.open": "1 more is up to you", "deep.onlyOpen": "1 item is up to you", "deep.count": "1 item is stored twice", "deep.all": "1 item", "deep.looked": "1 file checked, {size} in total", "deep.mentioned": "Named in 1 place, {where}", "deep.ask": "Move 1 item, {size}, to the recycle bin?", "deep.named": "1 item is named elsewhere. Whatever names it may no longer find it.", "deep.notMoved": "1 item was left alone", "deep.destroyed": "1 item was deleted for good, not kept in the recycle bin",
   "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
-  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "grow.up": "up {size} in 1 day", "grow.down": "down {size} in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
+  "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.sumDone": "{size} handled in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "grow.up": "up {size} in 1 day", "grow.down": "down {size} in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
 
 // The backend explains protection in Chinese. Known reasons have an English form.
@@ -438,9 +475,36 @@ const reasons = [
   [/^AJK 不能扫描这个文件夹/, "AJK cannot scan this folder"], [/^Agent 数据目录/, "Holds an agent’s own data"], [/^其他项目太多/, "There are many other projects. Only some were searched for places that name these"], [/^protected scan root/, "System folders, your home folder, whole drives and synced folders are off limits"], [/^scan root must be a directory/, "It is not a folder"],
 ];
 
+// What the backend says of every row that takes a whole temporary folder.
+const USUAL = /手动移入废纸篓，包括未单独清理的分块。大小为估计值，清空废纸篓后才释放空间。$/;
 // Said too much like a program, so both languages have their own words for
 // these. $1 is the file the backend names.
 const plain = [
+  // Of the temporary folders, and of what only shows how much it takes.
+  [/^应用数据、验证或恢复目录，保留$/, "它在应用数据、验证或恢复用的目录里，所以保留", "It is in a folder with app data, or one kept for verifying or restoring, so it stays"],
+  [/^测试、构建或恢复目录，可能含用户文件，仅统计占用$/, "测试、构建或恢复用的目录，里面可能有你自己的文件，所以只显示大小", "A folder for testing, building or restoring. It may hold files of your own, so only its size is shown"],
+  [/^应用数据或备份，保留$/, "应用自己的数据或备份，所以保留", "An app’s own data or backups, so it stays"],
+  [/^工作区整体占用，清理权限按独立产物判断$/, "这是整个工作区的大小。里面能清的，单独列在上面", "This is the size of the whole worktree. What can go in it is listed above by itself"],
+  [/^不能证明归属或整目录可删除$/, "看不出是谁的，也不能确定整个都能删", "It is not clear whose they are, or that all of it can go"],
+  [/^仅按名称归类，不能证明归属或整目录可删除$/, "只是名字开头一样，看不出是谁的，也不能确定整个都能删", "Their names begin the same. That does not tell whose they are, or that all of it can go"],
+  [/^已核验分块另列$/, "里面核对过、能清的，单独列在上面", "What was checked and can go is listed above by itself"],
+  [/^临时目录需重新交互确认$/, "临时目录要重新扫描、再确认一次才能清", "Scan the temporary folder again and confirm it before it is cleaned"],
+  [/^临时目录、会话或活动时间已变化$/, "扫描之后，这个临时目录又有变化，所以没有清。重新扫描再看", "This temporary folder has changed since the scan, so it was left alone. Scan again"],
+  [/^未能完成打开文件和工作目录检查，暂不清理$/, "没能查完有没有程序在用这个临时目录，所以先不清。重新扫描再看", "AJK could not finish checking whether anything uses this temporary folder, so it is left alone. Scan again"],
+  [/^未能读取进程命令行，暂不清理$/, "没能看到正在运行的命令，说不准有没有用到这个临时目录，所以先不清。重新扫描再看", "AJK could not read which commands are running, so one may use this temporary folder. It is left alone. Scan again"],
+  [/^未能解析指向临时目录的进程参数，暂不清理$/, "有正在运行的命令可能用到了这个临时目录，但看不准，所以先不清。重新扫描再看", "A command that is running may use this temporary folder, and AJK could not tell. It is left alone. Scan again"],
+  [/^创建该目录的会话记录正在使用$/, "创建它的那个 Agent 会话还开着，结束后再扫描", "The agent session that made it is still open. Scan again once that is done"],
+  [/^临时目录内有打开的文件或进程工作目录$/, "有程序正在用里面的文件，或者就在里面运行，结束后再扫描", "Something has files in it open, or runs inside it. Scan again once that is done"],
+  [/^运行中的进程命令行引用了临时目录$/, "有正在运行的命令用到了这个临时目录，结束后再扫描", "A command that is still running names this temporary folder. Scan again once that is done"],
+  [/^临时目录正在使用或占用未知$/, "临时目录正在使用，或者看不出有没有在用，所以不清", "The temporary folder is in use, or AJK could not tell, so it is left alone"],
+  [/^临时目录正在使用$/, "临时目录正在使用，用完再扫描", "The temporary folder is in use. Scan again once that is done"],
+  [/^临时分块已变化或无法复核$/, "扫描之后又有变化，或者没法再核对一遍，所以没有清", "It has changed since the scan or could not be checked again, so it was left alone"],
+  [/^扫描后目录内容有变化$/, "扫描之后，里面的内容又有变化，所以没有清。重新扫描再看", "What is in it has changed since the scan, so it was left alone. Scan again"],
+  [/^整目录已变化、不存在或无法重新核对$/, "这个文件夹有变化、已经不在了，或者没法再核对一遍，所以没有清", "The folder has changed, is gone or could not be checked again, so it was left alone"],
+  [/^该项已随整个文件夹移入废纸篓$/, "后来已随整个文件夹移到废纸篓", "It went to the Trash later, with the whole folder"],
+  [/^含应用或浏览器资料，请先检查。/, "含应用或浏览器资料，请先检查。", "It holds an app or browser data. Check that first."],
+  [USUAL, "勾上会把整个文件夹移到废纸篓，包括没单独清的缓存。大小是估计的，清空后才腾出。", "This moves the whole folder to the Trash, with any caches in it that are not cleaned on their own. The size is an estimate, and is freed once you empty the Trash."],
+  [/^unsafe trash directory$/, "废纸篓文件夹的权限不对，没有移过去，东西还在原处", "The Trash folder has the wrong permissions, so nothing was moved. It is still where it was"],
   [/^证书需要手动确认$/, "证书需要手动确认", "This certificate needs manual confirmation"],
   [/^工具未能清理缓存，请检查版本或占用后重试$/, "工具未能清理缓存，请检查版本或占用后重试", "The tool could not clear its cache. Check the version and close any tasks using it, then retry."],
   [/^确认后项目有改动或无法复查$/, "确认后项目有改动或无法复查", "The project changed after review or could not be checked again"],
@@ -677,6 +741,11 @@ export function reason(text) {
     return known ? known[1] + (known[1].endsWith(":") && name ? " " + name[1] : "") : p;
   });
 }
+// Of such a row: what is only said of this one, which stands first, and what is said of all.
+export function wholeNotice({ notice = "" }) {
+  const own = notice.replace(USUAL, "");
+  return [own, notice.slice(own.length)].map((part) => reason(part).join(" "));
+}
 // Why automatic clean-up left things alone. Most of these are the user's own doing.
 const skips = {
   "已取消": ["你取消了这一次", "You called it off"],
@@ -713,16 +782,29 @@ const last = (path, n = 1) => path.split(/[\\/]/).slice(-n).join("/");
 // The app that made a cache. It may be called something else than the agent.
 export const appOf = (item) => /^(Claude|Codex|Cursor) 桌面版/.exec(item.notice)?.[1] || /\/Application Support\/(Claude|Codex|Cursor)\//.exec(item.path)?.[1] || agentName(item.agent);
 const saved = (item, key = "own.") => { const text = item.kind === "agent-cache" && t(key + last(item.path), { app: appOf(item) }); return text && !text.startsWith("own.") ? text : ""; };
-export function itemName(item) {
+// The same kind of thing is called the same in every temporary folder. The
+// backend names the caches in Chinese, and what stands alone by the folder it is
+// in. That says nothing new right under that folder.
+const caches = { "uv-wheel": "uv cache", "npm-content": "npm cache", pip: "pip cache", cargo: "Cargo cache", mod: "Go module cache", go: "Go build cache" };
+export function shortName(item) {
+  if (item.tempKind === "remainder") return t("whole.rest");
+  const cache = caches[item.tempKind];
+  return cache ? (current === "zh" && item.displayName) || cache : last(item.path);
+}
+export function itemName(item, home = "") {
+  if (item.storageKind === "agent-temp" && item.tempKind === "remainder") return t("whole.name");
+  if (item.storageKind === "agent-temp") return caches[item.tempKind] || !item.displayName || (home && item.displayName.startsWith(home + " · ")) ? shortName(item) : item.displayName;
   if (item.tool === "xcode-derived") return item.project.name || last(item.path);
   if (item.kind === "tool-cache") return toolName(item.tool);
   if (item.kind === "agent-version" && item.version) return t("own.version", { v: item.version });
   return saved(item) || last(item.path, item.kind === "worktree" ? 2 : 1);
 }
-// The same where nothing around it says which agent or tool it belongs to.
-export function fullName(item) {
+// The same where nothing around it says which agent or tool it belongs to. dir: what a
+// temporary folder is called there, if not only by its name.
+export function fullName(item, dir) {
+  if (item.storageKind === "agent-temp") return `${dir || last(item.project.root)} · ${itemName(item, last(item.project.root))}`;
   const of = ["agent-version", "agent-cache"].includes(item.kind) ? agentName(item.agent) : item.tool === "xcode-derived" ? toolName(item.tool) : "";
-  return [of, itemName(item)].filter(Boolean).join(" · ");
+  return [of, itemName(item, of)].filter(Boolean).join(" · ");
 }
 export const cacheNote = (item) => (item.storageKind === "blob" ? blobNote(item) : saved(item, "own.note."));
 // The temporary files of a desktop app: what they are, and why they cannot go.

@@ -4,12 +4,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { card, everywhere, still, visit, widen } from "./browser.mjs";
 import { caches, fixture, spares } from "./mock.mjs";
+import { few } from "./temps.mjs";
 
 const NAME = { zh: "Agent 的旧版本和缓存", en: "Old agent versions and caches" }, NONE = { zh: "不属于某个项目", en: "Not in a project" };
 // Nothing in it is protected or only shown, so every row of the scan stays.
 const free = () => fixture().filter((i) => !i.protected && !["agent-session", "agent-log", "agent-file"].includes(i.kind));
 const items = () => [...free(), ...caches().filter((i) => ["go-build", "npm", "npx"].includes(i.tool)), ...spares()];
-const first = (options, view) => visit({ scanned: false, scanMs: 600, untilTold: true, ...options }, view);
+// As on the Mac, what is in temporary folders comes in a second part.
+const first = (options, view) => visit({ scanned: false, scanMs: 600, untilTold: true, late: { items: few() }, ...options }, view);
 const row = (page, name) => page.locator(".board .group", { hasText: name });
 // All found and all measured, but the scan has not ended.
 const measured = async (page) => {
@@ -17,6 +19,7 @@ const measured = async (page) => {
   await still(page);
 };
 const finish = async (page, server) => { server.finish(); await page.locator(".dock-in").waitFor(); await still(page); };
+const complete = async (page, server) => { server.finish(); await card(page, "temp").locator("button.group-head").first().waitFor(); await still(page); };
 // What a line looks like, and where it is.
 const looks = (el) => el.evaluate((group) => {
   const at = group.getBoundingClientRect(), $ = (s) => group.querySelector(s), bar = $(".meter i:not([style*='--g: 0'])");
@@ -49,21 +52,27 @@ test("however wide the window is, nothing in the list moves when the first scan 
     const { page, server, done } = await first({ items: items(), lang }, { viewport: { width, height: 900 } });
     try {
       await measured(page);
-      const tops = async (cards) => {
+      // The second part changes the sums over the list, and with them where those
+      // break. Only that may move it, so then it is measured from under them.
+      const tops = async (cards, under) => {
         const all = {};
         for (const wide of [0, 0.03, 0.05, 0.08, 0.11, 0.15, 0.18]) {
           await widen(page, wide);
-          all[wide] = await page.locator(cards).evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().top)));
+          all[wide] = await page.locator(cards).evaluateAll((all, under) => all.map((c) => Math.round(c.getBoundingClientRect().top - (under ? document.querySelector(".space").offsetHeight : 0))), under);
         }
         return all;
       };
-      const before = await tops(".board");
-      assert.equal(before[0].length, 3, "projects, what they share, and what agents left");
+      const before = await tops(".board, .soon"), below = await tops(".board, .soon", true);
+      assert.equal(before[0].length, 4, "what is in temporary folders, projects, what they share, and what agents left");
       await widen(page, 0);
       await finish(page, server);
-      const after = await tops('.card:is([data-row="junk"], [data-row="caches"], [data-row="own"])');
-      const moved = Object.keys(before).filter((wide) => after[wide].some((top, n) => Math.abs(top - before[wide][n]) >= 2)).map((wide) => `letters ${wide} wider: ${before[wide]} became ${after[wide]}`);
-      assert.deepEqual(moved, [], `${lang} ${width}`);
+      for (const part of ["the first part", "all of it"]) {
+        const all = part === "all of it", was = all ? below : before;
+        if (all) await widen(page, 0).then(() => complete(page, server));
+        const after = await tops('.card:is([data-row="temp"], [data-row="junk"], [data-row="caches"], [data-row="own"])', all);
+        const moved = Object.keys(was).filter((wide) => after[wide].length !== 4 || after[wide].some((top, n) => Math.abs(top - was[wide][n]) >= 2)).map((wide) => `letters ${wide} wider: ${was[wide]} became ${after[wide]}`);
+        assert.deepEqual(moved, [], `${lang} ${width}, after ${part}`);
+      }
     } finally { await done(); }
   }));
 });

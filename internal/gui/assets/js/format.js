@@ -26,6 +26,12 @@ export function ago(time, now = Date.now()) {
   return t("time.months", { n: Math.floor(days / 30) });
 }
 
+// How long something has been going on, as a clock shows it.
+export function spent(since, now = Date.now()) {
+  const seconds = Math.floor((now - Date.parse(since)) / 1000);
+  return seconds > 0 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "";
+}
+
 export function clock(time) {
   return new Intl.DateTimeFormat(lang() === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(time));
 }
@@ -41,4 +47,10 @@ export const setHome = (path) => { own = path; };
 export function tilde(path) {
   if (own) return path === own || path.startsWith(own + "/") ? "~" + path.slice(own.length) : path;
   return path.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=[/\\]|$)/, "~");
+}
+// A temporary folder by its name. Where another one has the same (alike), it also says
+// where this one is.
+export function dirName(root, alike) {
+  const at = root.lastIndexOf("/"), name = root.slice(at + 1);
+  return alike.has(root) ? t("temp.at", { name, path: tilde(root.slice(0, at) || "/") }) : name;
 }

@@ -43,20 +43,25 @@ var readLimit int64 = 2 << 30
 // is read in full once and later only where it grew. It saves reading and
 // nothing else: every scan looks at the disk and asks git again.
 type writeTable struct {
-	progress func(int, int)
-	Format   int `json:"format"`
+	background bool
+	progress   func(int, int)
+	Format     int `json:"format"`
 	// Another build may understand more kinds of records, and starts over.
 	Program string                 `json:"program"`
 	Records map[string]recordTable `json:"records"`
 }
 
 var readActions func(*scanner, writeTable, []Item)
+var parseTemp func(*recordTable, string, []byte)
+
 var parseActions func(string, []byte) []action
 
 type recordTable struct {
-	Commands []action  `json:"commands,omitempty"`
-	Size     int64     `json:"size"`
-	Modified time.Time `json:"modified"`
+	DeferredTemp bool       `json:"deferredTemp,omitempty"`
+	Creations    []creation `json:"creations,omitempty"`
+	Commands     []action   `json:"commands,omitempty"`
+	Size         int64      `json:"size"`
+	Modified     time.Time  `json:"modified"`
 	// Read ends the last whole line, and Tail is the hash of what is before it.
 	Read  int64        `json:"read"`
 	Tail  string       `json:"tail"`
@@ -82,7 +87,7 @@ func namesFiles(owner string) bool { return owner == "claudecode" || owner == "c
 
 func program() string {
 	if runtime.GOOS == "darwin" {
-		return "mac-records-4"
+		return "mac-records-17"
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -140,6 +145,9 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 		}
 		r := records[n]
 		old, known := t.Records[r.Path]
+		if old.DeferredTemp && !t.background {
+			old, known = recordTable{}, false
+		}
 		fresh[n] = old
 		info, err := os.Lstat(r.Path)
 		if err != nil || known && info.Size() == old.Size && info.ModTime().Equal(old.Modified) {
@@ -149,7 +157,7 @@ func (t *writeTable) update(ctx context.Context, records []Item) (read int64, wa
 			late.Add(1)
 			return
 		}
-		next, size, err := readRecord(ctx, r, old)
+		next, size, err := readRecordMode(ctx, r, old, t.background)
 		if runtime.GOOS == "darwin" && ctx.Err() != nil && next.Read > old.Read {
 			late.Add(1)
 			next.Size = -1
@@ -197,6 +205,9 @@ func (r *recordTable) add(w agentWrite) {
 }
 
 func readRecord(ctx context.Context, record Item, old recordTable) (recordTable, int64, error) {
+	return readRecordMode(ctx, record, old, false)
+}
+func readRecordMode(ctx context.Context, record Item, old recordTable, background bool) (recordTable, int64, error) {
 	f, err := os.Open(record.Path)
 	if err != nil {
 		return recordTable{}, 0, err
@@ -206,11 +217,12 @@ func readRecord(ctx context.Context, record Item, old recordTable) (recordTable,
 	if err != nil {
 		return recordTable{}, 0, err
 	}
-	next := recordTable{Size: info.Size(), Modified: info.ModTime()}
+	next := recordTable{Size: info.Size(), Modified: info.ModTime(), DeferredTemp: background}
 	packed := strings.HasSuffix(record.Path, ".zst")
 	// Records are only ever added to. One that shrank or differs is read anew.
 	if !packed && old.Read > 0 && old.Read <= info.Size() && tail(f, old.Read) == old.Tail {
 		next.Read = old.Read
+		next.Creations = slices.Clone(old.Creations)
 		next.Commands = slices.Clone(old.Commands)
 		next.Files = slices.Clone(old.Files)
 		next.Started, next.Ended = old.Started, old.Ended
@@ -283,6 +295,9 @@ func (r recordTable) last() time.Time {
 }
 
 func (r *recordTable) parse(owner string, line []byte) {
+	if parseTemp != nil && !r.DeferredTemp {
+		parseTemp(r, owner, line)
+	}
 	if parseActions != nil {
 		r.Commands = append(r.Commands, parseActions(owner, line)...)
 	}
@@ -386,6 +401,7 @@ func (s *scanner) tableWrites() map[string]Item {
 		ctx, cancel = context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 	}
+	table.background = s.background
 	read, waiting := table.update(ctx, records)
 	if waiting > 0 {
 		s.warn(fmt.Errorf("还有 %d 个会话没有读完，再次扫描会继续", waiting))

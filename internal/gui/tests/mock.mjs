@@ -4,7 +4,7 @@ import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, estimate, index, kindOf, reportOnly, within } from "../assets/js/model.js";
+import { KINDS, estimate, index, kindOf, merged, pieces, reportOnly, temp, toTrash, whole as entire, within } from "../assets/js/model.js";
 import { answers } from "./usage.mjs";
 
 const assets = fileURLToPath(new URL("../assets/", import.meta.url));
@@ -270,36 +270,54 @@ export function settled(home = "/Users/sam") {
 }
 // Why an item was left alone just before it was to go, and what stopped one half way.
 export const CHANGED = "恢复依据已变化或不可读，请重新扫描并重新确认";
+export const MOVED = "；该项已随整个文件夹移入废纸篓";
 export const HALFWAY = "暂存目录清理不完整: unlinkat .target.ajk-deleting-ABCDEFGHIJKLMNOPQRSTUVWXYZ/debug: permission denied";
+
+// How much of a past clean-up went to the Trash, as the backend adds it up from its
+// records. undefined: one of them does not say what was done with it.
+const MODES = ["permanent", "owner-command", "git-worktree-remove", "branch-delete"];
+const binnedOf = (records) => {
+  const done = records.map((i) => i.result).filter((r) => r && !r.error && !r.skipped), bin = (r) => r.mode === "trash" || Boolean(r.trashPath);
+  return done.every((r) => bin(r) || MODES.includes(r.mode)) ? done.reduce((n, r) => n + (bin(r) ? r.bytes : 0), 0) : undefined;
+};
 
 const idle = () => ({ status: "idle", startedAt: "", finishedAt: "", found: 0, done: 0, total: 0, current: "", error: "" });
 
-export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {}, usage = null, ask = {}, loose = false } = {}) {
+export function mock({ items = fixture(), scanned = true, stale = false, scanMs = 900, stepMs = 60, brief = false, turns = (all) => all, fail = [], lang = "zh", theme = "system", shell = "web", platform = "darwin", planMs = 50, crates = 0, uncounted = false, silent = false, lagMs = 0, twigs = [], changed = {}, disk = { free: 212e9, total: 494e9 }, disks = null, grown = null, agents = ["claudecode", "codex", "cursor", "t3"], autoClean, update = null, latest = "", loadMs = 400, byHand = false, refusal = "", held = {}, stopMs = 50, personal = null, roots = [], skip = [], why = {}, freed = {}, stuck = {}, past = [], untilTold = false, named = false, unfit = {}, lumped = false, star = null, starMs = 50, gh = true, web = true, broken = false, deep = {}, left = {}, usage = null, ask = {}, loose = false, late = null, asBefore = false } = {}) {
   // usage: one of the samples in usage.mjs. ask: how it answers what is asked about it.
   // loose: the sums are there whether or not they were asked for, and on any system.
+  // late: what only the second part of a scan brings, as on the Mac: the rows and
+  // the inventory of temps.mjs. That part takes ms, and with untilTold it waits for
+  // finish() too. asBefore: the list is the one AJK kept when it was closed.
   if (usage) items = structuredClone(usage.state.result.items);
+  if (late) items = [...items, ...structuredClone(late.items)];
   held = structuredClone(held);
   items = items.map((i) => (held[i.id] ? { ...i, protected: "正被占用", defaultSelected: false, holders: held[i.id].holders } : i));
+  let occupied = late?.inventory;
+  // The rows of a temporary folder next to the one for all of it.
+  const cachesIn = (w) => items.filter((i) => temp(i) && !entire(i) && i.project.root === w.path);
   const requested = new Set();
   // Older backends do not say these things. Newer ones also count what the plan left out as skipped.
   const newer = skip.length > 0 || Object.keys(why).length > 0 || Object.keys(stuck).length > 0;
   // named: the result says which tool a cache belongs to.
+  // brief: a run does not say what of it went to the Trash, nor which rows it is at.
+  // turns: the order they go in, which need not be the one on the page.
   const token = "test-token";
   const refuse = (status, code, error) => Object.assign(new Error(error), { status, code });
   const kept = usage && answers(usage, ask, refuse), asked = [];
   let plan = null, check = null, halt = () => {}, finish = () => {}, step = () => {};
-  const calls = [];
+  const calls = [], ledger = new Map(); // what is written down of each run
   // Several drives, as on Windows. What is cleaned is on the last one, and the tightest is the disk.
   const drives = disks?.map((d) => ({ ...d, get strain() { return strain(this); } }));
   const state = {
     ...(star && { star: { starred: false, dismissed: false, ...star } }), // only a newer backend, on the Mac, knows of it
     update: update && { status: "idle", version: "", checkedAt: "", done: 0, total: 0, error: "", ...update },
-    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
-    result: scanned ? { ...result(), stale, scannedAt: new Date().toISOString() } : null, run: null,
+    schema: 1, rev: 1, version: "0.1.0", platform, disk: disk && { ...disk, get strain() { return strain(this); } }, ...(drives && { disks: drives, get disk() { return drives.reduce((a, b) => (b.strain > a.strain ? b : a)); } }), trend: grown, scan: scanned && !stale && !asBefore ? { ...idle(), status: "done", finishedAt: new Date(Date.now() - 4 * 60e3).toISOString() } : idle(),
+    result: scanned ? { ...result(), ...(asBefore && { scanId: "cached" }), stale: stale || asBefore, scannedAt: new Date().toISOString() } : null, run: null,
     history: [
-      ...past.map(({ items: _, ...run }) => run),
-      { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, success: 3, failed: 0, complete: true, undoable: true },
-      { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, success: 41, failed: 2, complete: true, undoable: false, trigger: "auto" },
+      ...past.map(({ items: records, ...run }) => ({ ...(records && { trashBytes: binnedOf(records) }), ...run })),
+      { runId: "R2", time: "2026-12-20T09:12:00+08:00", bytes: 212e6, trashBytes: 0, success: 3, failed: 0, complete: true, undoable: true },
+      { runId: "R1", time: "2026-12-11T21:40:00+08:00", bytes: 7.8e9, trashBytes: 0, success: 41, failed: 2, complete: true, undoable: false, trigger: "auto" },
     ],
     settings: {
       language: lang, theme,
@@ -313,13 +331,14 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
     },
   };
   if (usage) Object.assign(state, structuredClone({ ...usage.state, settings: { ...usage.state.settings, language: lang, theme } }), { platform, ...(grown && { trend: grown }), ...(!scanned && { result: null, scan: idle() }) });
-  function result() {
-    const sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(items);
-    return { ...(kept && { usage: kept.usage }), scanId: "S" + Date.now(), items, branches: twigs, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
+  function result(part = false) {
+    const all = items, sum = (list, of) => list.reduce((n, i) => n + of(i), 0), { parent } = index(all);
+    if (part) return { ...result(), items: all.filter((i) => !temp(i)), inventory: null };
+    return { ...(late && { inventory: occupied }), ...(kept && { usage: kept.usage }), scanId: "S" + Date.now(), items, branches: twigs, totalBytes: sum(items.filter((i) => !parent.has(i.id)), (i) => i.size.bytes), reclaimableBytes: sum(items.filter((i) => i.defaultSelected), estimate), warnings: [], roots: [], stale: false, scannedAt: new Date().toISOString() };
   }
   // What the contract calls scan.projects: named when found, then measured.
   function projects(found, done) {
-    const all = items.filter((i) => !reportOnly(i) || kindOf(i) === "agent"), { own } = index(all), out = new Map();
+    const all = items.filter((i) => !temp(i) && (!reportOnly(i) || kindOf(i) === "agent")), { own } = index(all), out = new Map();
     all.slice(0, found).forEach((i, n) => {
       // lumped: what an older backend does with an agent's old versions and caches.
       const kind = lumped && kindOf(i) === "agent" ? "cache" : kindOf(i), root = ["cache", "agent"].includes(kind) ? kind : i.project.root;
@@ -344,7 +363,19 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
   const running = () => state.scan.status === "running" || state.run?.status === "running";
 
   // Another result, as after a scan nobody here asked for. change: what is different in it.
+  // The regular part is there already, and what is in temporary folders is still looked for.
+  const second = () => {
+    state.result = { ...result(true), scanId: "S" + ++state.rev };
+    Object.assign(state.scan, { phase: "temporary", partial: true, current: "正在核验临时目录" });
+    const over = () => { if (!state.scan.partial) return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; kept?.renew(); state.result = { ...result(), scanId: "S" + ++state.rev }; };
+    const end = untilTold ? 0 : setTimeout(over, late.ms ?? 400);
+    end && end.unref();
+    finish = over;
+    halt = () => { clearTimeout(end); if (state.scan.status === "running") { state.scan = idle(); state.rev++; } };
+  };
   const renew = (change) => { kept?.renew(); state.result = { ...result(), scanId: "S" + ++state.rev }; change?.(state.result); };
+  // The same, and from now on this is what there is.
+  const refit = (change) => { items = change(items); renew(); };
   const askFor = (name) => (body) => kept.read(name, body, { items, scanId: state.result?.scanId, cleaning: state.run?.status === "running" });
 
   const routes = {
@@ -357,7 +388,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       const steps = Math.max(8, Math.round(scanMs / 300));
       const step = silent ? 0 : setInterval(() => { const half = ++n > steps * 0.3; state.scan.found = Math.min(items.length, Math.ceil((n / (steps * 0.3)) * items.length)); state.scan.total = half ? items.length : 0; state.scan.done = half ? Math.min(items.length, Math.floor(((n - steps * 0.3) / (steps * 0.66)) * items.length)) : 0; state.scan.current = half ? "" : items[n % items.length]?.project.root || ""; state.scan.projects = projects(state.scan.found, state.scan.done); state.rev++; }, scanMs / steps);
       step && step.unref(); // a test may be over before the scan is
-      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; kept?.renew(); state.result = result(); state.rev++; };
+      finish = () => { clearInterval(step); if (state.scan.status !== "running") return; if (late) return second(); state.scan = { ...idle(), status: "done", finishedAt: new Date().toISOString() }; kept?.renew(); state.result = result(); state.rev++; };
       // With untilTold the scan goes on, however slow the machine is, until the test calls finish().
       const end = untilTold ? 0 : setTimeout(finish, scanMs);
       end && end.unref();
@@ -386,27 +417,44 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       check = null;
       // unfit: what is inside a cache is looked into only once it is picked.
       const found = ids.filter((id) => unfit[id]);
-      if (found.length) { items = items.map((i) => (found.includes(i.id) ? { ...i, protected: unfit[i.id], deleteMode: "report-only" } : i)); state.result = { ...result(), scanId, stale: state.result.stale, scannedAt: state.result.scannedAt }; state.rev++; }
-      const all = ids.map((id) => items.find((i) => i.id === id));
+      if (found.length) { items = items.map((i) => (found.includes(i.id) ? { ...i, protected: unfit[i.id], ...(!entire(i) && { deleteMode: "report-only" }) } : i)); state.result = { ...result(), scanId, stale: state.result.stale, scannedAt: state.result.scannedAt }; state.rev++; }
+      // The rest of a folder that cannot go is not listed any more. Only the plan says why.
+      const barred = items.filter((i) => found.includes(i.id) && entire(i));
+      if (barred.length) { items = items.filter((i) => !barred.includes(i)); state.result.items = items; }
+      const known = [...state.result.items, ...barred], there = [...items, ...barred];
+      if (late && ids.some((id) => !known.some((i) => i.id === id))) throw refuse(400, "id", "选择项不存在或仅供查看");
+      const all = ids.map((id) => there.find((i) => i.id === id));
       const moved = all.filter((i) => changed[i.id] && i.defaultSelected).map((i) => ({ ...i, reason: changed[i.id] }));
       items = items.filter((i) => !(moved.some((m) => m.id === i.id) && changed[i.id] === "已经不在了")).map((i) => (moved.some((m) => m.id === i.id) ? { ...i, defaultSelected: false } : i));
       if (moved.length) { state.result = { ...result(), scanId, stale: state.result.stale, scannedAt: state.result.scannedAt }; state.rev++; }
-      const picked = all.filter((i) => !i.protected && !moved.some((m) => m.id === i.id));
       const bytes = (list) => list.reduce((n, i) => n + estimate(i), 0);
-      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked), trashBytes: 0, items: picked, protected: all.filter((i) => i.protected), changed: moved, included: [], branches: twigs.filter((b) => wanted.includes(b.id) && b.merged === "yes"), warnings: [] };
+      // What is in a folder that goes as a whole, and is not cleaned by itself, counts with it.
+      const going = all.filter((i) => !i.protected && !moved.some((m) => m.id === i.id)), rest = (i) => bytes(cachesIn(i).filter((x) => !going.includes(x)));
+      const picked = going.map((i) => { const all = entire(i) && estimate(i) + rest(i); return all ? { ...i, size: { ...i.size, bytes: all, freeable: all } } : i; });
+      plan = { planId: "P" + state.rev, planned: picked.length, plannedBytes: bytes(picked), permanentBytes: bytes(picked.filter((i) => !toTrash(i))), trashBytes: bytes(picked.filter(toTrash)), items: picked, protected: all.filter((i) => i.protected), changed: moved, included: [], branches: twigs.filter((b) => wanted.includes(b.id) && b.merged === "yes"), warnings: [] };
       return plan;
     },
     clean({ planId }) {
       if (check) throw refuse(409, "busy", "正在扫描或清理");
       if (!plan || planId !== plan.planId) throw refuse(409, "plan_expired", "计划已过期");
-      const todo = [...plan.items, ...plan.branches.map((b) => ({ ...b, kind: "branch", path: "", size: { bytes: 0 } }))];
+      // A row that stands for several is cleaned piece by piece, and only those are told of.
+      const apart = (i) => (merged(i) ? Array.from({ length: pieces(i) }, (_, n) => ({ ...i, id: `${i.id}:${n}`, row: i.id, path: `${i.path}/${n}`, size: { bytes: Math.round(i.size.bytes / pieces(i)), status: "complete" } })) : [i]);
+      const todo = turns([...plan.items.flatMap(apart), ...plan.branches.map((b) => ({ ...b, kind: "branch", deleteMode: "branch-delete", path: "", size: { bytes: 0 } }))]);
+      // What takes all that is left of a folder comes after everything that is in it.
+      todo.sort((a, b) => entire(a) - entire(b));
       plan = null;
-      state.run = { status: "running", runId: "R" + state.rev, done: 0, total: todo.length, bytes: 0, success: 0, failed: 0, skipped: newer ? 2 : 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, ...(drives && { disksBefore: drives.map((d) => ({ ...d })) }), strainBefore: state.disk?.strain || 0 };
+      state.run = { status: "running", runId: "C" + state.rev, done: 0, total: todo.length, bytes: 0, ...(!brief && { trashBytes: 0 }), success: 0, failed: 0, skipped: newer ? 2 : 0, current: "", error: "", items: [], freeBefore: state.disk?.free || 0, ...(drives && { disksBefore: drives.map((d) => ({ ...d })) }), strainBefore: state.disk?.strain || 0 };
       const next = () => {
         const item = todo[state.run.done];
         if (!item) {
           // What stopped half way is no longer where the list says, so it leaves the list too.
-          const gone = new Set(state.run.items.filter((i) => !i.error || i.stagingPath).map((i) => i.id)), passed = state.run.items.filter((i) => i.skipped).length;
+          const gone = new Set(state.run.items.filter((i) => !i.error || i.stagingPath).map((i) => i.id)), left = new Set(todo.filter((i) => i.row && !gone.has(i.id)).map((i) => i.row));
+          for (const i of todo) if (i.row && !left.has(i.row)) gone.add(i.row);
+          const passed = state.run.items.filter((i) => i.skipped).length;
+          for (const w of todo) if (entire(w) && gone.has(w.id)) {
+            for (const i of cachesIn(w)) gone.add(i.id);
+            occupied = occupied?.map((g) => { const members = g.members?.filter((m) => m.path !== w.path); return members && members.length < g.members.length ? { ...g, members, bytes: members.reduce((n, m) => n + m.bytes, 0) } : g; });
+          }
           const lost = items.filter((i) => gone.has(i.id));
           kept?.renew(lost);
           twigs = twigs.filter((b) => !gone.has(b.id));
@@ -419,18 +467,22 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
           });
           state.result = { ...result(), scanId: state.result.scanId, stale: state.result.stale, scannedAt: state.result.scannedAt };
           state.run.status = "done";
-          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: false });
+          ledger.set(state.run.runId, state.run.items.map(({ bytes, error, skipped, trashPath, ...i }) => ({ type: "item", ...i, projectRoot: todo.find((x) => x.id === i.id)?.project?.root, movedIds: todo.find((x) => x.id === i.id)?.movedIds, result: { bytes, mode: trashPath ? "trash" : "permanent", ...(error && { error }), ...(skipped && { skipped }), ...(trashPath && { trashPath }) } })));
+          state.history.unshift({ runId: state.run.runId, time: new Date().toISOString(), bytes: state.run.bytes, ...(!brief && { trashBytes: state.run.trashBytes }), success: state.run.success, failed: state.run.failed, ...(passed && { skipped: passed }), complete: true, undoable: false });
           state.rev++;
           return;
         }
         // why: what an item is skipped for. freed: what only its own tool knows.
-        const passed = skip.includes(item.id) || item.id in why, half = stuck[item.id], bytes = freed[item.id] ?? estimate(item);
+        // What stayed in a folder goes to the Trash with it after all, and says so.
+        const stayed = entire(item) ? state.run.items.filter((i) => i.error && todo.some((x) => x.id === i.id && temp(x) && x.project.root === item.path)) : [];
+        const passed = skip.includes(item.id) || item.id in why, half = stuck[item.id], bytes = freed[item.id] ?? estimate(item) + todo.reduce((n, x) => n + (stayed.some((i) => i.id === x.id) ? estimate(x) : 0), 0);
         const error = passed ? why[item.id] || CHANGED : half ? half.error || HALFWAY : fail.includes(item.id) ? "正被占用" : "";
+        if (!error) for (const i of stayed) { i.error += MOVED; (item.movedIds ||= []).push(i.id); }
         state.run.current = item.path || item.repo;
         state.run.done++;
-        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk) disk.free += bytes; }
-        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
-        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
+        if (passed) state.run.skipped++; else if (error) state.run.failed++; else { state.run.success++; state.run.bytes += bytes; if (!brief && toTrash(item)) state.run.trashBytes += bytes; const disk = drives?.at(-1) || state.disk; if (disk && !toTrash(item)) disk.free += bytes; }
+        state.run.recent = [...(state.run.recent || []), { seq: state.run.done, id: item.id, ...(!brief && { rowId: item.row || item.id, deleteMode: item.deleteMode || "permanent" }), kind: item.kind, bytes: error ? 0 : bytes, error, ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed }) }].slice(-12);
+        state.run.items.push({ id: item.id, path: item.path, kind: item.kind, bytes: error ? 0 : bytes, error, ...(!error && toTrash(item) && { trashPath: `/Users/sam/.Trash/${item.path.split("/").pop()}` }), ...(named && { tool: item.tool || "" }), ...(newer && { skipped: passed, stagingPath: half?.path || "" }) });
         state.rev++;
         wait();
       };
@@ -463,12 +515,12 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return { status: "free", alive: [], holders: [], protected: it.then || "" };
     },
     undo({ runId }) { const run = state.history.find((r) => r.runId === runId); if (!run?.undoable) throw refuse(409, "not_undoable", "这次清理不能撤销"); run.undoable = false; return bump(); },
-    "history/detail": ({ runId }) => ({ items: past.find((run) => run.runId === runId)?.items || [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9 } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6 } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
+    "history/detail": ({ runId }) => ({ items: past.find((run) => run.runId === runId)?.items || ledger.get(runId) || [{ type: "item", path: "/Users/sam/code/storefront/node_modules", restoreCommand: "npm ci", restoreDir: "/Users/sam/code/storefront", result: { bytes: 1.2e9, mode: "permanent" } }, { type: "item", path: "/Users/sam/code/older/node_modules", restoreCommand: "yarn install", result: { bytes: 1e6, mode: "permanent" } }, { type: "item", kind: "branch", branch: "codex/cart-rounding", repo: "/Users/sam/code/storefront", result: { bytes: 0 } }, { type: "item", path: "/Users/sam/code/site/dist", result: { bytes: 0, error: "正被占用" } }] }),
     roots({ action, path }) { if (!path.startsWith("/")) throw refuse(400, "bad_path", "请输入完整的文件夹路径"); const s = state.settings; s.roots = action === "add" ? [...s.roots, { path, sources: ["用户添加"], removable: true }] : s.roots.filter((r) => r.path !== path); elsewhere(); return bump(); },
     protect({ action, path }) { const p = state.settings.protect; p.projects = p.projects.filter((x) => x !== path); p.paths = p.paths.filter((x) => x !== path); if (action === "add") p.paths.push(path); return bump(); },
     settings(patch) { const { agents, autoClean: rules, personalFolders, ...rest } = patch; if (personalFolders !== undefined) { state.settings.personalFolders.enabled = personalFolders; elsewhere(); } if (rules) Object.assign(state.settings.autoClean, rules, rules.enabled ? {} : { preview: null }); Object.assign(state.settings, structuredClone(rest)); for (const a of agents || []) state.settings.agents.find((x) => x.id === a.id).enabled = a.enabled; return bump(); },
     "auto-clean"({ action }) { if (action !== "cancel") throw refuse(400, "action", "操作无效"); state.settings.autoClean.preview = null; return bump(); },
-    reveal: () => state,
+    reveal({ id }) { if (late && !state.result?.items.some((i) => i.id === id)) throw refuse(404, "missing", "项目不存在"); return state; },
     // gh: whether the one on this computer gets it done. web: whether a browser opens. broken: AJK itself fails.
     async star({ action }) {
       if (!state.star) throw refuse(404, "missing", "接口不存在");
@@ -612,7 +664,7 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
       return send(error.status || 500, { error: error.message, code: error.code || "internal", ...error.more });
     }
   });
-  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), step: () => step(), renew, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done({ url: `http://127.0.0.1:${server.address().port}/`, state, calls, asked, finish: () => finish(), step: () => step(), renew, refit, close: () => { clearInterval(work); clearInterval(watch); server.closeAllConnections(); server.close(); } })));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

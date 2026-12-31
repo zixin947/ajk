@@ -60,6 +60,8 @@ func projectRoot(item scan.Item) string {
 	return item.Project.Root
 }
 
+var tempArguments func(context.Context, map[int]string, map[string]bool, map[string]bool) bool
+
 // Read command lines once for the entire candidate set. Keep only matching
 // project roots. Never store arguments in the scan result or in history.
 func projectCommands(ctx context.Context, items []scan.Item, dirs <-chan map[int]string) map[string]bool {
@@ -67,22 +69,55 @@ func projectCommands(ctx context.Context, items []scan.Item, dirs <-chan map[int
 		return nil
 	}
 	roots := map[string]bool{}
+	temporaries := map[string]bool{}
+	ordinary := false
 	for _, item := range items {
 		if item.Kind.BuildLike() || item.Kind == scan.Dependency {
 			if root := projectRoot(item); filepath.IsAbs(root) {
-				roots[root] = false
+				if item.Temporary() {
+					temporaries[root] = true
+				} else {
+					ordinary = true
+					roots[root] = false
+				}
 			}
 		}
 	}
-	if len(roots) == 0 {
+	if len(roots)+len(temporaries) == 0 {
 		return nil
 	}
-	c, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "pid=,command=")
-	cmd.Dir = "/"
-	out, err := cmd.Output()
+	var out []byte
+	var err error
+	if ordinary {
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(c, "/bin/ps", "-axww", "-o", "pid=,command=")
+		cmd.Dir = "/"
+		out, err = cmd.Output()
+	}
 	cwd := <-dirs
+	if ordinary {
+		matchProjects(out, err, cwd, roots)
+	}
+	if len(temporaries) > 0 {
+		resolved, uncertain := map[string]bool{}, map[string]bool{}
+		ok := tempArguments(ctx, cwd, resolved, uncertain)
+		for root := range temporaries {
+			name := strings.ToLower(root)
+			if !ok {
+				roots[""] = true
+				roots["\x00"+root] = true
+			} else if resolved[name] {
+				roots["alias\x00"+root] = true
+			} else if uncertain[name] || unresolvedRelative(name, uncertain) {
+				roots["\x00"+root] = true
+			}
+		}
+	}
+	return roots
+}
+
+func matchProjects(out []byte, err error, cwd map[int]string, roots map[string]bool) {
 	var commands strings.Builder
 	self := strconv.Itoa(os.Getpid())
 	for line := range strings.SplitSeq(string(out), "\n") {
@@ -91,27 +126,54 @@ func projectCommands(ctx context.Context, items []scan.Item, dirs <-chan map[int
 			commands.WriteString(" ")
 			commands.WriteString(args)
 			id, _ := strconv.Atoi(pid)
-			if dir := cwd[id]; dir != "" {
-				// ps flattens argv. Only resolve path-like words, never bare
-				// command names or flags that happen to name a project.
-				for word := range strings.FieldsSeq(args) {
-					if strings.HasPrefix(word, "-") {
-						_, word, _ = strings.Cut(word, "=")
-					}
-					word = strings.Trim(word, "\"'")
-					if !strings.Contains(word, "/") || filepath.IsAbs(word) || strings.Contains(word, "://") {
+			dir := cwd[id]
+			for word := range strings.FieldsSeq(args) {
+				if strings.HasPrefix(word, "-") {
+					_, word, _ = strings.Cut(word, "=")
+				}
+				word = strings.Trim(word, "\"'")
+				if word == "" || strings.Contains(word, "://") {
+					continue
+				}
+				if !filepath.IsAbs(word) {
+					if dir == "" {
 						continue
 					}
-					commands.WriteByte(' ')
-					commands.WriteString(filepath.Join(dir, word))
+					if strings.Contains(word, "/") {
+						commands.WriteByte(' ')
+						commands.WriteString(filepath.Join(dir, word))
+					}
 				}
 			}
 			commands.WriteString(" ")
 		}
 	}
 	text := strings.ToLower(commands.String())
+	// Only absolute roots are indexed. Reserve the empty key to distinguish
+	// failure from real command references without changing fail-closed flags.
+	if err != nil || text == "" {
+		roots[""] = true
+	}
 	for root := range roots {
 		roots[root] = err != nil || text == "" || mentionsMacPath(text, strings.ToLower(root))
 	}
-	return roots
+
+}
+
+// Without cwd there is no safe base for probing. Limit uncertainty to roots
+// explicitly named by the relative argument, never every temporary project.
+func unresolvedRelative(root string, unknown map[string]bool) bool {
+	for key := range unknown {
+		rel, ok := strings.CutPrefix(key, "relative:")
+		if !ok {
+			continue
+		}
+		for strings.HasPrefix(rel, "../") {
+			rel = rel[3:]
+		}
+		if strings.Contains("/"+rel+"/", "/"+filepath.Base(root)+"/") {
+			return true
+		}
+	}
+	return false
 }

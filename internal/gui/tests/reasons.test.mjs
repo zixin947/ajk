@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blobWhy, dictionaries, reason, setLang, storeNote, t } from "../assets/js/i18n.js";
+import { movedAlong, ownError } from "../assets/js/model.js";
 import { sample } from "./usage.mjs";
 
 globalThis.document ??= { documentElement: {} };
@@ -40,6 +41,11 @@ const elsewhere = new Set([
   "Cargo 需要重新下载或解包，离线时可能无法构建", "共享缓存或浏览器安装，无法安全预估移除范围", "Xcode 会重新生成构建数据和索引", "项目已不在，原路径未找到工作区", "Go 模块缓存清理后需重新下载，离线构建可能失败",
   "清理 Bun 全局存储后可能需要重新安装依赖", "仅移除未使用的缓存，实际释放量可能少于总占用，未计入预计释放量", "确认后先解除 Claude Code 遗留的锁，再移除工作区",
   " 旁文件 X", "上次没有清完的 Cursor 临时文件，仅显示占用",
+  // Rows of temporary folders. The page names them by what they are.
+  "uv 缓存", "npm 缓存", "pip 缓存", "Cargo 缓存", "Go 模块缓存", "Go 编译缓存", "Rust 构建产物", "前端构建产物", "X · 3 个已核验分块", "X · 3 个分块，X", "没法确认全是安装生成的，手动选中后移入废纸篓", "X 临时目录，3 个",
+  "只清理临时目录中的可重建产物 · ", "只清理临时目录中的可重建产物 · X", "临时产物，确认时重新核验", "整个目录的其余部分 · X",
+  // A word it looks for in what a command said.
+  "截断",
   // Progress, and errors that are answered with another reason or a code.
   "正在读取 Agent 记录", "历史记录读取不完整", "缺少安装链接", "无法核实安装时间", "指定 ID 不在本次扫描结果中", "自动清理范围未知",
   // Said by the command line, and by the history when something is put back.
@@ -55,7 +61,7 @@ test("each reason the backend can give is said on the page, in both languages", 
   const all = strings(main).filter(drawn), missing = [];
   assert.ok(all.length > 150, `the sources were read: ${all.length}`);
   for (const { text, at } of all) {
-    if (elsewhere.has(text)) continue;
+    if (elsewhere.has(text) || text === "其他") continue; // the row for folders that begin like no others is named on the page
     setLang("en");
     const said = reason(whole.get(text) || text).join(" ");
     if (han.test(said)) missing.push(`${at}: ${text} → ${said}`);
@@ -64,6 +70,16 @@ test("each reason the backend can give is said on the page, in both languages", 
   assert.deepEqual(missing, [], "no English for these");
   const known = new Set(strings(main).map((s) => s.text));
   assert.deepEqual([...elsewhere, ...whole.keys()].filter((text) => !known.has(text)), [], "listed here, but not said by the backend any more");
+});
+
+test("what went to the Trash with its folder is known by the backend's own words", () => {
+  const [, words] = /MovedWithFolder = "(.*)"/.exec(readFileSync(join(root, "internal/history/history.go"), "utf8")), item = { error: "正被占用" + words };
+  assert.equal(movedAlong(item), true);
+  assert.equal(ownError(item), "正被占用");
+  assert.equal(movedAlong({ error: "正被占用" }), false);
+  setLang("en");
+  assert.doesNotMatch(reason(item.error).join(" "), han);
+  setLang("zh");
 });
 
 test("what the backend tells about a place an agent keeps data in has English words", () => {
@@ -98,6 +114,14 @@ const fresh = {
   "Go 模块内含可写文件，可能是后来添加或改过的": [/可写文件/, /writable files/],
   "暂存失败，可能被占用: rename /a /b: resource busy": [/在用/, /using it/],
 };
+test("what keeps a folder out of the Trash is said in words", () => {
+  setLang("zh");
+  assert.deepEqual(reason("unsafe trash directory"), ["废纸篓文件夹的权限不对，没有移过去，东西还在原处"]);
+  setLang("en");
+  assert.match(reason("unsafe trash directory")[0], /still where it was/);
+  setLang("zh");
+});
+
 test("a reason says what is wrong, plainly", () => {
   for (const [n, lang] of ["zh", "en"].entries()) {
     setLang(lang);

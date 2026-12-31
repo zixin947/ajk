@@ -43,11 +43,17 @@ var rules = map[string]rule{
 }
 
 type scanner struct {
-	bunRoots          []string
-	usageOnly         bool
-	actions           []action
-	newSource         func(string) bool
-	sessionContainers map[string]bool
+	background              bool
+	personalEnabled         bool
+	reports, inventoryRoots []string
+	preview                 func(Result)
+	bunRoots                []string
+	usageOnly               bool
+	actions                 []action
+	temps                   []Item
+	tempCalls               []tempCall
+	newSource               func(string) bool
+	sessionContainers       map[string]bool
 
 	linkedDirs     map[string]string
 	routes, expand map[string]bool
@@ -292,6 +298,7 @@ func (s *scanner) visitPath(dir string, depth int, expand bool) {
 			continue
 		}
 		path := filepath.Join(dir, name)
+		s.collectReport(path)
 		if !expand && !s.routes[path] {
 			continue
 		}
@@ -422,6 +429,7 @@ var allocatedSize func(string) (int64, error)
 
 func (s *scanner) run(ctx context.Context, home string, config appdir.Config, roots []string, discover bool, watch func(Progress), sel *Selection, prior map[string]Item) Result {
 	s.ctx = ctx
+	s.personalEnabled = config.Preferences.PersonalFolders
 	s.times = map[string]activity{}
 	s.home = home
 	s.watch = watch
@@ -469,6 +477,8 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 	}
 	slices.Sort(s.result.Roots)
 	slices.Sort(s.result.Warnings)
+	var tempScan *scanner
+	var tempDone sync.WaitGroup
 	if len(roots) == 0 {
 		s.records(false)
 		if s.usageOnly {
@@ -480,6 +490,14 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 			s.recentEvidence(sel.Since)
 		}
 		s.evidence()
+		// Only manual temporary choices need command evidence. Overlap
+		// independent filesystem work with normal project and cache measurement.
+		if !s.background && s.preview == nil && addTemps != nil && discover && inventoryBases != nil && ctx.Err() == nil {
+			tempScan = &scanner{ctx: ctx, home: home, tempCalls: s.tempCalls, inventoryRoots: inventoryBases(home)}
+			tempDone.Add(1)
+			defer tempDone.Wait()
+			go func() { defer tempDone.Done(); addTemps(tempScan, sel) }()
+		}
 		s.tools(allRoots, sel)
 		s.agentCleanup()
 		for k := range s.result.Items {
@@ -685,5 +703,59 @@ func (s *scanner) run(ctx context.Context, home string, config appdir.Config, ro
 		s.result.Items = slices.DeleteFunc(items, IsRecord)
 		s.result.Recount()
 	}
+	if runtime.GOOS == "darwin" {
+		for j, v := range s.result.Items {
+			if HeldLocation(home, v.Path) {
+				const kept = "应用数据、验证或恢复目录，保留"
+				// Preserve tool-specific probe failures separately from retention policy.
+				if v.Kind == ToolCache {
+					s.result.Items[j].Notice = kept
+				} else {
+					s.result.Items[j].Protected = kept
+				}
+				s.result.Items[j].DefaultSelected = false
+				s.result.Items[j].DeleteMode = ReportOnly
+			}
+		}
+		s.result.Recount()
+	}
+	if s.preview != nil && addTemps != nil && (len(s.tempCalls) > 0 || len(s.inventoryRoots) > 0) && ctx.Err() == nil {
+		partial := s.result
+		partial.Items = slices.Clone(partial.Items)
+		s.preview(partial)
+		tempScan = &scanner{ctx: ctx, home: home, tempCalls: s.tempCalls, inventoryRoots: s.inventoryRoots, preview: s.preview}
+		addTemps(tempScan, nil)
+	}
+	if tempScan != nil {
+		tempDone.Wait()
+		if ctx.Err() != nil {
+			return Result{}
+		}
+		original := s.result.Items
+		overlap := map[string]bool{}
+		for _, v := range tempScan.result.Items {
+			root := v.ActivityRoot
+			if _, ok := overlap[root]; !ok {
+				overlap[root] = slices.ContainsFunc(original, func(i Item) bool { return contains(root, i.Path) || contains(i.Path, root) })
+			}
+			if overlap[root] {
+				continue
+			}
+			if Protected(config.Protect, v) {
+				v.Protected = "白名单"
+			}
+			s.result.Items = append(s.result.Items, v)
+			s.result.TotalBytes += v.Size.Bytes
+		}
+	}
+	if inventory != nil && len(s.inventoryRoots) > 0 && ctx.Err() == nil {
+		inventory(s)
+	}
 	return s.result
+}
+
+func RunBackground(ctx context.Context, home string, c appdir.Config) Result {
+	s := newScanner()
+	s.background = runtime.GOOS == "darwin"
+	return s.run(ctx, home, c, nil, true, nil, nil, nil)
 }
