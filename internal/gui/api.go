@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 
 	"io"
 	"maps"
@@ -163,7 +164,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 			recent := []object{}
 			for i := max(0, len(items)-12); i < len(items); i++ {
 				v := items[i]
-				recent = append(recent, object{"seq": i + 1, "id": v["id"], "kind": v["kind"], "tool": v["tool"], "bytes": v["bytes"], "error": v["error"], "skipped": v["skipped"] == true})
+				recent = append(recent, object{"seq": i + 1, "id": v["id"], "rowId": v["rowId"], "deleteMode": v["deleteMode"], "kind": v["kind"], "tool": v["tool"], "bytes": v["bytes"], "error": v["error"], "skipped": v["skipped"] == true})
 			}
 			run["recent"] = recent
 		}
@@ -265,6 +266,10 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 	case "/api/scan":
 		a.beginScan(paths, cfg, home, !q.Full)
 	case "/api/plan":
+		if q.Path != "" {
+			problem(w, 400, "id", "请使用扫描结果中的 ID")
+			return
+		}
 		reviewed := a.checkPlan(w, r, q, paths, cfg, home)
 		if reviewed == nil {
 			return
@@ -290,7 +295,17 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				trash += c.Size.Estimate()
 			}
 		}
-		reply(w, 200, object{"changed": reviewed.changed, "branches": p.Branches, "planId": a.planID, "planned": p.Planned, "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": p.Protected, "included": included, "warnings": p.Warnings})
+		items, _ = clean.DisplayChoices(items)
+		included, _ = clean.DisplayChoices(included)
+		protected, _ := scan.TempRows(p.Protected)
+		// Discovery hides unavailable whole roots. A confirmation must
+		// still explain why a previously selected row cannot proceed.
+		for _, v := range p.Protected {
+			if v.TempRemainder() && v.Protected != "" {
+				protected = append(protected, v)
+			}
+		}
+		reply(w, 200, object{"changed": reviewed.changed, "branches": p.Branches, "planId": a.planID, "planned": len(items) + len(p.Branches), "plannedBytes": p.PlannedBytes, "permanentBytes": p.PlannedBytes - trash, "trashBytes": trash, "items": items, "protected": protected, "included": included, "warnings": p.Warnings})
 		return
 	case "/api/clean":
 		if a.up != nil && (a.up.switching.Load() || a.up.exiting) {
@@ -329,7 +344,7 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				strain = d.Strain
 			}
 		}
-		a.run = object{"status": "running", "strainBefore": strain, "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
+		a.run = object{"status": "running", "strainBefore": strain, "freeBefore": before, "runId": p.RunID, "done": 0, "total": p.Planned, "bytes": int64(0), "trashBytes": int64(0), "success": 0, "failed": 0, "skipped": p.Skipped, "current": "", "error": "", "items": []object{}}
 		a.addDisks(a.run, "disksBefore")
 		a.cleaning.Store(true)
 		go func() { defer release(); a.execute(paths, policy, p) }()
@@ -367,7 +382,8 @@ func (a *api) handle(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if target == "" {
-				for _, i := range a.result.Items {
+				rows, _ := scan.TempRows(a.result.Items)
+				for _, i := range rows {
 					if i.ID == q.ID && i.WorkspaceState != "registration-only" {
 						target = i.Path
 						break
@@ -500,48 +516,68 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 			prior = nil
 		}
 	}
-	r := scan.RunDisplay(ctx, home, cfg, step, prior)
-	r.InteractiveDefaults(cfg.Preferences.ManualTools)
-	if ctx.Err() != nil {
-		return
-	}
-	found := r.Found
-	ins := safety.NewProjectInspector(ctx, safety.Policy{Home: home, Roots: r.Roots}, r.Items)
-	ins.Items = r.Items
-	if ins.Warning != "" {
-		r.Warnings = append(r.Warnings, ins.Warning)
-	}
-	r.ReclaimableBytes = 0
-	reasons := ins.InspectAll(ctx, r.Items)
-	for n, i := range r.Items {
-		if ins.ProjectBusy(i) {
-			i.DefaultSelected = false
-			r.Items[n].DefaultSelected = false
+	prepare := func(r *scan.Result) {
+		r.InteractiveDefaults(cfg.Preferences.ManualTools)
+		if ctx.Err() != nil {
+			return
 		}
-		reason := reasons[n]
-		if runtime.GOOS == "darwin" && reason == "" && i.Kind == scan.Dependency && clean.SafeDefault(i) {
-			_, reason = i.RecoveryEvidence()
+		ins := safety.NewProjectInspector(ctx, safety.Policy{Home: home, Roots: r.Roots}, r.Items)
+		ins.Items = r.Items
+		if ins.Warning != "" {
+			r.Warnings = append(r.Warnings, ins.Warning)
 		}
-		if reason == "" && i.DefaultSelected && i.AgentCleanup() {
-			if err := i.CheckPackages(ctx); err != nil {
-				reason = err.Error()
+		r.ReclaimableBytes = 0
+		reasons := ins.InspectDisplay(ctx, r.Items)
+		for n, i := range r.Items {
+			if ins.ProjectBusy(i) {
+				i.DefaultSelected = false
+				r.Items[n].DefaultSelected = false
+			}
+			reason := reasons[n]
+			if runtime.GOOS == "darwin" && reason == "" && i.Kind == scan.Dependency && clean.SafeDefault(i) {
+				_, reason = i.RecoveryEvidence()
+			}
+			if reason == "" && i.DefaultSelected && i.AgentCleanup() {
+				if err := i.CheckPackages(ctx); err != nil {
+					reason = err.Error()
+				}
+			}
+			if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
+				reason = "AJK 配置或历史"
+			}
+			if safety.BusyTool(i, reason) {
+				r.Items[n].ToolBusy = true
+				reason = ""
+			}
+			r.Items[n].Protected = reason
+			ins.Attach(&r.Items[n])
+			if reason != "" {
+				r.Items[n].DefaultSelected = false
+			} else if i.DefaultSelected {
+				r.ReclaimableBytes += i.Size.Estimate()
 			}
 		}
-		if scan.Protected(appdir.Protection{Paths: []string{paths.Config, paths.State}}, i) {
-			reason = "AJK 配置或历史"
-		}
-		if safety.BusyTool(i, reason) {
-			r.Items[n].ToolBusy = true
-			reason = ""
-		}
-		r.Items[n].Protected = reason
-		ins.Attach(&r.Items[n])
-		if reason != "" {
-			r.Items[n].DefaultSelected = false
-		} else if i.DefaultSelected {
-			r.ReclaimableBytes += i.Size.Estimate()
-		}
 	}
+	r := scan.RunPhased(ctx, home, cfg, step, prior, func(part scan.Result) {
+		prepare(&part)
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if ctx.Err() != nil {
+			return
+		}
+		a.result = &part
+		a.found = part.Found
+		a.stale = false
+		a.scopeKey = scope(cfg)
+		a.scanID = rand.Text()
+		a.scannedAt = scanStamp(runtime.GOOS, time.Now())
+		a.scan["phase"] = "temporary"
+		a.scan["partial"] = true
+		a.scan["current"] = "正在核验临时目录"
+		a.rev++
+	})
+	prepare(&r)
+	found := r.Found
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -566,24 +602,64 @@ func (a *api) start(ctx context.Context, paths appdir.Paths, cfg appdir.Config, 
 		reminder.Remember(paths, fresh, time.Now(), safeEstimate(r), r.Items...)
 	}
 	a.scanID = rand.Text()
+	delete(a.scan, "partial")
 	a.scan["status"] = "done"
 	a.scan["finishedAt"] = now()
 	a.scan["phase"] = ""
 	a.scan["current"] = ""
 	a.rev++
 }
+func progressRows(result *scan.Result) map[string]string {
+	if result == nil {
+		return nil
+	}
+	_, groups := scan.TempRows(result.Items)
+	rows := make(map[string]string)
+	for row, ids := range groups {
+		for _, id := range ids {
+			rows[id] = row
+		}
+	}
+	return rows
+}
+
 func (a *api) execute(paths appdir.Paths, policy safety.Policy, p *clean.Plan) {
 	defer a.cleaning.Store(false)
+	// Freeze the original list identities before execution can reorder
+	// choices or remove members whose checks fail.
+	a.mu.Lock()
+	rowIDs := progressRows(a.result)
+	a.mu.Unlock()
 	err := p.ExecuteLocked(context.Background(), paths, policy, func(c clean.Choice) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if c.TempRemainder() && c.Result.Error == "" && c.Result.TrashPath != "" {
+			errorsByID := map[string]string{}
+			for _, part := range p.Items {
+				if part.ActivityRoot == c.Path && part.Result != nil && part.Result.Error != "" {
+					errorsByID[part.ID] = part.Result.Error
+				}
+			}
+			for _, item := range a.run["items"].([]object) {
+				if msg := errorsByID[item["id"].(string)]; msg != "" {
+					item["error"] = msg
+				}
+			}
+		}
 		a.run["done"] = len(a.run["items"].([]object)) + 1
 		a.run["skipped"] = p.Skipped
 		a.run["current"] = c.Path
 		a.run["bytes"] = p.Bytes
+		if p.TrashBytes != nil {
+			a.run["trashBytes"] = *p.TrashBytes
+		}
+		rowID := rowIDs[c.ID]
+		if rowID == "" {
+			rowID = c.ID
+		}
 		a.run["success"] = p.Success
 		a.run["failed"] = p.Failed
-		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "path": c.Path, "kind": c.Kind, "tool": c.Tool, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
+		a.run["items"] = append(a.run["items"].([]object), object{"repo": c.Project.Root, "head": c.Head, "branch": c.Branch, "id": c.ID, "rowId": rowID, "deleteMode": c.DeleteMode, "path": c.Path, "kind": c.Kind, "tool": c.Tool, "bytes": c.Result.Bytes, "error": c.Result.Error, "skipped": c.Result.Skipped, "stagingPath": c.Result.StagingPath, "trashPath": c.Result.TrashPath, "warning": c.Result.Warning})
 		a.rev++
 	})
 	var remaining *scan.Result
@@ -640,12 +716,38 @@ func (a *api) forget(p *clean.Plan) {
 	for _, c := range p.Items {
 		if c.Result != nil && (c.Result.Error == "" || c.Result.StagingPath != "" || c.Result.Unresolved) {
 			gone[c.ID] = true
-			if c.Kind == scan.Worktree {
+			if c.Kind == scan.Worktree || c.TempRemainder() && c.Result.Error == "" && !c.Result.Skipped && c.Result.TrashPath != "" {
 				trees = append(trees, c.Path)
 			}
 		}
 	}
 	next := *a.result
+	if len(trees) > 0 {
+		next.Inventory = slices.Clone(next.Inventory)
+		for j := range next.Inventory {
+			g := &next.Inventory[j]
+			if len(g.Members) == 0 {
+				continue
+			}
+			old := len(g.Members)
+			g.Members = slices.DeleteFunc(slices.Clone(g.Members), func(m scan.Occupancy) bool {
+				if slices.Contains(trees, m.Path) {
+					g.Bytes = max(0, g.Bytes-m.Bytes)
+					return true
+				}
+				return false
+			})
+			if len(g.Members) != old {
+				g.Project = strings.Replace(g.Project, fmt.Sprintf("，%d 个", old), fmt.Sprintf("，%d 个", len(g.Members)), 1)
+			}
+		}
+		next.Inventory = slices.DeleteFunc(next.Inventory, func(g scan.Occupancy) bool {
+			return g.Path == "" && len(g.Members) == 0 || slices.ContainsFunc(trees, func(tree string) bool {
+				rel, err := filepath.Rel(tree, g.Path)
+				return err == nil && filepath.IsLocal(rel)
+			})
+		})
+	}
 	next.Branches = slices.DeleteFunc(slices.Clone(next.Branches), func(b scan.Branch) bool { return gone[b.ID] })
 	next.Items = []scan.Item{}
 	next.ReclaimableBytes = 0
@@ -730,7 +832,8 @@ func (a *api) state(w http.ResponseWriter, paths appdir.Paths, c appdir.Config, 
 	runs = runs[:min(len(runs), 50)]
 	var result object
 	if r := a.result; r != nil {
-		result = object{"branches": r.Branches, "stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": r.Items, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
+		rows, _ := scan.TempRows(r.Items)
+		result = object{"inventory": r.Inventory, "branches": r.Branches, "stale": a.stale, "scannedAt": a.scannedAt, "scanId": a.scanID, "items": rows, "totalBytes": r.TotalBytes, "reclaimableBytes": r.ReclaimableBytes, "warnings": r.Warnings, "roots": r.Roots}
 		if compact {
 			if a.scopeKey != "" && a.scopeKey != scope(c) {
 				result = nil

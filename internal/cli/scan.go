@@ -28,6 +28,7 @@ func runScan(args []string, out, errs io.Writer) int {
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	flags.SetOutput(errs)
 	noAgentRoots := flags.Bool("no-agent-roots", false, discoveryHelp("skip session discovery"))
+	picker := flags.Bool("interactive-defaults", false, "预览交互清理的默认勾选，不执行删除")
 	machine := flags.Bool("json", false, "emit JSON")
 	var roots []string
 	flags.Func("root", "override scan root (repeatable)", func(path string) error {
@@ -62,10 +63,18 @@ func runScan(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(errs, err)
 		return 1
 	}
-	result := scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
+	var result scan.Result
+	if runtime.GOOS == "darwin" && len(roots) == 0 && !*noAgentRoots {
+		result = scan.RunPhased(context.Background(), home, config, nil, nil, func(scan.Result) {})
+	} else {
+		result = scan.RunWithDiscovery(home, config, roots, !*noAgentRoots)
+	}
 	if len(roots) == 0 && !*noAgentRoots {
 		result.Remember()
 		trend.Record(paths, result, time.Now(), true)
+	}
+	if *picker {
+		result.InteractiveDefaults(config.Preferences.ManualTools)
 	}
 	inspector := safety.NewProjectInspector(context.Background(), safety.Policy{Home: home, Roots: result.Roots}, result.Items)
 	inspector.Items = result.Items
@@ -75,9 +84,13 @@ func runScan(args []string, out, errs io.Writer) int {
 			result.Items[i].DefaultSelected = false
 			result.ReclaimableBytes -= item.Size.Estimate()
 		}
-		if item.DirectCleanup() || item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
+		if item.TempRemainder() || *picker && (item.Temporary() || item.LinkedRoot != "" && (item.Kind == scan.Dependency || item.Kind.BuildLike())) || item.DirectCleanup() || item.Kind == scan.Worktree || item.Kind == scan.TestOutput || inspector.Occupied(item.Path) {
 			hasTree = hasTree || item.Kind == scan.Worktree
-			result.Items[i].Protected = inspector.Inspect(context.Background(), item)
+			if item.Temporary() {
+				result.Items[i].Protected = inspector.TempBusy(item)
+			} else {
+				result.Items[i].Protected = inspector.Inspect(context.Background(), item)
+			}
 			inspector.Attach(&result.Items[i])
 			if result.Items[i].Protected != "" && result.Items[i].DefaultSelected {
 				result.Items[i].DefaultSelected = false
@@ -95,6 +108,7 @@ func runScan(args []string, out, errs io.Writer) int {
 	if hasTree && !*machine {
 		fmt.Fprintln(out, "工作树远端状态仅依据本地远端跟踪分支，未联网更新")
 	}
+	result.Items, _ = scan.TempRows(result.Items)
 	if *machine {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -123,6 +137,9 @@ func runScan(args []string, out, errs io.Writer) int {
 		owner := item.Agent
 		if owner == "" {
 			owner = "未知"
+		}
+		if item.DisplayName != "" {
+			owner += " " + item.DisplayName
 		}
 		age := "未知"
 		if !item.LastActivity.IsZero() {
@@ -167,6 +184,16 @@ func runScan(args []string, out, errs io.Writer) int {
 	}
 	for _, b := range result.Branches {
 		fmt.Fprintf(out, "旧分支 %q %q 合并至 %q %s %s\n", b.Repo, b.Name, b.MergedInto, b.Merged, b.Protected)
+	}
+	if len(result.Inventory) > 0 {
+		fmt.Fprintln(out, "仅显示占用（与清理项可能重叠，不累加）")
+		for _, row := range result.Inventory {
+			note := ""
+			if row.Partial {
+				note = "（统计不完整）"
+			}
+			fmt.Fprintf(out, "%q %s%s %q %s\n", row.Project, formatSize(row.Bytes), note, row.Path, row.Reason)
+		}
 	}
 	fmt.Fprintf(out, "%d 项，已统计 %s，默认选择预计可回收 %s\n", len(result.Items), formatSize(result.TotalBytes), formatSize(result.ReclaimableBytes))
 	return 0

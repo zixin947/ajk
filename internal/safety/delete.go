@@ -50,6 +50,9 @@ var unlinkBrew func(context.Context, Policy, scan.Item, func(Result) error) Resu
 func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.Root, string) error, b *Batch, before func(Result) error) Result {
 	result := Result{Tool: item.Tool, Mode: item.DeleteMode}
 	fail := func(err error) Result { result.Error = err.Error(); return result }
+	if scan.HeldLocation(p.Home, item.Path) {
+		return fail(errors.New("应用数据、验证或恢复目录，保留"))
+	}
 	if item.Tool == "brew" && item.Kind == scan.ToolCache {
 		if unlinkBrew == nil || !item.BrewDownloads(p.Home) {
 			return fail(errors.New("缓存路径异常"))
@@ -223,7 +226,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		for {
 			var inspector *Inspector
 			reused := false
-			if !item.ReviewedAt.IsZero() {
+			if item.Temporary() {
+				inspector = NewProjectInspector(ctx, p, []scan.Item{item})
+			} else if !item.ReviewedAt.IsZero() {
 				var removed map[string]time.Time
 				if b != nil {
 					removed = b.afterRemoval
@@ -286,6 +291,18 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				result.Skipped = true
 				return err
 			}
+		}
+		if item.TempRemainder() && item.DeleteMode == scan.Trash {
+			// The whole-tree check can take minutes. Refresh occupancy immediately
+			// before the move. Reports and databases are warnings for this row.
+			current := NewProjectInspector(ctx, p, []scan.Item{item})
+			if why := current.TempBusy(item); why != "" {
+				return errors.New(why)
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return verify(item)
 		}
 		if item.ChecksRootFiles() {
 			if err := ctx.Err(); err != nil {
@@ -371,13 +388,21 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				return fail(err)
 			}
 		}
-		recheckTree := !item.ReviewedAt.IsZero() || item.PersonalFiles() != nil
+		recheckTree := item.Temporary() || !item.ReviewedAt.IsZero() || item.PersonalFiles() != nil
 		if item.ChecksRootFiles() || recheckTree {
 			if err := sameStage(root, stage, staged); err != nil {
 				return stageFailure(err)
 			}
 			var reason error
-			if recheckTree {
+			if item.Temporary() {
+				reason = item.CheckTemp(ctx, staged.Path)
+				if reason == nil {
+					current := NewProjectInspector(ctx, p, []scan.Item{item})
+					if current.Incomplete() || current.ProjectBusy(item) || current.paths[staged.Path] || current.paths[item.TempSession()] {
+						reason = errors.New("临时目录正在使用或占用未知")
+					}
+				}
+			} else if recheckTree {
 				reason = inspectTree(ctx, staged)
 			} else {
 				reason = inspectRootFiles(ctx, staged)
@@ -407,7 +432,7 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 		}
 		result.StagingPath = ""
 	}
-	result.Bytes = item.Size.Estimate()
+	result.Bytes = item.MovedBytes()
 	return result
 }
 

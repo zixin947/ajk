@@ -63,7 +63,7 @@ func tick(ctx context.Context, last, now time.Time) (Update, bool) {
 	if e != nil {
 		return fail(e)
 	}
-	result := scan.Run(home, cfg, nil)
+	result := scan.RunBackground(ctx, home, cfg)
 	var growth []trend.AgentGrowth
 	if ctx.Err() == nil {
 		if v := trend.Record(p, result, now, true); v != nil {

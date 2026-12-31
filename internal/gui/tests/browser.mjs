@@ -31,14 +31,23 @@ export const endpoint = (path) => new RegExp(`/api/${path}(\\?|$)`);
 export const dock = (page) => page.locator(".dock-in");
 export const sheet = (page) => page.locator("dialog.sheet");
 // Numbers count up to where they stop, and rows slide. Wait until all is still.
-// What follows a new size only sets off when a frame is drawn, and on a slow machine
-// that takes a while. The second frame from now begins after one is done in full.
+// What follows a new size only sets off when a frame is drawn, and what is done once
+// a motion is over, such as taking away the card that faded, waits for one as well. On
+// a slow machine that takes a while. So it has to be still, and still be so after the
+// second frame from then: that one begins after one is done in full.
+// While something is being cleaned crumbs fly all the time, and the mark swallows
+// them. The air is hardly ever clear of them, so nobody waits for that.
 export const still = async (page) => {
-  await page.evaluate(() => { window.painted = false; requestAnimationFrame(() => requestAnimationFrame(() => { window.painted = true; })); });
+  await page.evaluate(() => { window.calm = null; });
   await page.waitForFunction(() => {
     const now = document.querySelector("main").textContent, same = now === window.was;
     window.was = now;
-    return window.painted && same && !document.getAnimations().some((a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity);
+    const moving = (a) => a.playState === "running" && a.effect.getComputedTiming().iterations !== Infinity && !a.effect.target?.closest(".crumb, .summary.working .face");
+    if (!same || document.getAnimations().some(moving)) { window.calm = null; return false; }
+    if (window.calm) return window.calm.drawn;
+    const calm = window.calm = { drawn: false };
+    requestAnimationFrame(() => requestAnimationFrame(() => { calm.drawn = true; }));
+    return false;
   }, null, { polling: 60, timeout: 5000 });
 };
 // A card of the clean-up page, by the name it carries.

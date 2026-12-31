@@ -305,7 +305,11 @@ func TestRecordPlan(t *testing.T) {
 func TestForgetStagedWorktree(t *testing.T) {
 	a := scanned(testenv.Home(t))
 	tree := a.result.Items[2]
+	a.result.Inventory = []scan.Occupancy{{Path: filepath.Join(tree.Path, ".verify")}, {Path: tree.Path + "-other"}}
 	a.forget(&clean.Plan{Items: []clean.Choice{{Item: tree, Result: &safety.Result{Error: "改回失败", StagingPath: tree.Path + ".probe"}}}})
+	if len(a.result.Inventory) != 1 || a.result.Inventory[0].Path != tree.Path+"-other" {
+		t.Fatal(a.result.Inventory)
+	}
 	if len(a.result.Items) != 3 || a.result.TotalBytes != 30 || a.result.ReclaimableBytes != 30 {
 		t.Fatal(len(a.result.Items), a.result.TotalBytes, a.result.ReclaimableBytes)
 	}

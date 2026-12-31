@@ -55,7 +55,7 @@ export function logo(id, size = 16) {
 export function team(ids) {
   const place = (id) => { const n = order.indexOf(id); return n < 0 ? order.length - 2.5 : n; }; // before Orca and T3 Code
   const known = [...new Set(ids)].filter(Boolean).sort((a, b) => place(a) - place(b) || (a < b ? -1 : 1)).slice(0, 2);
-  return h("span", { class: "team" + (known.length ? "" : " none"), "aria-hidden": "true", title: ids.filter(Boolean).map(agentName).join(" · ") },
+  return h("span", { class: "team" + (known.length ? "" : " none"), "aria-hidden": "true", title: known.length ? [...new Set(ids)].filter(Boolean).map(agentName).join(" · ") : undefined },
     known.length ? known.map((id) => logo(id, known.length > 1 ? 15 : 19)) : icon("folder", 18));
 }
 

@@ -51,6 +51,12 @@ func (p *Plan) warn(w string) {
 func (p *Plan) Total() {
 	p.Planned = 0
 	p.PlannedBytes = 0
+	separate := map[string]int64{}
+	for _, c := range p.Items {
+		if c.Selected && c.Temporary() && c.DeleteMode == scan.Permanent {
+			separate[c.ActivityRoot] += c.Size.Estimate()
+		}
+	}
 	for i := range p.Items {
 		c := &p.Items[i]
 		c.Included = ""
@@ -64,6 +70,11 @@ func (p *Plan) Total() {
 					break
 				}
 			}
+		}
+		if c.TempRemainder() {
+			n := max(0, c.MovedBytes()-separate[c.Path])
+			c.Size.Bytes = n
+			c.Size.Freeable = &n
 		}
 		if c.Included == "" {
 			p.Planned++
@@ -160,7 +171,7 @@ func (p *Plan) GuardDefaults(since time.Time) {
 	}
 	for n := range p.Items {
 		c := &p.Items[n]
-		if c.Selected && c.DefaultSelected && (c.Kind.BuildLike() || c.Kind == scan.Dependency) {
+		if !c.Temporary() && c.Selected && c.DefaultSelected && (c.Kind.BuildLike() || c.Kind == scan.Dependency) {
 			c.ReviewedAt = since
 		}
 	}
@@ -188,6 +199,26 @@ func (p *Plan) ExecuteAutoLocked(ctx context.Context, paths appdir.Paths, policy
 	return p.execute(ctx, paths, policy, io.Discard, nil, scope)
 }
 func (p *Plan) orderOutputs() {
+	// Temporary Node installations need both local and temporary npm archives
+	// through the post-rename check. Keep all other rows in their prior order.
+	slices.SortStableFunc(p.Items, func(a, b Choice) int {
+		if a.TempRemainder() != b.TempRemainder() {
+			if a.TempRemainder() {
+				return 1
+			}
+			return -1
+		}
+		first := func(c Choice) bool {
+			return c.Selected && c.Temporary() && c.TempKind == "node" && c.DeleteMode == scan.Permanent
+		}
+		if first(a) == first(b) {
+			return 0
+		}
+		if first(a) {
+			return -1
+		}
+		return 1
+	})
 	// The source checks need the matching .crate until staging is complete.
 	cache := -1
 	for n, c := range p.Items {
@@ -307,6 +338,13 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 				r.Error = safety.RecoveryChanged
 			} else {
 				r = batch.DeleteRecorded(ctx, c.Item, before)
+				if c.Temporary() && c.DeleteMode == scan.Permanent && r.Error == "" && !r.Skipped {
+					for j := i + 1; j < len(p.Items); j++ {
+						if p.Items[j].Selected && p.Items[j].TempRemainder() {
+							p.Items[j].TempRemoved(c.Item)
+						}
+					}
+				}
 				if writeErr != nil {
 					return writeErr
 				}
@@ -314,6 +352,15 @@ func (p *Plan) execute(ctx context.Context, paths appdir.Paths, policy safety.Po
 		}
 		if r.Skipped {
 			p.Skipped++
+		}
+		if c.TempRemainder() && r.TrashPath != "" && r.Error == "" && !r.Skipped {
+			for j := range p.Items[:i] {
+				part := &p.Items[j]
+				if part.Temporary() && part.ActivityRoot == c.Path && part.DeleteMode == scan.Permanent && part.Result != nil && (part.Result.Error != "" || part.Result.Skipped) {
+					event.MovedIDs = append(event.MovedIDs, part.ID)
+					part.Result.Error += history.MovedWithFolder
+				}
+			}
 		}
 		c.Result = &r
 		p.Count(r)
@@ -389,4 +436,33 @@ func (p *Plan) CheckSelectedPackages(ctx context.Context) {
 		p.Protected = append(p.Protected, c.Item)
 		return true
 	})
+}
+
+// DisplayChoices keeps execution and journaling per original block.
+func DisplayChoices(choices []Choice) ([]Choice, map[string][]int) {
+	items := make([]scan.Item, len(choices))
+	byID := map[string]int{}
+	for n, c := range choices {
+		items[n] = c.Item
+		if items[n].ID == "" {
+			items[n].ID = fmt.Sprintf("display-row-%d", n)
+		}
+		byID[items[n].ID] = n
+	}
+	rows, groups := scan.TempRows(items)
+	out := make([]Choice, 0, len(rows))
+	indices := map[string][]int{}
+	for _, row := range rows {
+		ids := groups[row.ID]
+		if len(ids) == 0 {
+			ids = []string{row.ID}
+		}
+		for _, id := range ids {
+			indices[row.ID] = append(indices[row.ID], byID[id])
+		}
+		c := choices[byID[ids[0]]]
+		c.Item = row
+		out = append(out, c)
+	}
+	return out, indices
 }

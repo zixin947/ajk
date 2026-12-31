@@ -26,7 +26,17 @@ type plan = clean.Plan
 
 func cleanDetails(item scan.Item) string {
 	agent := item.Agent
-	if item.Unlockable || item.AgentCleanup() {
+	if item.DisplayName != "" {
+		agent += " " + item.DisplayName
+	}
+	if item.Temporary() {
+		if item.DeleteMode == scan.Trash {
+			agent += " 移入废纸篓"
+		} else {
+			agent += " 永久删除"
+		}
+	}
+	if item.Temporary() || item.Unlockable || item.AgentCleanup() {
 		agent += " " + item.Notice
 	}
 	if item.Tool != "" {
@@ -56,12 +66,14 @@ func cleanDetails(item scan.Item) string {
 }
 
 func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...func()) bool {
-	for _, item := range p.Protected {
+	protected, _ := scan.TempRows(p.Protected)
+	for _, item := range protected {
 		fmt.Fprintf(out, "保护 [%s] %s\n", item.Protected, cleanDetails(item))
 	}
 	input := bufio.NewScanner(in)
 	for {
-		for i, c := range p.Items {
+		rows, indices := clean.DisplayChoices(p.Items)
+		for i, c := range rows {
 			if !interactive && !p.DryRun && !c.Selected {
 				continue
 			}
@@ -86,8 +98,10 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...
 			for i := range p.Items {
 				p.Items[i].Selected = cmd == "a" && p.Items[i].DefaultSelected
 			}
-		} else if n, err := strconv.Atoi(cmd); err == nil && n > 0 && n <= len(p.Items) {
-			p.Items[n-1].Selected = !p.Items[n-1].Selected
+		} else if n, err := strconv.Atoi(cmd); err == nil && n > 0 && n <= len(rows) {
+			for _, idx := range indices[rows[n-1].ID] {
+				p.Items[idx].Selected = !rows[n-1].Selected
+			}
 		}
 	}
 	if interactive {
@@ -119,7 +133,17 @@ func confirm(p *plan, in io.Reader, out io.Writer, interactive bool, recheck ...
 		fmt.Fprintln(out, "以后可能需要重新下载或重新编译，离线时可能无法构建。")
 	}
 	if runtime.GOOS == "darwin" {
-		fmt.Fprintln(out, "所选产物将永久删除，日志和会话不会清理。输入 yes 确认")
+		var trash, permanent int64
+		for _, c := range p.Items {
+			if c.Selected && c.Included == "" {
+				if c.DeleteMode == scan.Trash {
+					trash += c.Size.Estimate()
+				} else {
+					permanent += c.Size.Estimate()
+				}
+			}
+		}
+		fmt.Fprintf(out, "永久删除 %s，移入废纸篓 %s。Agent 日志和会话不会清理。输入 yes 确认\n", formatSize(permanent), formatSize(trash))
 	} else {
 		fmt.Fprintln(out, "将清理所选项（产物永久删除，日志和会话进回收站），输入 yes 确认")
 	}
@@ -199,7 +223,20 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 	if err != nil {
 		return finish(err)
 	}
-	result := scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+	var result scan.Result
+	if runtime.GOOS == "darwin" && (*safe || *yes) && len(roots) == 0 && !*noAgents {
+		result = scan.RunBackground(context.Background(), home, cfg)
+	} else {
+		result = scan.RunWithDiscovery(home, cfg, roots, !*noAgents)
+	}
+	if *yes {
+		for n := range result.Items {
+			if result.Items[n].Temporary() {
+				result.Items[n].Unattended = true
+			}
+		}
+	}
+	scan.ExpandTemps(result.Items, ids)
 	explicit := len(ids) > 0
 	if interactive && !*safe && !explicit {
 		result.InteractiveDefaults(cfg.Preferences.ManualTools)
@@ -285,11 +322,16 @@ func runClean(args []string, in io.Reader, terminal bool, out, errs io.Writer) i
 		}
 		err = p.Execute(ctx, paths, policy, log, nil)
 	}
+	released := p.Bytes
 	summary := "预计释放"
 	if runtime.GOOS == "darwin" {
 		summary = "清理后约释放"
+		if p.TrashBytes != nil && *p.TrashBytes > 0 {
+			released -= *p.TrashBytes
+			fmt.Fprintf(log, "移入废纸篓 %s，清空后才释放空间\n", formatSize(*p.TrashBytes))
+		}
 	}
-	fmt.Fprintf(log, "%s %s，成功 %d，失败 %d，跳过 %d\n", summary, formatSize(p.Bytes), p.Success, p.Failed, p.Skipped)
+	fmt.Fprintf(log, "%s %s，成功 %d，失败 %d，跳过 %d\n", summary, formatSize(released), p.Success, p.Failed, p.Skipped)
 	for _, w := range p.Warnings {
 		fmt.Fprintln(log, "警告", w)
 	}

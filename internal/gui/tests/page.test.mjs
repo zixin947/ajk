@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { browser, dock, endpoint, engine, narrow, sheet, still, visit, watchCopies, widen } from "./browser.mjs";
 import { branches, fixture, holding, interrupted, richer, settled, sourced, trend } from "./mock.mjs";
+import { few } from "./temps.mjs";
 
 test("opening the app scans once, and scanning deletes nothing", async () => {
   const { page, server, done } = await visit({ scanned: false, scanMs: 300 });
@@ -22,7 +23,7 @@ test("a slow answer to the first scan does not start, or complain about, a secon
 });
 
 test("the first scan fills the page with projects before their sizes are known", async () => {
-  const { page, server, done } = await visit({ scanned: false, scanMs: 2400, untilTold: true });
+  const { page, server, done } = await visit({ scanned: false, scanMs: 2400, untilTold: true, late: { items: few() } });
   await page.locator(".board .group", { hasText: "ledger-engine" }).waitFor();
   assert.equal(await page.locator(".board input").count(), 0, "nothing can be ticked yet");
   assert.equal(await page.locator(".dock").isVisible(), false);
@@ -37,7 +38,7 @@ test("the first scan fills the page with projects before their sizes are known",
   assert.equal(server.state.scan.status, "running", "all of this was seen before the end");
   server.finish();
   await page.locator(".dock-in").waitFor();
-  const after = await lie(".lists .card");
+  const after = await lie('.card[data-row="junk"]');
   assert.equal(after.side, before.side, "the mark stays where it is");
   assert.ok(Math.abs(before.top - after.top) < 2, `the list moved from ${before.top} to ${after.top}`);
   assert.match(await dock(page).textContent(), /已选 8 项12\.0 GB/);
@@ -259,7 +260,7 @@ test("undo is offered only where something can come back", async () => {
   assert.equal(await page.getByRole("button", { name: "撤销" }).count(), 1);
   await page.getByRole("button", { name: "撤销" }).click();
   await page.getByText("已放回原处").waitFor();
-  assert.deepEqual(server.calls, [{ name: "undo", body: { runId: "R2" } }]);
+  assert.deepEqual(server.calls.filter((c) => c.name !== "history/detail"), [{ name: "undo", body: { runId: "R2" } }], "besides that it only reads");
   await done();
 });
 
@@ -910,6 +911,43 @@ test("the word about a new version leads to its row, from here or from the menu 
   } finally { await done(); }
 });
 
+// The first word on how things are comes when the test says so, and is taken in before anything else that waits its turn.
+const answerLate = () => {
+  const ask = window.fetch;
+  let first = true;
+  window.fetch = async (path, options) => {
+    const answer = await ask(path, options);
+    if (!first || !String(path).startsWith("/api/state")) return answer;
+    first = false;
+    const data = await answer.json();
+    return new Promise((resolve) => { window.answer = () => resolve({ ok: true, status: 200, json: async () => data }); });
+  };
+};
+test("a page asked for before there is anything to show is the one that opens", async () => {
+  const { page, server, done } = await visit({ shell: "app", update: { version: "v0.4.1" } });
+  try {
+    await page.addInitScript(answerLate);
+    for (const [name, at, seen] of [["history", "#history", ".past"], ["settings", "#settings", ".update"], ["update", "#settings", ".update:focus"], ["clean", "#clean", ".dock-in"]]) {
+      // Either the page hears of it while it still waits, or both come at once and the answer is first.
+      for (const heard of [true, false]) {
+        await page.goto("about:blank");
+        await page.goto(server.url);
+        await page.waitForFunction(() => window.answer);
+        await page.evaluate(async ([name, heard]) => {
+          const told = new Promise((next) => addEventListener("hashchange", next, { once: true }));
+          location.hash = name;
+          if (heard) await told;
+          window.answer();
+        }, [name, heard]);
+        await page.locator(seen).first().waitFor();
+        assert.equal(await page.evaluate(() => location.hash), at, `${name}, ${heard ? "heard of before" : "at the same time"}`);
+        assert.equal(await page.locator(".nav [aria-checked=true]").getAttribute("data-key"), at.slice(1));
+      }
+    }
+    assert.deepEqual(server.calls, [], "nothing was started for a page nobody asked for");
+  } finally { await done(); }
+});
+
 test("an update that fails says why, and leaves a way on", async () => {
   for (const [refusal, words, way] of [["offline", "连不上 GitHub", "看看更新了什么"], ["damaged", "旧版没动", "看看更新了什么"], ["readonly", "手动换新版", "打开下载页"], ["moved", "拖到“应用程序”", "看看更新了什么"], ["system", "更高版本的 macOS", "看看更新了什么"], ["failed", "旧版照常能用", "打开下载页"]]) {
     const { page, done } = await visit({ shell: "app", update: { version: "v0.4.1" }, refusal }, { path: "#settings" });
@@ -1268,6 +1306,7 @@ test("a choice that could not be saved goes back to what it was", async () => {
 test("details of a run that did not load are asked for again, those that did are not", async () => {
   const { page, server, done } = await visit({}, { path: "#history" });
   try {
+    const reads = () => server.calls.filter((c) => c.name === "history/detail").length, before = reads();
     await page.route(endpoint("history/detail"), (route) => route.abort(), { times: 1 });
     const run = page.locator(".group-head").first();
     await run.click();
@@ -1278,7 +1317,8 @@ test("details of a run that did not load are asked for again, those that did are
     await run.click();
     await run.click();
     await page.getByText("yarn install").waitFor();
-    assert.deepEqual(server.calls.map((c) => c.name), ["history/detail"]);
+    assert.equal(reads(), before + 1);
+    assert.equal(server.calls.some((c) => c.name !== "history/detail"), false);
   } finally { await done(); }
 });
 
@@ -1538,7 +1578,7 @@ test("history says how many were skipped before a run is opened", async () => {
 });
 
 // A run by what became of it. All of these were finished.
-const outcome = (runId, extra) => ({ runId, time: "2026-12-25T12:53:00+08:00", bytes: 0, success: 0, failed: 0, complete: true, undoable: false, trigger: "manual", ...extra });
+const outcome = (runId, extra) => ({ runId, time: "2026-12-25T12:53:00+08:00", bytes: 0, trashBytes: 0, success: 0, failed: 0, complete: true, undoable: false, trigger: "manual", ...extra });
 const past = async (page, server, runs, grown = null) => { Object.assign(server.state, { history: runs, trend: grown }); await page.reload(); await page.locator(".group-head").nth(runs.length - 1).waitFor(); };
 
 test("a run that skipped everything says so instead of 0 B", async () => {

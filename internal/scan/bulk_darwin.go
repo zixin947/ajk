@@ -133,6 +133,10 @@ func readMetadata(ctx context.Context, path string, beforeCheck func(), estimate
 		return nil, e
 	}
 	defer unix.Close(fd)
+	return readMetadataFD(ctx, fd, beforeCheck, estimate, false)
+}
+
+func readMetadataFD(ctx context.Context, fd int, beforeCheck func(), estimate, owner bool) ([]os.DirEntry, error) {
 	var before, after unix.Stat_t
 	if e := unix.Fstat(fd, &before); e != nil {
 		return nil, e
@@ -140,6 +144,9 @@ func readMetadata(ctx context.Context, path string, beforeCheck func(), estimate
 	buf := buffers.Get().(*[64 << 10]byte)
 	defer buffers.Put(buf)
 	attrs := [6]uint32{5, commonMask, 0, dirMask, fileMask, 0x200} // ATTR_CMNEXT_EXT_FLAGS
+	if owner {
+		attrs[1] |= 0x8000
+	} // ATTR_CMN_OWNERID
 	var result []os.DirEntry
 	for {
 		if ctx.Err() != nil {
@@ -162,9 +169,26 @@ func readMetadata(ctx context.Context, path string, beforeCheck func(), estimate
 			if length < dirRecord || length > len(b) {
 				return nil, unsupported
 			}
-			m, e := decodeEntry(b[:length])
+			record := b[:length]
+			var uid uint32
+			if owner {
+				// OWNERID precedes ACCESSMASK. Shift the fixed prefix to reuse
+				// the existing decoder without moving variable-length filenames.
+				le := binary.LittleEndian
+				if length < dirRecord+4 || le.Uint32(record[4:])&0x8000 == 0 {
+					return nil, unsupported
+				}
+				uid = le.Uint32(record[92:])
+				copy(record[4:96], record[:92])
+				record = record[4:]
+				le.PutUint32(record[28:], le.Uint32(record[28:])-4)
+			}
+			m, e := decodeEntry(record)
 			if e != nil {
 				return nil, e
+			}
+			if owner {
+				m.stat.Uid = uid
 			}
 			if estimate && m.shared {
 				m.private = privateBytes(fd, m)

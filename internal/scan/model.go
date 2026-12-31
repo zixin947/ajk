@@ -76,8 +76,12 @@ type action struct {
 var applyOrigins func(*scanner)
 
 type Item struct {
-	BrewLinks int `json:"brewLinks,omitempty"`
-	brew      *BrewList
+	TempContents *TempContents `json:"tempContents,omitempty"`
+	DisplayName  string        `json:"displayName,omitempty"`
+	TempKind     string        `json:"tempKind,omitempty"`
+	temp         *tempProof
+	BrewLinks    int `json:"brewLinks,omitempty"`
+	brew         *BrewList
 	// A linked Bun package requires explicit confirmation. The directories
 	// for a final check come only from discovery, never a stored snapshot.
 	BunLinked bool `json:"bunLinked,omitempty"`
@@ -150,7 +154,8 @@ func (r Result) Remember() {
 }
 
 type Result struct {
-	Meter Meter `json:"-"`
+	Inventory []Occupancy `json:"inventory,omitempty"`
+	Meter     Meter       `json:"-"`
 	// Extra ignored artifacts verified for worktree removal. Never offered as
 	// separate cleanup targets or persisted in cached results.
 	WorktreeArtifacts []Item `json:"-"`
