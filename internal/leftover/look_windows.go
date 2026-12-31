@@ -316,15 +316,26 @@ func spelled(folder string) string {
 func each(n int, f func(int)) {
 	var wait sync.WaitGroup
 	var next atomic.Int64
-	var broke atomic.Pointer[any]
+	broke := make(chan any, 1)
+	stopped := make(chan struct{})
+	var stop sync.Once
 	for range min(n, max(2, runtime.NumCPU()-1), 12) {
 		wait.Go(func() {
 			defer func() {
 				if p := recover(); p != nil {
-					broke.CompareAndSwap(nil, &p)
+					select {
+					case broke <- p:
+					default:
+					}
+					stop.Do(func() { close(stopped) })
 				}
 			}()
-			for broke.Load() == nil {
+			for {
+				select {
+				case <-stopped:
+					return
+				default:
+				}
 				i := int(next.Add(1)) - 1
 				if i >= n {
 					return
@@ -334,8 +345,10 @@ func each(n int, f func(int)) {
 		})
 	}
 	wait.Wait()
-	if p := broke.Load(); p != nil {
-		panic(*p)
+	select {
+	case p := <-broke:
+		panic(p)
+	default:
 	}
 }
 

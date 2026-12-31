@@ -41,10 +41,13 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 			includeSelf(paths, own)
 			return paths, 0, err
 		}
-		if err := addProcessPath(paths, own, seen, image(id), self); err != nil {
+		// A process image can be system-owned or inaccessible. Keep an
+		// unresolved image as a best-effort path hint; a working directory is
+		// authoritative activity evidence and must fail closed when unresolved.
+		if err := addProcessPath(paths, own, seen, image(id), self, false); err != nil {
 			return paths, 0, err
 		}
-		if err := addProcessPath(paths, own, seen, dir, self); err != nil {
+		if err := addProcessPath(paths, own, seen, dir, self, true); err != nil {
 			return paths, 0, err
 		}
 	}
@@ -52,7 +55,7 @@ func openPaths(ctx context.Context) (map[string]bool, int, error) {
 	return paths, 0, nil
 }
 
-func addProcessPath(paths, own, seen map[string]bool, path string, self bool) error {
+func addProcessPath(paths, own, seen map[string]bool, path string, self, required bool) error {
 	if path == "" || !self && seen[path] {
 		return nil
 	}
@@ -61,8 +64,7 @@ func addProcessPath(paths, own, seen map[string]bool, path string, self bool) er
 	}
 	// Resolve junctions exactly as the scan does. A process can exit after
 	// enumeration and leave an image path behind; a path that has disappeared
-	// cannot identify a project that is still in use. Existing but unresolved
-	// paths remain unknown so a junction alias cannot silently bypass safety.
+	// cannot identify a project that is still in use.
 	real, err := scan.ResolvePath(path)
 	if err != nil {
 		if self {
@@ -71,7 +73,13 @@ func addProcessPath(paths, own, seen map[string]bool, path string, self bool) er
 		if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
 			return nil
 		}
-		return fmt.Errorf("process path is unknown: %w", err)
+		if required || scan.PathUsesJunction(path) {
+			return fmt.Errorf("process path is unknown: %w", err)
+		}
+		// An unrelated inaccessible process path is not enough to mark every
+		// project busy. Its raw spelling still protects any matching candidate.
+		mark(paths, path)
+		return nil
 	}
 	path = real
 	if self {

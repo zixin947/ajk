@@ -36,6 +36,9 @@ var (
 	platformRoot func(home, path string) (string, error)
 	// platformReal follows links that filepath.EvalSymlinks does not.
 	platformReal func(path string) (string, error)
+	// platformJunction reports paths that may refer to another location through
+	// a Windows junction or another irregular reparse point.
+	platformJunction func(path string) bool
 	// platformProject names the project of a folder outside of any repository.
 	platformProject func(s *scanner, dir string) string
 	// platformActivity adds what else shows that a project is in use.
@@ -55,3 +58,10 @@ var (
 	// platformRemove is given the folder of a worktree and what has git remove it.
 	platformRemove func(ctx context.Context, root string, remove func() error) error
 )
+
+// PathUsesJunction reports whether path traverses a platform-specific
+// junction-like reparse point. Other platforms have no additional links to
+// check here.
+func PathUsesJunction(path string) bool {
+	return platformJunction != nil && platformJunction(path)
+}

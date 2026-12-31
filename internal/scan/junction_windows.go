@@ -9,7 +9,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func init() { platformReal = throughJunctions }
+func init() {
+	platformReal = throughJunctions
+	platformJunction = hasJunction
+}
 
 // throughJunctions is filepath.EvalSymlinks, which stops at a junction, for
 // paths that lead through one. Any other path keeps the answer it had, so that

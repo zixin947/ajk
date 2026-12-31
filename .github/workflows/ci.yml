@@ -32,7 +32,12 @@ jobs:
         env:
           GOOS: darwin
           CGO_ENABLED: 0
-      - run: go test ./...
+      - name: Test packages
+        if: runner.os != 'Windows'
+        run: go test ./...
+      - name: Test Windows packages without cross-package process noise
+        if: runner.os == 'Windows'
+        run: go test -p 1 ./...
 
   ui:
     strategy:

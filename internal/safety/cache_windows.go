@@ -2,18 +2,15 @@ package safety
 
 import (
 	"os"
-	"strings"
 )
 
-// pip reports its cache in lower case, whatever the folder is called. The
-// name has to match apart from case, and it has to be the same folder.
+// Windows tools can report a cache through a differently cased path, short
+// name, or junction. Accept those spellings only when both names identify the
+// same directory.
 func init() {
 	samePath = func(a, b string) bool {
 		if a == b {
 			return true
-		}
-		if !strings.EqualFold(a, b) {
-			return false
 		}
 		x, err := os.Stat(a)
 		if err != nil {

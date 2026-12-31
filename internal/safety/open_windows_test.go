@@ -23,7 +23,7 @@ func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 	for _, selfFirst := range []bool{false, true} {
 		paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		add := func(self bool) {
-			if err := addProcessPath(paths, own, seen, root, self); err != nil {
+			if err := addProcessPath(paths, own, seen, root, self, true); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -57,7 +57,7 @@ func TestProcessPathBehindJunctionMatchesScannedProject(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(linked) })
 
 	paths, own, seen := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	if err := addProcessPath(paths, own, seen, linked, false); err != nil {
+	if err := addProcessPath(paths, own, seen, linked, false, true); err != nil {
 		t.Fatal(err)
 	}
 	item := scan.Item{Kind: scan.Dependency, Path: filepath.Join(real, "node_modules"), Project: scan.Project{Root: real}}

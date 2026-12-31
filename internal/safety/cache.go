@@ -82,7 +82,10 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return strings.TrimSpace(string(b)), e
 	}
 	target, e := run(args[tool], 10*time.Second)
-	if e != nil || !filepath.IsAbs(target) || !samePath(filepath.Clean(target), root) {
+	if e != nil {
+		return 0, errors.New("无法读取工具报告的缓存路径")
+	}
+	if !filepath.IsAbs(target) || !samePath(filepath.Clean(target), root) {
 		return 0, errors.New("工具报告的缓存路径不匹配")
 	}
 	if npx && !scan.NpxSupported(ctx, home, bin) {
