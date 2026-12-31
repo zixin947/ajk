@@ -1,10 +1,24 @@
 package leftover
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
 )
+
+func lookedNode(t *testing.T, j *job, rel string) *node {
+	t.Helper()
+	v, err := Look(context.Background(), []string{j.root}, j.sessions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := v.scene(j.root)
+	if s == nil {
+		t.Fatal("project scene missing")
+	}
+	return (&woods{trees: []*tree{s.tree}}).at(j.path(rel))
+}
 
 func TestInputsAreNotOutputs(t *testing.T) {
 	const download = `curl -L https://example.org/sdk.zip -o temp/sdk.zip`
@@ -46,6 +60,30 @@ func TestInputsAreNotOutputs(t *testing.T) {
 		j.end("好了。")
 		j.expect(j.find(0, nil), `temp\sdk.zip`)
 	})
+}
+
+func TestUnanalysedConditionalCannotClaimARelativeOutput(t *testing.T) {
+	j := ago(t, 2, "做一个片头")
+	j.run(`cd temp; if true; then cd sdk; fi; curl -L https://example.org/contract.zip -o contract.zip`)
+	j.made(thing{`temp\contract.zip`, 40, 7})
+	j.end("濂戒簡銆?")
+	if n := lookedNode(t, j, `temp\contract.zip`); n == nil || len(n.outputs) != 0 {
+		t.Fatal("relative output after unknown control flow was attributed to the old directory", n)
+	}
+}
+
+func TestTarToStdoutDoesNotClaimFilesInItsDirectory(t *testing.T) {
+	for _, flag := range []string{"-O", "--to-stdout"} {
+		t.Run(flag, func(t *testing.T) {
+			j := ago(t, 2, "做一个片头")
+			j.run(`curl -L https://example.org/sdk.zip -o temp/sdk.zip; tar -xf temp/sdk.zip ` + flag + ` -C temp/photos`)
+			j.made(thing{`temp\sdk.zip`, 40, 5}, thing{`temp\photos\photo.jpg`, 40, 7})
+			j.end("濂戒簡銆?")
+			if n := lookedNode(t, j, `temp\photos`); n == nil || len(n.outputs) != 0 {
+				t.Fatal("tar stdout was attributed as an unpack destination", n)
+			}
+		})
+	}
 }
 
 func TestMissingOrFailedResult(t *testing.T) {

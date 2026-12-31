@@ -19,6 +19,11 @@ const build_, done_ = "npm run build", "改好了。"
 func (j *job) tool(name string, input map[string]any) {
 	j.number++
 	id := fmt.Sprint("t", j.number)
+	if j.agent == "dsh" {
+		j.line(time.Second, dshCall(id, name, input))
+		j.line(20*time.Second, dshBack(id, ""))
+		return
+	}
 	if j.agent == "codex" {
 		b, _ := json.Marshal(input)
 		j.line(time.Second, map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call", "name": name, "arguments": string(b), "call_id": id}})

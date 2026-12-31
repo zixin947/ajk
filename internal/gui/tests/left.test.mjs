@@ -1202,6 +1202,35 @@ test("a take used again since it was ticked needs a fresh choice even if it is r
   } finally { await done(); }
 });
 
+test("a take reselected after only its since date changed stays ticked on the next scan", async () => {
+  let since = "2026-12-11T13:21:00Z";
+  const found = () => { const r = filmed(); r.units.find((u) => u.id === "t1").since = since; return r; };
+  const left = { found }, { page, done } = await visit(windows({}, { left }));
+  try {
+    const store = project(page, "素材整理"), row = store.locator("[data-row=t1]"), on = async () => await store.locator(".twin input:checked").count();
+    await store.locator(".group-head").click();
+    await row.locator("input").click();
+    assert.equal(await on(), 1);
+
+    since = new Date().toISOString();
+    left.held = true;
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
+    left.held = false;
+    await row.locator("input:enabled").waitFor();
+    assert.equal(await on(), 0, "the previous choice expires when since alone changes");
+
+    await row.locator("input").click();
+    assert.equal(await on(), 1);
+    left.held = true;
+    await page.getByRole("button", { name: "重新扫描" }).click();
+    await page.locator(".facts .more", { hasText: "正在找 AI 剩余…" }).waitFor();
+    left.held = false;
+    await row.locator("input:enabled").waitFor();
+    assert.equal(await on(), 1, "a fresh choice uses the new since date");
+  } finally { await done(); }
+});
+
 test("a box that can tick none of them says why", async () => {
   const early = () => { const r = filmed(), root = r.units[1].root; r.units = r.units.filter((u) => u.root !== root || ["l2", "t2", "t3"].includes(u.id)); r.units.find((u) => u.id === "t3").signs.push("unclear"); r.units.find((u) => u.id === "t2").signs.push("offered"); return r; };
   const { page, done } = await visit(windows({}, { left: { found: early } }));

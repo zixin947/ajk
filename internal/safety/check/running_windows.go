@@ -30,15 +30,21 @@ func Running(ctx context.Context, root string) (string, error) {
 // a folder from being renamed, but not from being emptied file by file.
 func InUse(ctx context.Context, root string) (string, error) {
 	return first(ctx, root, func(path string, dir bool) (bool, error) {
-		if errors.Is(try(path, windows.DELETE), windows.ERROR_SHARING_VIOLATION) {
+		err := deleteProbe(path, windows.DELETE)
+		if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 			return true, nil
 		}
 		if dir {
+			if err != nil && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) && !errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+				return false, err
+			}
 			return false, nil
 		}
 		return loaded(path)
 	})
 }
+
+var deleteProbe = try
 
 // first asks about the files and folders below root, and about root, until the
 // answer is yes. Links are not followed.

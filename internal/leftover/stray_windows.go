@@ -209,6 +209,15 @@ func (s *scene) strays() {
 		sorted(n.orders)
 		slices.Sort(n.ways)
 	})
+	var executions func(*node) bool
+	executions = func(n *node) bool {
+		n.ran = n.executed
+		for _, child := range n.kids {
+			n.ran = executions(child) || n.ran
+		}
+		return n.ran
+	}
+	executions(s.top)
 	s.top.each(func(d *node) {
 		if !d.dir {
 			return
@@ -252,6 +261,7 @@ func (n *node) stray(series map[string]int) bool {
 	if n.inUnpackedWhole() {
 		return false
 	}
+	parcel := kind == archive || kind == office // people put those anywhere
 	if n.bytes == 0 || strings.HasSuffix(strings.ToLower(n.name), ".log") {
 		return true
 	}
@@ -264,7 +274,6 @@ func (n *node) stray(series map[string]int) bool {
 	if n.sidecar() {
 		return false
 	}
-	parcel := kind == archive || kind == office // people put those anywhere
 	crossed := false
 	for d := range n.above() {
 		// An explicit output destination can account for a file immediately
@@ -309,12 +318,14 @@ func (n *node) outputAt(at int64) bool {
 // non-shared subtree that arrived together and is mostly a program. A sibling
 // that merely appeared in the same shared folder does not inherit that proof.
 func (n *node) inUnpackedWhole() bool {
+	if kind := kindOf(n.name); kind == archive || kind == office {
+		return false
+	}
 	for d := n.parent; d != nil; d = d.parent {
 		if d.shared || !d.whole() || d.kinds[program]*2 < d.bytes {
 			continue
 		}
-		used := false
-		d.each(func(k *node) { used = used || k.executed })
+		used := d.ran
 		waiting := false
 		for out := d; out != nil; out = out.parent {
 			waiting = waiting || slices.ContainsFunc(out.outputs, func(r span) bool { return r.wait && r.works[unpack] })

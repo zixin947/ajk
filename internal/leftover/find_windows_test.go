@@ -531,6 +531,49 @@ func TestReadingAFileDoesNotMakeItAnUnpackOutput(t *testing.T) {
 	}
 }
 
+func TestDshToolReadIsHeard(t *testing.T) {
+	j := newJob(t, "dsh")
+	path := filepath.Join(j.root, `temp\photos\sub\photo.jpg`)
+	j.put(`temp\photos\sub\photo.jpg`, 0.2)
+	j.tool("view_image", map[string]any{"path": path})
+	j.end("濂戒簡銆?")
+
+	v, err := Look(context.Background(), []string{j.root}, j.sessions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := v.scene(j.root)
+	if s == nil {
+		t.Fatal("project scene missing")
+	}
+	n := (&woods{trees: []*tree{s.tree}}).at(path)
+	if n == nil || len(n.uses) == 0 {
+		t.Fatal("DSH tool read did not reach the usage clues", n)
+	}
+}
+
+func TestUnpackedToolDoesNotVouchForAnArchiveOrDocument(t *testing.T) {
+	j := ago(t, 2, "做一个片头")
+	j.run(`tar -xf temp/sdk.zip -C temp/sdk && temp/sdk/cc.exe --version`)
+	j.made(thing{`temp\sdk\cc.exe`, 200, 5}, thing{`temp\sdk\contract.zip`, 40, 5}, thing{`temp\sdk\manual.pdf`, 40, 5})
+	j.end("濂戒簡銆?")
+	v, err := Look(context.Background(), []string{j.root}, j.sessions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := v.scene(j.root)
+	for _, rel := range []string{`temp\sdk\contract.zip`, `temp\sdk\manual.pdf`} {
+		n := (&woods{trees: []*tree{s.tree}}).at(j.path(rel))
+		if n == nil || !n.parent.whole() || !n.parent.ran {
+			t.Fatalf("fixture is not an executed unpacked tool: %s, %v", rel, n)
+		}
+		if n.inUnpackedWhole() {
+			t.Fatalf("unpacked tool vouched for user content: %s", rel)
+		}
+	}
+	j.expect(j.find(0, nil))
+}
+
 // A folder, a sibling or even the text of a script is not a record of a write.
 func TestHowItIsKnownWhoPutIt(t *testing.T) {
 	const download = `curl -L https://example.com/sdk.zip -o temp/sdk.zip`
@@ -668,13 +711,13 @@ func TestHowItIsKnownWhoPutIt(t *testing.T) {
 			at(j, 60, func() { j.run("tar -xf temp/sdk.zip -C temp/sdk") })
 			j.line(85*time.Second, map[string]any{"type": "response_item", "payload": map[string]any{"type": "custom_tool_call", "name": "apply_patch", "input": "*** Add File: a.py\n+open('temp/list.json')", "call_id": "p"}})
 			at(j, 90, func() { j.tool("write_stdin", map[string]any{"session_id": 1}) })
-		}, []string{"temp"}},
+		}, []string{`temp\sdk.zip`}},
 		{"it waited twice", "codex", func(j *job) {
 			j.made(thing{`temp\sdk\cc.exe`, 5, 130}, thing{`temp\sdk\manual.pdf`, 0.2, 130})
 			at(j, 60, func() { j.run("tar -xf temp/sdk.zip -C temp/sdk") })
 			at(j, 90, func() { j.tool("write_stdin", map[string]any{"session_id": 1}) })
 			at(j, 120, func() { j.tool("write_stdin", map[string]any{"session_id": 1}) })
-		}, []string{"temp"}},
+		}, []string{`temp\sdk.zip`}},
 		{"next to what it named", "claudecode", func(j *job) {
 			j.made(thing{`temp\shots\a.png`, 0.2, 70}, thing{`temp\shots\a.json`, 0.2, 70})
 			at(j, 60, func() { j.run("ffmpeg -i movie.mp4 temp/shots/a.png") })
@@ -687,7 +730,7 @@ func TestHowItIsKnownWhoPutIt(t *testing.T) {
 			j.made(thing{`temp\sdk\cc.exe`, 5, 100}, thing{`temp\sdk\manual.pdf`, 0.2, 100})
 			at(j, 60, func() { j.run("tar -xf temp/sdk.zip -C temp/sdk") })
 			at(j, 90, func() { j.tool("write_stdin", map[string]any{"session_id": 1}) })
-		}, []string{"temp"}},
+		}, []string{`temp\sdk.zip`}},
 		{"it was done with that", "codex", func(j *job) {
 			j.made(thing{`temp\sdk\cc.exe`, 5, 100}, thing{`temp\sdk\manual.pdf`, 0.2, 100})
 			at(j, 60, func() { j.run("tar -xf temp/sdk.zip -C temp/sdk") })

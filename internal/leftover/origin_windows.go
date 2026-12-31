@@ -81,6 +81,12 @@ func (h *hearer) outputs(run int, text, cwd string) {
 			}) {
 				return
 			}
+			if exe == "tar" && slices.ContainsFunc(args[1:], func(arg string) bool {
+				flag, _, _ := strings.Cut(arg, "=")
+				return flag == "-O" || flag == "--to-stdout" || strings.HasPrefix(flag, "-") && !strings.HasPrefix(flag, "--") && strings.Contains(flag[1:], "O")
+			}) {
+				return // the archive is printed, not unpacked to disk
+			}
 			add := func(name string) {
 				h.destination(from, strings.ToLower(name), order{run: run, at: h.now, output: true, work: work})
 			}
@@ -128,6 +134,10 @@ func (h *hearer) outputs(run int, text, cwd string) {
 			if exe == "ffmpeg" && len(args) > 2 && args[len(args)-2] != "-i" {
 				add(args[len(args)-1])
 			}
+		default:
+			// A control-flow construct may run a cd on a branch we cannot
+			// evaluate. Relative outputs after it have no trustworthy cwd.
+			from = nil
 		}
 	}
 	for _, stmt := range f.Stmts {

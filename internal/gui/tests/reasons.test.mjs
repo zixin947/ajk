@@ -187,3 +187,13 @@ test("each of the backend's reasons for temporary files is said, not only the st
   }
   setLang("zh");
 });
+
+test("an unreadable trash source identity is explained in both languages", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    const said = reason("trash source identity is unknown");
+    assert.equal(said.length, 1);
+    assert.equal(said[0], lang === "zh" ? "无法核实文件身份，未执行删除" : "Could not verify the file's identity; nothing was deleted");
+  }
+  setLang("zh");
+});

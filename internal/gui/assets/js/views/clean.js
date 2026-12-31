@@ -230,7 +230,7 @@ export function cleanView() {
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
-  const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.signs])));
+  const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.since, u.signs])));
   function drawLeft() {
     if (list.isConnected && placed !== outline() && store.state.run?.status !== "running") glide(el, list, relist);
     more?.draw();

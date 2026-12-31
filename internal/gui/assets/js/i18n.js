@@ -640,6 +640,7 @@ const plain = [
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
   [/^trash source changed$/, "检查后有改动", "Changed since the check"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
+  [/^trash source identity is unknown$/, "无法核实文件身份，未执行删除", "Could not verify the file's identity; nothing was deleted"],
   // Folders of dependencies, virtual environments and test output.
   [/^Agent 写入证据，仅报告$/, "Agent 自己写的文件，只显示，AJK 不清理它", "An agent wrote this file. It is only shown, never cleaned"],
   [/^包含仅报告文件$/, "里面有 Agent 自己写的文件，可能是它的成果，所以不清理", "It holds files an agent wrote itself, which may be what you asked it for, so it is left alone"],

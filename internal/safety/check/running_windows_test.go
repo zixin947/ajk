@@ -35,6 +35,17 @@ func TestLoadedProbeOnlyIgnoresKnownDisappearance(t *testing.T) {
 	}
 }
 
+func TestInUseFailsClosedWhenDirectoryProbeIsDenied(t *testing.T) {
+	old := deleteProbe
+	t.Cleanup(func() { deleteProbe = old })
+	deleteProbe = func(string, uint32) error { return windows.ERROR_ACCESS_DENIED }
+
+	path, err := InUse(t.Context(), t.TempDir())
+	if path != "" || !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		t.Fatal(path, err)
+	}
+}
+
 // Where nobody can say whether a file is in use, it is not taken for free.
 func TestNotKnown(t *testing.T) {
 	if yes, err := used(windows.InvalidHandle); yes || err == nil {

@@ -56,6 +56,7 @@ type node struct {
 	orders   []span           // when an agent worked on it, sorted by start
 	outputs  []span           // calls with this particular output, not just a reference
 	executed bool             // the agent ran this program as a command
+	ran      bool             // this node or a descendant was run
 	ways     []int64          // when it only named something in it, sorted
 	named    int64            // when it got its name from an agent, or 0
 	strays   int              // files that nothing it did explains
