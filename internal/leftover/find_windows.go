@@ -273,7 +273,7 @@ func (s *scene) find(now int64, skip func(string) bool) []Leaf {
 			needed := wanted && (!k.dir || n.last-n.first <= 3600) && marks[k].x[fArchive] < 0.5
 			// A folder nobody named follows from the one it is in: that one was
 			// left behind too, and only its scripts are worth keeping.
-			down(k, part || n.whole() || needed || !k.piece() && j.score < likely)
+			down(k, part || n.whole() && !(n.shared && n.strays > 0) || needed || !k.piece() && j.score < likely)
 		}
 	}
 	for _, n := range top {
@@ -309,7 +309,7 @@ func free(n *node, x facts, now int64) bool {
 	switch {
 	case n.bytes < least, n.odd, n.repo, n.keys > 0, n.own > 0, x[fStay] > 0:
 		return false
-	case x[fMade] < 0.98, n.alien > 0: // somebody else had a hand in it
+	case x[fMade] < 0.98, n.alien > 0, n.strays > 0: // somebody else had a hand in it
 		return false
 	case n.talked(false): // both know of it
 		return false

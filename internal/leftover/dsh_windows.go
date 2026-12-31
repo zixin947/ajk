@@ -60,6 +60,7 @@ func (h *hearer) dsh(line []byte) bool {
 			Message   struct {
 				Content    []dshPart
 				ToolCallID string
+				IsError    bool
 			}
 		}
 	}
@@ -105,7 +106,7 @@ func (h *hearer) dsh(line []byte) bool {
 		h.dshTool(d.CallID+d.SubCallID, d.Name, input)
 	case "tool/result":
 		id := d.Message.ToolCallID
-		h.back(id)
+		h.back(id, d.Message.IsError)
 		if asked := h.questions[id]; asked != nil {
 			text, _ := dshText(d.Message.Content)
 			said := strings.ToLower(dshAnswers(text, asked))
@@ -113,7 +114,7 @@ func (h *hearer) dsh(line []byte) bool {
 			h.chosen(said)
 		}
 	case "tool/ptc-dispatch":
-		h.back(d.SubCallID)
+		h.back(d.SubCallID, d.Message.IsError)
 	case "approval/asked":
 		if h.approvals == nil {
 			h.approvals = map[string]string{}

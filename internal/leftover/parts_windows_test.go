@@ -40,6 +40,27 @@ func (j *job) move(from, to string) {
 	}
 }
 
+// What the user puts into temp while an agent does something else is no take.
+func TestPicturesOfTheUser(t *testing.T) {
+	for _, name := range []string{`temp\微信照片\%d.jpg`, `temp\家长会\%d.mp4`} {
+		for run, want := range map[string]bool{
+			"npm test": false,
+			"python shoot.py --out temp/微信照片; python record.py --out temp/家长会":  false,
+			"ffmpeg -i a.mp4 temp/微信照片/%d.jpg; ffmpeg -i b.mp4 temp/家长会/%d.mp4": true,
+		} {
+			j := ago(t, 9, "看看测试过不过")
+			j.run(run)
+			for i := range 12 {
+				j.made(thing{fmt.Sprintf(name, i), 3, 5 + i})
+			}
+			j.end("都过了。")
+			if found := j.find(0, nil); len(found) > 0 != want {
+				t.Errorf("%s: %+v", run, found)
+			}
+		}
+	}
+}
+
 const handedOver = "做好了，成片在 `成片/演示.mp4`。"
 
 // What a film was made of has served when the film is done.
@@ -51,17 +72,20 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 		do   func(j *job)
 		want bool
 	}{
-		"done":                           {old, handedOver, nil, true},
-		"and the takes were spoken of":   {old, handedOver + "\n\n原始录像也已保留，方便以后分析：\n\n[打开原始录像](temp/takes)", nil, true},
-		"the agent kept them":            {old, handedOver + "\n原始录像保留在 `temp/takes`。", nil, true},
-		"it did, and asks to":            {old, handedOver + "\n原始录像保留在 `temp/takes`，建议先保留。", nil, false},
-		"it says why":                    {old, handedOver + "\n原始录像保留在 `temp/takes`，删了就无法重新生成。", nil, false},
-		"the user wants them kept":       {old, handedOver, func(j *job) { j.end(handedOver); j.ask("原始录像都留着") }, false},
-		"in other words":                 {old, handedOver, func(j *job) { j.end(handedOver); j.ask("Nice. Please don't delete the raw footage yet.") }, false},
-		"how to record is another":       {old, handedOver, func(j *job) { j.end(handedOver); j.ask("录制的时候不要动鼠标，也不要改别的") }, true},
-		"or says so by name":             {old, handedOver, func(j *job) { j.end(handedOver); j.ask("temp/takes 保留") }, false},
-		"in a note":                      {old, handedOver, func(j *job) { j.write("README.md", "`temp/takes` 不要删\n") }, false},
-		"with a picture out of there":    {old, handedOver + "\n\n![预览](temp/takes/preview.jpg)", func(j *job) { j.made(thing{`temp\takes\preview.jpg`, 0.1, 12}) }, true},
+		"done":                         {old, handedOver, nil, true},
+		"and the takes were spoken of": {old, handedOver + "\n\n原始录像也已保留，方便以后分析：\n\n[打开原始录像](temp/takes)", nil, true},
+		"the agent kept them":          {old, handedOver + "\n原始录像保留在 `temp/takes`。", nil, true},
+		"it did, and asks to":          {old, handedOver + "\n原始录像保留在 `temp/takes`，建议先保留。", nil, false},
+		"it says why":                  {old, handedOver + "\n原始录像保留在 `temp/takes`，删了就无法重新生成。", nil, false},
+		"the user wants them kept":     {old, handedOver, func(j *job) { j.end(handedOver); j.ask("原始录像都留着") }, false},
+		"in other words":               {old, handedOver, func(j *job) { j.end(handedOver); j.ask("Nice. Please don't delete the raw footage yet.") }, false},
+		"how to record is another":     {old, handedOver, func(j *job) { j.end(handedOver); j.ask("录制的时候不要动鼠标，也不要改别的") }, true},
+		"or says so by name":           {old, handedOver, func(j *job) { j.end(handedOver); j.ask("temp/takes 保留") }, false},
+		"in a note":                    {old, handedOver, func(j *job) { j.write("README.md", "`temp/takes` 不要删\n") }, false},
+		"with a picture out of there": {old, handedOver + "\n\n![预览](temp/takes/preview.jpg)", func(j *job) {
+			j.run("ffmpeg -i temp/takes/01.mp4 temp/takes/preview.jpg")
+			j.made(thing{`temp\takes\preview.jpg`, 0.1, 12})
+		}, true},
 		"listed as what may go":          {old, handedOver + "\n\n下面这些可以直接删：\n\n| 文件 | 大小 |\n|---|---|\n| `temp/takes/` 里的 6 个视频 | 120 MB |", nil, true},
 		"a day ago":                      {1, handedOver, nil, false},
 		"this week":                      {3, handedOver, nil, true},
@@ -74,12 +98,26 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 		"nobody can tell, it is so long": {old, handedOver + "\n原始录像在 `temp/takes`。" + strings.Repeat("\n说明", 500), nil, false},
 		"the user knows of them":         {old, handedOver, func(j *job) { j.end(handedOver); j.ask(`temp\takes 里的第三段再给我看看`) }, false},
 		"the user put one there":         {old, handedOver, func(j *job) { j.made(thing{`temp\takes\婚礼.mp4`, 25, 4000}) }, false},
-		"one came late, of the series":   {old, handedOver, func(j *job) { j.made(thing{`temp\takes\07.mp4`, 0.9, 200}) }, true},
-		"a project needs them":           {old, handedOver, func(j *job) { j.write("演示.prproj", `GZIP:<Path>..\temp\takes\01.mp4</Path>`) }, false},
-		"one in temp does":               {old, handedOver, func(j *job) { j.write(`temp\演示.prproj`, `GZIP:<Path>.\takes\01.mp4</Path>`) }, false},
-		"a script elsewhere does":        {old, handedOver, func(j *job) { j.write("cut.py", `open("temp/takes/01.mp4")`) }, false},
-		"a report shows them":            {old, handedOver, func(j *job) { j.write(`docs\报告.md`, `[第一段](../temp/takes/01.mp4)`) }, false},
-		"a report in temp shows them":    {old, handedOver, func(j *job) { j.write(`temp\报告.md`, `[第一段](takes/01.mp4)`) }, true},
+		"a contract among them":          {old, handedOver, func(j *job) { j.made(thing{`temp\takes\合同.docx`, 0.2, 8}) }, false},
+		"a parcel among them":            {old, handedOver, func(j *job) { j.made(thing{`temp\takes\contract.zip`, 0.2, 8}) }, false},
+		"photos next to them":            {3, handedOver, func(j *job) { j.made(thing{`temp\微信照片\1.jpg`, 20, 8}) }, true},
+		"a parcel of the agent": {old, handedOver, func(j *job) {
+			j.run("Compress-Archive -Path meta -DestinationPath temp/takes/meta.zip")
+			j.made(thing{`temp\takes\meta.zip`, 0.2, 8})
+		}, true},
+		"under another name before": {old, handedOver, func(j *job) {
+			j.move(`temp\takes`, `temp\raw`)
+			j.lines[1] = strings.ReplaceAll(j.lines[1], "temp/takes", "temp/first")
+			j.move(`temp\raw`, `temp\takes`)
+		}, false},
+		"unrelated data":               {old, handedOver, func(j *job) { j.made(thing{`temp\takes\users.json`, 0.2, 8}) }, false},
+		"an unexplained picture":       {old, handedOver, func(j *job) { j.made(thing{`temp\takes\sheet.png`, 0.2, 8}) }, false},
+		"one came late, of the series": {old, handedOver, func(j *job) { j.made(thing{`temp\takes\07.mp4`, 0.9, 200}) }, true},
+		"a project needs them":         {old, handedOver, func(j *job) { j.write("演示.prproj", `GZIP:<Path>..\temp\takes\01.mp4</Path>`) }, false},
+		"one in temp does":             {old, handedOver, func(j *job) { j.write(`temp\演示.prproj`, `GZIP:<Path>.\takes\01.mp4</Path>`) }, false},
+		"a script elsewhere does":      {old, handedOver, func(j *job) { j.write("cut.py", `open("temp/takes/01.mp4")`) }, false},
+		"a report shows them":          {old, handedOver, func(j *job) { j.write(`docs\报告.md`, `[第一段](../temp/takes/01.mp4)`) }, false},
+		"a report in temp shows them":  {old, handedOver, func(j *job) { j.write(`temp\报告.md`, `[第一段](takes/01.mp4)`) }, true},
 		"others were recorded later": {old, handedOver, func(j *job) {
 			j.end(handedOver)
 			j.began = j.began.Add(time.Hour)
@@ -185,7 +223,7 @@ func TestFramesNeedNoWarning(t *testing.T) {
 		j.made(thing{fmt.Sprintf(`temp\frames\%d.png`, i), 1, 5})
 	}
 	j.made(thing{`成片\演示.mp4`, 30, 14})
-	j.run("python render.py --out temp/frames; ffmpeg -i temp/frames/%d.png 成片/演示.mp4")
+	j.run("ffmpeg -i source.mp4 temp/frames/%d.png; ffmpeg -i temp/frames/%d.png 成片/演示.mp4")
 	j.end(handedOver)
 	if found := j.find(0, nil); len(found) != 1 || slices.Contains(found[0].Signs, "redo") {
 		t.Errorf("%+v", found)

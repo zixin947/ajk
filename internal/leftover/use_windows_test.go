@@ -459,7 +459,7 @@ func TestTakesWithAKey(t *testing.T) {
 	}
 }
 
-// Under a new name they are the same takes.
+// A rename alone does not identify the members at the new path.
 func TestTakesWithANewName(t *testing.T) {
 	m := filmed(t, "claudecode")
 	m.spoke(2, 3)
@@ -472,7 +472,7 @@ func TestTakesWithANewName(t *testing.T) {
 		t.Errorf("two days after: %s", got)
 	}
 	m.elsewhere("", 7)
-	if got, days := m.judged(7); got != "ticked" || days != 3 {
+	if got, days := m.judged(7); got != "hidden" {
 		t.Errorf("three days after: %s, %d", got, days)
 	}
 }

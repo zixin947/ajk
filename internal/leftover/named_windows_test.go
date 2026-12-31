@@ -69,7 +69,7 @@ func TestWhatLeadsThere(t *testing.T) {
 		stays  []string // none of these may be listed
 		naming []naming
 	}{
-		{map[string]float64{`temp\sdk.zip`: 12, `temp\pack\a.dll`: 12}, `curl -L https://example.com/sdk.zip -o temp/sdk.zip && mkdir temp/pack`, []string{"temp", `temp\pack`}, []naming{
+		{map[string]float64{`temp\sdk.zip`: 12, `temp\pack\a.dll`: 12}, `curl -L https://example.com/sdk.zip -o temp/sdk.zip && python unpack.py --out temp/pack`, []string{"temp", `temp\pack`}, []naming{
 			{"nothing", "x.log", ""},
 			{"a library has the name of a call", "run.py", "ROOT = Path(__file__).parent\nPACK = ROOT / 'temp' / 'pack'"},
 			{"big html", "报告.html", big + "<img src=\"temp/pack/a.dll\">"},

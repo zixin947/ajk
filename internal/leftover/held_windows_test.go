@@ -129,7 +129,7 @@ func TestSeveralFilmsInOneFolder(t *testing.T) {
 		{"both are done", 20, map[string]string{"temp": "ticked"}, func(m month) {
 			m.second(8, `temp\second`, "成片/老师.mp4")
 		}},
-		{"one is due, next to a folder of something else", 20, map[string]string{"temp": "ticked"}, func(m month) {
+		{"one is due, next to a folder of something else", 20, map[string]string{"temp/takes": "ticked"}, func(m month) {
 			m.began = m.first
 			m.made(thing{`temp\logs\a.log`, 2, 9})
 		}},
@@ -291,7 +291,7 @@ func TestALongRecording(t *testing.T) {
 			said := func(after time.Duration, who string, content map[string]any) {
 				m.line(after, map[string]any{"type": who, "cwd": m.from, "message": map[string]any{"content": []any{content}}})
 			}
-			said(time.Second, "assistant", map[string]any{"type": "tool_use", "name": "Bash", "id": "long", "input": map[string]any{"command": "rec --out temp/takes"}})
+			said(time.Second, "assistant", map[string]any{"type": "tool_use", "name": "Bash", "id": "long", "input": map[string]any{"command": "ffmpeg -f gdigrab -i desktop -f segment temp/takes/%d.mp4"}})
 			for i := range c.takes {
 				m.made(thing{fmt.Sprintf(`temp\takes\%d.mp4`, i), 20, 60 + 300*i})
 			}

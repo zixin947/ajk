@@ -236,6 +236,7 @@ func (h *hearer) tool(tool string, input any) {
 		case string:
 			if len(v) < 1000 && strings.ContainsAny(v, `/\`) {
 				h.useOf(v)
+				h.orders(-1, strings.ToLower(v), h.cwd, false)
 			}
 		case []any:
 			for _, x := range v {

@@ -276,7 +276,7 @@ func (s *scene) takes(n *node, now int64) bool {
 		return false
 	case now-s.lastSaid(n) < pause:
 		return false
-	case n.visitors(): // somebody else put something there
+	case n.visitors(), n.strays > 0: // somebody else put something there
 		return false
 	case n.ages+n.by[fetch]+n.by[unpack] > 0, n.by[copying]*4 > n.bytes: // it came from elsewhere
 		return false

@@ -118,6 +118,18 @@ delete
 remove
 drop
 
+# alien_
+$env:temp\\a.zip
+$env:tmp\\a.zip
+${env:tmp}
+$tmpdir/a
+%temp%
+%tmp%
+-o /tmp/a.zip
+/tmp/a
+- temp/a.zip
+- cd j:/film/tmp
+
 # allowed
 的
 可以
@@ -202,6 +214,34 @@ less
 看不清
 没听清
 没看清
+
+# anyones
+temp
+tmp
+temporary
+tmpdir
+cache
+caches
+scratch
+staging
+download
+downloads
+临时
+缓存
+下载
+.temp-2 (1)
+temp_tmp
+tmp_temp
+temp file
+temp-files
+临时文件
+临时文件夹
+下载目录
+- temp-build
+- edge-cache
+- 文件
+- 1118
+- photos
 
 # apiece
 原片发给
@@ -896,6 +936,11 @@ hold off
 park
 is next
 
+# quoted
+path("temp") / "pack"
+join('temp', 'pack')
+- "temp/pack"
+
 # raws
 素材
 原片
@@ -926,6 +971,24 @@ mp4
 webm
 we recorded
 you recorded
+
+# renames
+mv temp/a temp/b
+move-item temp/a temp/b
+ren temp/a b
+rename temp/a b
+os.rename(a, b)
+os.replace(a, b)
+
+# series
+frame_%04d.png"
+page_%d.jpg
+- part$i.zip
+- page_{n}
+- a_*.jpg'
+%04d.png
+- frame.png
+- frames/%d.png
 
 # staged
 直播室
@@ -3431,6 +3494,15 @@ whether
 if they
 if this
 if that
+
+# working
+$pwd\temp
+${pwd}/temp
+$pwd.path\temp
+$(pwd)/temp
+%cd%\temp
+- cd $pwd
+- $dir/temp
 
 # works.build
 cmake

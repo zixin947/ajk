@@ -168,12 +168,22 @@ func (s *scene) trace() {
 		if !ok {
 			during(s.turns, turns, n.born, func(span) { f.made = true })
 			during(s.runs, runs, n.born, func(r span) {
+				if r.failed {
+					return
+				}
 				f.made, f.brought = true, f.brought || r.brings
 				for w, on := range r.works {
 					f.by[w] = f.by[w] || on
 				}
 			})
 			seen[n.born] = f
+		}
+		// A download in another command, even one on the same line, does
+		// not make a data export a download.
+		if kindOf(n.name) == data {
+			for _, w := range []work{fetch, unpack} {
+				f.by[w] = slices.ContainsFunc(n.outputs, func(r span) bool { return r.works[w] && r.has(n.born) })
+			}
 		}
 		twin := n.bytes >= 1<<16 && sizes[key(n)] > 1
 		// An unpacked file is older than its place here. One that is younger was
@@ -407,7 +417,7 @@ func (s *scene) facts(n *node) (x facts) {
 				userInside++
 			}
 		}
-		if self {
+		if self && (n.dir || kindOf(n.name) != data) {
 			for w, on := range m.works[:packing] {
 				// What names the folder while it fills is what made it.
 				if on && m.at >= n.first-60 && m.at <= n.last+60 {

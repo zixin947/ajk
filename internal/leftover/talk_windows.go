@@ -109,6 +109,8 @@ type span struct {
 	works    [workCount]bool
 	brings   bool // it takes something from elsewhere, which may be the only one now
 	idle     bool // it only looks around, or reads
+	failed   bool // an error, a refusal, or no matching result
+	wait     bool // only waits for the preceding command
 	by       int  // the session
 }
 
@@ -119,6 +121,7 @@ type talk struct {
 	uses        []used
 	last        int64
 	names       []named
+	orders      []order
 	shown       []showing // folders an agent named when it was done
 	words       []remark  // what was said of films
 	gifts       []showing // the same and films, unless they are what the work was made of
@@ -228,6 +231,14 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 		}
 	}
 	h.rest()
+	for _, i := range h.open {
+		t.runs[i].failed = true
+	}
+	for i := range t.runs {
+		if t.runs[i].wait && (i == 0 || t.runs[i-1].failed) {
+			t.runs[i].failed = true
+		}
+	}
 	for i, m := range t.names {
 		if m.voice == stay && m.n.parent == nil {
 			// "Delete nothing" holds for as long as they work on it.
@@ -389,12 +400,16 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 		return
 	}
 	heard := h.t.names[first:]
+	if !code {
+		h.outputs(len(h.t.runs)-1, text, cmp.Or(cwd, h.cwd))
+	}
 	if rest := busily(low); len(rest) < len(low) {
 		low, heard = rest, nil
 		h.woods.find(low, cmp.Or(cwd, h.cwd), code, func(n *node, exact bool) {
 			heard = append(heard, named{n, mention{voice: command, exact: exact}})
 		}, h.into(low, cwd)...)
 	}
+	h.orders(len(h.t.runs)-1, low, cmp.Or(cwd, h.cwd), code)
 	h.uses(low, cwd, code, heard)
 }
 
@@ -435,7 +450,8 @@ func (h *hearer) waits(id string) {
 	if n := len(h.t.runs); n > 0 {
 		w = h.t.runs[n-1].works
 	}
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w})
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, by: h.id, wait: true})
+	h.again()
 }
 
 // file hears a tool that is given the path of one file, and says whether it was.
@@ -461,8 +477,9 @@ func (h *hearer) file(tool string, input map[string]any) bool {
 	return true
 }
 
-func (h *hearer) back(id string) {
+func (h *hearer) back(id string, failed bool) {
 	if n, ok := h.open[id]; ok {
+		h.t.runs[n].failed = h.t.runs[n].failed || failed
 		h.t.runs[n].to = max(h.t.runs[n].to, min(h.now, h.t.runs[n].from+overlong))
 		delete(h.open, id)
 	}
@@ -490,6 +507,9 @@ func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 			}
 		}
 	}, starts...)
+	if v == script {
+		h.orders(-1, low, cwd, code)
+	}
 	switch v {
 	case command, script:
 		h.registered(low, cwd, code)
@@ -845,6 +865,9 @@ var wipes = compile(`\b(?:rm|del|erase|rmdir|rd|unlink|rmtree)\b|remove-item|cle
 // refused is a command the user did not allow. What it would have deleted, they
 // want to keep.
 func (h *hearer) refused(id string) {
+	if n, ok := h.open[id]; ok {
+		h.t.runs[n].failed = true
+	}
 	if text := h.wiped[id]; text != "" {
 		var list []*node
 		add := func(n *node) { list = append(list, n) }
@@ -942,12 +965,43 @@ func (h *hearer) codex(line []byte) bool {
 			h.run(p.CallID, p.Arguments, "", true)
 		}
 	case "response_item/custom_tool_call_output", "response_item/function_call_output":
-		h.back(p.CallID)
-		if bytes.Contains(p.Output, []byte("rejected by user")) || bytes.Contains(p.Output, []byte("aborted by user")) {
+		denied := bytes.Contains(p.Output, []byte("rejected by user")) || bytes.Contains(p.Output, []byte("aborted by user"))
+		h.back(p.CallID, denied || commandFailed(p.Output))
+		if denied {
 			h.refused(p.CallID)
 		}
 	}
 	return true
+}
+
+// Codex records either a text header or a JSON envelope, sometimes itself
+// encoded as a string. Never take an exit code out of the command's stdout.
+func commandFailed(raw json.RawMessage) bool {
+	var text string
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &text) == nil {
+		for line := range strings.Lines(text) {
+			line = strings.TrimSpace(line)
+			if line == "Output:" {
+				break
+			}
+			for _, prefix := range []string{"Process exited with code ", "Exit code: "} {
+				if code, ok := strings.CutPrefix(line, prefix); ok {
+					return code != "0"
+				}
+			}
+		}
+		raw = bytes.TrimSpace([]byte(text))
+	}
+	if len(raw) == 0 || raw[0] != '{' {
+		return false
+	}
+	var result struct {
+		Exit     int `json:"exit_code"`
+		Metadata struct {
+			Exit int `json:"exit_code"`
+		}
+	}
+	return json.Unmarshal(raw, &result) != nil || result.Exit != 0 || result.Metadata.Exit != 0
 }
 
 // tagged is what a program puts into a message: the state of the computer, or
@@ -1076,6 +1130,7 @@ func (h *hearer) claude(line []byte) bool {
 	var parts []struct {
 		Type, Text, Name, ID string
 		Use                  string `json:"tool_use_id"`
+		Error                bool   `json:"is_error"`
 		Content              json.RawMessage
 		Input                map[string]any
 	}
@@ -1119,8 +1174,8 @@ func (h *hearer) claude(line []byte) bool {
 				h.tool(p.Name, p.Input)
 			}
 		case "tool_result":
-			h.back(p.Use)
 			said, denied := replied(p.Content)
+			h.back(p.Use, denied || p.Error)
 			if denied {
 				h.refused(p.Use)
 			}

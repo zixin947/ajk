@@ -255,6 +255,9 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				u.n.uses = append(u.n.uses, u.use)
 			}
 		}
+		for _, o := range t.orders {
+			o.n.obeys(o, t.runs)
+		}
 		for _, x := range t.shown {
 			if about[w.tree(x.n)] {
 				x.n.shown = append(x.n.shown, x.in)
@@ -298,6 +301,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 	}
 	for _, s := range v.scenes {
 		s.read(ctx, w)
+		s.strays()
 	}
 	return v, ctx.Err()
 }

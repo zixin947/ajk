@@ -137,9 +137,16 @@ func TestTakesServed(t *testing.T) {
 			k := j.other(3*later, "再出一条短的", "ffmpeg -i temp/takes/01.mp4 成片/短.mp4", "在 `成片/短.mp4`。")
 			k.made(thing{`成片\短.mp4`, 10, 9})
 		}},
-		{"a script did it all", true, func(j *job) {
+		{"nothing says whose they are", false, func(j *job) {
 			j.made(thing{`temp\takes\1.mp4`, 30, 3}, thing{`temp\takes\2.mp4`, 30, 4}, thing{`成片\演示.mp4`, 30, 14})
 			j.run("python make.py")
+			j.end(handedOver)
+		}},
+		{"a script only names the folder", false, func(j *job) {
+			j.made(thing{`temp\make.py`, 0.001, 2})
+			j.write(`temp\make.py`, "TAKES = Path(__file__).parent / 'takes'\n")
+			j.made(thing{`temp\takes\1.mp4`, 30, 3}, thing{`temp\takes\2.mp4`, 30, 4}, thing{`成片\演示.mp4`, 30, 14})
+			j.run("python temp/make.py")
 			j.end(handedOver)
 		}},
 		{"another agent only looks at them while it makes a film", false, func(j *job) {
@@ -153,11 +160,11 @@ func TestTakesServed(t *testing.T) {
 		{"handed over in a message with much else", false, func(j *job) {
 			usual(j, handedOver+"\n可以删的：`a.log`\n录屏保存在 `temp/takes`。")
 		}},
-		{"a picture out of there, by its path", true, func(j *job) {
+		{"a record handed over by its path", false, func(j *job) {
 			j.made(thing{`temp\takes\frame.txt`, 0.001, 9})
 			usual(j, handedOver+"\n按键记录见 `temp/takes/frame.txt`。")
 		}},
-		{"the same by its full path", true, func(j *job) {
+		{"the same by its full path", false, func(j *job) {
 			j.made(thing{`temp\takes\frame.txt`, 0.001, 9})
 			usual(j, handedOver+"\n[按键记录](</"+strings.ReplaceAll(j.path(`temp\takes\frame.txt`), `\`, "/")+">)")
 		}},
