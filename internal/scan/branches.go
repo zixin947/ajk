@@ -278,3 +278,17 @@ func squashed(ctx context.Context, r, base, h, tip string) string {
 	}
 	return "no"
 }
+
+// RestoredBranch verifies the exact direct reference without changing it.
+func RestoredBranch(repo, name, head string) bool {
+	if !oid.MatchString(head) || !realDir(filepath.Join(repo, ".git")) {
+		return false
+	}
+	ctx := context.Background()
+	ref := "refs/heads/" + name
+	if _, err := git(ctx, repo, "check-ref-format", ref); err != nil {
+		return false
+	}
+	out, err := git(ctx, repo, "for-each-ref", "--format=%(refname) %(objectname) %(symref)", ref)
+	return err == nil && out == ref+" "+head+" "
+}

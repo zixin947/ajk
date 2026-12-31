@@ -517,6 +517,7 @@ const plain = [
   [/^无登记凭据目录$/, "没有地方存它的记录", "There is no place to keep a record of it"],
   [/^Git 状态查询超时$/, "Git 太久没有答复，说不准有没有没保存的改动，所以先不清理。过一会儿重新扫描再看", "Git took too long to answer, so there may be changes that are not saved. It is left alone. Scan again in a while"],
   [/^Git 状态命令失败$/, "Git 报错，读不出它的状态，说不准有没有没保存的改动，所以不清理", "Git reported an error, so there may be changes that are not saved. It is left alone"],
+  [/^解锁失败：请核对工作树登记和锁的归属，确认后手动解锁$/, "工作区仍锁定。请核对登记和锁的归属，确认后手动解锁", "The worktree remains locked. Verify its registration and lock owner before unlocking manually."],
   [/^解锁失败：[^]*$/, "AJK 临时加的锁也没能解开，它在 Git 里还锁着", "The lock AJK put on it for this could not be taken off either, so Git still has it locked"],
   [/^保留工作树锁，清空后需手动核验：[^]*$/, "已经移到废纸篓，也还能撤销。但 AJK 没能记下它的位置，清空废纸篓后，它在 Git 里的锁不会自动解开", "It is in the Trash, and you can still undo that. But AJK could not note where it is, so its lock in Git stays after you empty the Trash"],
   [/^工作树已移除，登记残留：([^]*)$/, "工作区已经移除，但有一点 Git 登记没删掉，留在 $1", "The worktree is gone, but some of its Git entry could not be deleted and is left in $1"],

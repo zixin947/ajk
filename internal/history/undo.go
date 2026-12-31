@@ -106,16 +106,39 @@ func undoWithRecorder(path, id string, persist func(receipts, string, Event) err
 		}
 		switch v.Result.Mode {
 		case scan.BranchDelete:
-			if err := scan.RestoreBranch(v.Repo, v.Branch, v.Head); err != nil {
-				failed++
-				lines = append(lines, err.Error())
-			} else {
-				if err := record(v); err != nil {
-					return lines, err
-				}
-				restored++
-				lines = append(lines, "已还原分支 "+v.Branch)
+			marker := pendingUnlock(path, v)
+			st, lookup := os.Lstat(marker)
+			resume := lookup == nil
+			if resume && (!st.Mode().IsRegular() || st.Size() != 0) {
+				return lines, fmt.Errorf("无法准备撤销记录：%w", os.ErrInvalid)
 			}
+			if resume && !scan.RestoredBranch(v.Repo, v.Branch, v.Head) {
+				// The process may have stopped after writing the marker but before update-ref.
+				present, known := scan.BranchPresent(context.Background(), v.Repo, v.Branch)
+				if present || !known {
+					failed++
+					lines = append(lines, "分支已变化或受保护")
+					continue
+				}
+				resume = false
+			}
+			if !resume {
+				if err := prepareMarker(marker); err != nil {
+					return lines, fmt.Errorf("无法准备撤销记录：%w", err)
+				}
+				if err := scan.RestoreBranch(v.Repo, v.Branch, v.Head); err != nil {
+					_ = os.Remove(marker)
+					failed++
+					lines = append(lines, err.Error())
+					continue
+				}
+			}
+			if err := record(v); err != nil {
+				return lines, err
+			}
+			_ = os.Remove(marker)
+			restored++
+			lines = append(lines, "已还原分支 "+v.Branch)
 		case scan.GitWorktreeRemove:
 			lines = append(lines, fmt.Sprintf("工作树不能撤销，可重建：git -C %s worktree add --detach %s %s", quote(v.Main), quote(v.Path), quote(v.Head)))
 		case scan.Trash:
@@ -159,7 +182,13 @@ func undoWithRecorder(path, id string, persist func(receipts, string, Event) err
 					}
 				}
 			}
-			if !moved {
+			if moved {
+				if err := trash.FinishRestore(v.Result.TrashPath, v.Path); err != nil {
+					failed++
+					lines = append(lines, err.Error())
+					continue
+				}
+			} else {
 				if err := trash.Restore(src, v.Path); err != nil {
 					if marker != "" && !canResume(path, v) {
 						_ = os.Remove(marker)

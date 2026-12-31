@@ -390,3 +390,11 @@ test("an Undo that failed reads well everywhere", async () => {
     return page.locator(".card:has(.ask)");
   });
 });
+
+test("a failed move keeps manual unlock instructions", () => {
+  for (const lang of ["zh", "en"]) {
+    setLang(lang);
+    assert.match(reason("解锁失败：请核对工作树登记和锁的归属，确认后手动解锁").join(" "), lang === "zh" ? /锁的归属.*手动解锁/ : /lock owner.*unlocking manually/);
+  }
+  setLang("zh");
+});

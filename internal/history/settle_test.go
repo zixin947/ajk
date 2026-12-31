@@ -237,3 +237,42 @@ func TestParentIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestBranchReceiptRetry(t *testing.T) {
+	h := testenv.Home(t)
+	git := func(args ...string) string {
+		t.Helper()
+		b, e := exec.Command("git", append([]string{"-C", h, "-c", "user.name=Tester", "-c", "user.email=test@example.invalid"}, args...)...).CombinedOutput()
+		if e != nil {
+			t.Fatal(e, string(b))
+		}
+		return string(bytes.TrimSpace(b))
+	}
+	git("init", "-b", "main")
+	git("commit", "--allow-empty", "-m", "first")
+	head := git("rev-parse", "HEAD")
+	git("commit", "--allow-empty", "-m", "second")
+	other := git("rev-parse", "HEAD")
+	path := filepath.Join(h, "journal")
+	j, e := Start(path, "run")
+	mustHistory(t, e)
+	mustHistory(t, j.Write(Event{Type: "item", ID: "ref", Path: h, Repo: h, Branch: "topic", Head: head, Result: &safety.Result{Mode: scan.BranchDelete}}))
+	mustHistory(t, j.Write(Event{Type: "run-end"}))
+	mustHistory(t, j.Close())
+	_, e = undoWithRecorder(path, "run", func(receipts, string, Event) error { return os.ErrPermission })
+	if e == nil || git("rev-parse", "topic") != head {
+		t.Fatal("expected restored branch without receipt")
+	}
+	git("update-ref", "refs/heads/topic", other)
+	if _, e = Undo(path, "run"); e == nil || git("rev-parse", "topic") != other {
+		t.Fatal("changed branch accepted")
+	}
+	git("update-ref", "refs/heads/topic", head)
+	_, e = Undo(path, "run")
+	mustHistory(t, e)
+	items, e := Detail(path, "run")
+	mustHistory(t, e)
+	if len(items) != 1 || !items[0].Undone {
+		t.Fatal("receipt missing")
+	}
+}
