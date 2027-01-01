@@ -960,6 +960,11 @@ func (h *hearer) codex(line []byte) bool {
 		if p.Name == "exec" {
 			h.watchWrapper(p.CallID, p.Input)
 			if cmd, dir := scan.LiteralCommand(p.Input); cmd != "" {
+				// A display wrapper can itself succeed without yielding a
+				// process result. Wait for the exit header or tool envelope.
+				if strings.HasPrefix(strings.TrimSpace(p.Input), "text") {
+					h.t.runs[len(h.t.runs)-1].reviewTo = -1
+				}
 				h.destinations(len(h.t.runs)-1, cmd, cmp.Or(dir, h.cwd), true)
 			}
 		}

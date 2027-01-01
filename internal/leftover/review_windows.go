@@ -261,7 +261,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	writers := map[*node][]*node{}
 	indexed := s.indexedFrames(ctx, finished)
 	parts := s.concatParts(ctx, finished, eligible)
-	movies := s.movieLinks(finished, history)
+	movies, tasks := s.movieLinks(finished, history)
 	budget := movieBudget{files: 4096, bytes: noteRoom}
 	for _, t := range s.ties {
 		if len(launches[t.from]) > 0 && s.top.holds(t.to) && !slices.Contains(writers[t.to], t.from) {
@@ -273,6 +273,8 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		agent, kind, shape, evidence string
 	}
 	groups := map[batch]*Review{}
+	anchors := map[*node]recordingTask{}
+	claimed := map[*node]bool{}
 	s.top.each(func(n *node) {
 		if n.dir || ctx.Err() != nil || strings.IndexAny(strings.TrimSuffix(n.name, filepath.Ext(n.name)), "0123456789") < 0 {
 			return
@@ -355,7 +357,11 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 				}
 			}
 		}
-		if run.to == 0 || ambiguous {
+		if ambiguous {
+			claimed[n] = true
+			return
+		}
+		if run.to == 0 {
 			return
 		}
 		key := batch{n.parent, script, launcher, index, v.v.agents[run.by], kind, series, evidence}
@@ -375,6 +381,11 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		}
 		if paired {
 			g.Sidecars++
+			if script != nil && kind == "recordings" && (evidence == "" || evidence == "history") {
+				if task, ok := finished(run); ok {
+					anchors[n] = recordingTask{script, task}
+				}
+			}
 		}
 		g.Referenced = g.Referenced || n.talked(false) || n.away+n.cited > 0
 		if at := time.Unix(run.to, 0); g.At.Before(at) {
@@ -392,6 +403,38 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 				continue
 			}
 		}
+		if len(g.Names) >= 2 {
+			slices.Sort(g.Names)
+			out = append(out, *g)
+			if key.kind == "recordings" {
+				for _, name := range g.Names {
+					claimed[key.dir.kids[strings.ToLower(name)]] = true
+				}
+			}
+		}
+	}
+	for n := range anchors {
+		if !claimed[n] {
+			delete(anchors, n)
+		}
+	}
+	inputs := s.listedInputs(ctx, tasks, anchors, eligible, &budget)
+	listed := map[indexEntry]*Review{}
+	for n, hit := range inputs {
+		if hit.script == nil || claimed[n] {
+			continue
+		}
+		g := listed[hit]
+		if g == nil {
+			g = &Review{Kind: "recordings", Evidence: "inputs", Path: path(n.parent), Agent: v.v.agents[hit.task.by],
+				Script: path(hit.script), Index: path(hit.index), At: time.Unix(hit.task.to, 0), Referenced: true}
+			listed[hit] = g
+		}
+		g.Names = append(g.Names, n.name)
+		g.Sidecars++
+		g.Bytes += n.bytes
+	}
+	for _, g := range listed {
 		if len(g.Names) >= 2 {
 			slices.Sort(g.Names)
 			out = append(out, *g)

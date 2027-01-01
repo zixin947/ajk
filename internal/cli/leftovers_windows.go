@@ -137,6 +137,8 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 					fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
 				case "concat":
 					fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
+				case "inputs":
+					fmt.Fprint(out, "，拼接清单列作输入，帧数与日志吻合，来源未确认")
 				}
 			}
 			fmt.Fprintln(out)

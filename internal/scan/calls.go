@@ -108,18 +108,28 @@ func LiteralCommand(input string) (cmd, dir string) {
 		return "", ""
 	}
 	t := jsToken.FindAllString(input, 100000)
+	if len(t) == 100000 {
+		return "", ""
+	}
+	if len(t) > 0 && t[len(t)-1] == ";" {
+		t = t[:len(t)-1]
+	}
 	start := 0
 	if len(t) > 3 && (t[0] == "const" || t[0] == "let") && t[2] == "=" {
 		start = 3
+	} else if len(t) > 4 && t[0] == "text" && t[1] == "(" && t[2] == "await" && t[len(t)-1] == ")" {
+		// The display wrapper returns the same single tool envelope.
+		t, start = t[:len(t)-1], 2
 	}
 	if len(t) > start && t[start] == "await" {
 		start++
 	}
-	if len(t) <= start+5 || t[start] != "tools" || t[start+1] != "." || t[start+2] != "exec_command" {
+	if len(t) <= start+5 || t[start] != "tools" || t[start+1] != "." || t[start+2] != "exec_command" ||
+		t[start+3] != "(" || t[len(t)-1] != ")" {
 		return "", ""
 	}
-	for i, token := range t {
-		if token == ")" && (i+2 < len(t) || i+2 == len(t) && t[i+1] != ";") {
+	for _, token := range t[start+4 : len(t)-1] {
+		if token == ")" || token == "(" {
 			return "", ""
 		}
 	}

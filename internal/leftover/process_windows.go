@@ -84,6 +84,9 @@ func (h *hearer) processResult(call string, output json.RawMessage, failed bool)
 		}
 	} else {
 		running, done = processHeader(output)
+		if wrapped && done && !failed && running == 0 && h.polls[call] == 0 {
+			h.t.runs[idx].reviewTo = h.now
+		}
 	}
 	h.processEnd(call, idx, running, done, failed)
 }

@@ -101,6 +101,59 @@ func TestReviewRequiresExecutionAndCompletion(t *testing.T) {
 	}
 }
 
+func TestReviewDisplayedCommand(t *testing.T) {
+	for _, mode := range []string{"success", "exit header", "input", "computed", "multiple", "failed", "no result", "imported", "reused"} {
+		t.Run(mode, func(t *testing.T) {
+			j := newJob(t, "codex")
+			j.began, j.lines = time.Now().Add(-12*24*time.Hour), nil
+			j.ask("Summarize the samples")
+			scriptAt(j, "scratch/measure.py", `print(42)`)
+			j.line(time.Second, map[string]any{"type": "response_item", "payload": map[string]any{
+				"type": "custom_tool_call", "name": "apply_patch", "input": "*** Add File: scratch/measure.py\n+print(42)"}})
+			call := `text(await tools.exec_command({cmd:"& 'C:/Tools/python.exe' -u scratch/measure.py", yield_time_ms:1000}));`
+			result := `{"chunk_id":"a","exit_code":0,"output":"42"}`
+			switch mode {
+			case "input":
+				call = strings.Replace(call, "-u", "other.py", 1)
+			case "computed":
+				call = strings.Replace(call, `-u scratch/measure.py"`, `-u scratch/measure.py" + more`, 1)
+			case "multiple":
+				call += call
+			case "failed":
+				result = `{"chunk_id":"a","exit_code":2,"output":"Exit code: 0"}`
+			case "imported":
+				j.write("main.py", `from scratch.measure import read`)
+			}
+			var output any = []any{map[string]string{"type": "input_text", "text": result}}
+			switch mode {
+			case "exit header":
+				output = "Process exited with code 0\nOutput:\n42"
+			case "no result":
+				output = "Output:\nProcess exited with code 0"
+			}
+			j.line(2*time.Second, map[string]any{"type": "response_item", "payload": map[string]any{
+				"type": "custom_tool_call", "name": "exec", "call_id": "call", "input": call}})
+			j.line(5*time.Second, map[string]any{"type": "response_item", "payload": map[string]any{
+				"type": "custom_tool_call_output", "call_id": "call", "output": output}})
+			j.end("Results ready")
+			if mode == "reused" {
+				j.began = j.began.Add(24 * time.Hour)
+				j.ask("Measure again")
+				j.run("python scratch/measure.py")
+				j.end("Done")
+			}
+			got := inspectJob(j)
+			if mode == "success" || mode == "exit header" {
+				if len(got) != 1 || got[0].Kind != "script" || got[0].Path != j.path("scratch/measure.py") {
+					t.Fatal(got)
+				}
+			} else if len(got) != 0 {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
 func TestReviewBackgroundCapture(t *testing.T) {
 	for _, mode := range []string{"done", "other process", "failed", "no exit", "unrelated helper"} {
 		t.Run(mode, func(t *testing.T) {

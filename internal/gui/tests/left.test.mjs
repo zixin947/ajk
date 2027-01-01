@@ -390,6 +390,7 @@ test("process evidence is searchable but never selectable, even with no cleanup 
   const found = () => ({ ...leftResult(), units: [], review: [
     { kind: "frames", agent: "codex", path: "D:\\demo\\tmp\\shots", script: "D:\\demo\\render.py", at: "2026-01-13T01:00:00Z", names: ["tile-010.jpg", "tile-020.jpg"], bytes: 90000 },
     { kind: "recordings", agent: "codex", path: "D:\\demo\\tmp\\takes", script: "D:\\demo\\validate.py", at: "2026-01-13T01:00:00Z", names: ["pass-01.mov", "pass-02.mov"], sidecars: 2, evidence: "check", bytes: 440000 },
+    { kind: "recordings", agent: "codex", path: "D:\\demo\\tmp\\parts", script: "D:\\demo\\record.py", index: "D:\\demo\\tmp\\parts\\day7.txt", at: "2026-01-13T01:00:00Z", names: ["day7-left.mov", "day7-right.mov"], sidecars: 2, evidence: "inputs", bytes: 500000 },
     { kind: "script", agent: "claudecode", path: "D:\\demo\\tmp\\once.js", at: "2026-01-14T02:00:00Z", bytes: 628 },
   ] });
   const { page, done } = await visit(windows({}, { left: { found } }));
@@ -398,6 +399,7 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     await evidence.getByText("AI 过程文件线索").click();
     await evidence.getByText(/once\.js/).first().waitFor();
     await evidence.getByText(/帧数和校验记录吻合，来源未确认/).waitFor();
+    await evidence.getByText(/day7\.txt.*拼接清单列作输入，帧数与日志吻合，来源未确认/).waitFor();
     await evidence.locator("summary").first().click();
     await evidence.getByText(/tile-010\.jpg/).waitFor();
     assert.equal(await evidence.locator("input").count(), 0);

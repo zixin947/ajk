@@ -115,8 +115,9 @@ func (s *scene) reviewRuns(src *node) []span {
 // Script versions cannot be inferred from today's source. Keep the actual
 // invocation intervals separate from weaker evidence of work in a new folder.
 // Neither is an output order, nor does either extend a command to a whole turn.
-func (s *scene) movieLinks(finished func(span) (span, bool), history map[*node][]launch) map[*node][]movieLink {
+func (s *scene) movieLinks(finished func(span) (span, bool), history map[*node][]launch) (map[*node][]movieLink, map[*node][]recordingTask) {
 	links := map[*node][]movieLink{}
+	tasks := map[*node][]recordingTask{}
 	seen := map[tie]bool{}
 	for _, t := range s.ties {
 		src, dir := t.from, t.to
@@ -136,12 +137,21 @@ func (s *scene) movieLinks(finished func(span) (span, bool), history map[*node][
 		// the directory, wrote the source and addressed both explicitly.
 		for _, r := range s.reviewRuns(src) {
 			task, ok := finished(r)
-			if !ok || !task.has(dir.born) || !task.has(src.write) || src.born > r.from+slack || !wroteIn(src, task, r.from) {
+			if !ok || !task.has(dir.born) || src.born > r.from+slack || !wroteIn(src, task, r.from) {
 				continue
 			}
 			if !slices.ContainsFunc(dir.said, func(m mention) bool {
 				return m.voice == command && m.exact && m.session == r.by && task.has(m.at)
 			}) {
+				continue
+			}
+			// A later edit rules out applying today's output template to an
+			// earlier run. A contemporaneous list can still identify inputs.
+			key := recordingTask{src, task}
+			if info.loggedVideo && !slices.Contains(tasks[dir], key) {
+				tasks[dir] = append(tasks[dir], key)
+			}
+			if !task.has(src.write) {
 				continue
 			}
 			if info.checksVideo && src.write <= r.from+slack {
@@ -153,15 +163,14 @@ func (s *scene) movieLinks(finished func(span) (span, bool), history map[*node][
 			}
 		}
 	}
-	return links
+	return links, tasks
 }
 
 // For retakes Windows can preserve the original creation times. Both files
 // must have been born together under the same source, and both must have
 // finished writing together under it. A lone later edit proves neither.
 func linkedMovie(film, side *node, links []movieLink) (movieLink, bool) {
-	if side.write < film.write-slack || side.write > film.write+slack || side.born < film.born-slack ||
-		film.write < film.born-slack || side.write < side.born-slack {
+	if !synchronous(film, side) {
 		return movieLink{}, false
 	}
 	type source struct {
@@ -194,4 +203,9 @@ func linkedMovie(film, side *node, links []movieLink) (movieLink, bool) {
 		}
 	}
 	return hit, hit.to != 0
+}
+
+func synchronous(film, side *node) bool {
+	return side.write >= film.write-slack && side.write <= film.write+slack && side.born >= film.born-slack &&
+		film.write >= film.born-slack && side.write >= side.born-slack
 }
