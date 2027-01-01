@@ -321,9 +321,21 @@ func TestAPanicIsAnError(t *testing.T) {
 	if err := all(); err == nil || !strings.Contains(err.Error(), "seven") {
 		t.Error(err)
 	}
-	// The one file is left out as one that could not be read.
+	// Trigger a Go panic while scanning one file. A nil node instead causes
+	// a hardware access violation, which Windows may not deliver recoverably.
 	s := &scene{tree: &tree{root: t.TempDir(), top: &node{dir: true}}}
-	if err := s.trail(context.Background(), nil, nil, nil); err == nil {
-		t.Error("no error")
+	const text = "./clip.mp4"
+	doc := &node{parent: s.top, name: "project.txt", bytes: int64(len(text))}
+	clip := &node{parent: s.top, name: "clip.mp4"}
+	if err := os.WriteFile(filepath.Join(s.root, doc.name), []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	names := sought{clip.name: {clip}}
+	if err := s.trail(t.Context(), names, doc, nil); err == nil || !strings.Contains(err.Error(), "nil map") {
+		t.Errorf("missing per-file panic: %v", err)
+	}
+	found := map[*node]bool{}
+	if err := s.trail(t.Context(), names, doc, found); err != nil || !found[clip] {
+		t.Errorf("cannot scan after panic: %v, %v", err, found)
 	}
 }
