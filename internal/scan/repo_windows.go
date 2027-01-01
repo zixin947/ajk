@@ -2,7 +2,7 @@ package scan
 
 func init() {
 	prepareRecords = (*scanner).completeSessions
-	recordFolders = folders
+	recordExtras = (*recordTable).windowsTargets
 	outsideRepo = noRepo
 }
 

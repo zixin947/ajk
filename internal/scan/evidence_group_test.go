@@ -38,7 +38,7 @@ func (w *evidenceWriter) Sum(b []byte) []byte {
 }
 
 func TestEvidenceGroup(t *testing.T) {
-	for _, mode := range []string{"missing", "identity", "size", "mtime", "parent", "added", "added secondary lock", "same"} {
+	for _, mode := range []string{"missing", "identity", "size", "mtime", "parent", "added", "same"} {
 		t.Run(mode, func(t *testing.T) {
 			h := testenv.Home(t)
 			must := func(err error) {
@@ -53,8 +53,6 @@ func TestEvidenceGroup(t *testing.T) {
 			must(os.WriteFile(m, []byte("{}"), 0600))
 			must(os.WriteFile(l, []byte("later lock"), 0600))
 			info, e := os.Stat(m)
-			must(e)
-			parent, e := os.Stat(p)
 			must(e)
 			i := Item{Path: filepath.Join(p, "node_modules"), Kind: Dependency, ActivityRoot: p}
 			i.Restore, i.RestoreCommand, i.RestoreDir = restore(i.Path, p)
@@ -85,15 +83,8 @@ func TestEvidenceGroup(t *testing.T) {
 							must(os.Link(filepath.Join(p+".old", name), filepath.Join(p, name)))
 						}
 					}
-				case "added", "added secondary lock":
-					name := "package-lock.json"
-					if mode == "added secondary lock" {
-						name = "bun.lock" // yarn.lock still wins when choosing the command.
-					}
-					must(os.WriteFile(filepath.Join(p, name), nil, 0600))
-					// Two changes may share a directory timestamp. Exercise that
-					// case even on machines with a high-resolution clock.
-					w.afterClose = func() { must(os.Chtimes(p, parent.ModTime(), parent.ModTime())) }
+				case "added":
+					must(os.WriteFile(filepath.Join(p, "package-lock.json"), nil, 0600))
 				}
 			}
 			got, reason := i.recoveryEvidence(i.Path, w)

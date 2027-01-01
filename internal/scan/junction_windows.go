@@ -9,10 +9,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func init() {
-	platformReal = throughJunctions
-	platformJunction = hasJunction
-}
+func init() { platformReal = throughJunctions }
+
+// ResolvePath resolves a Windows process path the same way as a scan root.
+func ResolvePath(path string) (string, error) { return throughJunctions(path) }
+
+// PathUsesJunction reports whether a process path traverses a junction.
+func PathUsesJunction(path string) bool { return hasJunction(path) }
 
 // throughJunctions is filepath.EvalSymlinks, which stops at a junction, for
 // paths that lead through one. Any other path keeps the answer it had, so that

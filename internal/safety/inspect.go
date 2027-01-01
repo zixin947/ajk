@@ -23,14 +23,13 @@ import (
 // Inspector shares one process snapshot across all scan candidates.
 type Inspector struct {
 	holderCache
-	owners        map[string][]int
-	Items         []scan.Item
-	Policy        Policy
-	commands      map[string]bool
-	paths         map[string]bool
-	unknown       bool
-	snapshotError error
-	Warning       string
+	owners   map[string][]int
+	Items    []scan.Item
+	Policy   Policy
+	commands map[string]bool
+	paths    map[string]bool
+	unknown  bool
+	Warning  string
 }
 
 var occupancyTimeout = 5 * time.Second
@@ -57,11 +56,7 @@ func newInspector(ctx context.Context, p Policy, cwd map[int]string) *Inspector 
 	defer cancel()
 	owners := map[string][]int{}
 	paths, denied, err := snapshotPaths(ctx, owners, cwd)
-	snapshotErr := err
-	if snapshotErr == nil {
-		snapshotErr = ctx.Err()
-	}
-	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: snapshotErr != nil, snapshotError: snapshotErr}
+	i := &Inspector{owners: owners, Policy: p, paths: paths, unknown: err != nil || ctx.Err() != nil}
 	if denied > 0 {
 		i.Warning = fmt.Sprintf("有 %d 个进程无法检查占用", denied)
 	}
@@ -83,9 +78,9 @@ func (i *Inspector) ProjectBusy(item scan.Item) bool {
 	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
-	// If a live process's working directory could not be read, it may be this
-	// project. Keep the conservative default for project-shaped candidates.
-	if i.unknown {
+	// An incomplete Windows snapshot cannot exclude a working directory
+	// in this project. Leave the choice to the user.
+	if runtime.GOOS == "windows" && i.unknown {
 		return true
 	}
 	root := projectRoot(item)

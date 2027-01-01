@@ -13,6 +13,22 @@ import (
 	"github.com/zixin947/ajk/internal/scan"
 )
 
+func TestWindowsIncompleteProjectSnapshot(t *testing.T) {
+	item := scan.Item{Kind: scan.Dependency, ActivityRoot: t.TempDir()}
+	unknown := Inspector{unknown: true, paths: map[string]bool{}}
+	if !unknown.ProjectBusy(item) {
+		t.Fatal("an incomplete process snapshot must protect project candidates")
+	}
+	partial := Inspector{Warning: "some processes could not be inspected", paths: map[string]bool{}}
+	if partial.ProjectBusy(item) {
+		t.Fatal("an unrelated process warning must not make every project busy")
+	}
+	item.Kind = scan.AgentSession
+	if unknown.ProjectBusy(item) {
+		t.Fatal("an incomplete process snapshot must not protect unrelated temporary items")
+	}
+}
+
 func TestSelfDoesNotHideOtherProcessInTheSameProject(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "project")
 	if err := os.MkdirAll(root, 0700); err != nil {

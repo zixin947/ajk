@@ -17,8 +17,8 @@ import (
 	"github.com/zixin947/ajk/internal/trash"
 )
 
-// inUse fails for a folder with a program that runs from it, on systems where
-// that does not keep the folder from being renamed.
+// Windows can rename a folder containing a running program. Only Windows
+// installs this additional check before and after staging.
 var inUse func(ctx context.Context, dir string) error
 
 const RecoveryChanged = "恢复依据已变化或不可读，请重新扫描并重新确认"
@@ -482,6 +482,8 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				result.Skipped = true
 				return fail(reason)
 			}
+		} else if err := verifyRoot(staged, true); err != nil {
+			return stageFailure(err)
 		}
 		if inUse != nil {
 			// One may have started since. From here on none can.
@@ -495,9 +497,9 @@ func (p Policy) applyBatch(ctx context.Context, item scan.Item, remove func(*os.
 				result.StagingPath = ""
 				return fail(reason)
 			}
-		}
-		if err := verifyRoot(staged, true); err != nil {
-			return stageFailure(err)
+			if err := verifyRoot(staged, true); err != nil {
+				return stageFailure(err)
+			}
 		}
 		if err := remove(root, stage); err != nil {
 			return stageFailure(fmt.Errorf("暂存目录清理不完整: %w", err))

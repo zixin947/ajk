@@ -454,7 +454,7 @@ export function side(unit, which) {
   const mixed = ["unpacked", "packed", "equal", "inside"].includes(unit.why);
   return { path: unit.keep, bytes: unit.altBytes || 0, files: 0, kind: !mixed ? unit.kind : unit.kind === "dir" ? "archive" : "dir", mentions: unit.altMentions || [], mentioned: unit.altMentioned || 0 };
 }
-// Only confirmed moves contribute to the count and bytes.
+// Windows deep checks and leftovers count only confirmed recycle bin moves.
 export function binned(units) {
   const gone = (units || []).filter((u) => u.gone), kept = gone.filter((u) => !u.warning && !u.unsure);
   return {

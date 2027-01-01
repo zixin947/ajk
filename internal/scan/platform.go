@@ -2,22 +2,10 @@ package scan
 
 import (
 	"context"
-	"path/filepath"
 
 	"github.com/zixin947/ajk/internal/appdir"
 	"github.com/zixin947/ajk/internal/crew"
 )
-
-// ResolvePath returns the filesystem's canonical spelling for path. Windows
-// also resolves junctions here, so process paths and scanned roots use the
-// same identity. An error means callers must not treat the original spelling
-// as a reliable canonical path.
-func ResolvePath(path string) (string, error) {
-	if platformReal != nil {
-		return platformReal(path)
-	}
-	return filepath.EvalSymlinks(path)
-}
 
 // A platform may set these in its own files. nil keeps the shared behaviour.
 var (
@@ -36,9 +24,6 @@ var (
 	platformRoot func(home, path string) (string, error)
 	// platformReal follows links that filepath.EvalSymlinks does not.
 	platformReal func(path string) (string, error)
-	// platformJunction reports paths that may refer to another location through
-	// a Windows junction or another irregular reparse point.
-	platformJunction func(path string) bool
 	// platformProject names the project of a folder outside of any repository.
 	platformProject func(s *scanner, dir string) string
 	// platformActivity adds what else shows that a project is in use.
@@ -49,19 +34,12 @@ var (
 	platformValid func(i Item) (valid, known bool)
 	// platformOwnership answers Ownership for the folders it knows.
 	platformOwnership func(ctx context.Context, i Item) (notice, block string, known bool)
-	// platformEntry says why a file inside an item is not to be deleted, where
-	// EntryReason has nothing against it.
-	platformEntry func(i *Item, path string) string
+	// Additional Windows checks for build outputs and dependency manifests.
+	platformEntry       func(i *Item, path string) string
+	platformCheckInputs func(evidenceGroup, func(string) bool) string
 	// platformIgnored decides whether a path git ignores in a worktree is
 	// rebuildable, instead of ignoredArtifact.
 	platformIgnored func(ctx context.Context, root, name string) bool
 	// platformRemove is given the folder of a worktree and what has git remove it.
 	platformRemove func(ctx context.Context, root string, remove func() error) error
 )
-
-// PathUsesJunction reports whether path traverses a platform-specific
-// junction-like reparse point. Other platforms have no additional links to
-// check here.
-func PathUsesJunction(path string) bool {
-	return platformJunction != nil && platformJunction(path)
-}

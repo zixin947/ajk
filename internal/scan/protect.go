@@ -48,7 +48,12 @@ func Protected(p appdir.Protection, item Item) bool {
 }
 
 func canonical(path string) string {
-	if real, err := ResolvePath(path); err == nil {
+	if platformReal != nil {
+		if real, err := platformReal(path); err == nil {
+			return real
+		}
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real
 	}
 	return path

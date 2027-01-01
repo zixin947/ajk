@@ -162,32 +162,25 @@ test("what turns out unfit once it is picked is left out, and both the confirmat
 });
 
 test("while the packages are compared the sheet says how far it is, and leaving it changes nothing", async () => {
-  for (const [lang, go, stop, says, count] of [["zh", "清理…", "取消", "Cargo 依赖源码要逐个包对照，可能要等一会儿", " / 412"], ["en", "Clean up…", "Cancel", "The sources Cargo keeps are compared package by package, which can take a while", " of 412"]]) {
-    const { page, server, done } = await visit({ items: builds(), crates: 412, lang }, lang === "en" ? { reducedMotion: "reduce" } : {});
+  for (const [lang, go, stop, says, count] of [["zh", "清理…", "取消", "Cargo 依赖源码要逐个包对照，可能要等一会儿", /^\d+ \/ 412$/], ["en", "Clean up…", "Cancel", "The sources Cargo keeps are compared package by package, which can take a while", /^\d+ of 412$/]]) {
+    const { page, server, done } = await visit({ items: builds(), planMs: 500, crates: 412, lang }, lang === "en" ? { reducedMotion: "reduce" } : {});
     try {
       const box = await open(page), ticked = () => box.locator(".item input:checked").count();
       for (const id of ["cargo-registry-src-src", "cargo-registry-cache-cache"]) await row(page, id).locator("input").check();
       await dock(page).getByRole("button", { name: go }).click();
       const wait = sheet(page).locator(".checking");
       await wait.getByText(says).waitFor();
-      const progress = (n) => wait.getByText(n + count, { exact: true }).waitFor();
-      const width = () => wait.locator(".progress i").evaluate((e) => e.style.width);
-      await progress(0);
-      assert.equal(await width(), "0%");
-      server.step();
-      await progress(206);
-      assert.equal(await width(), "50%");
+      await wait.getByText(count).waitFor();
+      const how = () => wait.locator(".progress i").evaluate((e) => parseFloat(e.style.width)), at = await how();
+      await page.waitForFunction((was) => { const e = document.querySelector(".checking .progress i"); return !e || parseFloat(e.style.width) > was; }, at);
       assert.equal(await sheet(page).locator(".danger").count(), 0, "nothing can be confirmed yet");
       await sheet(page).getByRole("button", { name: stop }).click();
       await sheet(page).waitFor({ state: "detached" });
-      server.finish();
       await page.waitForFunction(async () => !(await (await fetch("api/progress", { headers: { "X-AJK": "1" } })).json()).check);
       assert.equal(server.calls.some((c) => c.name === "clean"), false);
       assert.equal(await ticked(), 2, "what was picked still is");
       assert.equal(await page.locator(".toast").count(), 0);
       await dock(page).getByRole("button", { name: go }).click();
-      await progress(0);
-      server.finish();
       await sheet(page).locator(".danger").waitFor();
     } finally { await done(); }
   }

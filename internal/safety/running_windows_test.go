@@ -125,10 +125,10 @@ func TestWindowsWorksInProject(t *testing.T) {
 		t.Helper()
 		ins := NewInspector(t.Context(), p)
 		if got := ins.ProjectBusy(item); got != busy {
-			t.Errorf("%s: busy %v (process snapshot error: %v)", where, got, ins.snapshotError)
+			t.Errorf("%s: busy %v (snapshot incomplete: %v)", where, got, ins.Incomplete())
 		}
 		if got := ins.Inspect(t.Context(), item); got != said {
-			t.Errorf("%s: %q (process snapshot error: %v)", where, got, ins.snapshotError)
+			t.Errorf("%s: %q (snapshot incomplete: %v)", where, got, ins.Incomplete())
 		}
 	}
 	root := filepath.Dir(item.Path)

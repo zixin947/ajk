@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -278,48 +277,35 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 	for name := range names {
 		folded[strings.ToLower(name)] = true
 	}
-	// A directory timestamp can stay the same when a new lockfile appears.
-	// Keep the sorted set of possible inputs, including lower-priority locks
-	// that don't change the chosen restore command.
-	inputs := func(dir string) ([]string, string) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return nil, "无法核对恢复依据：目录不可读或范围异常"
-		}
-		var files []string
-		for _, entry := range entries {
-			n := entry.Name()
-			low := strings.ToLower(n)
-			req, _ := filepath.Match("requirements*.txt", low)
-			if !folded[low] && !(py && req) {
-				continue
-			}
-			info, err := entry.Info()
-			if err != nil {
-				return nil, "无法核对恢复依据：无法读取 " + n
-			}
-			if !info.Mode().IsRegular() {
-				continue
-			}
-			if info.Size() > evidenceLimit {
-				return nil, "无法核对恢复依据：" + n + " 超过 64 MiB"
-			}
-			files = append(files, n)
-		}
-		return files, ""
+	input := func(name string) bool {
+		low := strings.ToLower(name)
+		req, _ := filepath.Match("requirements*.txt", low)
+		return folded[low] || py && req
 	}
-	listed := map[string][]string{}
 	var group evidenceGroup
 	for dir := filepath.Dir(i.Path); ; dir = filepath.Dir(dir) {
 		if !group.directory(dir) {
 			return "", "无法核对恢复依据：上级目录不可读或已变化"
 		}
-		files, reason := inputs(dir)
-		if reason != "" {
-			return "", reason
+		entries, e := os.ReadDir(dir)
+		if e != nil {
+			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
-		listed[dir] = files
-		for _, n := range files {
+		for _, entry := range entries {
+			n := entry.Name()
+			if !input(n) {
+				continue
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return "", "无法核对恢复依据：无法读取 " + n
+			}
+			if !info.Mode().IsRegular() {
+				continue
+			}
+			if info.Size() > evidenceLimit {
+				return "", "无法核对恢复依据：" + n + " 超过 64 MiB"
+			}
 			path := filepath.Join(dir, n)
 			if !group.hashFile(h, path, path) {
 				return "", "无法核对恢复依据：" + n + " 不可读或读取期间发生变化"
@@ -332,6 +318,7 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
 	}
+	manifests := group // pyvenv.cfg is an explicit file, not a directory search.
 	if py && (!group.directory(current) || !group.hashFile(h, filepath.Join(current, "pyvenv.cfg"), filepath.Join(i.Path, "pyvenv.cfg"))) {
 		return "", "无法核对恢复依据：pyvenv.cfg 不可读或已变化"
 	}
@@ -339,13 +326,9 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 	if !group.unchanged() {
 		return "", "无法核对恢复依据：文件或上级目录在读取期间发生变化"
 	}
-	for dir, before := range listed {
-		after, reason := inputs(dir)
-		if reason != "" {
+	if platformCheckInputs != nil {
+		if reason := platformCheckInputs(manifests, input); reason != "" {
 			return "", reason
-		}
-		if !slices.Equal(before, after) {
-			return "", "无法核对恢复依据：清单或锁文件在读取期间发生变化"
 		}
 	}
 	return proof, ""

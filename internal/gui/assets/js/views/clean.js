@@ -230,8 +230,11 @@ export function cleanView() {
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
-  const outline = () => (rest.state?.review?.length ? `${rest.state.id}:${rest.state.review.length}` : "") +
-    (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.since, u.signs])));
+  const outline = () => {
+    if (!here()) return "";
+    return (rest.state?.review?.length ? `${rest.state.id}:${rest.state.review.length}` : "") +
+      (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.since, u.signs])));
+  };
   function drawLeft() {
     if (list.isConnected && placed !== outline() && store.state.run?.status !== "running") glide(el, list, relist);
     more?.draw();
@@ -380,7 +383,7 @@ export function cleanView() {
     top.replaceChildren(spare(), h("div", { class: "lead" }, label, h("p", { class: "figure" }, number, unit), why, rest), facts, wear(h("div", { class: "face" }, mark(56)), tight), bar.el);
     live = () => {
       const now = model.totals(items, chosen, idx), bin = binned(), bytes = now.chosen + weight(bin);
-      const pristine = asFound() && asUsual();
+      const pristine = asFound() && (!here() || asUsual());
       const extended = usage()?.projectSearch;
       const cachePicked = usage() && items.some((i) => (i.kind === "tool-cache" || (extended && model.kindOf(i)==="agent")) && chosen.has(i.id));
       const quiet = pristine && now.count + bin.length === 0;

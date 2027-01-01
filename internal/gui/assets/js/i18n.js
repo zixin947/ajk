@@ -147,15 +147,6 @@ const zh = {
   "blob.ready": "可以手动清，在“Agent 的旧版本和缓存”里勾选", "blob.running": "{app} 正在运行，所以现在不能清。先退出它，再重新扫描", "blob.busy": "有程序正在用里面的文件，所以现在不能清。等它用完，再重新扫描", "blob.unknown": "看不出 {app} 有没有在运行，或者大小没量完，所以先不清。过一会儿重新扫描再看", "blob.invalid": "里面有不像临时文件的东西，可能是你自己放的，所以不清", "blob.protected": "它在你的“永不清理”里，或者受别的保护，所以不清", "blob.unverified": "还没核实过这个版本的 {app} 怎么用它，所以只显示大小，不清",
   "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
-  "review.index": "同一任务的清单：{name}", "review.mentioned": "文件或目录曾被提及或引用",
-  "review.history": "帧数吻合，关联到同一脚本的历史运行", "review.activity": "帧数吻合，录制脚本与任务相关，来源未确认", "review.check": "帧数和校验记录吻合，来源未确认",
-  "review.concat": "与合成脚本和拼接清单吻合",
-  "review.inputs": "拼接清单列作输入，帧数与日志吻合，来源未确认",
-  "review.screens": "步骤截图 · {n} 张", "review.images": "临时图片副本 · {n} 张", "review.logs": "过程日志 · {n} 个",
-  "review.ancestor": "受上级目录保护，保留", "review.trace": "日志样本与任务操作吻合，来源未确认",
-  "review.capture": "截图命令提到该路径，写入时间吻合", "review.imageCopy": "临时目录外有内容相同的图片，可能仍按路径使用",
-  "review.singleTask": "同一任务写入并运行，至少一周未见复用", "review.authored": "同一次工具调用有补丁和命令记录，未确认执行脚本",
-  "review.title": "AI 过程文件线索", "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间", "review.files": "查看匹配的文件名", "review.recordings": "编号视频 · {n} 个", "review.frames": "编号图片 · {n} 张", "review.pairs": "{n} 个有同名 JSON", "review.script": "任务脚本 · 未发现静态引用",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
@@ -203,9 +194,9 @@ const zh = {
   "up.err.offline": "连不上 GitHub。看看网络或代理，再试一次。", "up.err.damaged": "下载的安装包有问题，已经丢掉，旧版没动。请再试一次。", "up.err.readonly": "AJK 所在的文件夹不能改动，请从下载页手动换新版。",
   "up.err.moved": "先把 AJK 拖到“应用程序”，从那里打开，就能在这里更新。", "up.err.system": "新版需要更高版本的 macOS。", "up.err.failed": "没有更新成功，旧版照常能用。可以再试一次，或从下载页手动换。",
 
-  "left.title": "AI 干活剩下的", "left.reading": "正在找 AI 干活剩下的", "left.looking": "正在找 AI 剩余…", "sum.rebuilt": "{n} 项能重新生成", "sum.toBin": "{n} 项放进回收站", "left.lookingWhy": "要对照对话和文件，大约一分钟。", "left.failed": "AI 剩余没查成", "left.none": "没有发现", "left.count": "{n} 项", "left.also": "AI 剩余 {n} 项", "left.placed": "{n} 项，列在各个项目里", "left.gone": "已放进回收站 {n} 项，{size}", "left.all": "全部 {n} 项剩余",
-  "left.toBin": "放进回收站 {size}…", "left.more": "AI 还剩下 {size}", "left.morePicked": "AI 还剩下 {size}，已勾 {picked}", "left.only": "AI 剩下 {size}", "left.onlyWhy": "都没勾，看过再选。", "left.onlyPicked": "已勾 {picked}，会放进回收站。", "left.see": "去看看", "left.note": "AJK 判断的，可能看错。只会放进回收站。", "left.single": "没有另一份，要清就逐项勾",
-  "left.calm": "{n} 天没用", "left.untouched": "{n} 天没碰", "left.since": "最后用到：{when}", "left.counted": "天数只算你用过 AI 的日子", "left.same": "和 {where} 一样", "left.sameIn": "{where} 里还有一份", "left.unpacked": "已解压到 {where}", "left.sign.undone": "录了没剪完", "left.asked": "可能还要改，先放 7 天", "left.spoken": "你提过这些录屏", "left.offered": "问过要不要删，还没定", "left.unclear": "有句话没听懂，先看一眼", "left.long": "录得很久，先看一眼", "left.idle": "刚用过", "left.mayErr": "{n} 项没有另一份，先看一眼清单。", "left.recheck": "动手前再核对一遍，有变化的不动。", "left.again": "正在再核对一遍", "left.named": "{where} 提到它", "left.etc": "{where} 等 {n} 个文件", "left.by": "这里用过 {agents}",
+  "left.title": "AI 干活剩下的", "left.reading": "正在找 AI 干活剩下的", "left.looking": "正在找 AI 剩余…", "sum.set": "已经勾好", "sum.rebuilt": "{n} 项能重新生成", "sum.toBin": "{n} 项放进回收站", "left.lookingWhy": "要对照对话和文件，大约一分钟。", "left.failed": "AI 剩余没查成", "left.none": "没有发现", "left.count": "{n} 项", "left.also": "AI 剩余 {n} 项", "left.placed": "{n} 项，列在各个项目里", "left.gone": "已放进回收站 {n} 项，{size}", "left.all": "全部 {n} 项剩余",
+  "left.toBin": "放进回收站 {size}…", "left.more": "AI 还剩下 {size}", "left.morePicked": "AI 还剩下 {size}，已勾 {picked}", "left.only": "AI 剩下 {size}", "left.onlyWhy": "都没勾，看过再选。", "left.onlyPicked": "已勾 {picked}，会放进回收站。", "left.see": "去看看", "left.note": "AJK 判断的，可能看错。只会放进回收站。",
+  "left.calm": "{n} 天没用", "left.untouched": "{n} 天没碰", "left.since": "最后用到：{when}", "left.counted": "天数只算你用过 AI 的日子", "left.same": "和 {where} 一样", "left.sameIn": "{where} 里还有一份", "left.unpacked": "已解压到 {where}", "left.sign.undone": "录了没剪完", "left.recent": "{n} 天没用，满 3 天会勾上", "left.idle": "刚用过", "left.mayErr": "{n} 项没有另一份，先看一眼清单。", "left.recheck": "动手前再核对一遍，有变化的不动。", "left.again": "正在再核对一遍", "left.named": "{where} 提到它", "left.etc": "{where} 等 {n} 个文件",
   "left.sign.film": "成片已做好", "left.redo": "删了要重录", "left.redoes": "录屏 {n} 项（{size}），删了要重录。",
   "left.sign.download": "下载的安装包", "left.sign.build": "编译产物", "left.sign.tool": "装来用的工具", "left.sign.newer": "有更新的一份", "left.sign.trial": "试做的", "left.sign.old": "旧版本", "left.sign.temp": "临时文件",
   "left.sign.untold": "交付时没提到", "left.sign.unneeded": "没有文件用到", "left.sign.unused": "没再用过",
@@ -225,7 +216,7 @@ const zh = {
   "deep.mentioned": "有 {n} 处提到它，如 {where}", "deep.moreMentions": "再看几处",
   "deep.toBinAsk": "放进回收站…", "deep.toBin": "放进回收站", "deep.ask": "把 {n} 项放进回收站，共 {size}？", "deep.binWhy": "空间不会马上腾出来，清空回收站后才会。", "deep.recheck": "动手前会把两边都重新读一遍，有变化的不动。",
   "deep.named": "{n} 项在别处被提到，删掉后那里可能会找不到。", "deep.unnamedRest": "没有找到谁提到其余的，但这不代表没有程序在用。", "deep.unnamed": "没有找到提到它们的地方，但这不代表没有程序在用。",
-  "deep.moving": "正在放进回收站", "deep.movedNone": "没有放进回收站", "deep.notMoved": "{n} 项没有动", "deep.destroyed": "{n} 项没有进回收站，已经直接删除", "deep.unsure": "{n} 项没能确认放进了回收站，请打开回收站看一看",
+  "deep.moving": "正在放进回收站", "deep.movedNone": "没有放进回收站", "deep.notMoved": "{n} 项没有动", "deep.destroyed": "{n} 项没有进回收站，已经直接删除",
   "deep.err.busy": "AJK 正在扫描、清理或检查，请等它完成。", "deep.err.root": "不能检查这个文件夹。请核对路径，或换一个。", "deep.err.gone": "这次检查的结果已经过期，请再查一次。", "deep.err.empty": "没有选中能放进回收站的项。",
 
   "time.unknown": "时间未知", "time.now": "刚刚", "time.minutes": "{n} 分钟前", "time.hours": "{n} 小时前", "time.days": "{n} 天前", "time.months": "{n} 个月前",
@@ -383,15 +374,6 @@ const en = {
   "blob.ready": "You can clean it by hand: tick it under “Old agent versions and caches”", "blob.running": "{app} is running, so it cannot be cleaned now. Quit it, then scan again", "blob.busy": "Something is using files in it, so it cannot be cleaned now. Once that is done, scan again", "blob.unknown": "AJK could not tell whether {app} is running, or could not measure all of it, so it is left alone for now. Scan again in a while", "blob.invalid": "It holds something that does not look like a temporary file. You may have put it there, so it is left alone", "blob.protected": "It is on your Never clean list or protected in another way, so it is left alone", "blob.unverified": "How this version of {app} uses it has not been verified, so AJK only shows the size",
   "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
-  "review.index": "Task manifest: {name}", "review.mentioned": "File or folder mentioned or referenced",
-  "review.history": "Frame counts match an earlier run of the same script", "review.activity": "Frame counts match; recording script associated with task, origin unconfirmed", "review.check": "Frame counts and validation logs match, origin unconfirmed",
-  "review.concat": "Matches the rendering script and concat list",
-  "review.inputs": "Listed as concat inputs; frame counts match the logs, origin unconfirmed",
-  "review.screens": "Step screenshots · {n}", "review.images": "Temporary image copies · {n}", "review.logs": "Task logs · {n}",
-  "review.ancestor": "Keep: protected by parent folder", "review.trace": "Log sample and task activity match; origin unconfirmed",
-  "review.capture": "Capture command named the path and timing matches", "review.imageCopy": "Identical image outside temporary storage; both paths may still be in use",
-  "review.singleTask": "Written and run in one task; no observed reuse for at least a week", "review.authored": "Patch and command in the same tool call; script execution unconfirmed",
-  "review.title": "Possible AI working files", "review.sub": "{n} groups for review only, excluded from cleanup", "review.files": "Show matching file names", "review.recordings": "Numbered videos · {n}", "review.frames": "Numbered images · {n}", "review.pairs": "{n} with matching JSON", "review.script": "Task script · No static references found",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 
@@ -439,9 +421,9 @@ const en = {
   "up.err.offline": "Could not reach GitHub. Check your network or proxy and try again.", "up.err.damaged": "Something was wrong with the download, so it was thrown away. Your current version is untouched. Please try again.", "up.err.readonly": "The folder AJK is in cannot be changed. Get the new version from the download page instead.",
   "up.err.moved": "Move AJK to Applications and open it from there. Then it can update itself here.", "up.err.system": "The new version needs a newer macOS.", "up.err.failed": "The update did not work. Your current version is fine. Try again, or get it from the download page.",
 
-  "left.title": "Left behind by AI", "left.reading": "Looking for what AI left behind", "left.looking": "Looking for what AI left…", "sum.rebuilt": "{n} can be rebuilt", "sum.toBin": "{n} for the recycle bin", "left.lookingWhy": "It goes through conversations and files, for about a minute.", "left.failed": "Could not look for what AI left", "left.none": "Found nothing", "left.count": "{n} items", "left.also": "{n} left by AI", "left.placed": "{n} items, listed with their projects", "left.gone": "{n} items, {size}, in the recycle bin", "left.all": "All {n} leftovers",
-  "left.toBin": "Recycle {size}…", "left.more": "AI left {size} more", "left.morePicked": "AI left {size} more, {picked} ticked", "left.only": "AI left {size} behind", "left.onlyWhy": "Nothing is ticked. Look, then choose.", "left.onlyPicked": "{picked} ticked, for the recycle bin.", "left.see": "Show them", "left.note": "AJK can be wrong here. It only goes to the recycle bin.", "left.single": "No other copy of these stays. Tick them one by one.",
-  "left.calm": "unused for {n} days", "left.untouched": "not touched for {n} days", "left.since": "Last used on {when}", "left.counted": "Only days on which you used AI count", "left.same": "same as {where}", "left.sameIn": "another one is in {where}", "left.unpacked": "unpacked to {where}", "left.sign.undone": "never cut into a film", "left.asked": "may still change, wait 7 days", "left.spoken": "you spoke of these", "left.offered": "asked about, and nobody said yes", "left.unclear": "AJK did not follow all that was said, have a look", "left.long": "took long to record, have a look", "left.idle": "just used", "left.mayErr": "{n} have no other copy. Look through the list first.", "left.recheck": "Everything is checked again first. What has changed stays.", "left.again": "Checking once more", "left.named": "Named in {where}", "left.etc": "{where} and others, {n} files in all", "left.by": "{agents} worked here",
+  "left.title": "Left behind by AI", "left.reading": "Looking for what AI left behind", "left.looking": "Looking for what AI left…", "sum.set": "Ticked and ready", "sum.rebuilt": "{n} can be rebuilt", "sum.toBin": "{n} for the recycle bin", "left.lookingWhy": "It goes through conversations and files, for about a minute.", "left.failed": "Could not look for what AI left", "left.none": "Found nothing", "left.count": "{n} items", "left.also": "{n} left by AI", "left.placed": "{n} items, listed with their projects", "left.gone": "{n} items, {size}, in the recycle bin", "left.all": "All {n} leftovers",
+  "left.toBin": "Recycle {size}…", "left.more": "AI left {size} more", "left.morePicked": "AI left {size} more, {picked} ticked", "left.only": "AI left {size} behind", "left.onlyWhy": "Nothing is ticked. Look, then choose.", "left.onlyPicked": "{picked} ticked, for the recycle bin.", "left.see": "Show them", "left.note": "AJK can be wrong here. It only goes to the recycle bin.",
+  "left.calm": "unused for {n} days", "left.untouched": "not touched for {n} days", "left.since": "Last used on {when}", "left.counted": "Only days on which you used AI count", "left.same": "same as {where}", "left.sameIn": "another one is in {where}", "left.unpacked": "unpacked to {where}", "left.sign.undone": "never cut into a film", "left.recent": "unused for {n} days, ticked after 3", "left.idle": "just used", "left.mayErr": "{n} have no other copy. Look through the list first.", "left.recheck": "Everything is checked again first. What has changed stays.", "left.again": "Checking once more", "left.named": "Named in {where}", "left.etc": "{where} and others, {n} files in all",
   "left.sign.film": "the film is done", "left.redo": "needs re-recording", "left.redoes": "{n} recordings ({size}) can only be made again.",
   "left.sign.download": "downloaded installer", "left.sign.build": "build output", "left.sign.tool": "installed tool", "left.sign.newer": "a newer one exists", "left.sign.trial": "a trial", "left.sign.old": "old version", "left.sign.temp": "temporary",
   "left.sign.untold": "not handed over", "left.sign.unneeded": "no file uses it", "left.sign.unused": "not used since",
@@ -461,7 +443,7 @@ const en = {
   "deep.mentioned": "Named in {n} places, such as {where}", "deep.moreMentions": "Show more",
   "deep.toBinAsk": "Move to recycle bin…", "deep.toBin": "Move to recycle bin", "deep.ask": "Move {n} items, {size}, to the recycle bin?", "deep.binWhy": "Room is only freed once you empty the recycle bin.", "deep.recheck": "Both sides are read again first. Whatever has changed is left alone.",
   "deep.named": "{n} items are named elsewhere. Whatever names them may no longer find them.", "deep.unnamedRest": "Finding nothing about the rest does not mean nothing uses them.", "deep.unnamed": "No place was found that names them, but that does not mean nothing uses them.",
-  "deep.moving": "Moving to the recycle bin", "deep.movedNone": "Not moved to the recycle bin", "deep.notMoved": "{n} items were left alone", "deep.destroyed": "{n} items were deleted for good, not kept in the recycle bin", "deep.unsure": "{n} items could not be confirmed in the recycle bin. Open the recycle bin and look",
+  "deep.moving": "Moving to the recycle bin", "deep.movedNone": "Not moved to the recycle bin", "deep.notMoved": "{n} items were left alone", "deep.destroyed": "{n} items were deleted for good, not kept in the recycle bin",
   "deep.err.busy": "AJK is scanning, cleaning or checking. Please wait for it to finish.", "deep.err.root": "This folder cannot be checked. Check the path or choose another one.", "deep.err.gone": "This result has expired. Please check again.", "deep.err.empty": "Nothing selected can go to the recycle bin.",
 
   "time.unknown": "unknown time", "time.now": "just now", "time.minutes": "{n} min ago", "time.hours": "{n} h ago", "time.days": "{n} days ago", "time.months": "{n} months ago",
@@ -486,8 +468,8 @@ const one = {
   "list.items": "1 item", "records.files": "1 file", "prot.sub": "1 item. Open to see why.", "held.sub": "1 item, about {size}. Stop the program and it can be cleaned", "report.sub": "1 file, for your information. AJK never deletes it.", "sheet.title": "Clean 1 item and free about {size}?", "sheet.checking": "Checking 1 item again", "sheet.dropped": "1 item will be left alone after the new check",
   "branch.subNone": "1 branch, not merged. For your information.", "branch.sub": "1 branch, already merged", "branch.picked": "1 branch", "sheet.noRestore": "1 item has no list of dependencies. You may not get the same versions back.", "sheet.notice": "1 item: {why}.", "sheet.branchTitle": "Delete 1 branch?", "sheet.branchGo": "Delete 1 branch", "run.branches": "1 branch deleted", "auto.pending": "1 item, about {size}, will be cleaned automatically after {when}", "auto.list": "1 item to be cleaned automatically",
   "left.redoes": "1 recording ({size}) can only be made again.",
-  "left.count": "1 item", "left.calm": "unused for 1 day", "left.placed": "1 item, listed with its project", "left.gone": "1 item, {size}, in the recycle bin", "left.all": "1 leftover", "left.mayErr": "1 has no other copy. Look at it first.",
-  "deep.sure": "1 item, with the same content staying", "deep.open": "1 more is up to you", "deep.onlyOpen": "1 item is up to you", "deep.count": "1 item is stored twice", "deep.all": "1 item", "deep.looked": "1 file checked, {size} in total", "deep.mentioned": "Named in 1 place, {where}", "deep.ask": "Move 1 item, {size}, to the recycle bin?", "deep.named": "1 item is named elsewhere. Whatever names it may no longer find it.", "deep.notMoved": "1 item was left alone", "deep.destroyed": "1 item was deleted for good, not kept in the recycle bin", "deep.unsure": "1 item could not be confirmed in the recycle bin. Open the recycle bin and look",
+  "left.count": "1 item", "left.recent": "unused for 1 day, ticked after 3", "left.placed": "1 item, listed with its project", "left.gone": "1 item, {size}, in the recycle bin", "left.all": "1 leftover", "left.mayErr": "1 has no other copy. Look at it first.",
+  "deep.sure": "1 item, with the same content staying", "deep.open": "1 more is up to you", "deep.onlyOpen": "1 item is up to you", "deep.count": "1 item is stored twice", "deep.all": "1 item", "deep.looked": "1 file checked, {size} in total", "deep.mentioned": "Named in 1 place, {where}", "deep.ask": "Move 1 item, {size}, to the recycle bin?", "deep.named": "1 item is named elsewhere. Whatever names it may no longer find it.", "deep.notMoved": "1 item was left alone", "deep.destroyed": "1 item was deleted for good, not kept in the recycle bin",
   "later.picked": "1 item selected. How much {names} frees is known afterwards", "sheet.titleLater": "Clean 1 item?", "sheet.goLater": "Clean 1 item", "held.subLater": "1 item. Stop the program and it can be cleaned",
   "his.items": "1 item", "his.runs": "1 clean-up", "his.sum": "About {size} freed in 1 clean-up", "his.sumDone": "{size} handled in 1 clean-up", "his.records": "1 record", "his.sumNone": "No space freed yet, 1 record", "grow.title": "Added in 1 day", "grow.none": "Nothing added in 1 day", "grow.short": "{size} added in 1 day", "grow.up": "up {size} in 1 day", "grow.down": "down {size} in 1 day", "time.days": "1 day ago", "time.months": "1 month ago",
 };
@@ -500,13 +482,13 @@ const reasons = [
   [/^白名单/, "On your Never clean list"], [/^等待复核/, "Waiting for the next check"], [/^嵌套 Git 仓库/, "Contains another Git repository"], [/^存在未提交或未跟踪改动/, "Has uncommitted changes"],
   [/^未推送或合并状态未知/, "Has commits that may not be pushed"], [/^工作树已锁定/, "Worktree is locked"], [/^存在被 Git 隐藏的本地文件/, "Has local changes hidden from Git"],
   [/^占用状态未知/, "Could not check whether it is in use"], [/^Git 状态未知/, "Could not read Git status"], [/^忽略的非产物/, "Has ignored files that may be your only copy:"],
-  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了|系统找不到指定的/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^项目范围在上次扫描后有变化/, "What belongs to this project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^无法读取工具报告的缓存路径/, "Could not read the cache path reported by the tool"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
+  [/^大小未知或不完整|^统计不完整|^incomplete measurement/, "Size could not be measured"], [/^包含子模块/, "Contains submodules"], [/^扫描后有改动/, "Changed since the scan"], [/no such file|cannot find|^已经不在了|系统找不到指定的/i, "It is already gone"], [/^项目在上次扫描后有改动/, "The project has changed since the last scan"], [/^项目范围在上次扫描后有变化/, "What belongs to this project has changed since the last scan"], [/^上次扫描后重新生成过/, "Rebuilt since the last scan"], [/^项目正在使用/, "The project is in use"], [/^没有恢复依据了/, "Its list of dependencies is gone"], [/^分支在上次扫描后有变化/, "The branch has moved since the last scan"], [/^工具报告的缓存路径不匹配/, "The installed version of this tool does not use this cache, so it was left alone"], [/^同步盘/, "In a cloud-synced folder"],
   [/^没有被 Git 忽略/, "Not ignored by Git, so it may hold files of your own"], [/^不在 Git 仓库里，可能/, "Not in a Git repository, so it may hold files of your own"], [/^含打包资源/, "Holds icons or signing files used for packaging"],
-  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^含数据或模型文件/, "Contains data or model files"], [/^虚拟环境含额外内容/, "The virtual environment holds something it was not made with:"], [/^虚拟环境内容未知/, "Could not read what the virtual environment holds"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
+  [/^含非编译生成的文件/, "Holds a file no build made:"], [/^没有编译清单/, "There is no build list to check its files against"], [/^含用户脚本/, "Contains scripts"], [/^含源码文件/, "Contains source files"], [/^虚拟环境含额外内容/, "The virtual environment holds something it was not made with:"], [/^虚拟环境内容未知/, "Could not read what the virtual environment holds"], [/^含录像或登录状态/, "Contains recordings or a saved sign-in"], [/^产物依据已变化/, "It no longer looks like something a tool made"],
   [/^不在 Git 仓库里/, "Not in a Git repository, so check that it can be built again and that no other project uses it"], [/^删除后需要按原来的参数重新运行 cmake/, "You will have to run cmake again with the same options"], [/^部分字节码找不到源文件/, "Some compiled Python files have no source left"],
-  [/^检查后有改动/, "Changed since the check"], [/^现在看来可能还有用/, "It may be in use after all"], [/^对话里说过要留下/, "Somebody said in a conversation that it stays"], [/^没能重新判断它还有没有用/, "Could not check again whether it is in use"], [/^已在普通清理列表里/, "Already in the ordinary clean-up list"], [/^要留下的那份变了或不在了/, "The copy that stays has changed or is gone"], [/^要留下的那份正被占用/, "The copy that stays is in use"], [/^要留下的那份在可清理的目录里/, "The copy that stays is in a folder AJK may clean"],
-  [/^里面有太长的路径/, "A path in it is too long for the recycle bin"], [/^回收站已停用/, "The recycle bin is turned off"], [/^读不出回收站的设置/, "The settings of the recycle bin could not be read, so nobody knows whether it would keep this"], [/^读不出回收站里的内容/, "What is in the recycle bin could not be read"], [/^这个盘的回收站已停用/, "The recycle bin is turned off for this drive"], [/^回收站快满了/, "The recycle bin is nearly full, and more would push out what was deleted earlier. Empty it first"], [/^比这个盘的回收站容量大/, "It is larger than the recycle bin of this drive"], [/^这个位置没有回收站|^unsupported recycle path|^recycle requires/, "There is no recycle bin for this place"],
-  [/^SHFileOperationW code=/, "Something in it is open or may not be deleted"], [/^系统没有放进回收站，已经直接删除/, "Windows did not keep it in the recycle bin. It is deleted for good"], [/^没能确认放进了回收站/, "Could not confirm that it went to the recycle bin. Open the recycle bin and look"], [/^没有完全移入回收站/, "Not all of it went to the recycle bin"],
+  [/^检查后有改动/, "Changed since the check"], [/^现在看来可能还有用/, "It may be in use after all"], [/^对话里说过要留下/, "Somebody said in a conversation that it stays"], [/^没能重新判断它还有没有用/, "Could not check again whether it is in use"], [/^要留下的那份变了或不在了/, "The copy that stays has changed or is gone"], [/^要留下的那份正被占用/, "The copy that stays is in use"], [/^要留下的那份在可清理的目录里/, "The copy that stays is in a folder AJK may clean"],
+  [/^里面有太长的路径/, "A path in it is too long for the recycle bin"], [/^回收站已停用/, "The recycle bin is turned off"], [/^这个盘的回收站已停用/, "The recycle bin is turned off for this drive"], [/^回收站快满了/, "The recycle bin is nearly full, and more would push out what was deleted earlier. Empty it first"], [/^比这个盘的回收站容量大/, "It is larger than the recycle bin of this drive"], [/^这个位置没有回收站|^unsupported recycle path|^recycle requires/, "There is no recycle bin for this place"],
+  [/^SHFileOperationW code=/, "Something in it is open or may not be deleted"], [/^系统没有放进回收站，已经直接删除/, "Windows did not keep it in the recycle bin. It is deleted for good"], [/^没有完全移入回收站/, "Not all of it went to the recycle bin"],
   [/^读不出清理历史/, "The cleaning history could not be read, so nothing was listed"], [/^读不出答应留下的文件/, "The list of copies that are to stay could not be read, so nothing was taken for a leftover this time"],
   [/^AJK 不能扫描这个文件夹/, "AJK cannot scan this folder"], [/^Agent 数据目录/, "Holds an agent’s own data"], [/^其他项目太多/, "There are many other projects. Only some were searched for places that name these"], [/^protected scan root/, "System folders, your home folder, whole drives and synced folders are off limits"], [/^scan root must be a directory/, "It is not a folder"],
 ];
@@ -600,7 +582,6 @@ const plain = [
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
   [/^改回失败[^]*|^无法恢复原名[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
   [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
-  [/^无法核对恢复依据：清单或锁文件在读取期间发生变化$/, "检查时，依赖清单或锁文件变了。请等改动结束后重新扫描", "A dependency list or lock file changed during the check. Scan again once the changes are complete"],
   [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：([^]+) 超过 64 MiB$/, "$1 太大，超过 64 MiB，没法检查，不确定删了能不能装回来", "$1 is over 64 MiB, too large to check, so it may not be possible to install it again"],
@@ -657,9 +638,7 @@ const plain = [
   [/^Cargo 包 ([^]+)：下载包损坏、格式异常或超过核对上限$/, "$1 的下载包坏了，或者太大，没法对照源码有没有被你改过，所以不清理", "The download of $1 is damaged or too large, so AJK cannot tell whether you changed its source, and it is left alone"],
   [/^Cargo 包 ([^]+)：核对超时或被取消$/, "检查 $1 花的时间太长，或者中途停了，没有查完，所以不清理。可以稍后再试", "Checking $1 took too long or was stopped, so it is left alone. You can try again later"],
   [/^incomplete measurement$/, "大小没有量完，所以没有清理", "Size could not be measured"],
-  [/^trash source changed$/, "检查后有改动", "Changed since the check"],
   [/^无法核对恢复依据：([^]+) 不可读或已变化$/, "$1 读不出来，或者已经变了，不确定删了能不能装回来", "$1 could not be read or has changed, so it may not be possible to install it again"],
-  [/^trash source identity is unknown$/, "无法核实文件身份，未执行删除", "Could not verify the file's identity; nothing was deleted"],
   // Folders of dependencies, virtual environments and test output.
   [/^Agent 写入证据，仅报告$/, "Agent 自己写的文件，只显示，AJK 不清理它", "An agent wrote this file. It is only shown, never cleaned"],
   [/^包含仅报告文件$/, "里面有 Agent 自己写的文件，可能是它的成果，所以不清理", "It holds files an agent wrote itself, which may be what you asked it for, so it is left alone"],
@@ -784,7 +763,7 @@ export function spot({ kind, path }, agent) {
   return [t("store." + like), t("keep." + like)];
 }
 function plainly(part) {
-  const who = /^用过 ([\w、-]+)$/.exec(part);
+  const who = windows && /^用过 ([\w、-]+)$/.exec(part);
   if (who) return `(${t("left.by", { agents: listing(who[1].split("、").map(agentName)) })})`;
   for (const [pattern, say] of around) {
     const [, why, ...rest] = pattern.exec(part) || [];
@@ -851,7 +830,99 @@ export const treeNote = ({ kind, warning = "" }) => (kind === "worktree" && /^(�
 
 // These say what happened, and then why.
 const heads = [["没有移入回收站: ", "Not moved to the recycle bin: "], ["清理中途停止: ", "Cleaning stopped early: "], ["不能检查这个文件夹: ", "This folder cannot be checked: "], ["读不出这个文件夹: ", "This folder cannot be read: "], ["历史记录写不进去: ", "The history could not be written: "], ["Git 没有给出答案，这个仓库里的文件都没有列出: ", "Git gave no answer, so nothing in this repository is listed: "],
-  ["读不出会话，什么也没有列出: ", "A conversation could not be read, so nothing is listed: "], ["读不出这个会话，相关的项目没有列出: ", "This conversation could not be read, so its project is not listed: "], ["读不出这个文件，它的项目没有判断剩余: ", "This file could not be read, so its project was not searched for leftovers: "], ["没能检查这个项目: ", "This project could not be checked: "], ["有 AI 的对话没读全，只列了有另一份的: ", "Not all conversations could be read, so only copies are listed: "], ["文件太多，请用深入检查单独看: ", "Too many files. Use the deep check for this folder: "], ["大文件太多，有些没有比较: ", "Too many large files. Some were not compared: "], ["内部错误: ", "AJK made a mistake: "]];
+  ["读不出会话，什么也没有列出: ", "A conversation could not be read, so nothing is listed: "], ["读不出这个会话，相关的项目没有列出: ", "This conversation could not be read, so its project is not listed: "], ["读不出这个文件，它的项目没有判断剩余: ", "This file could not be read, so its project was not searched for leftovers: "], ["没能检查这个项目: ", "This project could not be checked: "], ["文件太多，请用深入检查单独看: ", "Too many files. Use the deep check for this folder: "], ["大文件太多，有些没有比较: ", "Too many large files. Some were not compared: "], ["内部错误: ", "AJK made a mistake: "]];
+
+// The shared UI also runs on macOS and Linux. Register the extra labels and
+// translations only for Windows, including errors shared with other platforms.
+const windows = globalThis.AJK?.platform === "windows";
+if (windows) {
+  Object.assign(zh, {
+    "review.index": "同一任务的清单：{name}",
+    "review.mentioned": "文件或目录曾被提及或引用",
+    "review.history": "帧数吻合，关联到同一脚本的历史运行",
+    "review.activity": "帧数吻合，录制脚本与任务相关，来源未确认",
+    "review.check": "帧数和校验记录吻合，来源未确认",
+    "review.concat": "与合成脚本和拼接清单吻合",
+    "review.inputs": "拼接清单列作输入，帧数与日志吻合，来源未确认",
+    "review.screens": "步骤截图 · {n} 张",
+    "review.images": "临时图片副本 · {n} 张",
+    "review.logs": "过程日志 · {n} 个",
+    "review.ancestor": "受上级目录保护，保留",
+    "review.trace": "日志样本与任务操作吻合，来源未确认",
+    "review.capture": "截图命令提到该路径，写入时间吻合",
+    "review.imageCopy": "临时目录外有内容相同的图片，可能仍按路径使用",
+    "review.singleTask": "同一任务写入并运行，至少一周未见复用",
+    "review.authored": "同一次工具调用有补丁和命令记录，未确认执行脚本",
+    "review.title": "AI 过程文件线索",
+    "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间",
+    "review.files": "查看匹配的文件名",
+    "review.recordings": "编号视频 · {n} 个",
+    "review.frames": "编号图片 · {n} 张",
+    "review.pairs": "{n} 个有同名 JSON",
+    "review.script": "任务脚本 · 未发现静态引用",
+    "left.single": "没有另一份，要清就逐项勾",
+    "left.asked": "可能还要改，先放 7 天",
+    "left.spoken": "你提过这些录屏",
+    "left.offered": "问过要不要删，还没定",
+    "left.unclear": "有句话没听懂，先看一眼",
+    "left.long": "录得很久，先看一眼",
+    "left.by": "这里用过 {agents}",
+    "deep.unsure": "{n} 项没能确认放进了回收站，请打开回收站看一看",
+  });
+  Object.assign(en, {
+    "review.index": "Task manifest: {name}",
+    "review.mentioned": "File or folder mentioned or referenced",
+    "review.history": "Frame counts match an earlier run of the same script",
+    "review.activity": "Frame counts match; recording script associated with task, origin unconfirmed",
+    "review.check": "Frame counts and validation logs match, origin unconfirmed",
+    "review.concat": "Matches the rendering script and concat list",
+    "review.inputs": "Listed as concat inputs; frame counts match the logs, origin unconfirmed",
+    "review.screens": "Step screenshots · {n}",
+    "review.images": "Temporary image copies · {n}",
+    "review.logs": "Task logs · {n}",
+    "review.ancestor": "Keep: protected by parent folder",
+    "review.trace": "Log sample and task activity match; origin unconfirmed",
+    "review.capture": "Capture command named the path and timing matches",
+    "review.imageCopy": "Identical image outside temporary storage; both paths may still be in use",
+    "review.singleTask": "Written and run in one task; no observed reuse for at least a week",
+    "review.authored": "Patch and command in the same tool call; script execution unconfirmed",
+    "review.title": "Possible AI working files",
+    "review.sub": "{n} groups for review only, excluded from cleanup",
+    "review.files": "Show matching file names",
+    "review.recordings": "Numbered videos · {n}",
+    "review.frames": "Numbered images · {n}",
+    "review.pairs": "{n} with matching JSON",
+    "review.script": "Task script · No static references found",
+    "left.single": "No other copy of these stays. Tick them one by one.",
+    "left.asked": "may still change, wait 7 days",
+    "left.spoken": "you spoke of these",
+    "left.offered": "asked about, and nobody said yes",
+    "left.unclear": "AJK did not follow all that was said, have a look",
+    "left.long": "took long to record, have a look",
+    "left.by": "{agents} worked here",
+    "deep.unsure": "{n} items could not be confirmed in the recycle bin. Open the recycle bin and look",
+  });
+  Object.assign(one, {
+    "left.calm": "unused for 1 day",
+    "deep.unsure": "1 item could not be confirmed in the recycle bin. Open the recycle bin and look",
+  });
+  reasons.unshift(
+    [/^含数据或模型文件/, "Contains data or model files"],
+    [/^已在普通清理列表里/, "Already in the ordinary clean-up list"],
+    [/^读不出回收站的设置/, "The settings of the recycle bin could not be read, so nobody knows whether it would keep this"],
+    [/^读不出回收站里的内容/, "What is in the recycle bin could not be read"],
+    [/^没能确认放进了回收站/, "Could not confirm that it went to the recycle bin. Open the recycle bin and look"],
+  );
+  plain.unshift(
+    [/^无法读取工具报告的缓存路径/, "无法读取工具报告的缓存路径，没有清理", "Could not read the cache path reported by the tool"],
+    [/^无法核对恢复依据：清单或锁文件在读取期间发生变化$/, "检查时，依赖清单或锁文件变了。请等改动结束后重新扫描", "A dependency list or lock file changed during the check. Scan again once the changes are complete"],
+    [/^trash source changed$/, "检查后有改动", "Changed since the check"],
+    [/^trash source identity is unknown$/, "无法核实文件身份，未执行删除", "Could not verify the file's identity; nothing was deleted"],
+  );
+  heads.unshift(
+    ["有 AI 的对话没读全，只列了有另一份的: ", "Not all conversations could be read, so only copies are listed: "],
+  );
+}
 
 let current = "zh";
 export const lang = () => current;
@@ -880,7 +951,7 @@ export function reason(text) {
   const parts = text.split(/；|\n/).filter(Boolean); // several errors in one have a line each
   const [head, words] = heads.find(([start]) => text.startsWith(start)) || [];
   if (head) return [(current === "zh" ? head.replace(": ", "：") : words) + reason(text.slice(head.length)).join(" ")];
-  if (current === "zh") return parts.map((p) => plainly(p) || (/no such file|cannot find/i.test(p) ? "已经不在了" : /^无法读取工具报告的缓存路径/.test(p) ? "无法读取工具报告的缓存路径，没有清理" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : /^SHFileOperationW code=/.test(p) ? "里面有文件正在使用，或者不允许删除" : p === "protected scan root" ? "系统目录、主目录、整个盘和同步盘都不行" : p === "scan root must be a directory" ? "这不是文件夹" : /^unsupported recycle path|^recycle requires/.test(p) ? "这个位置没有回收站" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
+  if (current === "zh") return parts.map((p) => plainly(p) || (/no such file|cannot find/i.test(p) ? "已经不在了" : /^工具报告的缓存路径不匹配/.test(p) ? "现在安装的工具版本不用这份缓存，没有清理" : /^SHFileOperationW code=/.test(p) ? "里面有文件正在使用，或者不允许删除" : p === "protected scan root" ? "系统目录、主目录、整个盘和同步盘都不行" : p === "scan root must be a directory" ? "这不是文件夹" : /^unsupported recycle path|^recycle requires/.test(p) ? "这个位置没有回收站" : p === "没有恢复依据了" ? "依赖清单不在了，删了可能装不回一样的" : p).replace(/工作树/g, "工作区").replace(/^忽略的非产物 "(.*)"$/, "$1 被 Git 忽略，可能是唯一的一份").replace(/^虚拟环境含额外内容 "(.*)"$/, "虚拟环境里还有别的内容：$1"));
   return parts.map((p) => {
     const own = plainly(p);
     if (own) return own;

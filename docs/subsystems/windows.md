@@ -1,6 +1,6 @@
 # Windows
 
-Windows 的扫描路径、目录联接、会话读取和补充规则都在 `internal/scan` 的 `*_windows.go` 中。共用代码只在 `platform.go` 声明的接入点调用它们，其他系统上接入点为空，走原来的逻辑。
+Windows 的扫描路径、目录联接、会话读取和补充规则在 `internal/scan` 的 `*_windows.go` 中。共享入口通过平台判断或仅在 Windows 注册的函数调用这些规则。
 
 ## 扫描哪里
 
@@ -18,6 +18,8 @@ macOS 通常只有一个盘，默认在主目录下找 code、dev、Projects 等
 - 每个盘的根目录、Windows、Program Files、Program Files (x86)、ProgramData、Users、回收站和 System Volume Information 都会拒绝，主目录的私密目录同样拒绝。`D:\dev`、`D:\tmp`、`D:\bin` 是普通目录。
 
 ## 项目外的目录
+
+Windows 常规扫描在 Claude Code 的 Write 之外，还记录 Edit、MultiEdit 的 `file_path` 和 NotebookEdit 的 `notebook_path`。与磁盘和 Git 核对后的未跟踪、未忽略文件只显示在“Agent 写的文件”中；工具曾指向该路径并不能证明执行成功或文件可以删除。
 
 项目在 J 盘，Agent 可能把工具、源码和编译结果放到 D 盘，这些目录只出现在会话内容里。扫描从会话读取按完整路径写入或修改的文件，包括 Codex 在脚本和命令里调用的补丁，以及 Claude 的 Write、Edit、MultiEdit 和 NotebookEdit。再由文件所在目录决定扫描哪里：
 

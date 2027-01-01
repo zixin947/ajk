@@ -411,15 +411,11 @@ export function mock({ items = fixture(), scanned = true, stale = false, scanMs 
         mine.total = ids.length + wanted.length;
         mine.done = Math.min(mine.total, Math.floor(((Date.now() - begun) / planMs) * mine.total));
       }
-      // The test advances the package check and releases it after cancelling
-      // or confirming that the sheet is still waiting, even on a slow browser.
+      // Then every package Cargo keeps the source of is counted, in the same two numbers.
       const sources = crates && items.some((i) => i.tool === "cargo-registry-src" && ids.includes(i.id));
-      if (sources) {
-        Object.assign(mine, { done: 0, total: crates });
-        await new Promise((resolve) => {
-          step = () => { mine.done = Math.min(crates, mine.done + Math.ceil(crates / 2)); };
-          finish = resolve;
-        });
+      for (let n = 0; sources && n < crates; n += Math.ceil(crates / 20)) {
+        Object.assign(mine, { done: n, total: crates });
+        await new Promise((done) => setTimeout(done, planMs / 10));
         if (check !== mine) throw refuse(409, "superseded", "已重新核对");
       }
       check = null;

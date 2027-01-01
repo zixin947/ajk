@@ -1,6 +1,7 @@
 package safety
 
 import (
+	"errors"
 	"os"
 )
 
@@ -8,6 +9,7 @@ import (
 // name, or junction. Accept those spellings only when both names identify the
 // same directory.
 func init() {
+	cacheQueryError = errors.New("无法读取工具报告的缓存路径")
 	samePath = func(a, b string) bool {
 		if a == b {
 			return true

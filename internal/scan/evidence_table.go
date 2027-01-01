@@ -24,7 +24,7 @@ import (
 )
 
 var prepareRecords func(*scanner)
-var recordFolders func(string, []byte) []string
+var recordExtras func(*recordTable, string, []byte)
 
 func init() { platformWrites = (*scanner).tableWrites }
 
@@ -321,12 +321,10 @@ func (r *recordTable) parse(owner string, line []byte) {
 			r.Started = event.Timestamp
 		}
 	}
-	if recordFolders != nil && (bytes.Contains(line, []byte("apply_patch")) || bytes.Contains(line, []byte("Edit")) || bytes.Contains(line, []byte("Write"))) {
-		for _, folder := range recordFolders(owner, line) {
-			r.addFolder(folder)
-		}
+	if recordExtras != nil && (bytes.Contains(line, []byte("apply_patch")) || bytes.Contains(line, []byte("Edit")) || bytes.Contains(line, []byte("Write"))) {
+		recordExtras(r, owner, line)
 	}
-	if !mayContainFileMutation(line) {
+	if !bytes.Contains(line, []byte("Write")) && !bytes.Contains(line, []byte("apply_patch")) {
 		return
 	}
 	var event evidence
