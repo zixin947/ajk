@@ -194,11 +194,14 @@ func TestIncrementalBehindUsesLiveProtection(t *testing.T) {
 		must(t, err)
 		return r
 	}
-	other := t.TempDir()
-	b.o.Paths.Cache = filepath.Join(other, "app-cache")
+	other := long(t.TempDir())
+	b.o.Paths.Cache = filepath.Join(short(t, other), "app-cache")
 	run(b.root, other)
 	if _, err := os.Stat(b.o.Paths.Cache); !os.IsNotExist(err) {
 		t.Fatal("index written to another scanned project")
+	}
+	if got := cacheLocation(b.o.Paths.Cache); got != strings.ToLower(filepath.Join(other, "app-cache", cacheVersion)) {
+		t.Fatalf("wrong location for missing cache directory: %q", got)
 	}
 	r := run(b.root)
 	if len(r.Units) != 1 || r.Units[0].Path != copyPath {

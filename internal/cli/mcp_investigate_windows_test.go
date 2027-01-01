@@ -37,7 +37,12 @@ func TestMCPInvestigation(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("slide.png", pngData.String()+"hide-this")
-	other := t.TempDir()
+	// Like the project root, the report directory must use its actual
+	// on-disk name even when Windows supplies a short TEMP path.
+	other, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	sessions := filepath.Join(home, `.claude\projects\film`)
 	foreign, _ := json.Marshal(map[string]any{"cwd": other, "type": "user", "message": map[string]string{"role": "user", "content": "hide-this"}})
 	if err := os.WriteFile(filepath.Join(sessions, "00000000-0000-4000-8000-000000000002.jsonl"), foreign, 0600); err != nil {

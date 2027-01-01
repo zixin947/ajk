@@ -21,12 +21,16 @@ import (
 // roots lead to it. It is an error if nothing could be said about any of them.
 func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (*Report, error) {
 	places := []string{}
+	cache := cacheLocation(o.Paths.Cache)
+	if cache == "" {
+		o.Paths.Cache = ""
+	}
 	for _, r := range roots {
 		if real, err := Whereabouts(o.Home, r); err == nil {
 			places = append(places, real)
 			// One project's index must not be written into a different
 			// project in the same scan, even if it is visited later.
-			if under(strings.ToLower(real), strings.ToLower(filepath.Join(o.Paths.Cache, cacheVersion))) {
+			if under(strings.ToLower(real), cache) {
 				o.Paths.Cache = ""
 			}
 		}

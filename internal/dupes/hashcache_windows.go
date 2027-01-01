@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/zixin947/ajk/internal/scan"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,6 +34,30 @@ type hashCache struct {
 	old, next   map[string]string
 	count, hits int
 	dirty       bool
+}
+
+// The cache itself may not exist yet. Compare its nearest existing parent
+// with the resolved project roots, including when TEMP uses an 8.3 alias.
+// Only use this for comparison; openHashes still checks the original path.
+func cacheLocation(cache string) string {
+	if !scan.LocalProject(cache) {
+		return ""
+	}
+	dir := filepath.Join(cache, cacheVersion)
+	for p := dir; ; p = filepath.Dir(p) {
+		st, err := os.Lstat(p)
+		if os.IsNotExist(err) && p != filepath.Dir(p) {
+			continue
+		}
+		if err != nil || !st.IsDir() {
+			return ""
+		}
+		real, err := scan.ResolvePath(p)
+		if err != nil || !scan.LocalProject(real) {
+			return ""
+		}
+		return strings.ToLower(filepath.Join(long(real), dir[len(p):]))
+	}
 }
 
 func openHashes(root, cache string, quick bool) *hashCache {
