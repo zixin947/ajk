@@ -107,10 +107,10 @@ func (f *finder) promise(path string) promise {
 }
 
 // returned lists what was cleaned once and is there again as it was. Somebody took
-// it back out of the bin, and will want to keep it.
+// it back out of the bin, or from a backup, and will want to keep it.
 func (f *finder) returned() (out []string, _ error) {
 	err := history.Visit(f.o.Paths.HistoryFile(), func(e history.Event) {
-		if e.Type != "item" || e.Kind != Kind && e.Kind != KindLeft || e.Result == nil || e.Result.Error != "" {
+		if e.Type != "item" || e.Kind != Kind && e.Kind != KindLeft || e.Result == nil || e.Result.Error != "" && !Destroyed(*e.Result) {
 			return
 		}
 		low := strings.ToLower(e.Path)

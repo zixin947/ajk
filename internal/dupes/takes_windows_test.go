@@ -94,7 +94,7 @@ func TestTakesUsedSinceTheList(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(f.root, `temp\cut.py`), []byte("import os\nos.system('ffprobe temp/takes/2.mp4')\n"), 0600))
 			f.worked(5, 4, 3)
 			r := f.list()
-			if len(r.Units) != 1 || !r.Units[0].Tick || r.Units[0].Days != 3 {
+			if len(r.Units) != 1 || !r.Units[0].Rested || r.Units[0].Days != 3 {
 				t.Fatalf("%+v", r.Units)
 			}
 			c.do(f, filepath.Join(f.home, ".claude"))
@@ -118,7 +118,7 @@ func TestBehindHearsThemElsewhere(t *testing.T) {
 	f.worked(5, 4, 3)
 	own := filepath.Join(t.TempDir(), "claude")
 	t.Setenv("CLAUDE_CONFIG_DIR", own)
-	if r := f.list(); len(r.Units) != 1 || !r.Units[0].Tick || len(r.Warnings) > 0 {
+	if r := f.list(); len(r.Units) != 1 || !r.Units[0].Rested || len(r.Warnings) > 0 {
 		t.Fatalf("a folder that is not there: %+v %q", r.Units, r.Warnings)
 	}
 	f.talk(0.1, own, "temp/takes 不要删，明天还要剪", "")

@@ -22,10 +22,10 @@ type Leaf struct {
 	Signs []string
 	Born  time.Time
 	// Of the takes of a film: when they were used or spoken of last, on how many days
-	// the user worked on the project since, and whether to tick them.
-	Since time.Time
-	Days  int
-	Tick  bool
+	// the user worked on the project since, and whether that is long enough.
+	Since  time.Time
+	Days   int
+	Rested bool
 }
 
 const (
@@ -59,6 +59,23 @@ func (v *View) Deaf(root string) error {
 		}
 	}
 	return nil
+}
+
+// Foreign lists the agents that worked in a project and whose sessions are in a
+// format nobody here knows, or cut short. They may say that something is to stay.
+func (v *View) Foreign(root string) (out []string) {
+	for _, s := range v.v.foreign {
+		if (s.home == "/" || Related(root, s.home)) && !slices.Contains(out, s.agent) {
+			out = append(out, s.agent)
+		}
+	}
+	return out
+}
+
+// Related says that one of two folders is the other, or lies in it.
+func Related(a, b string) bool {
+	a, b = spelled(a), spelled(b)
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
 func (v *View) scene(root string) *scene {
@@ -256,7 +273,7 @@ func (s *scene) find(now int64, skip func(string) bool) []Leaf {
 			needed := wanted && (!k.dir || n.last-n.first <= 3600) && marks[k].x[fArchive] < 0.5
 			// A folder nobody named follows from the one it is in: that one was
 			// left behind too, and only its scripts are worth keeping.
-			down(k, part || n.whole() || needed || !k.piece() && j.score < likely)
+			down(k, part || n.whole() && !(n.shared && n.strays > 0) || needed || !k.piece() && j.score < likely)
 		}
 	}
 	for _, n := range top {
@@ -292,7 +309,7 @@ func free(n *node, x facts, now int64) bool {
 	switch {
 	case n.bytes < least, n.odd, n.repo, n.keys > 0, n.own > 0, x[fStay] > 0:
 		return false
-	case x[fMade] < 0.98, n.alien > 0: // somebody else had a hand in it
+	case x[fMade] < 0.98, n.alien > 0, n.strays > 0: // somebody else had a hand in it
 		return false
 	case n.talked(false): // both know of it
 		return false

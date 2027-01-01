@@ -16,6 +16,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/clean"
 	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/history"
 	"github.com/zixin947/ajk/internal/safety"
 )
 
@@ -157,7 +158,7 @@ func binPicks(ctx context.Context, report *dupes.Report, picks []dupes.Pick, o d
 		Result safety.Result `json:"result"`
 	}
 	done := []outcome{}
-	var destroyed int64
+	var destroyed, unsure int64
 	sum, err := report.Clean(ctx, rand.Text(), o, picks, func(u *dupes.Unit, side string, res *safety.Result) {
 		if res == nil {
 			return
@@ -167,14 +168,12 @@ func binPicks(ctx context.Context, report *dupes.Report, picks []dupes.Pick, o d
 			path = u.Keep
 		}
 		done = append(done, outcome{u.ID, path, *res})
-		status := "成功 " + formatSize(res.Bytes)
-		if res.Error != "" {
-			status = "没有清理 " + res.Error
-		} else if res.Warning != "" {
-			status = res.Warning
+		if dupes.Unsure(*res) {
+			unsure += res.Bytes
+		} else if dupes.Destroyed(*res) {
 			destroyed += res.Bytes
 		}
-		fmt.Fprintf(log, "(%d/%d) \"%s\" %s\n", len(done), len(picks), path, status)
+		fmt.Fprintf(log, "(%d/%d) \"%s\" %s\n", len(done), len(picks), path, became(*res))
 	})
 	if machine {
 		if e := json.NewEncoder(out).Encode(map[string]any{"schema": 1, "items": done, "bytes": sum.Bytes, "success": sum.Success, "failed": sum.Failed}); e != nil {
@@ -184,14 +183,33 @@ func binPicks(ctx context.Context, report *dupes.Report, picks []dupes.Pick, o d
 	if err != nil {
 		return fail(err)
 	}
-	fmt.Fprintf(log, "已移入回收站 %s，成功 %d，失败 %d\n", formatSize(sum.Bytes-destroyed), sum.Success, sum.Failed)
-	if destroyed > 0 {
-		fmt.Fprintf(log, "另有 %s 被系统直接删除，没有进回收站\n", formatSize(destroyed))
-	}
-	if sum.Failed > 0 || destroyed > 0 {
+	summed(log, sum, destroyed, unsure)
+	if sum.Failed > 0 {
 		return 1
 	}
 	return 0
+}
+
+// summed says how it went with all of them. What failed may be gone nevertheless.
+func summed(out io.Writer, sum history.Summary, destroyed, unsure int64) {
+	fmt.Fprintf(out, "已移入回收站 %s，成功 %d，失败 %d\n", formatSize(sum.Bytes), sum.Success, sum.Failed)
+	if destroyed > 0 {
+		fmt.Fprintf(out, "失败的里面有 %s 被系统直接删除，没有进回收站\n", formatSize(destroyed))
+	}
+	if unsure > 0 {
+		fmt.Fprintf(out, "失败的项目有 %s 无法确认去向，请检查原路径和回收站\n", formatSize(unsure))
+	}
+}
+
+// became says how it went with one.
+func became(r safety.Result) string {
+	switch {
+	case r.Error == "":
+		return "成功 " + formatSize(r.Bytes)
+	case dupes.Destroyed(r):
+		return r.Error
+	}
+	return "没有清理 " + r.Error
 }
 
 func printDupes(r *dupes.Report, out io.Writer) {

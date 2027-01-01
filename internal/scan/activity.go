@@ -277,6 +277,11 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 	for name := range names {
 		folded[strings.ToLower(name)] = true
 	}
+	input := func(name string) bool {
+		low := strings.ToLower(name)
+		req, _ := filepath.Match("requirements*.txt", low)
+		return folded[low] || py && req
+	}
 	var group evidenceGroup
 	for dir := filepath.Dir(i.Path); ; dir = filepath.Dir(dir) {
 		if !group.directory(dir) {
@@ -288,9 +293,7 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 		}
 		for _, entry := range entries {
 			n := entry.Name()
-			known := folded[strings.ToLower(n)]
-			req, _ := filepath.Match("requirements*.txt", strings.ToLower(n))
-			if !known && !(py && req) {
+			if !input(n) {
 				continue
 			}
 			info, err := entry.Info()
@@ -315,12 +318,18 @@ func (i Item) recoveryEvidence(current string, h hash.Hash) (string, string) {
 			return "", "无法核对恢复依据：目录不可读或范围异常"
 		}
 	}
+	manifests := group // pyvenv.cfg is an explicit file, not a directory search.
 	if py && (!group.directory(current) || !group.hashFile(h, filepath.Join(current, "pyvenv.cfg"), filepath.Join(i.Path, "pyvenv.cfg"))) {
 		return "", "无法核对恢复依据：pyvenv.cfg 不可读或已变化"
 	}
 	proof := fmt.Sprintf("%x", h.Sum(nil))
 	if !group.unchanged() {
 		return "", "无法核对恢复依据：文件或上级目录在读取期间发生变化"
+	}
+	if platformCheckInputs != nil {
+		if reason := platformCheckInputs(manifests, input); reason != "" {
+			return "", reason
+		}
 	}
 	return proof, ""
 }

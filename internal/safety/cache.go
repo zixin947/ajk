@@ -18,6 +18,9 @@ import (
 // samePath compares what a tool reports with the folder found on the disk.
 var samePath = func(a, b string) bool { return a == b }
 
+// Windows distinguishes a failed query from a different cache directory.
+var cacheQueryError error
+
 func cacheValid(home string, i scan.Item) bool {
 	h, e := filepath.EvalSymlinks(home)
 	if e != nil {
@@ -82,6 +85,9 @@ func owner(ctx context.Context, home string, i scan.Item) (int64, error) {
 		return strings.TrimSpace(string(b)), e
 	}
 	target, e := run(args[tool], 10*time.Second)
+	if e != nil && cacheQueryError != nil {
+		return 0, cacheQueryError
+	}
 	if e != nil || !filepath.IsAbs(target) || !samePath(filepath.Clean(target), root) {
 		return 0, errors.New("工具报告的缓存路径不匹配")
 	}

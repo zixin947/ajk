@@ -212,6 +212,15 @@ func TestMustStay(t *testing.T) {
 	}
 }
 
+func TestShortKeepPhraseDoesNotEraseAFileClaim(t *testing.T) {
+	if got := claims("keep this small file `temp/contract.zip`", user); len(got) == 0 {
+		t.Fatal("lost a file preservation claim")
+	}
+	if got := claims("keep it lean", user); len(got) != 0 {
+		t.Fatal("treated a general style request as a file preservation claim:", got)
+	}
+}
+
 // The user answers an offer without naming it again.
 func TestAnswerToAnOffer(t *testing.T) {
 	testenv.Home(t)
@@ -228,7 +237,9 @@ func TestAnswerToAnOffer(t *testing.T) {
 	if got := heard(t, w, `J:\film`, final, offer, user, "把字幕调大一点"); got[stay] != "" {
 		t.Errorf("no answer: %q", got)
 	}
-	if got := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。", user, "不要改字体"); got[stay] != "" {
+	// It is still there, which the agent did not notice. The next answer is to another question.
+	still := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。")
+	if got := heard(t, w, `J:\film`, final, offer, user, "好", final, "删好了。", user, "不要改字体"); got[stay] != still[stay] {
 		t.Errorf("a no to something else: %q", got[stay])
 	}
 }

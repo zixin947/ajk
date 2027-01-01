@@ -56,6 +56,9 @@ func only(t *testing.T, r Result, path string) Item {
 
 func TestJunctionRoot(t *testing.T) {
 	home, real, linked := moved(t)
+	if !PathUsesJunction(linked) || PathUsesJunction(real) {
+		t.Fatalf("junction detection: linked=%t real=%t", PathUsesJunction(linked), PathUsesJunction(real))
+	}
 	want := filepath.Join(real, "node_modules")
 	// Below the root a junction is still not followed.
 	junction(t, filepath.Join(real, "loop"), filepath.Dir(real))

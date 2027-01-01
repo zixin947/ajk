@@ -78,6 +78,11 @@ func (i *Inspector) ProjectBusy(item scan.Item) bool {
 	if !item.Kind.BuildLike() && item.Kind != scan.Dependency {
 		return false
 	}
+	// An incomplete Windows snapshot cannot exclude a working directory
+	// in this project. Leave the choice to the user.
+	if runtime.GOOS == "windows" && i.unknown {
+		return true
+	}
 	root := projectRoot(item)
 	if item.Temporary() && (i.commands["alias\x00"+root] || i.commands["\x00"+root]) {
 		return true

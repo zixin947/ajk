@@ -115,7 +115,7 @@ func (l *left) follow(again bool) {
 		a.mu.Unlock()
 		return
 	}
-	id, items := a.scanID, slices.Clone(a.result.Items)
+	id, items, worked := a.scanID, slices.Clone(a.result.Items), dupes.Worked(a.found)
 	var roots []string
 	for _, r := range a.found {
 		roots = append(roots, r.Path)
@@ -146,6 +146,7 @@ func (l *left) follow(again bool) {
 		o, err := dupes.Settings()
 		var r *dupes.Report
 		if err == nil {
+			o.Worked = worked
 			r, err = behind(ctx, o, roots, items)
 		}
 		l.mu.Lock()

@@ -763,6 +763,8 @@ export function spot({ kind, path }, agent) {
   return [t("store." + like), t("keep." + like)];
 }
 function plainly(part) {
+  const who = windows && /^用过 ([\w、-]+)$/.exec(part);
+  if (who) return `(${t("left.by", { agents: listing(who[1].split("、").map(agentName)) })})`;
   for (const [pattern, say] of around) {
     const [, why, ...rest] = pattern.exec(part) || [];
     if (why) return say(reason(why).join(" "), ...rest);
@@ -829,6 +831,98 @@ export const treeNote = ({ kind, warning = "" }) => (kind === "worktree" && /^(�
 // These say what happened, and then why.
 const heads = [["没有移入回收站: ", "Not moved to the recycle bin: "], ["清理中途停止: ", "Cleaning stopped early: "], ["不能检查这个文件夹: ", "This folder cannot be checked: "], ["读不出这个文件夹: ", "This folder cannot be read: "], ["历史记录写不进去: ", "The history could not be written: "], ["Git 没有给出答案，这个仓库里的文件都没有列出: ", "Git gave no answer, so nothing in this repository is listed: "],
   ["读不出会话，什么也没有列出: ", "A conversation could not be read, so nothing is listed: "], ["读不出这个会话，相关的项目没有列出: ", "This conversation could not be read, so its project is not listed: "], ["读不出这个文件，它的项目没有判断剩余: ", "This file could not be read, so its project was not searched for leftovers: "], ["没能检查这个项目: ", "This project could not be checked: "], ["文件太多，请用深入检查单独看: ", "Too many files. Use the deep check for this folder: "], ["大文件太多，有些没有比较: ", "Too many large files. Some were not compared: "], ["内部错误: ", "AJK made a mistake: "]];
+
+// The shared UI also runs on macOS and Linux. Register the extra labels and
+// translations only for Windows, including errors shared with other platforms.
+const windows = globalThis.AJK?.platform === "windows";
+if (windows) {
+  Object.assign(zh, {
+    "review.index": "同一任务的清单：{name}",
+    "review.mentioned": "文件或目录曾被提及或引用",
+    "review.history": "帧数吻合，关联到同一脚本的历史运行",
+    "review.activity": "帧数吻合，录制脚本与任务相关，来源未确认",
+    "review.check": "帧数和校验记录吻合，来源未确认",
+    "review.concat": "与合成脚本和拼接清单吻合",
+    "review.inputs": "拼接清单列作输入，帧数与日志吻合，来源未确认",
+    "review.screens": "步骤截图 · {n} 张",
+    "review.images": "临时图片副本 · {n} 张",
+    "review.logs": "过程日志 · {n} 个",
+    "review.ancestor": "受上级目录保护，保留",
+    "review.trace": "日志样本与任务操作吻合，来源未确认",
+    "review.capture": "截图命令提到该路径，写入时间吻合",
+    "review.imageCopy": "临时目录外有内容相同的图片，可能仍按路径使用",
+    "review.singleTask": "同一任务写入并运行，至少一周未见复用",
+    "review.authored": "同一次工具调用有补丁和命令记录，未确认执行脚本",
+    "review.title": "AI 过程文件线索",
+    "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间",
+    "review.files": "查看匹配的文件名",
+    "review.recordings": "编号视频 · {n} 个",
+    "review.frames": "编号图片 · {n} 张",
+    "review.pairs": "{n} 个有同名 JSON",
+    "review.script": "任务脚本 · 未发现静态引用",
+    "left.single": "没有另一份，要清就逐项勾",
+    "left.asked": "可能还要改，先放 7 天",
+    "left.spoken": "你提过这些录屏",
+    "left.offered": "问过要不要删，还没定",
+    "left.unclear": "有句话没听懂，先看一眼",
+    "left.long": "录得很久，先看一眼",
+    "left.by": "这里用过 {agents}",
+    "deep.unsure": "{n} 项没能确认放进了回收站，请打开回收站看一看",
+  });
+  Object.assign(en, {
+    "review.index": "Task manifest: {name}",
+    "review.mentioned": "File or folder mentioned or referenced",
+    "review.history": "Frame counts match an earlier run of the same script",
+    "review.activity": "Frame counts match; recording script associated with task, origin unconfirmed",
+    "review.check": "Frame counts and validation logs match, origin unconfirmed",
+    "review.concat": "Matches the rendering script and concat list",
+    "review.inputs": "Listed as concat inputs; frame counts match the logs, origin unconfirmed",
+    "review.screens": "Step screenshots · {n}",
+    "review.images": "Temporary image copies · {n}",
+    "review.logs": "Task logs · {n}",
+    "review.ancestor": "Keep: protected by parent folder",
+    "review.trace": "Log sample and task activity match; origin unconfirmed",
+    "review.capture": "Capture command named the path and timing matches",
+    "review.imageCopy": "Identical image outside temporary storage; both paths may still be in use",
+    "review.singleTask": "Written and run in one task; no observed reuse for at least a week",
+    "review.authored": "Patch and command in the same tool call; script execution unconfirmed",
+    "review.title": "Possible AI working files",
+    "review.sub": "{n} groups for review only, excluded from cleanup",
+    "review.files": "Show matching file names",
+    "review.recordings": "Numbered videos · {n}",
+    "review.frames": "Numbered images · {n}",
+    "review.pairs": "{n} with matching JSON",
+    "review.script": "Task script · No static references found",
+    "left.single": "No other copy of these stays. Tick them one by one.",
+    "left.asked": "may still change, wait 7 days",
+    "left.spoken": "you spoke of these",
+    "left.offered": "asked about, and nobody said yes",
+    "left.unclear": "AJK did not follow all that was said, have a look",
+    "left.long": "took long to record, have a look",
+    "left.by": "{agents} worked here",
+    "deep.unsure": "{n} items could not be confirmed in the recycle bin. Open the recycle bin and look",
+  });
+  Object.assign(one, {
+    "left.calm": "unused for 1 day",
+    "deep.unsure": "1 item could not be confirmed in the recycle bin. Open the recycle bin and look",
+  });
+  reasons.unshift(
+    [/^含数据或模型文件/, "Contains data or model files"],
+    [/^已在普通清理列表里/, "Already in the ordinary clean-up list"],
+    [/^读不出回收站的设置/, "The settings of the recycle bin could not be read, so nobody knows whether it would keep this"],
+    [/^读不出回收站里的内容/, "What is in the recycle bin could not be read"],
+    [/^没能确认放进了回收站/, "Could not confirm that it went to the recycle bin. Open the recycle bin and look"],
+  );
+  plain.unshift(
+    [/^无法读取工具报告的缓存路径/, "无法读取工具报告的缓存路径，没有清理", "Could not read the cache path reported by the tool"],
+    [/^无法核对恢复依据：清单或锁文件在读取期间发生变化$/, "检查时，依赖清单或锁文件变了。请等改动结束后重新扫描", "A dependency list or lock file changed during the check. Scan again once the changes are complete"],
+    [/^trash source changed$/, "检查后有改动", "Changed since the check"],
+    [/^trash source identity is unknown$/, "无法核实文件身份，未执行删除", "Could not verify the file's identity; nothing was deleted"],
+  );
+  heads.unshift(
+    ["有 AI 的对话没读全，只列了有另一份的: ", "Not all conversations could be read, so only copies are listed: "],
+  );
+}
 
 let current = "zh";
 export const lang = () => current;

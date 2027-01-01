@@ -55,7 +55,7 @@ func (i Item) Ownership(ctx context.Context) (notice, block string) {
 	if _, err := git(ctx, parent, "check-ignore", "-q", "--", name+"/"); err == nil {
 		return
 	}
-	if runtime.GOOS == "darwin" {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
 		source := false
 		err := filepath.WalkDir(i.Path, func(_ string, e fs.DirEntry, err error) error {
 			if err != nil {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/scan"
 )
 
@@ -48,10 +49,10 @@ type Unit struct {
 	Root         string   `json:"root,omitempty"`  // the project, in a look at several
 
 	// Of the takes of a film: when they were used or spoken of last, the days the user
-	// worked on the project since, and whether it was long enough to have it ticked.
-	Since *time.Time `json:"since,omitempty"`
-	Days  int        `json:"days"`
-	Tick  bool       `json:"tick"`
+	// worked on the project since, and whether that is long enough for them to go.
+	Since  *time.Time `json:"since,omitempty"`
+	Days   int        `json:"days"`
+	Rested bool       `json:"rested"`
 
 	f            *finder
 	low, keepLow string
@@ -70,12 +71,13 @@ type Place struct {
 }
 
 type Report struct {
-	Root     string   `json:"root"`
-	Bytes    int64    `json:"bytes"`
-	Files    int      `json:"files"`
-	Units    []*Unit  `json:"units"`
-	Places   []Place  `json:"places"`
-	Warnings []string `json:"warnings"`
+	Root     string            `json:"root"`
+	Bytes    int64             `json:"bytes"`
+	Files    int               `json:"files"`
+	Units    []*Unit           `json:"units"`
+	Review   []leftover.Review `json:"review,omitempty"`
+	Places   []Place           `json:"places"`
+	Warnings []string          `json:"warnings"`
 
 	// again judges the leftovers once more, from what is there and said by now.
 	again func(ctx context.Context) (Seen, error)
@@ -86,7 +88,9 @@ type Options struct {
 	Paths  appdir.Paths
 	Config appdir.Config
 	// Others are further projects whose scripts may name something in here.
-	Others   []string
+	Others []string
+	// Worked says which agents worked in a folder, as far as a scan could tell.
+	Worked   map[string][]string
 	Progress func(phase string, done, total int64)
 
 	quick bool

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -95,16 +96,24 @@ type mention struct {
 	exact   bool // the path in full, or from the folder the command ran in; what stays, with all in it
 	plain   bool // what the user says, or what stays by its full path
 	user    bool // what stays because the user said so
-	kept    bool // what stays only because an agent told that it did not delete it
+	kept    bool // what stays only because an agent told that it did not delete it, or with user that they did not say yes to that
 }
+
+// agent says that it was the agent that named it, and not the user or what it was
+// told by them.
+func (m mention) agent() bool { return m.voice != user && m.voice != stay && !m.user }
 
 // span is a time an agent was at work, or one of its commands ran.
 type span struct {
 	from, to int64
 	works    [workCount]bool
-	brings   bool // it takes something from elsewhere, which may be the only one now
-	idle     bool // it only looks around, or reads
-	by       int  // the session
+	brings   bool  // it takes something from elsewhere, which may be the only one now
+	idle     bool  // it only looks around, or reads
+	failed   bool  // an error, a refusal, or no matching result
+	wait     bool  // only waits for the preceding command
+	complete bool  // an explicit task completion, not EOF, a gap or cancellation
+	reviewTo int64 // confirmed tool result; -1 while unconfirmed, never used by cleanup
+	by       int   // the session
 }
 
 // talk is what one session says, already matched against the trees.
@@ -114,11 +123,13 @@ type talk struct {
 	uses        []used
 	last        int64
 	names       []named
+	orders      []order
+	touches     []touch   // exact command arguments for review only
 	shown       []showing // folders an agent named when it was done
-	spares      bool      // the user wants the takes of films kept
 	words       []remark  // what was said of films
 	gifts       []showing // the same and films, unless they are what the work was made of
 	home        string    // the first folder it worked in
+	cut         bool      // the end is missing, and nobody knows what was said there
 	err         error
 }
 
@@ -143,7 +154,7 @@ const lineLimit = 64 << 20
 
 // readers take a line of a session apart, and say whether they could. For another
 // agent one is needed that calls stamp, begin, says, run, back and end.
-var readers = map[string]func(h *hearer, line []byte) bool{"codex": (*hearer).codex, "claudecode": (*hearer).claude}
+var readers = map[string]func(h *hearer, line []byte) bool{"codex": (*hearer).codex, "claudecode": (*hearer).claude, "dsh": (*hearer).dsh}
 
 // Hears says that the sessions of an agent can be read.
 func Hears(agent string) bool { return readers[agent] != nil }
@@ -209,8 +220,12 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 		if t.home == "" {
 			t.home = h.cwd
 		}
+		if t.err != nil {
+			return t
+		}
 		line, long = line[:0], false
-		if e == io.EOF {
+		// One that is packed as it is written may end in the middle.
+		if t.cut = e == io.ErrUnexpectedEOF && s.Agent == "dsh"; t.cut || e == io.EOF {
 			break
 		}
 		if e != nil {
@@ -219,6 +234,14 @@ func listen(ctx context.Context, id int, s Session, w *woods) (t talk) {
 		}
 	}
 	h.rest()
+	for _, i := range h.open {
+		t.runs[i].failed = true
+	}
+	for i := range t.runs {
+		if t.runs[i].wait && (i == 0 || t.runs[i-1].failed) {
+			t.runs[i].failed = true
+		}
+	}
 	for i, m := range t.names {
 		if m.voice == stay && m.n.parent == nil {
 			// "Delete nothing" holds for as long as they work on it.
@@ -264,27 +287,38 @@ var raw = strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "", `\t`, " ", `\"`, 
 func read(line []byte, v any) bool { return json.Unmarshal(line, v) == nil || json.Valid(line) }
 
 type hearer struct {
-	ctx    context.Context
-	t      *talk
-	id     int
-	person bool // it is the user who asks
-	alone  bool // but not by hand: nobody has to be there
-	woods  *woods
-	home   *tree   // where the agent was started. Outside of all, it is a tree of its own
-	guest  []*tree // others, where it made something
-	after  handover
-	seen   map[saying]int    // where in names something is that is said again and again
-	wiped  map[string]string // commands that delete, by id
-	cwd    string
-	open   map[string]int // commands that have not come back, by id
-	last   string         // what the agent said, if it did nothing since
-	lastAt int64
-	said   int  // the words before this turn
-	wants  bool // the user spoke of takes, and may have asked for them
-	offers bool // the agent ended with the offer to cut another one
-	turn   int64
-	now    int64
-	was    int64 // the line before
+	ctx     context.Context
+	t       *talk
+	id      int
+	person  bool // it is the user who asks
+	alone   bool // but not by hand: nobody has to be there
+	woods   *woods
+	home    *tree   // where the agent was started. Outside of all, it is a tree of its own
+	guest   []*tree // others, where it made something
+	after   handover
+	offered handover          // the one before, which the user answered
+	seen    map[saying]int    // where in names something is that is said again and again
+	wiped   map[string]string // commands that delete, by id
+	struck  string            // those of this turn
+	cwd     string
+	open    map[string]int  // commands that have not come back, by id
+	pending map[int]int     // Codex process session -> original run, local to this conversation
+	polls   map[string]int  // write_stdin call -> process session
+	wrapped map[string]bool // a single process result in a Codex exec block
+	last    string          // what the agent said, if it did nothing since
+	lastAt  int64
+	said    int  // the words before this turn
+	wants   bool // the user spoke of takes, and may have asked for them
+	offers  bool // the agent ended with the offer to cut another one
+	asked   bool // it ended with a question, about no film, and not whether something may go
+	turn    int64
+	now     int64
+	was     int64 // the line before
+
+	// Of dsh, by the id of the call: what it asked the user, and what waits for a yes.
+	questions map[string]map[string]string
+	approvals map[string]string
+	presents  string // the files it hands over at the end of this turn
 }
 
 const (
@@ -330,6 +364,14 @@ func (h *hearer) rest() {
 	h.end(h.now)
 }
 
+func (h *hearer) complete() {
+	before := len(h.t.turns)
+	h.end(h.now)
+	if len(h.t.turns) != before {
+		h.t.turns[before].complete = true
+	}
+}
+
 // says hears an agent at work. If it does nothing more before the user speaks
 // again, that was how it handed over: not every session marks that.
 func (h *hearer) says(low string) {
@@ -350,31 +392,62 @@ func (h *hearer) handOver() {
 
 func (h *hearer) run(id, text, cwd string, code bool) {
 	h.last = ""
-	h.latest(func(w *remark) { w.looked = true })
-	low := spoken.ReplaceAllString(strings.ToLower(text), " ")
+	low := strings.ToLower(text)
+	keeps := keepsWork.MatchString(low)
+	low = omits.ReplaceAllString(spoken.ReplaceAllString(low, " "), " ")
+	h.latest(func(w *remark) { w.looked, w.took.tidies = true, w.took.tidies || weighs.MatchString(low) })
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)), by: h.id})
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)) && !keeps, by: h.id})
 	low = expand(low)
 	if wipes.MatchString(low) {
 		if h.wiped == nil {
 			h.wiped = map[string]string{}
 		}
 		h.wiped[id] = low
+		h.struck += low + "\n"
+		h.latest(func(w *remark) { w.tidies = w.tidies || w.clears })
 	}
 	first := len(h.t.names)
 	h.hear(command, low, cwd, code, w)
+	if !code {
+		h.reviewTouches(h.t.names[first:], low)
+	}
 	if low = unwrap(low); glance(low) {
 		return
 	}
 	heard := h.t.names[first:]
+	if !code {
+		h.outputs(len(h.t.runs)-1, text, cmp.Or(cwd, h.cwd))
+	}
 	if rest := busily(low); len(rest) < len(low) {
 		low, heard = rest, nil
 		h.woods.find(low, cmp.Or(cwd, h.cwd), code, func(n *node, exact bool) {
 			heard = append(heard, named{n, mention{voice: command, exact: exact}})
-		})
+		}, h.into(low, cwd)...)
 	}
+	h.orders(len(h.t.runs)-1, low, cmp.Or(cwd, h.cwd), code)
 	h.uses(low, cwd, code, heard)
+}
+
+// into is the folder a command goes to before it does the rest. A name that is
+// found there is not meant to be that of a file elsewhere. With more than one of
+// them nobody can tell which it is.
+func (h *hearer) into(low, cwd string) []*node {
+	to, from := entered(low), h.woods.at(cmp.Or(cwd, h.cwd))
+	if len(to) != 1 || from == nil {
+		return nil
+	}
+	if n, rest := from.follow(slashes(to[0], false)); rest == "" {
+		return []*node{n}
+	}
+	return nil
+}
+
+// edited notes that the agent changed a file.
+func (h *hearer) edited() {
+	h.latest(func(w *remark) { w.looked = true })
+	h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
 }
 
 // spoken is the message of a commit, which names things and uses none.
@@ -387,8 +460,43 @@ func (h *hearer) writes(low string) {
 	h.uses(low, "", false, h.t.names[first:])
 }
 
-func (h *hearer) back(id string) {
+// waits hears an agent that waits for a command. It still runs behind this.
+func (h *hearer) waits(id string) {
+	h.open[id] = len(h.t.runs)
+	var w [workCount]bool
+	if n := len(h.t.runs); n > 0 {
+		w = h.t.runs[n-1].works
+	}
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, by: h.id, wait: true})
+	h.again()
+}
+
+// file hears a tool that is given the path of one file, and says whether it was.
+func (h *hearer) file(tool string, input map[string]any) bool {
+	name, _ := input["file_path"].(string)
+	if name == "" {
+		return false
+	}
+	if tool = strings.ToLower(tool); tool == "read" || tool == "read_image" {
+		if k := kindOf(name); k == media || k == picture {
+			h.useOf(name)
+		}
+		h.words(command, strings.ToLower(name))
+	} else {
+		h.edited()
+		h.words(wrote, strings.ToLower(name))
+	}
+	for _, key := range []string{"content", "new_string"} {
+		if body, _ := input[key].(string); body != "" {
+			h.writes(strings.ToLower(body))
+		}
+	}
+	return true
+}
+
+func (h *hearer) back(id string, failed bool) {
 	if n, ok := h.open[id]; ok {
+		h.t.runs[n].failed = h.t.runs[n].failed || failed
 		h.t.runs[n].to = max(h.t.runs[n].to, min(h.now, h.t.runs[n].from+overlong))
 		delete(h.open, id)
 	}
@@ -404,6 +512,10 @@ func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 		cwd = h.cwd
 	}
 	first := len(h.t.names)
+	var starts []*node
+	if v == command {
+		starts = h.into(low, cwd)
+	}
 	here := h.woods.find(low, cwd, code, func(n *node, exact bool) {
 		h.t.names = append(h.t.names, named{n, mention{voice: v, at: h.now, session: h.id, works: w, exact: exact, plain: v == user && h.person}})
 		if v == command && exact && n.parent != nil && n.born >= h.now-slack && n.born <= h.now+600 {
@@ -411,7 +523,10 @@ func (h *hearer) hear(v voice, low, cwd string, code bool, w [workCount]bool) {
 				h.guest = append(h.guest, t)
 			}
 		}
-	})
+	}, starts...)
+	if v == script {
+		h.orders(-1, low, cwd, code)
+	}
 	switch v {
 	case command, script:
 		h.registered(low, cwd, code)
@@ -466,7 +581,8 @@ func (h *hearer) shares(v voice, low string, here []*node, home *tree) (any bool
 		if v == final && n.dir {
 			h.t.shown = append(h.t.shown, showing{n, span{from: cmp.Or(h.turn, h.now), to: h.now}})
 		}
-		h.note(n, mention{voice: shared, plain: v == user, user: v == user})
+		// "Call the folder handoff" is about the folder, and "film the host page" is not.
+		h.note(n, mention{voice: shared, exact: v == user && inThere(low, strings.ToLower(n.name)), plain: v == user, user: v == user})
 	})
 	if v == final {
 		h.gave(low, here, home)
@@ -513,10 +629,20 @@ func (h *hearer) stayHere() {
 // leaves remembers what an agent handed over with these words, and what it said may
 // go or asked about, as the user may answer to that.
 func (h *hearer) leaves(low string, here []*node, names []named) {
-	h.after = handover{names: slices.Clone(names)}
+	h.spared()
+	h.after = handover{names: slices.Clone(names), text: low, at: h.now}
+	h.latest(func(w *remark) { h.after.asks = w.tidies || w.clears }) // what takes room may go
+	number := ""                                                      // of the item a line belongs to
 	for _, line := range strings.Split(low, "\n") {
+		if m := numbered.FindStringSubmatch(line); m != nil {
+			number = m[1]
+		}
+		if number != "" {
+			h.meant(line, here, func(n *node) { h.after.item(number, n) })
+		}
 		for _, s := range sentences(line) {
 			if asking.MatchString(s) && (question.MatchString(s) || mayGo.MatchString(s)) {
+				h.after.asks, h.after.offers = true, h.after.offers || question.MatchString(s)
 				h.meant(s, here, func(n *node) { h.after.about = append(h.after.about, n) })
 			}
 		}
@@ -536,24 +662,32 @@ func (h *hearer) gave(low string, here []*node, home *tree) {
 		// A list of what may go hands nothing over. What a film was made of is not
 		// for the user either, unless they asked for it, nor is what git passes over.
 		goes = goes || mayGo.MatchString(line)
-		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line) || strings.Contains(line, "gitignore")) {
+		if !all && (!h.wants && material.MatchString(paths.ReplaceAllString(line, " ")) || goes && !delivers.MatchString(line) || ignored.MatchString(line)) {
 			continue
 		}
 		named := map[*node]bool{}
 		h.woods.meant(line, here, home, func(n *node) { named[n] = true })
+		files := false          // it says where a film is, and "host guide" is no folder called host
 		way := map[*node]bool{} // the way to a picture is not about the folders on it
 		for n := range named {
+			files = files || kindOf(n.name) == media
 			for d := n.parent; d != nil && !way[d]; d = d.parent {
 				way[d] = true
 			}
 		}
 		for n := range named {
-			if (all || !way[n]) && (n.dir || asked(n, line)) && plainly(n, line) {
+			if !all && (way[n] || files && aWord.MatchString(n.name) && !inThere(line, strings.ToLower(n.name))) {
+				continue
+			}
+			if (n.dir || asked(n, line)) && plainly(n, line) {
 				h.t.gifts = append(h.t.gifts, showing{n, span{to: h.now, by: h.id}})
 			}
 		}
 	}
 }
+
+// ignored is what git passes over.
+var ignored = compile(`gitignore|忽略|\bignor(?:e|es|ed|ing)\b`)
 
 // asked says that a file is of a kind people ask for. A picture that is shown in
 // the message was seen there.
@@ -635,12 +769,55 @@ func (h *hearer) note(n *node, m mention) {
 
 // handover is what an agent said last, for the user to answer.
 type handover struct {
-	names []named
-	about []*node // what it said may go, or asked about
+	text   string
+	at     int64
+	names  []named
+	about  []*node            // what it said may go, or asked about
+	items  map[string][]*node // what it named in a list, by the number there
+	asks   bool               // whether something may go
+	offers bool               // it asked whether to delete something
+}
+
+// spared notes what an agent had asked about, whether to delete it, and what it had
+// said may go if it went on to delete something else of that list. That is still
+// there, so whatever the user said, it was no yes.
+func (h *hearer) spared() {
+	o, struck := h.offered, h.struck
+	h.offered, h.struck = handover{}, ""
+	if !o.offers && (len(o.about) == 0 || !slices.ContainsFunc(strings.Fields(struck), func(w string) bool {
+		w = strings.Trim(w, "\"'`./\\,;")
+		return len(w) > 3 && strings.Contains(o.text, w)
+	})) {
+		return
+	}
+	list := o.about
+	if len(list) == 0 { // "shall I delete them?"
+		for _, m := range o.names {
+			list = append(list, m.n)
+		}
+	}
+	for _, n := range list {
+		if n.first < o.at { // it was not made anew
+			h.note(n, mention{voice: stay, exact: true, user: true, kept: true})
+		}
+	}
+}
+
+// item notes what the agent named under a number.
+func (o *handover) item(number string, n *node) {
+	if o.items == nil {
+		o.items = map[string][]*node{}
+	}
+	o.items[number] = append(o.items[number], n)
 }
 
 var (
-	question = compile(`[?？吗]|要不要|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
+	numbered = compile(`^\s*(?:[-*|] *)?\**(\d{1,2})\** *[.)、）:：|]`)
+	counted  = compile(`\d+|第[一二三四五六七八九]|\b(?:first|second|third|fourth|fifth)\b`)
+	ordinals = strings.Fields("一 二 三 四 五 六 七 八 九 first second third fourth fifth")
+	agrees   = compile(`删|清|扔|可以|行|好|随便|\b(?:ok|okay|yes|sure|go|fine|delete|remove|drop)\b`)
+	denies   = compile(`不行|不可以|不要|\b(?:no|not)\b`)
+	question = compile(`[?？吗]|要不要|[行好对]不[行好对]|可不可以|需不需要|是否|需要我|\b(?:shall|should|want me|would you like|do you want)\b`)
 	// "Do not delete it", without a name.
 	thatStays = compile(`还要[看留]|还没[看用]完|\bkeep (?:it|them|this|that|those|these)\b|\bstill need|` + staying)
 )
@@ -649,7 +826,7 @@ var (
 // the places again. It returns whether that says of something that it must stay.
 func (h *hearer) answer(low string, unnamed bool) (said bool) {
 	last := h.after
-	h.after = handover{}
+	h.after, h.offered = handover{}, last
 	low = which.ReplaceAllString(simple.Replace(low), "，")
 	if declined(low) {
 		h.stay(last.about)
@@ -659,6 +836,34 @@ func (h *hearer) answer(low string, unnamed bool) (said bool) {
 		for _, m := range last.names {
 			h.stay([]*node{m.n})
 			said = true
+		}
+	}
+	if !last.asks {
+		return said
+	}
+	low = strings.ReplaceAll(low, "要不要", "") // a question, or whatever they like
+	// Something of the list is to stay, and no number says which.
+	if (forbids(low) || denies.MatchString(low)) && !counted.MatchString(low) {
+		for _, m := range last.names {
+			h.stay([]*node{m.n})
+			said = true
+		}
+	}
+	// "1、3 删，2 等我看完": what nobody says yes to stays.
+	for _, s := range sentences(low) {
+		for _, c := range clauses(s) {
+			if agrees.MatchString(c) && !forbids(c) && !keeps.MatchString(c) && !denies.MatchString(c) && !except.MatchString(s) {
+				continue
+			}
+			for _, d := range counted.FindAllString(c, 20) {
+				if at := slices.Index(ordinals, strings.TrimPrefix(d, "第")); at >= 0 {
+					d = strconv.Itoa(at%9 + 1)
+				}
+				if list := last.items[d]; len(list) > 0 {
+					h.stay(list)
+					said = true
+				}
+			}
 		}
 	}
 	return said
@@ -677,6 +882,9 @@ var wipes = compile(`\b(?:rm|del|erase|rmdir|rd|unlink|rmtree)\b|remove-item|cle
 // refused is a command the user did not allow. What it would have deleted, they
 // want to keep.
 func (h *hearer) refused(id string) {
+	if n, ok := h.open[id]; ok {
+		h.t.runs[n].failed = true
+	}
 	if text := h.wiped[id]; text != "" {
 		var list []*node
 		add := func(n *node) { list = append(list, n) }
@@ -727,7 +935,7 @@ func (h *hearer) codex(line []byte) bool {
 			h.words(final, strings.ToLower(p.Last))
 		}
 		h.handOver()
-		h.end(h.now)
+		h.complete()
 	case "event_msg/turn_aborted":
 		h.end(h.now)
 	case "response_item/message":
@@ -753,8 +961,38 @@ func (h *hearer) codex(line []byte) bool {
 			return true
 		}
 		h.run(p.CallID, p.Input, "", true)
+		if p.Name == "exec" {
+			h.watchWrapper(p.CallID, p.Input)
+			if cmd, dir := scan.LiteralCommand(p.Input); cmd != "" {
+				// Resolve only the command itself, never paths in wrapper
+				// options or comments, and respect its working directory.
+				low, cwd := expand(strings.ToLower(cmd)), cmp.Or(dir, h.cwd)
+				var args []named
+				h.woods.find(low, cwd, false, func(n *node, exact bool) {
+					args = append(args, named{n, mention{voice: command, exact: exact}})
+				}, h.into(low, cwd)...)
+				h.reviewTouches(args, low)
+				// A display wrapper can itself succeed without yielding a
+				// process result. Wait for the exit header or tool envelope.
+				if strings.HasPrefix(strings.TrimSpace(p.Input), "text") {
+					h.t.runs[len(h.t.runs)-1].reviewTo = -1
+				}
+				h.destinations(len(h.t.runs)-1, cmd, cmp.Or(dir, h.cwd), true)
+			}
+		}
 		if strings.Contains(p.Input, "*** Add File: ") || strings.Contains(p.Input, "*** Update File: ") {
 			h.patch(strings.NewReplacer(`\r`, "", `\n`, "\n", `\\`, `\`).Replace(p.Input))
+			if p.Name == "exec" && h.wrapped[p.CallID] {
+				for line := range strings.Lines(scan.PatchBeforeCommand(p.Input)) {
+					if name, ok := strings.CutPrefix(line, "*** Add File: "); ok {
+						h.woods.find(strings.ToLower(strings.TrimSpace(name)), h.cwd, false, func(n *node, exact bool) {
+							if exact && !n.dir && kindOf(n.name) == source {
+								h.t.touches = append(h.t.touches, touch{n, h.open[p.CallID], false})
+							}
+						})
+					}
+				}
+			}
 		}
 	case "response_item/function_call":
 		var a struct {
@@ -762,13 +1000,18 @@ func (h *hearer) codex(line []byte) bool {
 			Workdir      string
 		}
 		if p.Name == "sleep" || p.Name == "write_stdin" || p.Name == "wait" {
-			// A command still runs behind these.
-			h.open[p.CallID] = len(h.t.runs)
-			var w [workCount]bool
-			if n := len(h.t.runs); n > 0 {
-				w = h.t.runs[n-1].works
+			if p.Name == "write_stdin" && len(h.pending) > 0 {
+				var poll struct {
+					ID int `json:"session_id"`
+				}
+				if json.Unmarshal([]byte(p.Arguments), &poll) == nil && poll.ID > 0 {
+					if h.polls == nil {
+						h.polls = map[string]int{}
+					}
+					h.polls[p.CallID] = poll.ID
+				}
 			}
-			h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w})
+			h.waits(p.CallID)
 			return true
 		}
 		if json.Unmarshal([]byte(p.Arguments), &a) == nil {
@@ -780,12 +1023,45 @@ func (h *hearer) codex(line []byte) bool {
 			h.run(p.CallID, p.Arguments, "", true)
 		}
 	case "response_item/custom_tool_call_output", "response_item/function_call_output":
-		h.back(p.CallID)
-		if bytes.Contains(p.Output, []byte("rejected by user")) || bytes.Contains(p.Output, []byte("aborted by user")) {
+		denied := bytes.Contains(p.Output, []byte("rejected by user")) || bytes.Contains(p.Output, []byte("aborted by user"))
+		failed := denied || commandFailed(p.Output)
+		h.processResult(p.CallID, p.Output, failed)
+		h.back(p.CallID, failed)
+		if denied {
 			h.refused(p.CallID)
 		}
 	}
 	return true
+}
+
+// Codex records either a text header or a JSON envelope, sometimes itself
+// encoded as a string. Never take an exit code out of the command's stdout.
+func commandFailed(raw json.RawMessage) bool {
+	var text string
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &text) == nil {
+		for line := range strings.Lines(text) {
+			line = strings.TrimSpace(line)
+			if line == "Output:" {
+				break
+			}
+			for _, prefix := range []string{"Process exited with code ", "Exit code: "} {
+				if code, ok := strings.CutPrefix(line, prefix); ok {
+					return code != "0"
+				}
+			}
+		}
+		raw = bytes.TrimSpace([]byte(text))
+	}
+	if len(raw) == 0 || raw[0] != '{' {
+		return false
+	}
+	var result struct {
+		Exit     int `json:"exit_code"`
+		Metadata struct {
+			Exit int `json:"exit_code"`
+		}
+	}
+	return json.Unmarshal(raw, &result) != nil || result.Exit != 0 || result.Metadata.Exit != 0
 }
 
 // tagged is what a program puts into a message: the state of the computer, or
@@ -830,7 +1106,7 @@ func typed(s string) string {
 }
 
 func (h *hearer) patch(input string) {
-	h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
+	h.edited()
 	h.writes(strings.ToLower(input))
 	for _, line := range strings.Split(input, "\n") {
 		for _, mark := range []string{"*** Add File: ", "*** Update File: ", "*** Move to: "} {
@@ -914,6 +1190,7 @@ func (h *hearer) claude(line []byte) bool {
 	var parts []struct {
 		Type, Text, Name, ID string
 		Use                  string `json:"tool_use_id"`
+		Error                bool   `json:"is_error"`
 		Content              json.RawMessage
 		Input                map[string]any
 	}
@@ -929,7 +1206,7 @@ func (h *hearer) claude(line []byte) bool {
 				h.typed(p.Text)
 			case e.Type == "assistant" && e.Message.Stop == "end_turn":
 				h.words(final, text)
-				h.end(h.now)
+				h.complete()
 			case e.Type == "assistant":
 				h.says(text)
 			}
@@ -943,24 +1220,7 @@ func (h *hearer) claude(line []byte) bool {
 			if h.turn == 0 {
 				h.turn = h.now
 			}
-			if name, _ := p.Input["file_path"].(string); name != "" {
-				v := wrote
-				if p.Name == "Read" {
-					v = command
-				}
-				if v == command {
-					if k := kindOf(name); k == media || k == picture {
-						h.useOf(name)
-					}
-				} else {
-					h.t.edits = append(h.t.edits, span{from: h.now, to: h.now, by: h.id})
-				}
-				h.words(v, strings.ToLower(name))
-				for _, key := range []string{"content", "new_string"} {
-					if body, _ := p.Input[key].(string); body != "" {
-						h.writes(strings.ToLower(body))
-					}
-				}
+			if h.file(p.Name, p.Input) {
 				continue
 			}
 			// This is how an agent hands over to the one that sent it.
@@ -974,8 +1234,8 @@ func (h *hearer) claude(line []byte) bool {
 				h.tool(p.Name, p.Input)
 			}
 		case "tool_result":
-			h.back(p.Use)
 			said, denied := replied(p.Content)
+			h.back(p.Use, denied || p.Error)
 			if denied {
 				h.refused(p.Use)
 			}

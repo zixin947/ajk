@@ -12,11 +12,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/zixin947/ajk/internal/safety/check"
 )
 
 func init() {
 	platformItem, platformValid = windowsItem, windowsValid
 	platformOwnership = windowsOwnership
+	platformEntry = windowsEntry
 	rules["venv"], rules["env"] = rules[".venv"], rules[".venv"]
 	for name, markers := range map[string][]string{
 		"build":   {"build.gradle.kts"},
@@ -85,7 +88,7 @@ func windowsValid(i Item) (valid, known bool) {
 
 // windowsOwnership replaces the shared answer where that one does not know the
 // folder, or compares names by case and takes satellite libraries for strangers.
-func windowsOwnership(_ context.Context, i Item) (notice, block string, known bool) {
+func windowsOwnership(ctx context.Context, i Item) (notice, block string, known bool) {
 	if i.Kind == Dependency && rules[filepath.Base(i.Path)].inside {
 		return "", venvStranger(i.Path), true
 	}
@@ -100,7 +103,7 @@ func windowsOwnership(_ context.Context, i Item) (notice, block string, known bo
 		}
 		return notice, unlisted(i.Path), true
 	case "build":
-		if marker(parent, "package.json") || marker(parent, "build.gradle") {
+		if marker(parent, "build.gradle") || marker(parent, "package.json") {
 			return "", "", false
 		}
 		if marker(parent, "build.gradle.kts") {
@@ -110,6 +113,16 @@ func windowsOwnership(_ context.Context, i Item) (notice, block string, known bo
 		return a.notice, a.protected, ok
 	}
 	return "", "", false
+}
+
+// windowsEntry looks for data and models in what a build wrote. A package in an
+// environment of tox brings its own, and .pth files are how Python finds some of
+// them.
+func windowsEntry(i *Item, path string) string {
+	if i.Kind.BuildLike() && check.Costly(path) && !strings.Contains(strings.ToLower(path), `\site-packages\`) {
+		return "含数据或模型文件"
+	}
+	return ""
 }
 
 func named(name string) bool {

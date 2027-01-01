@@ -21,9 +21,15 @@ import (
 
 // view is all that is known before anything is judged.
 type view struct {
-	scenes []*scene
-	deaf   []unheard
+	scenes  []*scene
+	agents  []string
+	deaf    []unheard
+	foreign []stranger
 }
+
+// stranger is a session of an agent whose format nobody here knows, or whose end
+// is missing.
+type stranger struct{ agent, home string }
 
 // unheard is a session that could not be read to the end.
 type unheard struct {
@@ -204,12 +210,15 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		v.scenes = append(v.scenes, &scene{tree: t, homes: map[int]string{}})
 	}
 	for i, t := range talks {
+		v.agents = append(v.agents, sessions[i].Agent)
 		// An agent works in the folder it was started in, and where it made
 		// what it named. One that only looked around in another project says
 		// little about it: not what was handed over there, nor what is in use.
 		about := map[*tree]bool{}
 		home := spelled(strings.TrimPrefix(cmp.Or(sessions[i].Folder, t.home), `\\?\`))
-		if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
+		if t.err == errForeign || t.err == nil && t.cut {
+			v.foreign = append(v.foreign, stranger{sessions[i].Agent, home})
+		} else if t.err != nil && !errors.Is(t.err, os.ErrNotExist) {
 			if home == "/" {
 				home = spelled(sessions[i].Near)
 			}
@@ -248,6 +257,14 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				u.n.uses = append(u.n.uses, u.use)
 			}
 		}
+		var scripts []order
+		for _, o := range t.orders {
+			if o.launch {
+				scripts = append(scripts, o)
+				continue // review evidence must never contribute to cleanup
+			}
+			o.n.obeys(o, t.runs)
+		}
 		for _, x := range t.shown {
 			if about[w.tree(x.n)] {
 				x.n.shown = append(x.n.shown, x.in)
@@ -268,8 +285,23 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				s.runs = append(s.runs, t.runs...)
 				s.edits = append(s.edits, t.edits...)
 				s.last = max(s.last, t.last)
-				s.spares = s.spares || t.spares
 				s.words = append(s.words, t.words...)
+				for _, a := range t.touches {
+					if s.top.holds(a.n) {
+						if s.touches == nil {
+							s.touches = make(map[*node][]activity)
+						}
+						s.touches[a.n] = append(s.touches[a.n], activity{t.runs[a.run], a.capture})
+					}
+				}
+				for _, o := range scripts {
+					if s.top.holds(o.n) {
+						if s.launches == nil {
+							s.launches = make(map[*node][]span)
+						}
+						s.launches[o.n] = append(s.launches[o.n], t.runs[o.run])
+					}
+				}
 			}
 		}
 	}
@@ -292,6 +324,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 	}
 	for _, s := range v.scenes {
 		s.read(ctx, w)
+		s.strays()
 	}
 	return v, ctx.Err()
 }
@@ -306,15 +339,26 @@ func spelled(folder string) string {
 func each(n int, f func(int)) {
 	var wait sync.WaitGroup
 	var next atomic.Int64
-	var broke atomic.Pointer[any]
+	broke := make(chan any, 1)
+	stopped := make(chan struct{})
+	var stop sync.Once
 	for range min(n, max(2, runtime.NumCPU()-1), 12) {
 		wait.Go(func() {
 			defer func() {
 				if p := recover(); p != nil {
-					broke.CompareAndSwap(nil, &p)
+					select {
+					case broke <- p:
+					default:
+					}
+					stop.Do(func() { close(stopped) })
 				}
 			}()
-			for broke.Load() == nil {
+			for {
+				select {
+				case <-stopped:
+					return
+				default:
+				}
 				i := int(next.Add(1)) - 1
 				if i >= n {
 					return
@@ -324,8 +368,10 @@ func each(n int, f func(int)) {
 		})
 	}
 	wait.Wait()
-	if p := broke.Load(); p != nil {
-		panic(*p)
+	select {
+	case p := <-broke:
+		panic(p)
+	default:
 	}
 }
 
@@ -416,6 +462,22 @@ func (s *scene) read(ctx context.Context, w *woods) {
 	found := make([][]link, len(notes))
 	firm := make([][]*node, len(notes)) // what a note says must stay
 	blind := make([]error, len(notes))
+	s.scriptHints = make(map[*node]*scriptInfo, len(s.launches))
+	modules := map[string][]*node{}
+	for n := range s.launches {
+		s.scriptHints[n] = &scriptInfo{}
+	}
+	// A launcher can call a local helper which was never a shell argument.
+	// Inspect the already-budgeted source, without a second file read.
+	for _, n := range notes {
+		if n.own > 0 && kindOf(n.name) == source && n.shed() != nil && s.scriptHints[n] == nil {
+			s.scriptHints[n] = &scriptInfo{}
+		}
+	}
+	for n := range s.scriptHints {
+		stem := strings.ToLower(strings.TrimSuffix(n.name, filepath.Ext(n.name)))
+		modules[stem] = append(modules[stem], n)
+	}
 	each(len(notes), func(i int) {
 		defer Caught(&blind[i])
 		if ctx.Err() != nil {
@@ -439,6 +501,22 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			return
 		}
 		low := slashes(strings.ToLower(plain(text)), false)
+		if !library(n) {
+			if info := s.scriptHints[n]; info != nil {
+				info.read(low)
+			}
+			// An import need not include an extension or a path. A bare
+			// module name can veto a review, never authorize cleanup.
+			if len(modules) > 0 {
+				for word := range strings.FieldsFuncSeq(low, moduleBreak) {
+					for _, module := range modules[word] {
+						if module != n {
+							s.scriptHints[module].referenced.Store(true)
+						}
+					}
+				}
+			}
+		}
 		sure := map[*node]bool{}
 		add := func(to *node, exact bool, rest string) {
 			// Another project counts when the text gives the full path.

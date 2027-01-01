@@ -238,18 +238,19 @@ func (s *scanner) workActivity(root string, a *activity) {
 	}
 }
 
-// folders lists where an agent wrote by full path. The shared reader knows
-// files that were created by a call of their own. Codex also patches from
-// within a script, and a changed file says as much about the folder.
-func folders(owner string, line []byte) []string {
+// The shared reader records Write and Add File. On Windows, keep Claude's
+// explicit edit targets as report-only evidence too. Only absolute paths
+// identify working folders outside the project.
+func (r *recordTable) windowsTargets(owner string, line []byte) {
 	var names []string
 	switch owner {
 	case "claudecode":
 		if !bytes.Contains(line, []byte(`"tool_use"`)) {
-			return nil
+			return
 		}
 		var event struct {
-			Message struct{ Content json.RawMessage }
+			Timestamp time.Time
+			Message   struct{ Content json.RawMessage }
 		}
 		var blocks []struct {
 			Type, Name string
@@ -259,22 +260,37 @@ func folders(owner string, line []byte) []string {
 			}
 		}
 		if json.Unmarshal(line, &event) != nil || json.Unmarshal(event.Message.Content, &blocks) != nil {
-			return nil
+			return
 		}
 		for _, b := range blocks {
-			if b.Type == "tool_use" && slices.Contains([]string{"Write", "Edit", "MultiEdit", "NotebookEdit"}, b.Name) {
-				names = append(names, b.Input.File, b.Input.Notebook)
+			if b.Type != "tool_use" {
+				continue
+			}
+			var target string
+			switch b.Name {
+			case "Write", "Edit", "MultiEdit":
+				target = b.Input.File
+			case "NotebookEdit":
+				target = b.Input.Notebook
+			default:
+				continue
+			}
+			if target != "" {
+				names = append(names, target)
+				if b.Name != "Write" && !event.Timestamp.IsZero() {
+					r.add(agentWrite{target, event.Timestamp})
+				}
 			}
 		}
 	case "codex":
 		if !bytes.Contains(line, []byte(" File: ")) {
-			return nil
+			return
 		}
 		var event struct {
 			Payload struct{ Type, Name, Input, Arguments string }
 		}
 		if json.Unmarshal(line, &event) != nil {
-			return nil
+			return
 		}
 		p := event.Payload
 		switch {
@@ -287,13 +303,11 @@ func folders(owner string, line []byte) []string {
 			}
 		}
 	}
-	var out []string
 	for _, name := range names {
 		if filepath.IsAbs(name) && len(filepath.VolumeName(name)) == 2 && !strings.ContainsAny(name, "\r\n\x00") {
-			out = append(out, filepath.Dir(filepath.Clean(name)))
+			r.addFolder(filepath.Dir(filepath.Clean(name)))
 		}
 	}
-	return out
 }
 
 func patchedIn(v any) []string {

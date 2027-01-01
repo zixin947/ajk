@@ -1,6 +1,8 @@
 package dupes
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"golang.org/x/sys/windows"
 
 	"github.com/zixin947/ajk/internal/agent"
@@ -17,6 +20,7 @@ import (
 	"github.com/zixin947/ajk/internal/safety"
 	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"github.com/zixin947/ajk/internal/trash"
 )
 
 func init() {
@@ -25,6 +29,10 @@ func init() {
 		err := json.Unmarshal(line, &r)
 		return r.Cwd, err
 	}
+	for _, id := range []string{"codex", "t3", "strange"} {
+		agent.Register(agent.Plugin{ID: id})
+	}
+	agent.Register(agent.Plugin{ID: "dsh", Private: []string{".dsh"}, Records: []agent.Record{{Dir: ".dsh/sessions", Pattern: `^[^/]+/[^/]+/session(\.v[0-9]+)?\.jsonl(\.zstd)?$`, Cwd: cwd}}})
 	agent.Register(agent.Plugin{ID: "claudecode", Private: []string{".claude"}, Records: []agent.Record{{Dir: ".claude/projects", Pattern: `^[^/]+/` + agent.UUID + `\.jsonl$`, Cwd: cwd}}, ProjectRoots: agent.Sessions(".claude/projects", "", 2, cwd)})
 }
 
@@ -69,6 +77,15 @@ func testBehind(t *testing.T, home string) {
 	want(look(filepath.Join(root, "temp"), root, strings.ToUpper(root)), "temp") // a place is looked at once
 	want(look(home, filepath.Join(home, "nowhere")))                             // and only a fit one
 
+	// What the user put there meanwhile does not go along.
+	for _, name := range []string{"contract.zip", `photos\photo.jpg`} {
+		testenv.Aged(t, filepath.Join(root, "temp", name), 1e5, time.Now().Add(-48*time.Hour+10*time.Second))
+	}
+	want(look(root), `temp\sdk.zip`)
+	must(t, os.Remove(filepath.Join(root, `temp\contract.zip`)))
+	must(t, os.RemoveAll(filepath.Join(root, `temp\photos`)))
+	want(look(root), "temp")
+
 	// A helper did the work, and only its own session tells.
 	b, err := os.ReadFile(talk[0])
 	must(t, err)
@@ -95,6 +112,131 @@ func testBehind(t *testing.T, home string) {
 	want(look(root), "temp")
 }
 
+// An agent nobody here can hear may have been told to keep something, so what has
+// no other copy is not listed where it worked.
+func TestBehindMindsOtherAgents(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	paths, err := appdir.Resolve()
+	must(t, err)
+	items := scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items
+	known := func(id, folder string, kind scan.Kind, also ...string) scan.Item {
+		return scan.Item{Kind: kind, Agent: id, Project: scan.Project{Root: folder, Agents: also}}
+	}
+	for name, c := range map[string]struct {
+		worked map[string][]string
+		items  []scan.Item
+		want   string
+	}{
+		"nobody":             {},
+		"by the folder":      {worked: map[string][]string{root: {"用户添加", "claudecode", "strange"}}, want: "strange"},
+		"in a part of it":    {worked: map[string][]string{filepath.Join(root, "src"): {"strange"}}, want: "strange"},
+		"in the one above":   {worked: map[string][]string{strings.ToUpper(filepath.Dir(root)): {"strange"}}, want: "strange"},
+		"next to it":         {worked: map[string][]string{root + "2": {"strange"}}},
+		"one that is heard":  {worked: map[string][]string{root: {"dsh", "codex"}}},
+		"one that runs them": {worked: map[string][]string{root: {"t3"}}},
+		"by its session":     {items: []scan.Item{known("strange", root, scan.AgentSession)}, want: "strange"},
+		"by what was built":  {items: []scan.Item{known("claudecode", root, scan.Build, "claudecode", "strange")}, want: "strange"},
+		"who knows where":    {items: []scan.Item{known("strange", "", scan.AgentSession)}},
+	} {
+		r, err := Behind(t.Context(), Options{Home: home, Paths: paths, Worked: c.worked}, []string{root}, append(slices.Clone(items), c.items...))
+		must(t, err)
+		left, notes := 1, []string{}
+		if c.want != "" {
+			left, notes = 0, []string{"有 AI 的对话没读全，只列了有另一份的: " + root + "；用过 " + c.want}
+		}
+		if len(r.Units) != left || !slices.Equal(r.Warnings, notes) {
+			t.Errorf("%s: %+v %q", name, r.Units, r.Warnings)
+		}
+	}
+}
+
+// The copies are still listed there, and nothing is said where nothing is missing.
+func TestBehindListsCopiesAllTheSame(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	paths, err := appdir.Resolve()
+	must(t, err)
+	first := time.Now().Add(-20 * 24 * time.Hour)
+	for i, name := range []string{"one", "two", "three", "one"} {
+		in := []string{"film", "again"}[i/3]
+		testenv.Aged(t, filepath.Join(root, in, name+".mp4"), 12e6+int64(i%3), first.Add(time.Duration(i)*24*time.Hour))
+	}
+	items := scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items
+	look := func(names ...string) (why []string, notes int) {
+		r, err := Behind(t.Context(), Options{Home: home, Paths: paths, Worked: map[string][]string{root: names}}, []string{root}, items)
+		must(t, err)
+		for _, u := range r.Units {
+			why = append(why, u.Why)
+		}
+		return why, len(r.Warnings)
+	}
+	all, notes := look()
+	if len(all) != 2 || !slices.Contains(all, Left) || notes != 0 {
+		t.Fatal(all, notes)
+	}
+	some, notes := look("strange")
+	if len(some) != 1 || some[0] == Left || notes != 1 {
+		t.Fatal(some, notes)
+	}
+	must(t, os.RemoveAll(filepath.Join(root, "temp")))
+	if some, notes = look("strange"); len(some) != 1 || notes != 0 {
+		t.Fatal(some, notes)
+	}
+}
+
+// A session of DeepSeek Harness is found where it lies, packed, and what it says
+// counts.
+func TestBehindHearsDsh(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	paths, err := appdir.Resolve()
+	must(t, err)
+	look := func() (int, []string) {
+		t.Helper()
+		r, err := Behind(t.Context(), Options{Home: home, Paths: paths}, []string{root}, scan.RunWithDiscovery(home, appdir.Config{}, nil, true).Items)
+		must(t, err)
+		return len(r.Units), r.Warnings
+	}
+	if n, notes := look(); n != 1 || len(notes) != 0 {
+		t.Fatal(n, notes)
+	}
+	for name, c := range map[string]struct {
+		version, short int
+		text           string
+		left, notes    int
+	}{
+		"to keep it":         {4, 0, "temp 不要删", 0, 0},
+		"something else":     {4, 0, "把成片调亮一点", 1, 0},
+		"the end is missing": {4, 8, "把成片调亮一点", 0, 1},
+		"another format":     {5, 0, "把成片调亮一点", 0, 1},
+	} {
+		talked(t, home, root, c.version, c.short, c.text)
+		if n, notes := look(); n != c.left || len(notes) != c.notes || c.notes > 0 && !strings.HasSuffix(notes[0], root+"；用过 dsh") {
+			t.Errorf("%s: %d %q", name, n, notes)
+		}
+	}
+}
+
+// talked writes a session of DeepSeek Harness, without its last bytes.
+func talked(t *testing.T, home, root string, version, short int, text string) {
+	t.Helper()
+	var b bytes.Buffer
+	w, err := zstd.NewWriter(&b)
+	must(t, err)
+	for _, line := range []map[string]any{
+		{"type": "session", "version": version, "cwd": root},
+		{"type": "user/message", "time": time.Now().UnixMilli(), "data": map[string]any{"source": map[string]any{"kind": "user"}, "content": []any{map[string]any{"type": "text", "text": text}}}},
+	} {
+		must(t, json.NewEncoder(w).Encode(line))
+		must(t, w.Flush())
+	}
+	must(t, w.Close())
+	path := filepath.Join(home, ".dsh", "sessions", "--film--", "session-1", "session.v4.jsonl.zstd")
+	must(t, os.MkdirAll(filepath.Dir(path), 0700))
+	must(t, os.WriteFile(path, b.Bytes()[:b.Len()-short], 0600))
+}
+
 // Between the list and the clean-up somebody may have spoken of it.
 func TestBehindListensAgain(t *testing.T) {
 	old := recycle
@@ -103,11 +245,13 @@ func TestBehindListensAgain(t *testing.T) {
 	for name, c := range map[string]struct {
 		say     string
 		because string
+		dsh     int // the version of its format
 	}{
-		"nothing new":   {"", ""},
-		"elsewhere":     {"把成片调亮一点", ""},
-		"keep it":       {"temp 不要删，我还要用", "可能还有用"},
-		"spoken of now": {"看看 temp/sdk.zip", "可能还有用"},
+		"nothing new":   {"", "", 0},
+		"elsewhere":     {"把成片调亮一点", "", 0},
+		"keep it":       {"temp 不要删，我还要用", "可能还有用", 0},
+		"spoken of now": {"看看 temp/sdk.zip", "可能还有用", 0},
+		"who knows":     {"把成片调亮一点", "可能还有用", 5},
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := testenv.Home(t)
@@ -120,7 +264,9 @@ func TestBehindListensAgain(t *testing.T) {
 			if len(r.Units) != 1 {
 				t.Fatalf("%+v", r.Units)
 			}
-			if c.say != "" {
+			if c.dsh > 0 {
+				talked(t, home, root, c.dsh, 0, c.say)
+			} else if c.say != "" {
 				// In a session that was not there when the list was made.
 				b, err := json.Marshal(map[string]any{"type": "user", "cwd": root, "sessionId": "s2", "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "message": map[string]any{"role": "user", "content": c.say}})
 				must(t, err)
@@ -330,12 +476,18 @@ func TestBehindSeesLinksFromElsewhere(t *testing.T) {
 	}
 }
 
-// The user took it back out of the bin, and will want to keep it.
+// The user took it back out of the bin, and will want to keep it. What was
+// deleted for good can come back too, from a backup.
 func TestBehindLeavesWhatCameBack(t *testing.T) {
+	t.Run("from the bin", func(t *testing.T) { cameBack(t, "recycle-bin", nil) })
+	t.Run("from a backup", func(t *testing.T) { cameBack(t, "", trash.ErrDestroyed) })
+}
+
+func cameBack(t *testing.T, dest string, why error) {
 	was := recycle
 	t.Cleanup(func() { recycle = was })
 	bin := filepath.Join(t.TempDir(), "bin")
-	recycle = func(p string) (string, error) { return "recycle-bin", os.Rename(p, bin) }
+	recycle = func(p string) (string, error) { return dest, cmp.Or(os.Rename(p, bin), why) }
 	home := testenv.Home(t)
 	root := testenv.Left(t, home)
 	paths, err := appdir.Resolve()

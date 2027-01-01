@@ -84,7 +84,10 @@ func (h *hearer) top() *node {
 var lists = compile(`get-childitem|\bgci\b|-recurse\b`)
 
 // makes is a command that plays, copies or makes something.
-var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open) `)
+var makes = compile(renders + `|` + copies + `|whisper|transcri|\b(?:start|open|cp|copy|mv|move) |move-item`)
+
+// loops take what a command lists one by one, on the same line or the next ones.
+var loops = compile("\\bfor \\w+ in (?:\\$\\(|`)|\\| *while (?:ifs= ?)?read\\b|\\bforeach ?\\(")
 
 var oneByOne = compile(`-exec\b|\bxargs\b|foreach-object|\| *% *\{`)
 
@@ -110,10 +113,11 @@ func swept(low, name string) bool {
 		if end := strings.IndexAny(line[len(line)-len(rest):], ";\n"); end >= 0 {
 			line = line[:len(line)-len(rest)+end]
 		}
-		if first := strings.Fields(line); !leads[first[0]] && glance(line) {
+		loop := loops.MatchString(line) && !glance(low)
+		if first := strings.Fields(line); !loop && !leads[first[0]] && glance(line) {
 			continue
 		}
-		all := oneByOne.MatchString(line) || walks.MatchString(lists.ReplaceAllString(line, ""))
+		all := loop || oneByOne.MatchString(line) || walks.MatchString(lists.ReplaceAllString(line, ""))
 		if all && (rest == "" || loose(rest[0]) || rest == "/" || rest[0] == '/' && (loose(rest[1]) || rest[1] == '*')) {
 			return true
 		}
@@ -148,17 +152,26 @@ func listed(s string) map[string]bool {
 	return out
 }
 
+// weighs is a command that says how large things are.
+var weighs = compile(`\bdu -|\bncdu\b|measure-object[^|;\n]*-sum|sort-object[^|;\n]*\blength\b|git clean -\w*n|-whatif\b`)
+
+// omits is what a command is told to pass over.
+var omits = compile(`\s(?:--exclude(?:-dir)?[= ]|-xr?!)\S+|\s/x[df](?: +[^\s/;|&][^\s;|&]*)+`)
+
 // busily is a command without the parts of it that only look around.
 func busily(low string) string {
 	var out []string
 	for _, part := range thens.Split(low, -1) {
 		word, _, _ := strings.Cut(strings.TrimSpace(part), " ")
-		if !looks[word] || leads[word] || !glance(part) {
+		if !looks[word] || leads[word] || !glance(part) || loops.MatchString(part) {
 			out = append(out, part)
 		}
 	}
 	return strings.Join(out, "\n")
 }
+
+// keepsWork is git where it does more than to look, though it uses nothing.
+var keepsWork = compile(`\bgit (?:-c \S+ )?(?:add|commit|push|pull|merge|rebase|switch|checkout|tag|stash|reset|revert|cherry-pick)\b`)
 
 var (
 	thens = compile(`\n|;|&&|\|\|`)
@@ -181,10 +194,13 @@ var saves = compile(`(?:^|[^0-9&>=-])>{1,2}\s*["']?([^\s"'&>;|)]+)|\b(?:out-file
 // heads is what a column is called, as in @{n='MB';e={$_.Length/1MB}}.
 var heads = compile(`@\{\s*(?:n|name|l|label)\s*=\s*(?:'[^']*'|"[^"]*")`)
 
+// inPlace is sed where it writes to the file it reads.
+var inPlace = compile(`\bsed (?:[^|;\n]* )?-(?:[a-z]*i\b|-in-place)`)
+
 // glance says that a command does no more than that. A list that goes into a file
 // is for the next one.
 func glance(low string) bool {
-	if oneByOne.MatchString(low) && strings.Contains(low, "find") || strings.Contains(low, " -delete") {
+	if inPlace.MatchString(low) || oneByOne.MatchString(low) && strings.Contains(low, "find") || strings.Contains(low, " -delete") {
 		return false
 	}
 	for _, m := range saves.FindAllStringSubmatch(low, 20) {
@@ -220,6 +236,7 @@ func (h *hearer) tool(tool string, input any) {
 		case string:
 			if len(v) < 1000 && strings.ContainsAny(v, `/\`) {
 				h.useOf(v)
+				h.orders(-1, strings.ToLower(v), h.cwd, false)
 			}
 		case []any:
 			for _, x := range v {

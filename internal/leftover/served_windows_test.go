@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +113,10 @@ func TestTakesServed(t *testing.T) {
 		{"a take of another name", false, func(j *job) { usual(j, handedOver); j.made(thing{`temp\takes\IMG_1.mp4`, 0.5, 3000}) }},
 		{"looked at an hour ago", false, func(j *job) {
 			usual(j, handedOver)
+			j.other(20*later-time.Hour, "把首页改成蓝色", "ls temp/takes && npm run build", "改好了。")
+		}},
+		{"looked at an hour ago, to make room", true, func(j *job) {
+			usual(j, handedOver)
 			j.other(20*later-time.Hour, "清理一下空间", "du -sh temp/takes", "占 120 MB。")
 		}},
 		{"looked at to make room", true, func(j *job) {
@@ -132,9 +137,16 @@ func TestTakesServed(t *testing.T) {
 			k := j.other(3*later, "再出一条短的", "ffmpeg -i temp/takes/01.mp4 成片/短.mp4", "在 `成片/短.mp4`。")
 			k.made(thing{`成片\短.mp4`, 10, 9})
 		}},
-		{"a script did it all", true, func(j *job) {
+		{"nothing says whose they are", false, func(j *job) {
 			j.made(thing{`temp\takes\1.mp4`, 30, 3}, thing{`temp\takes\2.mp4`, 30, 4}, thing{`成片\演示.mp4`, 30, 14})
 			j.run("python make.py")
+			j.end(handedOver)
+		}},
+		{"a script only names the folder", false, func(j *job) {
+			j.made(thing{`temp\make.py`, 0.001, 2})
+			j.write(`temp\make.py`, "TAKES = Path(__file__).parent / 'takes'\n")
+			j.made(thing{`temp\takes\1.mp4`, 30, 3}, thing{`temp\takes\2.mp4`, 30, 4}, thing{`成片\演示.mp4`, 30, 14})
+			j.run("python temp/make.py")
 			j.end(handedOver)
 		}},
 		{"another agent only looks at them while it makes a film", false, func(j *job) {
@@ -148,11 +160,11 @@ func TestTakesServed(t *testing.T) {
 		{"handed over in a message with much else", false, func(j *job) {
 			usual(j, handedOver+"\n可以删的：`a.log`\n录屏保存在 `temp/takes`。")
 		}},
-		{"a picture out of there, by its path", true, func(j *job) {
+		{"a record handed over by its path", false, func(j *job) {
 			j.made(thing{`temp\takes\frame.txt`, 0.001, 9})
 			usual(j, handedOver+"\n按键记录见 `temp/takes/frame.txt`。")
 		}},
-		{"the same by its full path", true, func(j *job) {
+		{"the same by its full path", false, func(j *job) {
 			j.made(thing{`temp\takes\frame.txt`, 0.001, 9})
 			usual(j, handedOver+"\n[按键记录](</"+strings.ReplaceAll(j.path(`temp\takes\frame.txt`), `\`, "/")+">)")
 		}},
@@ -386,14 +398,19 @@ func TestTheFilmIsDone(t *testing.T) {
 		"整体方向是对的，下面几点麻烦处理一下。" + strings.Repeat("第一，开头太长，两秒以内就过去；第二，配乐太响。", 15): false,
 		"素材不用保留": false, // nobody is heard saying that something may go
 	} {
-		j := ago(t, 6, "录一段演示视频")
-		usual(j, handedOver)
-		if said != "" {
-			j.next(time.Hour, said, "", "好的。")
-		}
-		if got := len(j.find(0, nil)) > 0; got != done {
-			t.Errorf("%q: listed %v", said, got)
-		}
+		t.Run(said, func(t *testing.T) { // each frees what it takes on the disk
+			j := ago(t, 6, "录一段演示视频")
+			usual(j, handedOver)
+			if done && said != "" {
+				j.next(time.Hour, said, "", "不客气。")
+			} else if said != "" {
+				j.next(time.Hour, said, "", "好的。") // which tells nothing
+			}
+			found := j.find(0, nil)
+			if got := len(found) > 0 && !slices.Contains(found[0].Signs, "asked") && !slices.Contains(found[0].Signs, "unclear"); got != done {
+				t.Errorf("done %v: %v", got, found)
+			}
+		})
 	}
 }
 
@@ -429,12 +446,14 @@ func TestAWordInAnotherSession(t *testing.T) {
 		"我来讲课，你录屏":                                  true,
 		"原始录像都留着":                                   false, // of whatever there is
 	} {
-		j := ago(t, 6, "录一段演示视频")
-		usual(j, handedOver)
-		j.other(3*later, said, "", "好的。")
-		if got := len(j.find(0, nil, j.more...)) > 0; got != done {
-			t.Errorf("%q: listed %v", said, got)
-		}
+		t.Run(said, func(t *testing.T) { // each frees what it takes on the disk
+			j := ago(t, 6, "录一段演示视频")
+			usual(j, handedOver)
+			j.other(3*later, said, "", "好的。")
+			if got := len(j.find(0, nil, j.more...)) > 0; got != done {
+				t.Errorf("listed %v", got)
+			}
+		})
 	}
 	// "A first version" is said of a film of another session.
 	j := ago(t, 6, "录一段演示视频")

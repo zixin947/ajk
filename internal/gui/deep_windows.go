@@ -154,6 +154,9 @@ func (d *deep) show(r *dupes.Report) {
 		})
 	}
 	r.Units = slices.DeleteFunc(r.Units, touched)
+	d.view.Review = slices.DeleteFunc(slices.Clone(r.Review), func(v leftover.Review) bool {
+		return slices.ContainsFunc(d.went, func(p string) bool { return overlap(p, v.Path) || v.Script != "" && overlap(p, v.Script) })
+	})
 	before := d.view.Units
 	d.report, d.view.Units = r, nil
 	for _, u := range r.Units {
@@ -176,6 +179,25 @@ type deepUnit struct {
 	Gone    string `json:"gone"`
 	Error   string `json:"error"`
 	Warning string `json:"warning"`
+	Unsure  bool   `json:"unsure"` // it may be in the bin, or deleted for good
+}
+
+// note writes down how it went with one, and says whether it is gone. What was
+// deleted for good is, but it is not in the recycle bin, or nobody can tell.
+func (u *deepUnit) note(run *deepRun, side string, res safety.Result) bool {
+	run.Done++
+	u.Error = res.Error
+	switch {
+	case dupes.Destroyed(res):
+		run.Failed++
+		u.Gone, u.Error, u.Warning, u.Unsure = side, "", res.Error, dupes.Unsure(res)
+	case res.Error != "":
+		run.Failed++
+	default:
+		run.Bytes += res.Bytes
+		u.Gone, u.Warning = side, ""
+	}
+	return u.Gone != ""
 }
 
 type deepRun struct {
@@ -187,26 +209,28 @@ type deepRun struct {
 }
 
 type deepView struct {
-	Status   string        `json:"status"`
-	ID       string        `json:"id"`
-	Root     string        `json:"root"`
-	Name     string        `json:"name"`
-	Phase    string        `json:"phase"`
-	Done     int64         `json:"done"`
-	Total    int64         `json:"total"`
-	Error    string        `json:"error"`
-	Bytes    int64         `json:"bytes"`
-	Files    int           `json:"files"`
-	Units    []deepUnit    `json:"units"`
-	Places   []dupes.Place `json:"places"`
-	Warnings []string      `json:"warnings"`
-	Run      *deepRun      `json:"run"`
+	Status   string            `json:"status"`
+	ID       string            `json:"id"`
+	Root     string            `json:"root"`
+	Name     string            `json:"name"`
+	Phase    string            `json:"phase"`
+	Done     int64             `json:"done"`
+	Total    int64             `json:"total"`
+	Error    string            `json:"error"`
+	Bytes    int64             `json:"bytes"`
+	Files    int               `json:"files"`
+	Units    []deepUnit        `json:"units"`
+	Review   []leftover.Review `json:"review,omitempty"`
+	Places   []dupes.Place     `json:"places"`
+	Warnings []string          `json:"warnings"`
+	Run      *deepRun          `json:"run"`
 }
 
 // snapshot copies what may change, so that it is written without the lock.
 func (d *deep) snapshot() deepView {
 	v := d.view
 	v.Units = append([]deepUnit{}, v.Units...)
+	v.Review = slices.Clone(v.Review)
 	v.Places = append([]dupes.Place{}, v.Places...)
 	v.Warnings = append([]string{}, v.Warnings...)
 	if v.Run != nil {
@@ -346,6 +370,7 @@ var (
 func (d *deep) reveal(path string) (int, string, string) {
 	d.mu.Lock()
 	listed := slices.ContainsFunc(d.view.Units, func(u deepUnit) bool { return path != "" && (u.Path == path || u.Keep == path) }) ||
+		slices.ContainsFunc(d.view.Review, func(v leftover.Review) bool { return path != "" && v.Path == path }) ||
 		slices.ContainsFunc(d.view.Places, func(p dupes.Place) bool { return p.Path == path })
 	d.mu.Unlock()
 	if !listed {
@@ -417,22 +442,16 @@ func (d *deep) clean(id string, picks []dupes.Pick) (int, string, string) {
 		err := empty(report, o, picks, func(u *dupes.Unit, side string, res *safety.Result) {
 			d.mu.Lock()
 			defer d.mu.Unlock()
-			run := d.view.Run
 			path := u.Path
 			if side == "keep" {
 				path = u.Keep
 			}
-			run.Current = path
+			d.view.Run.Current = path
 			if res == nil {
 				return
 			}
-			run.Done++
 			i := slices.IndexFunc(d.view.Units, func(v deepUnit) bool { return v.ID == u.ID })
-			if d.view.Units[i].Error = res.Error; res.Error != "" {
-				run.Failed++
-			} else {
-				d.view.Units[i].Gone, d.view.Units[i].Warning = side, res.Warning
-				run.Bytes += res.Bytes
+			if d.view.Units[i].note(d.view.Run, side, *res) {
 				if went = append(went, path); side == "keep" {
 					stays = append(stays, u.Path)
 				} else if u.Keep != "" {

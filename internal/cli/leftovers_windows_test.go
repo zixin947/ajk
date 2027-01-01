@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/agent"
+	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
@@ -140,8 +142,72 @@ func TestLeftoverTakes(t *testing.T) {
 	}
 }
 
+// Every reason there is to look at some takes first is told in words.
+func TestLeftoverReasons(t *testing.T) {
+	testenv.Home(t)
+	for _, sign := range []string{"film", "redo", "undone", "untouched", "spoken", "offered", "unclear", "long", "asked"} {
+		var out bytes.Buffer
+		printLeftovers(&dupes.Report{Units: []*dupes.Unit{{Why: dupes.Left, Signs: []string{sign}}}}, &out)
+		if lines := strings.Split(out.String(), "\n"); len(lines) < 2 || strings.TrimSpace(lines[1]) == "" {
+			t.Errorf("%s: %s", sign, &out)
+		}
+	}
+}
+
+func TestReviewTaskEvidence(t *testing.T) {
+	var out bytes.Buffer
+	printLeftovers(&dupes.Report{Review: []leftover.Review{
+		{Kind: "logs", Path: `D:\lab`, Names: []string{"events.log"}, Evidence: "trace", Protection: "ancestor"},
+		{Kind: "script", Path: `D:\tmp\probe.py`, Evidence: "authored"},
+		{Kind: "images", Path: `D:\tmp`, Names: []string{`export\a.png`, `export\b.png`}, Evidence: "imageCopy"},
+	}}, &out)
+	for _, phrase := range []string{"受上级目录保护", "来源未确认", "未确认执行脚本", "可能仍按路径使用", "没有可清理项"} {
+		if !strings.Contains(out.String(), phrase) || strings.Contains(out.String(), "FFmpeg") {
+			t.Fatal(out.String())
+		}
+	}
+}
+
+func TestReviewIsSeparateFromCleanup(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	talk, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "film", "*.jsonl"))
+	if err != nil || len(talk) != 1 {
+		t.Fatal(talk, err)
+	}
+	b, err := os.ReadFile(talk[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.ReplaceAll(b, []byte("curl -L https://example.com/sdk.zip -o temp/sdk.zip"), []byte("ffmpeg -i source.mov tmp/slides/p%03d.png"))
+	if err := os.WriteFile(talk[0], b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		testenv.Aged(t, filepath.Join(root, "tmp", "slides", fmt.Sprintf("p%03d.png", i)), int64(1000+i), time.Now().Add(-48*time.Hour+10*time.Second))
+	}
+	call := func(args ...string) string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if code := runLeftovers(append([]string{"--root", root}, args...), strings.NewReader(""), false, &out, &errs); code != 0 {
+			t.Fatal(code, errs.String())
+		}
+		return out.String()
+	}
+	var report dupes.Report
+	if err := json.Unmarshal([]byte(call("--json")), &report); err != nil || len(report.Review) != 1 || len(report.Review[0].Names) != 3 || len(report.Units) != 0 {
+		t.Fatal(err, report)
+	}
+	if report.Check([]dupes.Pick{{ID: report.Review[0].Path, Side: "path"}}) == nil {
+		t.Fatal("review accepted as cleanup")
+	}
+	if text := call(); !strings.Contains(text, "仅供核对") || !strings.Contains(text, "p002.png") || !strings.Contains(text, "没有可清理项") {
+		t.Fatal(text)
+	}
+}
+
 // Once the user worked on the project on three more days without them, whoever
-// reads the list learns that they may be ticked, since when, and why.
+// reads the list learns that it was long enough, and since when.
 func TestLeftoverTakesAfterThreeDays(t *testing.T) {
 	home := testenv.Home(t)
 	testenv.Takes(t, home)
@@ -184,7 +250,7 @@ func TestLeftoverTakesAfterThreeDays(t *testing.T) {
 		}
 		u := report.Units[0]
 		since, err := time.Parse(time.RFC3339, fmt.Sprint(u["since"]))
-		if err != nil || since.Sub(first.Timestamp).Abs() > time.Minute || u["days"] != float64(day+1) || u["tick"] != want {
+		if err != nil || since.Sub(first.Timestamp).Abs() > time.Minute || u["days"] != float64(day+1) || u["rested"] != want {
 			t.Errorf("day %d: %v", day+1, u)
 		}
 	}

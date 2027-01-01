@@ -17,6 +17,7 @@ import (
 
 var signWords = map[string]string{
 	"film": "成片已做好", "undone": "录了没剪完", "redo": "删了要重录", "untouched": "7 天以上没碰",
+	"asked": "可能还要改，先放 7 天", "spoken": "你提过这些录屏", "offered": "问过要不要删，还没定", "unclear": "有句话没听懂，先看一眼", "long": "录得很久，先看一眼",
 	"download": "下载的安装包", "build": "编译产物", "tool": "装来用的工具",
 	"newer": "有更新的一份", "trial": "试做的", "old": "旧版本", "temp": "临时文件",
 	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",
@@ -72,6 +73,7 @@ func runLeftovers(args []string, in io.Reader, terminal bool, out, errs io.Write
 		of := scan.RunWithDiscovery(o.Home, o.Config, roots, false)
 		items, warnings = append(items, of.Items...), append(warnings, of.Warnings...)
 	}
+	o.Worked = dupes.Worked(result.Found)
 	report, err := dupes.Behind(ctx, o, places, items)
 	if err != nil {
 		return fail(err)
@@ -98,6 +100,72 @@ func printNamed(out io.Writer, n int, names []string) {
 func printLeftovers(r *dupes.Report, out io.Writer) {
 	for _, w := range r.Warnings {
 		fmt.Fprintln(out, "警告", w)
+	}
+	if len(r.Review) > 0 {
+		fmt.Fprintln(out, "AI 过程文件线索（仅供核对，不计入清理）")
+		for _, v := range r.Review {
+			fmt.Fprintf(out, "  %s %s %q · %s %s", v.Agent, v.At.Local().Format("2006-01-02 15:04"), v.Path, formatSize(v.Bytes), map[string]string{
+				"script": "任务脚本，未发现静态引用", "frames": "编号图片", "recordings": "编号视频",
+				"screens": "步骤截图", "images": "临时图片副本", "logs": "过程日志",
+			}[v.Kind])
+			if len(v.Names) > 0 {
+				by := v.Script
+				if by == "" && (v.Kind == "recordings" || v.Kind == "frames") {
+					by = "FFmpeg"
+				}
+				if v.Launcher != "" {
+					by = v.Launcher + " → " + by
+				}
+				fmt.Fprintf(out, " %d 个", len(v.Names))
+				if by != "" {
+					fmt.Fprintf(out, "，关联 %q", by)
+				}
+				fmt.Fprintf(out, "，文件 %q", v.Names[:min(3, len(v.Names))])
+				if len(v.Names) > 3 {
+					fmt.Fprint(out, " 等（--json 查看完整清单）")
+				}
+				if v.Index != "" {
+					fmt.Fprintf(out, "，同一任务的清单 %q", v.Index)
+				}
+				if v.Sidecars > 0 {
+					fmt.Fprintf(out, "，其中 %d 个有同名 JSON", v.Sidecars)
+				}
+			}
+			switch v.Evidence {
+			case "trace":
+				fmt.Fprint(out, "，日志样本与任务操作吻合，来源未确认")
+			case "capture":
+				fmt.Fprint(out, "，截图命令提到该路径，写入时间吻合")
+			case "imageCopy":
+				fmt.Fprint(out, "，临时目录外有内容相同的图片，可能仍按路径使用")
+			case "singleTask":
+				fmt.Fprint(out, "，同一任务写入并运行，至少一周未见复用")
+			case "authored":
+				fmt.Fprint(out, "，同一次工具调用有补丁和命令记录，未确认执行脚本")
+			case "history":
+				fmt.Fprint(out, "，帧数吻合，关联到同一脚本的历史运行")
+			case "activity":
+				fmt.Fprint(out, "，帧数吻合，录制脚本与任务相关，来源未确认")
+			case "check":
+				fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
+			case "concat":
+				fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
+			case "inputs":
+				fmt.Fprint(out, "，拼接清单列作输入，帧数与日志吻合，来源未确认")
+			}
+			if v.Referenced {
+				fmt.Fprint(out, "，文件或目录曾被提及或引用")
+			}
+			if v.Protection == "ancestor" {
+				fmt.Fprint(out, "，受上级目录保护，保留")
+			}
+			fmt.Fprintln(out)
+		}
+		if len(r.Units) == 0 {
+			fmt.Fprintln(out, "没有可清理项")
+			return
+		}
+		fmt.Fprintln(out, "可手动选择的清理项")
 	}
 	var sum int64
 	for _, u := range r.Units {

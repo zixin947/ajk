@@ -1,3 +1,47 @@
+# aFilm
+那几段
+那两段
+那三段
+那四段
+那五段
+那六段
+那3段
+那3条
+这3段
+那支
+那条
+那部
+这支
+这条
+这部
+x   影片
+x   短片
+视频
+录一
+录像
+录制
+录屏
+录的
+one
+video
+film
+clip
+takes
+footage
+recording
+demo
+guide
+tour
+片子
+那支素材
+录一原始素材
+x 片子的原录像
+x  那支录屏
+那支片段
+片子个
+那支条
+短片段
+
 # aWord
 x
 
@@ -49,6 +93,42 @@ again
 recut
 reedit
 another version
+刚才
+刚刚
+yesterday
+the other day
+we made
+you made
+
+# agrees
+删
+清
+扔
+可以
+行
+好
+随便
+ok
+okay
+yes
+sure
+go
+fine
+delete
+remove
+drop
+
+# alien_
+$env:temp\\a.zip
+$env:tmp\\a.zip
+${env:tmp}
+$tmpdir/a
+%temp%
+%tmp%
+-o /tmp/a.zip
+/tmp/a
+- temp/a.zip
+- cd j:/film/tmp
 
 # allowed
 的
@@ -117,6 +197,51 @@ larger
 better
 more
 less
+太乱
+太亮
+太低
+太吵
+太大
+太小
+太快
+太慢
+太暗
+太短
+太赶
+太长
+太高
+听不清
+看不清
+没听清
+没看清
+
+# anyones
+temp
+tmp
+temporary
+tmpdir
+cache
+caches
+scratch
+staging
+download
+downloads
+临时
+缓存
+下载
+.temp-2 (1)
+temp_tmp
+tmp_temp
+temp file
+temp-files
+临时文件
+临时文件夹
+下载目录
+- temp-build
+- edge-cache
+- 文件
+- 1118
+- photos
 
 # apiece
 原片发给
@@ -191,6 +316,66 @@ x="  "
 整个删
 整个清
 
+# awaits
+你定
+你点头
+你同意
+你确认
+你说一声
+你发话
+你选
+你看
+要的话
+需要的话
+想的话
+告诉我
+发我
+给我
+确认
+稍后
+记下
+再做
+后做
+再处理
+再弄
+再改
+再换
+再录
+再剪
+还没做
+还没动
+还没改
+还没弄
+需要
+麻烦你
+麻烦发
+麻烦您
+等 了
+等 再
+等 后
+等 到
+i’ll
+let me know
+say the word
+just say
+if you like
+if you want
+once we
+when it
+whenever it
+after we
+once you
+once the
+once that
+i can
+shall i
+not yet
+havent
+parked
+on hold
+should need
+need to
+
 # back_
 1/../
 /-/../
@@ -235,6 +420,812 @@ outside
 %d
 {}
 *
+
+# common
+声音
+音量
+音频
+分辨率
+清晰度
+封面
+水印
+二维码
+横屏
+竖屏
+字体
+字号
+字大
+字太
+字小
+logo
+sound
+audio
+volume
+vertical
+horizontal
+opening
+thumbnail
+
+# counted
+1
+第一
+第七
+第三
+第九
+第二
+第五
+第八
+第六
+第四
+first
+second
+third
+fourth
+fifth
+
+# craft
+旁白
+配音
+音乐
+曲子
+字幕
+片头
+片尾
+特写
+开场
+开头
+结尾
+收尾
+画面
+镜头
+打码
+马赛克
+转场
+淡入
+淡出
+倍速
+定格
+素材
+底片
+成片
+视频
+录像
+录制
+录屏
+补录
+重录
+重剪
+剪好
+剪辑
+剪短
+剪掉
+剪进
+导出
+重新合成
+时长
+总长
+1帧
+一帧
+七帧
+三帧
+两帧
+九帧
+二帧
+五帧
+八帧
+六帧
+十帧
+半帧
+四帧
+1秒
+111x111
+720p
+1080p
+h264
+1x
+fps
+mp4
+mov
+webm
+video
+footage
+clip
+takes
+scene
+caption
+subtitle
+voiceover
+narration
+blur
+end card
+timelapse
+walkthrough
+demo
+recorded
+recording
+recut
+rerecord
+recapture
+i record
+can record
+to record
+we record
+capture
+outro
+ending
+1 seconds
+重拼
+1:11
+前半截
+后半段
+一共 50 多秒
+
+# denies
+不行
+不可以
+不要
+no
+not
+
+# exempt
+除素材
+除原片
+除片段
+除录像
+除录屏
+除录的
+except takes
+but not raw
+apart from raw
+except recorded
+except recordings
+except footage
+except clips
+
+# finished
+修了
+做了
+删了
+加了
+去了
+弄了
+换了
+接了
+改了
+补了
+调了
+配了
+修好了
+配完了
+修掉了
+修上了
+修成了
+已修
+已做
+已删
+已加
+已去
+已弄
+已换
+已接
+已改
+已补
+已调
+已配
+now
+fixed
+added
+done
+renamed
+updated
+removed
+changed
+bumped
+merged
+
+# folder
+/
+里
+文件夹
+目录
+下面
+folder
+directory
+
+# ignored
+gitignore
+忽略
+ignore
+ignores
+ignored
+ignoring
+
+# inPlace
+sed -i
+sed --in-place
+
+# joins
+单独再剪
+分别再剪
+单条再剪
+一段段再剪
+单独然后剪
+单独最后剪
+单独之后剪
+单独再拼
+单独再合
+单独再连
+单独再接
+separately  then join
+individually then join
+one by one  then  put
+one by one and join
+separately and merge
+separately then combine
+separately then stitch
+one by one then  splice
+separately then  edit
+separately then cut
+
+# keepsWork
+git add
+git commit
+git push
+git pull
+git merge
+git rebase
+git switch
+git checkout
+git tag
+git stash
+git reset
+git revert
+git cherry-pick
+
+# mixesUp
+另
+每
+都
+两个
+两批
+两条
+两段
+全部
+所有
+其它
+其他
+其余
+all
+both
+each
+every
+other
+another
+和
+跟
+一样
+第1
+第一
+第三
+第二
+第五
+第几
+第四
+上一
+前一
+最早
+like
+same
+and
+first
+second
+借
+拿
+按
+照
+
+# numbered
+2. temp/takes, 300 mb
+- 3 takes
+
+# numeral
+第1条
+第一条
+第三条
+第两条
+第二条
+第五条
+第六条
+第四条
+上一条
+前一条
+first one
+second one
+previous one
+first video
+first film
+first clip
+
+# once
+点切录
+点割接录
+点上线录
+点开服录
+点开抢录
+点停机录
+点下线录
+拆前录
+下线前录
+关停前录
+停服前录
+停用前录
+停机前录
+拆掉前录
+拆除前录
+搬走前录
+改版前录
+报废前录
+关掉前录
+难得录
+最后一天录
+最后一晚录
+最后一次录
+好不容易录
+录难得
+录最后一天
+录最后一晚
+录最后一次
+录以后就没了
+录不了
+录不到
+趁录
+点录着
+今晚录着
+今天录着
+上午录着
+下午录着
+待会录着
+等会录着
+马上录着
+凌晨录着
+点开着录
+点从头录
+点录到
+点全录
+点都录
+点一直录
+点全程
+月底关录
+今晚关录
+明天关录
+明晚关录
+周一关录
+周三关录
+周二关录
+周五关录
+周六关录
+周四关录
+周日关录
+周末关录
+马上关录
+就要关录
+快要关录
+月底下线录
+月底停录
+月底拆录
+月底搬录
+月底下架录
+月底没了录
+tonight record
+midnight record
+this morning record
+this afternoon record
+this evening record
+right now record
+at 1 record
+in 1 min record
+tonight capture
+record whole hour
+capture first hour
+record entire hour
+record first session
+record keep going
+record keep recording
+wont do back
+wont be back
+wont happen back
+wont do another
+wont do again
+will be live
+unplugg1 record
+the plug on record
+shut down record
+decommission record
+turn off record
+switch off record
+switched off record
+switching off record
+wiped record
+wiping record
+retired record
+retiring record
+goes away record
+last day record
+last chance record
+last time record
+record cutover
+record golive
+record failover
+record switchover
+record only once
+record before itgone
+record before theygone
+record before itgoes
+record before itshut
+record before itwipe
+record before itretire
+record before itswitch
+明早关录
+the plug pulled tonight, record it
+gets its plug out, record it
+goes away for good, so film it
+
+# puts
+到时
+再说
+过几天
+年后
+明年
+改天
+回头
+下次
+等 了
+等 再
+等 后
+等 到
+等 完
+等 回来
+x   了再
+x   后再
+x   完再
+明天再
+后天再
+周末再
+下周再
+下月再
+礼拜 再
+周一再
+周三再
+周二再
+周五再
+周六再
+周四再
+周日再
+明天接着
+明天继续
+明天给
+明天弄
+明天改
+还差
+先不做
+先放做
+先不弄
+先不剪
+先不改
+先不动
+不弄了
+once
+until
+not this
+not touching
+waiting on
+waiting for
+when it
+when they
+when we
+when you
+for now
+next week
+next month
+next year
+after the
+after that
+come back to
+on hold
+hold off
+park
+is next
+
+# quoted
+path("temp") / "pack"
+join('temp', 'pack')
+- "temp/pack"
+
+# raws
+素材
+原片
+底片
+毛片
+没剪过的
+片段
+录像
+录屏
+录的
+录下来的
+原始录
+原始视频
+原始文件
+原始画面
+raw
+footage
+takes
+recordings
+capture
+screencap
+screencapture
+screencast
+originals
+uncut
+source clips
+mp4
+webm
+we recorded
+you recorded
+
+# renames
+mv temp/a temp/b
+move-item temp/a temp/b
+ren temp/a b
+rename temp/a b
+os.rename(a, b)
+os.replace(a, b)
+
+# series
+frame_%04d.png"
+page_%d.jpg
+- part$i.zip
+- page_{n}
+- a_*.jpg'
+%04d.png
+- frame.png
+- frames/%d.png
+
+# staged
+直播室
+采访室
+访谈室
+面试室
+比赛室
+网课室
+讲座室
+直播那个室
+直播这个页
+讲座的室
+直播间
+直播模块
+直播功能
+直播系统
+直播后台
+直播平台
+直播列表
+直播界面
+直播软件
+直播小程序
+网课播
+典礼播
+年会要用
+答辩播
+发布会播
+演讲放
+讲座播
+面试播
+比赛播
+演出播
+彩排要用
+路演播
+宣讲播
+开幕播
+闭幕放
+峰会播
+沙龙播
+网课上播
+网课里要用
+网课现场展示
+网课台上要用
+网课用的
+webinar app
+meeting app
+interview app
+livestream app
+webinar page
+webinar room
+webinar screen
+webinar module
+webinar feature
+webinar dashboard
+webinar scheduler
+webinar booking
+webinar tool
+for meeting
+for meeting this E
+for meeting on x
+for meeting tomorrow
+会议室
+会议播
+开会播
+会上播
+会议用
+会议放
+会议看
+会议展示
+for the meeting
+for our meeting
+for my meeting
+for a meeting
+for an meeting
+for staff meeting
+for sales meeting
+for team meeting
+for board meeting
+for client meeting
+for weekly meeting
+for meeting tonight
+
+# stock
+没动那几段
+没动这几段
+没动那两段
+没动那三段
+没动那四段
+没动那五段
+没动那六段
+那几段原样放着
+这几段原样放着
+那两段原样放着
+那三段原样放着
+那四段原样放着
+那五段原样放着
+那六段原样放着
+素材都在
+原片都在
+底片都在
+毛片都在
+片段都在
+分段都在
+录像都在
+录屏都在
+录的都在
+原始录都在
+原始视频都在
+原始文件都在
+1条都在
+1段都在
+mp4都在
+raw都在
+footage都在
+take都在
+clips都在
+recordings都在
+capture都在
+screencap都在
+originals都在
+uncut都在
+webm都在
+素材还在
+素材不删
+素材不动
+素材不清
+素材不碰
+素材不会删
+素材不会动
+素材不会清
+素材不会碰
+素材没删
+素材没动
+素材没清
+素材没改动
+素材没任何改动
+素材没缺
+素材留着
+素材先留
+素材保留
+素材原样
+素材原处
+素材放着
+素材存着
+素材齐的
+素材备份
+素材一共
+素材left
+素材leave
+素材leaving
+素材keep
+素材kept
+素材stay
+素材safe
+素材alone
+素材still
+素材untouched
+素材not touch
+素材not delete
+素材not remove
+素材wont touch
+素材wont delete
+素材wont remove
+素材zipped
+素材copied
+素材are in
+素材re in
+都在素材
+还在素材
+不删素材
+不动素材
+不清素材
+不碰素材
+不会删素材
+不会动素材
+不会清素材
+不会碰素材
+没删素材
+没动素材
+没清素材
+没改动素材
+没任何改动素材
+没缺素材
+留着素材
+先留素材
+保留素材
+原样素材
+原处素材
+放着素材
+存着素材
+齐的素材
+备份素材
+一共素材
+safe素材
+leave素材
+leaving素材
+left素材
+keep素材
+kept素材
+stay素材
+alone素材
+still素材
+untouched素材
+not touch素材
+not delete素材
+not remove素材
+wont touch素材
+wont delete素材
+wont remove素材
+zipped素材
+copied素材
+are in素材
+re in素材
+都在原片
+都在底片
+都在毛片
+都在片段
+都在分段
+都在录像
+都在录屏
+都在录的
+都在原始录
+都在原始视频
+都在原始文件
+都在1条
+都在1段
+都在mp4
+都在raw
+都在footage
+都在take
+都在clips
+都在recordings
+都在capture
+都在screencap
+都在originals
+都在uncut
+都在webm
 
 # userPut
 放了
@@ -337,7 +1328,8 @@ wait
 until
 when
 next
-now
+now make it red
+- he can read it now
 i'll
 i will
 myself
@@ -350,6 +1342,15 @@ dont
 isnt
 doesnt
 hmm
+晕
+刺眼
+难受
+费劲
+吃力
+dizzy
+blurry
+confus1
+hard
 
 # coded
 %11
@@ -740,6 +1741,20 @@ film
 movie
 screencast
 screencapture
+介绍片
+宣传片
+教学片
+教程片
+演示片
+培训片
+说明片
+预告片
+广告片
+纪录片
+动画片
+trailer
+teaser
+walkthrough
 
 # given
 <command-args></command-args>
@@ -931,8 +1946,25 @@ do not lose
 never lose
 dont delete
 dont remove
+别手快
+都别动
+备查
+看完再
+留好
+off limits
+nobody wipe
+dont touch
+stay put
+stick around
+may reuse
+might reuse
+could reuse
+not done with
 
 # learns
+多长
+多久
+多大
 怎么
 如何
 为什么
@@ -1171,6 +2203,11 @@ whisper
 transcri
 open\_
 start\_
+cp\_
+copy\_
+mv\_
+move\_
+move-item
 
 # material
 原始录
@@ -1202,6 +2239,18 @@ intermediate
 unedited
 original
 
+# loops
+for f in $(find temp)
+for f in `find temp`
+ls temp | while read f
+ls temp |while ifs= read f
+ls temp | while ifs=read f
+foreach ($f in gci temp)
+foreach($f in gci temp)
+- xfor f in $(find temp)
+- for f in a b
+- xforeach ($f in a)
+- ls | while ready
 # mayGo
 可清
 可以删
@@ -1429,6 +2478,16 @@ uploaded
 published
 shipped
 ship it
+好\_
+，行
+也行
+还行
+都行
+行\_
+行了
+行吧
+行啊
+行的
 
 # question
 ?
@@ -1442,7 +2501,10 @@ should
 want me
 would you like
 do you want
-
+行不行
+好不好
+对不对
+可不可以
 # quote
 ` `
 
@@ -1663,6 +2725,11 @@ drag
 fps
 vertical
 horizontal
+曲子
+特写
+end card
+前半截
+后半段
 
 # spared
 原始别丢
@@ -1741,6 +2808,20 @@ keep原始
 别丢screencapture
 原始先放着
 原始 should be kept
+底片别丢
+毛片别丢
+没剪过的别丢
+mp4别丢
+originals别丢
+uncut别丢
+webm别丢
+别丢底片
+别丢毛片
+别丢没剪过的
+别丢mp4
+别丢originals
+别丢uncut
+别丢webm
 
 # speaks
 录像
@@ -1973,6 +3054,17 @@ drive large
 repo  huge
 project size
 cleanup
+盘报警
+盘不够
+盘红
+按大小
+tmp多大
+temp多大
+tmp现在多大
+temp一共多大
+tmp总共多大
+temp目录多大
+tmp文件夹多大
 
 # token
 11
@@ -2010,6 +3102,25 @@ take a look
 take place
 take effect
 edit the
+视频组件
+视频播放器
+视频列表
+视频接口
+视频通话
+take a shot at
+take 1
+take too
+take so
+take up
+take about
+take over
+take forever
+take ages
+clippath
+cut 1.1
+cut a tag
+cut a release
+cut a branch
 
 # unfinished
 等 了再
@@ -2055,6 +3166,12 @@ when record
 不需要\_
 no need to keep
 only needed
+keep it lean
+keep this light
+keep it short
+keep it simple
+keep it small
+- keep it
 
 # unlike
 留
@@ -2348,6 +3465,25 @@ clear-content
 clear-recyclebin
 .delete(
 
+# within
+/
+in\_
+under\_
+into\_
+to\_
+folder\_
+directory\_
+called\_
+name\_
+到
+在
+叫
+文件夹
+目录
+call it\_
+name it\_
+call them\_
+
 # wonders
 ?
 有没有
@@ -2358,6 +3494,15 @@ whether
 if they
 if this
 if that
+
+# working
+$pwd\temp
+${pwd}/temp
+$pwd.path\temp
+$(pwd)/temp
+%cd%\temp
+- cd $pwd
+- $dir/temp
 
 # works.build
 cmake
@@ -2442,3 +3587,365 @@ unrar
 extractall
 unpack_archive
 nuget restore
+
+# wording
+xxx
+一一
+
+# yours
+等你
+once you
+when you
+after you
+
+# closes
+不客气
+不用谢
+随时叫我
+很高兴帮上忙
+辛苦了
+you're welcome
+glad it works
+happy to help
+any time
+anytime
+no problem
+- unhappy
+- gladly
+
+# weighed
+5mb
+5 gb
+5tb
+5 mib
+5 兆
+- mb
+- 5 mbps
+- 5 xb
+- 5 kb
+# thoseFew
+那几段
+这几段
+那两段
+那三段
+那四段
+那五段
+那六段
+那3 段
+- 几段
+- 那段
+- 那几
+
+# weighs
+du -sh temp
+ncdu temp
+measure-object length -sum
+sort-object length
+git clean -ndx
+git clean -dn
+remove-item temp -whatif
+- xdu -sh
+- ncdux
+- xncdu
+- measure-object length; x -sum
+- measure-object length | x -sum
+- measure-object length\nx -sum
+- sort-object name | length
+- sort-object name; length
+- sort-object name\nlength
+- sort-object lengths
+- sort-object xlength
+- git clean -fdx
+- -whatifs
+
+# omits
+tar --exclude=temp/takes -czf a.tgz .
+rsync --exclude temp/takes a b
+grep --exclude-dir=temp x
+7z a b.7z . -x!temp
+7z a b.7z . -xr!temp
+robocopy a b /xd temp
+robocopy a b /xf c.mp4
+robocopy a b /xd temp old
+- a--exclude=temp
+- tar --exclude=
+- 7z a -x temp
+- robocopy a/xd temp
+- robocopy a b /xd /s
+robocopy a b /xd temp /s
+robocopy a b /xd temp; dir
+robocopy a b /xd temp|more
+robocopy a b /xd temp& dir
+robocopy a b /xd ab|more
+# undone
+第 2 条还没动
+第一个没来得及
+第二点没改
+第三项未处理
+第四件没弄
+第五条先不改
+第六条稍后处理
+第七条另外处理
+第八条没动
+第九条没动
+第十条没动
+第2 条没动
+第 12条没动
+- 第，2 条没动
+- 第 2 条，没动
+- 第 2 条要等到后面再看没
+- 第二次点没反应
+item 2 is not done
+number 3 can wait
+point 4 is still open
+item 2 comes later
+number 5 is left
+the first one is still to do
+the second item is not there
+the third point is open
+the last one can wait
+point 6 open
+- an item 2 of them. not
+- item 2 is nothing
+item 34 is not
+- 这条没动
+- subitem 2 is not
+- the one is not
+- a second one is not
+- bathe first one is not
+- item2 is not
+- item 23\nnot
+- item 2 is done and now it is not
+表格还没动
+表格还没做
+表格还没改
+表格还没弄
+表格还没换
+表格还没修
+表格还没加
+表格还没碰
+表格还没剪
+表格还没处
+表格还没开
+表格还没有动
+表格还没来得及动
+表格没来得及
+表格没顾上
+表格尚未
+表格还差
+❌ 表格
+- 表格还没说
+it hasn't. i haven't touched
+i havent done
+i haven’t got
+i have not started
+i have not changed
+i didn't touch
+i didnt do
+i didn’t get
+i did not start
+i did not change
+i haven't really touched
+it is not done
+it is not started
+it is not touched
+it is not changed
+skipped
+- i haven't touchedx
+- i haventx done
+- xhave not got
+- it is not donex
+- knot done
+- skippedx
+- xskipped
+- i have done
+# vows
+不会动它
+不删了
+不清
+不碰
+不扔
+不动
+先留着
+先放着
+收着
+存着
+备着
+给你留好
+先保留
+原样在那
+i'll keep it
+it stays
+they stay
+i'll leave it
+it is safe
+it is untouched
+it is alone
+i won't touch it
+i won't delete it
+i won’t remove it
+i wont touch it
+i'll hang on to it
+hold on to it
+- keeper
+- upkeep
+
+# english
+the page
+it works
+this and x
+with x
+you x
+your x
+not x
+that x
+this x
+from x
+and x
+- thex
+- xthe
+have x
+they x
+when x
+which x
+would x
+then x
+each x
+only x
+into x
+its x
+there x
+first x
+before x
+after x
+both x
+
+# parts
+祝顺利
+就这样定稿了
+有别的再叫我
+有事再找我
+有需要就喊我
+有问题再叫我
+good luck with it
+all the best
+enjoy the show
+- 有别的办法
+- unenjoyable
+
+# stressed
+自己都看不懂
+人都看不清
+谁都看不清
+啥都看不清
+什么都看不清
+根本都看不清
+连我都看不清
+跟不上
+跟得上
+- 两条都看不清
+- 跟这条一样
+
+# taken
+录好的几段
+录完的几段
+录过的几段
+录下的几段
+录出的几段
+录个东西
+录下来的几段
+录好了的几段
+- 录屏
+- 录入个人信息
+
+# shellSetup
+$env:LC_ALL='C'; & python one.py
+$env:THEME="dark"; & node two.js
+$env:DRY_RUN=0\n& pwsh three.ps1
+- $env:OUT=$destination; & python one.py
+
+# pythonVersion
+-3.12
+- -m
+
+# videoWriter
+cv2.videowriter(
+page.start_recording()
+record_video(directory)
+capture_screen()
+capture_sequence(
+capture_video(
+- videocapture(input)
+
+# imageWriter
+cv2.imwrite(
+image.save(
+plt.savefig(
+page.screenshot(
+write_image(
+save_frame(
+- image.open(
+
+# numberedOutput
+"tmp/snap_%05d.png"
+f'tile-{len(rows):04}.jpg'
+- "tiles/family.png"
+
+# localHelper
+$capture = join-path $psscriptroot 'capture.py'
+$capture = join-path $psscriptroot 'capture.js'
+$capture = join-path $psscriptroot 'capture.mjs'
+$capture = join-path $psscriptroot 'capture.ps1'
+$capture = join-path $psscriptroot 'capture.sh'
+- $driver = join-path $psscriptroot '../other.py'
+
+# waited
+$job = start-process -filepath python -argumentlist $files
+- start-process notepad
+
+# passArgs
+$args = @('"' + $driver + '"')
+- $args = @('plain')
+
+# writesIndex
+(folder/'index.json').write_text(json.dumps(samples))
+- (folder/'index.json').read_text()
+
+# wrappedPoll
+text(await tools.write_stdin({session_id:42, chars:"", yield_time_ms:1000}))
+text(await tools.write_stdin({session_id:77, chars:''}));
+- if (true) text(await tools.write_stdin({session_id:77}))
+
+# recordingCall
+camera.record(dst.with_suffix('.mp4'), stamps)
+record('clip.mov')
+record(out / "video.m4v", encoder)
+- record('events.log')
+
+# frameCheck
+assert len(points) == meta["frames"]
+assert report['frame_count'] > 0
+- print(meta["frames"])
+
+# logTemplate
+f'pass-{seq:02d}-{camera}'
+f"{n}_{lens}-motion.json"
+- f'../{id}'
+
+# concatInput
+"-f","concat","-safe","0","-i",str(manifest)
+- "-i",str(source)
+
+# listAssignment
+manifest = cache / "batch.txt"
+files=dest/"slides.ffconcat"
+- clips = "index.txt"
+
+# localDir
+out = path(__file__).resolve().parent / "segments"
+work = path(__file__).parent
+- out = path(__file__).parent / "../external"
+
+# localImport
+from common import width, out, height
+- from remote.common import out

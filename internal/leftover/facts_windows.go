@@ -13,15 +13,20 @@ import (
 // scene is a tree together with what the sessions say about it.
 type scene struct {
 	*tree
-	turns, runs []span         // sorted by start
-	edits       []span         // when an agent wrote to a file
-	last        int64          // when an agent last worked on it
-	ties        []tie          // which texts name which places by a path that leads there
-	roams       []tie          // which scripts go through which folders
-	blind       []*node        // scripts and notes that could not be read
-	words       []remark       // what was said of films
-	spares      bool           // the user wants the takes of films kept
+	turns, runs []span   // sorted by start
+	edits       []span   // when an agent wrote to a file
+	last        int64    // when an agent last worked on it
+	ties        []tie    // which texts name which places by a path that leads there
+	roams       []tie    // which scripts go through which folders
+	blind       []*node  // scripts and notes that could not be read
+	words       []remark // what was said of films
+	batch       []*node  // see batches
+	mute        bool     // nobody knows what the user said: see unread
+	judged      map[*node]judgement
 	homes       map[int]string // where a session was opened, spelled as in low
+	launches    map[*node][]span
+	touches     map[*node][]activity
+	scriptHints map[*node]*scriptInfo
 }
 
 // lastly marks what an agent made last before the user spoke again, with all of
@@ -166,6 +171,9 @@ func (s *scene) trace() {
 		if !ok {
 			during(s.turns, turns, n.born, func(span) { f.made = true })
 			during(s.runs, runs, n.born, func(r span) {
+				if r.failed {
+					return
+				}
 				f.made, f.brought = true, f.brought || r.brings
 				for w, on := range r.works {
 					f.by[w] = f.by[w] || on
@@ -173,14 +181,21 @@ func (s *scene) trace() {
 			})
 			seen[n.born] = f
 		}
+		// A download in another command, even one on the same line, does
+		// not make a data export a download.
+		if kindOf(n.name) == data {
+			for _, w := range []work{fetch, unpack} {
+				f.by[w] = slices.ContainsFunc(n.outputs, func(r span) bool { return r.works[w] && r.has(n.born) })
+			}
+		}
 		twin := n.bytes >= 1<<16 && sizes[key(n)] > 1
 		// An unpacked file is older than its place here. One that is younger was
 		// written again, and that has to have been the agent too. An old one that
 		// nothing fetched is somebody's own.
 		pinned := pinning(n.name) && !library(n)
 		alien := n.bytes > 0 && !byItself(n.name) && (!f.made || n.write > n.born+slack && !working(n.write) || f.brought || n.older(f.by))
-		// What nothing fetched may be the only one. A browser has some of its own.
-		key := !byItself(n.name) && n.ages == 0 && (check.Entry(n.name, true) != "" || check.DatabaseName(n.name) != "") && !library(n) && !n.browsed()
+		// It may be the only one, whatever brought it. A browser has some of its own.
+		key := !byItself(n.name) && (check.Entry(n.name, true) != "" || check.DatabaseName(n.name) != "" || check.Costly(n.name) || strings.HasSuffix(strings.ToLower(n.name), "model.bin")) && !library(n) && !n.browsed()
 		for d := n; d != nil; d = d.parent {
 			if key {
 				d.keys++
@@ -405,7 +420,7 @@ func (s *scene) facts(n *node) (x facts) {
 				userInside++
 			}
 		}
-		if self {
+		if self && (n.dir || kindOf(n.name) != data) {
 			for w, on := range m.works[:packing] {
 				// What names the folder while it fills is what made it.
 				if on && m.at >= n.first-60 && m.at <= n.last+60 {
@@ -503,6 +518,16 @@ func (n *node) talked(user bool) bool {
 		found = found || is(d, true)
 	}
 	return found
+}
+
+// shownBy says that the agent told of n, or of what it is in, by itself.
+func (n *node) shownBy() bool {
+	for d := range n.up() {
+		if slices.ContainsFunc(d.said, func(m mention) bool { return m.voice == shared && !m.user && (m.exact || d == n) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // near says that n was made before an agent named the folder it is in as it

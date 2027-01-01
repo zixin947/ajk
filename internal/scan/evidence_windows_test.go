@@ -19,6 +19,25 @@ import (
 
 var morning = time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 
+func TestWindowsClaudeEditTargets(t *testing.T) {
+	var record recordTable
+	for _, tc := range []struct{ tool, field, name string }{
+		{"Write", "file_path", "new.py"},
+		{"Edit", "file_path", "edited.py"},
+		{"MultiEdit", "file_path", "multi.txt"},
+		{"NotebookEdit", "notebook_path", "notes.ipynb"},
+		{"NotebookEdit", "file_path", "wrong-field.txt"},
+		{"Read", "file_path", "input.py"},
+	} {
+		b := map[string]any{"type": "tool_use", "name": tc.tool, "input": map[string]string{tc.field: tc.name}}
+		record.parse("claudecode", []byte(jsonLine(t, map[string]any{"timestamp": morning, "message": map[string]any{"content": []any{b}}})))
+	}
+	want := []agentWrite{{"new.py", morning}, {"edited.py", morning}, {"multi.txt", morning}, {"notes.ipynb", morning}}
+	if !slices.Equal(record.Files, want) {
+		t.Fatal(record.Files)
+	}
+}
+
 func jsonLine(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

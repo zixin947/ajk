@@ -9,8 +9,54 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zixin947/ajk/internal/history"
+	"github.com/zixin947/ajk/internal/safety"
+	"github.com/zixin947/ajk/internal/scan"
 	"github.com/zixin947/ajk/internal/testenv"
+	"github.com/zixin947/ajk/internal/trash"
 )
+
+// What is gone for good is neither a success nor still there.
+func TestBecame(t *testing.T) {
+	for _, c := range []struct {
+		res  safety.Result
+		want string
+	}{
+		{safety.Result{Mode: scan.Trash, Bytes: 3 << 20}, "成功 " + formatSize(3<<20)},
+		{safety.Result{Mode: scan.Trash, Error: "检查后有改动"}, "没有清理 检查后有改动"},
+		{safety.Result{Mode: scan.Permanent, Bytes: 3 << 20, Error: trash.ErrDestroyed.Error()}, trash.ErrDestroyed.Error()},
+		{safety.Result{Mode: "unknown", Bytes: 3 << 20, Error: trash.ErrUnsure.Error()}, trash.ErrUnsure.Error()},
+	} {
+		if got := became(c.res); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}
+
+// Neither what was deleted for good nor what nobody can find is passed over.
+func TestSummed(t *testing.T) {
+	for _, c := range []struct {
+		destroyed, unsure int64
+		words             []string
+	}{
+		{0, 0, nil},
+		{3 << 20, 0, []string{"直接删除"}},
+		{0, 5 << 20, []string{"无法确认去向，请检查原路径"}},
+		{3 << 20, 5 << 20, []string{"直接删除", "无法确认去向，请检查原路径"}},
+	} {
+		var out bytes.Buffer
+		summed(&out, history.Summary{Success: 1, Failed: 2, Bytes: 7 << 20}, c.destroyed, c.unsure)
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		if len(lines) != 1+len(c.words) || !strings.Contains(lines[0], formatSize(7<<20)) {
+			t.Fatalf("%+v: %q", c, lines)
+		}
+		for i, w := range c.words {
+			if !strings.Contains(lines[i+1], w) {
+				t.Errorf("%+v: %q", c, lines)
+			}
+		}
+	}
+}
 
 func TestDupes(t *testing.T) {
 	testenv.Home(t)

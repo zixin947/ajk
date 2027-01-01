@@ -67,10 +67,11 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		}
 		return leftover.Look(ctx, roots, sessions)
 	}
-	seen, err := look(ctx, items)
+	view, err := look(ctx, items)
 	if err != nil {
 		return nil, nil, err // what was not read may say that something is to stay
 	}
+	seen := &careful{View: view, o: o, items: items, left: map[string][]string{}}
 	var notes []string
 	var reports []*Report
 	var deaf error
@@ -93,6 +94,9 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		case err != nil:
 			notes = append(notes, fmt.Sprintf("没能检查这个项目: %s；%v", root, err))
 		default:
+			if names := seen.left[root]; names != nil {
+				notes = append(notes, fmt.Sprintf("有 AI 的对话没读全，只列了有另一份的: %s；用过 %s", root, strings.Join(names, "、")))
+			}
 			reports = append(reports, r)
 		}
 	}
@@ -104,9 +108,70 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 	all.again = func(ctx context.Context) (_ Seen, err error) {
 		defer leftover.Caught(&err)
 		// New sessions count too, so they are looked for anew.
-		return look(ctx, scan.RunWithDiscovery(o.Home, o.Config, nil, true).Items)
+		now, o := scan.RunWithDiscovery(o.Home, o.Config, nil, true), o
+		view, err := look(ctx, now.Items)
+		if err != nil {
+			return nil, err
+		}
+		o.Worked = Worked(now.Found)
+		return &careful{View: view, o: o, items: now.Items, left: map[string][]string{}}, nil
 	}
 	return all, large, nil
+}
+
+// careful lists no leftovers where an agent worked that was not heard to the end.
+// It may have been told to keep them. Of a copy another one stays.
+type careful struct {
+	*leftover.View
+	o     Options
+	items []scan.Item
+	left  map[string][]string // the projects that lost something by it, and to whom
+}
+
+func (c *careful) Find(ctx context.Context, root string, skip func(path string) bool) ([]leftover.Leaf, error) {
+	leaves, err := c.View.Find(ctx, root, skip)
+	if len(leaves) > 0 {
+		if names := strangers(c.o, root, c.items, c.View); len(names) > 0 {
+			c.left[root], leaves = names, nil
+		}
+	}
+	return leaves, err
+}
+
+// strangers are the agents that worked in a project and that nobody here can
+// hear, or not to the end. T3 runs others, which keep what was said there.
+func strangers(o Options, root string, items []scan.Item, seen *leftover.View) []string {
+	out := seen.Foreign(root)
+	add := func(folder string, names ...string) {
+		if folder == "" || !leftover.Related(root, folder) {
+			return
+		}
+		for _, id := range names {
+			if known := func(p agent.Plugin) bool { return p.ID == id }; id != "t3" && !leftover.Hears(id) && !slices.Contains(out, id) && slices.ContainsFunc(agent.All(), known) {
+				out = append(out, id)
+			}
+		}
+	}
+	for folder, names := range o.Worked {
+		add(folder, names...)
+	}
+	for _, i := range items {
+		add(i.Project.Root, i.Project.Agents...)
+		if i.Kind == scan.AgentSession {
+			add(i.Project.Root, i.Agent)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Worked is what the folders a scan went to say of who worked there.
+func Worked(found []scan.Root) map[string][]string {
+	out := map[string][]string{}
+	for _, r := range found {
+		out[r.Path] = r.Sources
+	}
+	return out
 }
 
 // ownHome are the settings that say where an agent keeps its things.
@@ -179,7 +244,7 @@ func talks(home string, items []scan.Item) (out []leftover.Session, err error) {
 					return deafTo(path)
 				}
 				low := strings.ToLower(path)
-				if _, known := folders[low]; known || d.IsDir() || !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") {
+				if _, known := folders[low]; known || d.IsDir() || !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") && !strings.HasSuffix(low, ".jsonl.zstd") {
 					return nil
 				}
 				// A helper works where the one that sent it does.

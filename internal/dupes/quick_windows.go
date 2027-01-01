@@ -78,16 +78,20 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 	units = slices.DeleteFunc(units, func(u *Unit) bool {
 		return slices.ContainsFunc(back, func(k string) bool { return under(k, u.low) || under(u.low, k) })
 	})
+	var reviews []leftover.Review
 	if seen != nil {
 		units = slices.DeleteFunc(units, func(u *Unit) bool {
 			return wanted(seen, u.Path, u.Keep)
 		})
-		leaves, err := f.idle(seen)
+		leaves, reserved, err := f.idle(seen)
 		if err != nil {
 			f.warnings = append(f.warnings, err.Error())
 		}
 		units = f.join(units, leaves)
 		units = slices.DeleteFunc(units, f.stuck)
+		if c, ok := seen.(*careful); ok && err == nil && len(strangers(c.o, root, c.items, c.View)) == 0 {
+			reviews = f.review(c.View, units, reserved)
+		}
 		for _, u := range units {
 			names := seen.Named(u.Path)
 			u.Mentioned, u.Mentions = len(names), names[:min(len(names), shown)]
@@ -98,6 +102,7 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 	}
 	slices.SortFunc(units, func(a, b *Unit) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Path, b.Path)) })
 	r := f.report(units, []Place{})
+	r.Review = reviews
 	for _, u := range units {
 		u.Root = f.root
 	}
@@ -139,6 +144,7 @@ func Join(reports ...*Report) *Report {
 		all.Bytes += r.Bytes
 		all.Files += r.Files
 		all.Units = append(all.Units, r.Units...)
+		all.Review = append(all.Review, r.Review...)
 		all.Warnings = append(all.Warnings, r.Warnings...)
 	}
 	return all
@@ -181,19 +187,46 @@ func wanted(seen Seen, path, keep string) bool {
 }
 
 // idle lists what the model takes for a leftover and nothing here speaks against.
-func (f *finder) idle(seen Seen) ([]leftover.Leaf, error) {
+func (f *finder) idle(seen Seen) ([]leftover.Leaf, []string, error) {
 	kept, err := f.bound()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	back, err := f.returned()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	kept = append(kept, back...)
-	return seen.Find(f.ctx, f.root, func(p string) bool {
+	leaves, err := seen.Find(f.ctx, f.root, func(p string) bool {
 		low := strings.ToLower(p)
 		return !f.open(low) || slices.ContainsFunc(kept, func(k string) bool { return under(k, low) || under(low, k) })
+	})
+	return leaves, kept, err
+}
+
+// Review files individually. A report-only agent-file may supply more
+// context here, but must remain protected from the normal picker.
+func (f *finder) review(v *leftover.View, units []*Unit, reserved []string) []leftover.Review {
+	check := *f
+	check.known = map[string]bool{}
+	for _, i := range f.o.known {
+		if i.Kind != scan.AgentFile {
+			check.known[strings.ToLower(long(filepath.Clean(i.Path)))] = true
+		}
+	}
+	for _, u := range units {
+		check.known[u.low] = true
+		if u.keepLow != "" {
+			check.known[u.keepLow] = true
+		}
+	}
+	for _, p := range reserved {
+		check.known[p] = true
+	}
+	return v.Reviews(f.ctx, f.root, func(p string) bool {
+		low := strings.ToLower(p)
+		x := f.byLow[low]
+		return x == nil || x.held || x.bad || check.skip(low) || f.protected(low)
 	})
 }
 
@@ -233,7 +266,7 @@ func (f *finder) join(units []*Unit, leaves []leftover.Leaf) []*Unit {
 			kind = "archive"
 		}
 		h := sha256.Sum256([]byte(f.real[low] + "\x00" + Left))
-		u := &Unit{ID: hex.EncodeToString(h[:8]), Path: f.real[low], low: low, Kind: kind, Why: Left, Bytes: l.Bytes, Files: l.Files, Signs: l.Signs, Days: l.Days, Tick: l.Tick}
+		u := &Unit{ID: hex.EncodeToString(h[:8]), Path: f.real[low], low: low, Kind: kind, Why: Left, Bytes: l.Bytes, Files: l.Files, Signs: l.Signs, Days: l.Days, Rested: l.Rested}
 		if !l.Since.IsZero() {
 			u.Since = &l.Since
 		}

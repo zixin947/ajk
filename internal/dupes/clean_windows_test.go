@@ -625,15 +625,47 @@ func TestRecycleBin(t *testing.T) {
 	}
 	t.Run("deleted for good instead", func(t *testing.T) {
 		b, res := one(t, func(p string) (string, error) { must(t, os.RemoveAll(p)); return "", trash.ErrDestroyed })
-		want := safety.Result{Bytes: 11 * kb, Mode: scan.Permanent, Warning: trash.ErrDestroyed.Error()}
-		if res != want || *b.events()[1].Result != want {
+		want := safety.Result{Bytes: 11 * kb, Mode: scan.Permanent, Error: trash.ErrDestroyed.Error()}
+		if res != want || !Destroyed(res) || *b.events()[1].Result != want {
 			t.Errorf("%+v", res)
 		}
 		gone(t, b.path("new"))
+		// Nobody can take it back, so it does not pass for a success anywhere.
+		runs, err := history.Read(b.o.Paths.HistoryFile())
+		must(t, err)
+		if len(runs) != 1 || runs[0].Success != 0 || runs[0].Failed != 1 || runs[0].Bytes != 0 {
+			t.Errorf("%+v", runs)
+		}
+	})
+	// Nobody knows where it went. That is no success, and it is not there either.
+	for name, why := range map[string]error{"gone, and nobody can tell where": trash.ErrUnsure, "gone, though it was refused": errors.New("SHFileOperationW code=5 aborted=0")} {
+		t.Run(name, func(t *testing.T) {
+			b, res := one(t, func(p string) (string, error) { must(t, os.RemoveAll(p)); return "", why })
+			want := safety.Result{Bytes: 11 * kb, Mode: unknown, Error: trash.ErrUnsure.Error()}
+			if res != want || !Unsure(res) || !Destroyed(res) || *b.events()[1].Result != want {
+				t.Errorf("%+v", res)
+			}
+			gone(t, b.path("new"))
+			runs, err := history.Read(b.o.Paths.HistoryFile())
+			must(t, err)
+			if len(runs) != 1 || runs[0].Success != 0 || runs[0].Failed != 1 || runs[0].Bytes != 0 {
+				t.Errorf("%+v", runs)
+			}
+		})
+	}
+	t.Run("refuses, and a new folder of that name comes at once", func(t *testing.T) {
+		_, res := one(t, func(p string) (string, error) {
+			must(t, os.RemoveAll(p))
+			must(t, os.Mkdir(p, 0700))
+			return "", errors.New("full")
+		})
+		if !Unsure(res) || res.Bytes != 11*kb {
+			t.Errorf("%+v", res)
+		}
 	})
 	t.Run("refuses", func(t *testing.T) {
 		b, res := one(t, func(string) (string, error) { return "", errors.New("full") })
-		if !strings.Contains(res.Error, "full") || res.Bytes != 0 || res.TrashPath != "" || !exists(b.path("new/a.mp4")) {
+		if !strings.Contains(res.Error, "full") || Destroyed(res) || Unsure(res) || res.Bytes != 0 || res.TrashPath != "" || !exists(b.path("new/a.mp4")) {
 			t.Errorf("%+v", res)
 		}
 	})
@@ -660,6 +692,9 @@ func TestRecycleBin(t *testing.T) {
 		}
 	})
 }
+
+// Nobody could tell where it went, but there it is again.
+func TestUnsureCameBack(t *testing.T) { cameBack(t, "", trash.ErrUnsure) }
 
 // What is gone is told, even when it cannot be noted.
 func TestHistoryFails(t *testing.T) {
