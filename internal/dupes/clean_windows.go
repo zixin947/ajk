@@ -225,7 +225,7 @@ func (f *finder) again(o Options, seen Seen, left bool) (at *place) {
 		return at
 	}
 	if at.deaf = seen.Deaf(f.root) != nil; left && !at.deaf {
-		idle, err := f.idle(seen)
+		idle, _, err := f.idle(seen)
 		at.idle, at.unsure = idle, err != nil
 	}
 	return at

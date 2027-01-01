@@ -100,3 +100,29 @@ func toolCalls(input, tool string, add func(string, string)) {
 		}
 	}
 }
+
+// LiteralCommand recognizes a single, unconditional Codex exec wrapper. The
+// result of a block with multiple commands cannot be assigned to one of them.
+func LiteralCommand(input string) (cmd, dir string) {
+	if len(input) > 2<<20 || strings.Count(input, "tools.exec_command(") != 1 {
+		return "", ""
+	}
+	t := jsToken.FindAllString(input, 100000)
+	start := 0
+	if len(t) > 3 && (t[0] == "const" || t[0] == "let") && t[2] == "=" {
+		start = 3
+	}
+	if len(t) > start && t[start] == "await" {
+		start++
+	}
+	if len(t) <= start+5 || t[start] != "tools" || t[start+1] != "." || t[start+2] != "exec_command" {
+		return "", ""
+	}
+	for i, token := range t {
+		if token == ")" && (i+2 < len(t) || i+2 == len(t) && t[i+1] != ";") {
+			return "", ""
+		}
+	}
+	toolCalls(input, "exec_command", func(text, cwd string) { cmd, dir = text, cwd })
+	return cmd, dir
+}

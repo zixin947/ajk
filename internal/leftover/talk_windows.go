@@ -107,11 +107,13 @@ func (m mention) agent() bool { return m.voice != user && m.voice != stay && !m.
 type span struct {
 	from, to int64
 	works    [workCount]bool
-	brings   bool // it takes something from elsewhere, which may be the only one now
-	idle     bool // it only looks around, or reads
-	failed   bool // an error, a refusal, or no matching result
-	wait     bool // only waits for the preceding command
-	by       int  // the session
+	brings   bool  // it takes something from elsewhere, which may be the only one now
+	idle     bool  // it only looks around, or reads
+	failed   bool  // an error, a refusal, or no matching result
+	wait     bool  // only waits for the preceding command
+	complete bool  // an explicit task completion, not EOF, a gap or cancellation
+	reviewTo int64 // matched background result; -1 while unconfirmed, never used by cleanup
+	by       int   // the session
 }
 
 // talk is what one session says, already matched against the trees.
@@ -299,6 +301,8 @@ type hearer struct {
 	struck  string            // those of this turn
 	cwd     string
 	open    map[string]int // commands that have not come back, by id
+	pending map[int]int    // Codex process session -> original run, local to this conversation
+	polls   map[string]int // write_stdin call -> process session
 	last    string         // what the agent said, if it did nothing since
 	lastAt  int64
 	said    int  // the words before this turn
@@ -356,6 +360,14 @@ func (h *hearer) end(at int64) {
 func (h *hearer) rest() {
 	h.handOver()
 	h.end(h.now)
+}
+
+func (h *hearer) complete() {
+	before := len(h.t.turns)
+	h.end(h.now)
+	if len(h.t.turns) != before {
+		h.t.turns[before].complete = true
+	}
 }
 
 // says hears an agent at work. If it does nothing more before the user speaks
@@ -918,7 +930,7 @@ func (h *hearer) codex(line []byte) bool {
 			h.words(final, strings.ToLower(p.Last))
 		}
 		h.handOver()
-		h.end(h.now)
+		h.complete()
 	case "event_msg/turn_aborted":
 		h.end(h.now)
 	case "response_item/message":
@@ -944,6 +956,11 @@ func (h *hearer) codex(line []byte) bool {
 			return true
 		}
 		h.run(p.CallID, p.Input, "", true)
+		if p.Name == "exec" {
+			if cmd, dir := scan.LiteralCommand(p.Input); cmd != "" {
+				h.destinations(len(h.t.runs)-1, cmd, cmp.Or(dir, h.cwd), true)
+			}
+		}
 		if strings.Contains(p.Input, "*** Add File: ") || strings.Contains(p.Input, "*** Update File: ") {
 			h.patch(strings.NewReplacer(`\r`, "", `\n`, "\n", `\\`, `\`).Replace(p.Input))
 		}
@@ -953,6 +970,17 @@ func (h *hearer) codex(line []byte) bool {
 			Workdir      string
 		}
 		if p.Name == "sleep" || p.Name == "write_stdin" || p.Name == "wait" {
+			if p.Name == "write_stdin" && len(h.pending) > 0 {
+				var poll struct {
+					ID int `json:"session_id"`
+				}
+				if json.Unmarshal([]byte(p.Arguments), &poll) == nil && poll.ID > 0 {
+					if h.polls == nil {
+						h.polls = map[string]int{}
+					}
+					h.polls[p.CallID] = poll.ID
+				}
+			}
 			h.waits(p.CallID)
 			return true
 		}
@@ -966,7 +994,9 @@ func (h *hearer) codex(line []byte) bool {
 		}
 	case "response_item/custom_tool_call_output", "response_item/function_call_output":
 		denied := bytes.Contains(p.Output, []byte("rejected by user")) || bytes.Contains(p.Output, []byte("aborted by user"))
-		h.back(p.CallID, denied || commandFailed(p.Output))
+		failed := denied || commandFailed(p.Output)
+		h.processResult(p.CallID, p.Output, failed)
+		h.back(p.CallID, failed)
 		if denied {
 			h.refused(p.CallID)
 		}
@@ -1146,7 +1176,7 @@ func (h *hearer) claude(line []byte) bool {
 				h.typed(p.Text)
 			case e.Type == "assistant" && e.Message.Stop == "end_turn":
 				h.words(final, text)
-				h.end(h.now)
+				h.complete()
 			case e.Type == "assistant":
 				h.says(text)
 			}

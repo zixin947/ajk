@@ -24,6 +24,8 @@ type scene struct {
 	mute        bool     // nobody knows what the user said: see unread
 	judged      map[*node]judgement
 	homes       map[int]string // where a session was opened, spelled as in low
+	launches    map[*node][]span
+	scriptHints map[*node]*scriptInfo
 }
 
 // lastly marks what an agent made last before the user spoke again, with all of

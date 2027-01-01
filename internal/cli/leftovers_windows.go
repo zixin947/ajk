@@ -101,6 +101,42 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 	for _, w := range r.Warnings {
 		fmt.Fprintln(out, "警告", w)
 	}
+	if len(r.Review) > 0 {
+		fmt.Fprintln(out, "AI 过程文件线索（仅供核对，不计入清理）")
+		for _, v := range r.Review {
+			fmt.Fprintf(out, "  %s %s %q · %s %s", v.Agent, v.At.Local().Format("2006-01-02 15:04"), v.Path, formatSize(v.Bytes), map[string]string{
+				"script": "临时脚本，未发现静态引用", "frames": "编号图片", "recordings": "编号视频",
+			}[v.Kind])
+			if len(v.Names) > 0 {
+				by := v.Script
+				if by == "" {
+					by = "FFmpeg"
+				}
+				if v.Launcher != "" {
+					by = v.Launcher + " → " + by
+				}
+				fmt.Fprintf(out, " %d 个，关联 %q，文件 %q", len(v.Names), by, v.Names[:min(3, len(v.Names))])
+				if len(v.Names) > 3 {
+					fmt.Fprint(out, " 等（--json 查看完整清单）")
+				}
+				if v.Index != "" {
+					fmt.Fprintf(out, "，同一任务的清单 %q", v.Index)
+				}
+				if v.Referenced {
+					fmt.Fprint(out, "，文件或目录曾被提及或引用")
+				}
+				if v.Sidecars > 0 {
+					fmt.Fprintf(out, "，其中 %d 个有同名 JSON", v.Sidecars)
+				}
+			}
+			fmt.Fprintln(out)
+		}
+		if len(r.Units) == 0 {
+			fmt.Fprintln(out, "没有可清理项")
+			return
+		}
+		fmt.Fprintln(out, "可手动选择的清理项")
+	}
 	var sum int64
 	for _, u := range r.Units {
 		sum += u.Bytes

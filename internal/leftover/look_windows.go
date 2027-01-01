@@ -22,6 +22,7 @@ import (
 // view is all that is known before anything is judged.
 type view struct {
 	scenes  []*scene
+	agents  []string
 	deaf    []unheard
 	foreign []stranger
 }
@@ -209,6 +210,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		v.scenes = append(v.scenes, &scene{tree: t, homes: map[int]string{}})
 	}
 	for i, t := range talks {
+		v.agents = append(v.agents, sessions[i].Agent)
 		// An agent works in the folder it was started in, and where it made
 		// what it named. One that only looked around in another project says
 		// little about it: not what was handed over there, nor what is in use.
@@ -255,7 +257,12 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				u.n.uses = append(u.n.uses, u.use)
 			}
 		}
+		var scripts []order
 		for _, o := range t.orders {
+			if o.launch {
+				scripts = append(scripts, o)
+				continue // review evidence must never contribute to cleanup
+			}
 			o.n.obeys(o, t.runs)
 		}
 		for _, x := range t.shown {
@@ -279,6 +286,14 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				s.edits = append(s.edits, t.edits...)
 				s.last = max(s.last, t.last)
 				s.words = append(s.words, t.words...)
+				for _, o := range scripts {
+					if s.top.holds(o.n) {
+						if s.launches == nil {
+							s.launches = make(map[*node][]span)
+						}
+						s.launches[o.n] = append(s.launches[o.n], t.runs[o.run])
+					}
+				}
 			}
 		}
 	}
@@ -439,6 +454,22 @@ func (s *scene) read(ctx context.Context, w *woods) {
 	found := make([][]link, len(notes))
 	firm := make([][]*node, len(notes)) // what a note says must stay
 	blind := make([]error, len(notes))
+	s.scriptHints = make(map[*node]*scriptInfo, len(s.launches))
+	modules := map[string][]*node{}
+	for n := range s.launches {
+		s.scriptHints[n] = &scriptInfo{}
+		if n.shed() != nil {
+			stem := strings.ToLower(strings.TrimSuffix(n.name, filepath.Ext(n.name)))
+			modules[stem] = append(modules[stem], n)
+		}
+	}
+	// A launcher can call a local helper which was never a shell argument.
+	// Inspect the already-budgeted source, without a second file read.
+	for _, n := range notes {
+		if n.own > 0 && kindOf(n.name) == source && n.shed() != nil && s.scriptHints[n] == nil {
+			s.scriptHints[n] = &scriptInfo{}
+		}
+	}
 	each(len(notes), func(i int) {
 		defer Caught(&blind[i])
 		if ctx.Err() != nil {
@@ -462,6 +493,22 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			return
 		}
 		low := slashes(strings.ToLower(plain(text)), false)
+		if !library(n) {
+			if info := s.scriptHints[n]; info != nil {
+				info.read(low)
+			}
+			// An import need not include an extension or a path. A bare
+			// module name can veto a review, never authorize cleanup.
+			if len(modules) > 0 {
+				for word := range strings.FieldsFuncSeq(low, moduleBreak) {
+					for _, module := range modules[word] {
+						if module != n {
+							s.scriptHints[module].referenced.Store(true)
+						}
+					}
+				}
+			}
+		}
 		sure := map[*node]bool{}
 		add := func(to *node, exact bool, rest string) {
 			// Another project counts when the text gives the full path.

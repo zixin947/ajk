@@ -147,6 +147,8 @@ const zh = {
   "blob.ready": "可以手动清，在“Agent 的旧版本和缓存”里勾选", "blob.running": "{app} 正在运行，所以现在不能清。先退出它，再重新扫描", "blob.busy": "有程序正在用里面的文件，所以现在不能清。等它用完，再重新扫描", "blob.unknown": "看不出 {app} 有没有在运行，或者大小没量完，所以先不清。过一会儿重新扫描再看", "blob.invalid": "里面有不像临时文件的东西，可能是你自己放的，所以不清", "blob.protected": "它在你的“永不清理”里，或者受别的保护，所以不清", "blob.unverified": "还没核实过这个版本的 {app} 怎么用它，所以只显示大小，不清",
   "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
+  "review.index": "同一任务的清单：{name}", "review.mentioned": "文件或目录曾被提及或引用",
+  "review.title": "AI 过程文件线索", "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间", "review.files": "查看匹配的文件名", "review.recordings": "编号视频 · {n} 个", "review.frames": "编号图片 · {n} 张", "review.pairs": "{n} 个有同名 JSON", "review.script": "临时脚本 · 未发现静态引用",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
@@ -374,6 +376,8 @@ const en = {
   "blob.ready": "You can clean it by hand: tick it under “Old agent versions and caches”", "blob.running": "{app} is running, so it cannot be cleaned now. Quit it, then scan again", "blob.busy": "Something is using files in it, so it cannot be cleaned now. Once that is done, scan again", "blob.unknown": "AJK could not tell whether {app} is running, or could not measure all of it, so it is left alone for now. Scan again in a while", "blob.invalid": "It holds something that does not look like a temporary file. You may have put it there, so it is left alone", "blob.protected": "It is on your Never clean list or protected in another way, so it is left alone", "blob.unverified": "How this version of {app} uses it has not been verified, so AJK only shows the size",
   "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
+  "review.index": "Task manifest: {name}", "review.mentioned": "File or folder mentioned or referenced",
+  "review.title": "Possible AI working files", "review.sub": "{n} groups for review only, excluded from cleanup", "review.files": "Show matching file names", "review.recordings": "Numbered videos · {n}", "review.frames": "Numbered images · {n}", "review.pairs": "{n} with matching JSON", "review.script": "Temporary script · No static references found",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 

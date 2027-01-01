@@ -13,7 +13,7 @@ import { here, look } from "../deep.js";
 import { onOther, ticks } from "../menu.js";
 import { deepCard, check } from "./deep.js";
 import { left as rest, asUsual, choose, reset as restore, units, seek, retry, seeking } from "../left.js";
-import { leftCard, leftPart, matching, confirmLeft, free, goTo, picked, ready as settled, amount as weight } from "./left.js";
+import { leftCard, leftPart, reviewCard, matching, confirmLeft, free, goTo, picked, ready as settled, amount as weight } from "./left.js";
 import { calm, scanBoard, pour, glide, count as countTo, countFigure } from "../motion.js";
 import { usage, pause } from "../usage.js";
 import { usageCard } from "./usage.js";
@@ -230,7 +230,8 @@ export function cleanView() {
   }
   let homes = [], placed = ""; // the projects that hold some, and which these were
   const apart = () => !items.length || ui.by !== "project";
-  const outline = () => (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.since, u.signs])));
+  const outline = () => (rest.state?.review?.length ? `${rest.state.id}:${rest.state.review.length}` : "") +
+    (apart() ? "" : JSON.stringify(units().map((u) => [u.id, u.gone, u.error, u.rested, u.days, u.since, u.signs])));
   function drawLeft() {
     if (list.isConnected && placed !== outline() && store.state.run?.status !== "running") glide(el, list, relist);
     more?.draw();
@@ -872,11 +873,12 @@ export function cleanView() {
     // They are of no kind, but what is ticked stays in sight.
     const alone = Boolean(ui.kind);
     more = here() && store.state.result && (!alone || picked().length) ? leftCard({ open: ui.open, query: ui.query, apart: alone || apart(), retry, changed: refresh }) : null;
+    const review = more && !alone && reviewCard(quietCard, ui.query);
     const temps = items.filter((i) => model.temp(i) && model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const temporary = temps.length ? tempCard(temps) : partial() && !again() && !ui.query && (!ui.kind || ui.kind === "test") ? tempPlace() : null;
     const only = ui.kind ? [] : inInventory(store.state.result?.inventory, ui.query), occupied = only.length ? inventoryCard(only, { folded, quietCard }) : null;
     const sessionsOnly = !items.length && usage()?.projectSearch && usage().sessionFiles > 0;
-    if (!store.state.result || (!items.length && !branches.length && !sessionsOnly)) { list.replaceChildren(...[temporary, more?.el, store.state.result && missing(), occupied, keepsCard(""), whole?.el].filter(Boolean)); return; }
+    if (!store.state.result || (!items.length && !branches.length && !sessionsOnly)) { list.replaceChildren(...[temporary, more?.el, review, store.state.result && missing(), occupied, keepsCard(""), whole?.el].filter(Boolean)); return; }
     const shown = items.filter((i) => !model.temp(i) && model.matches(i, ui.query) && (!ui.kind || model.kindOf(i) === ui.kind));
     const open = shown.filter(model.selectable);
     // Only the Mac can say which program it is, and close it.
@@ -899,10 +901,11 @@ export function cleanView() {
     if (temporary) parts.push(temporary);
     if (groups.length) parts.push(groupCard(model.sortGroups(groups, ui.sort, idx), "junk", new Map(model.groupBy(model.ordered(shown.filter((i) => !model.selectable(i)), ui.sort), ui.by).map((g) => [g.key, g.items]))));
     if (more) parts.push(more.el);
+    if (review) parts.push(review);
     parts.push(missing());
     if (caches.length) parts.push(cacheCard(caches));
     if (own.length) parts.push(ownCard(own));
-    if (!open.length && !temporary && !occupied && !found.length && !caches.length && !own.length && !used.length && !held.length && !reports.length && !keeps && !(kept || records).length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
+    if (!review && !open.length && !temporary && !occupied && !found.length && !caches.length && !own.length && !used.length && !held.length && !reports.length && !keeps && !(kept || records).length && !twigsShown.length) parts.push(h("section", { class: "card empty" }, h("p", {}, t("list.none")), button(t("list.clearFilter"), () => { ui.query = search.value = ""; ui.kind = ""; draw(); })));
     if (twigsShown.length) parts.push(branchCard(twigsShown));
     const free = used.reduce((sum, i) => sum + (model.included(i, new Set(used.map((u) => u.id)), idx) ? 0 : model.estimate(i)), 0);
     if (used.length) parts.push(quietCard("used", "power", t("held.title"), t(!free && used.some(model.unsized) ? "held.subLater" : "held.sub", { n: used.length, size: size(free) }), () => used.sort((a, b) => model.estimate(b) - model.estimate(a)).map((i) => keptRow(i, heldBy(i.holders), button(t("held.stop"), (e) => confirmStop(i, e.currentTarget))))));

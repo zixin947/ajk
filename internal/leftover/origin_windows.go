@@ -13,8 +13,16 @@ import (
 // Parse only simple calls and chains. In particular, never search a quoted
 // argument or the unused body of a shell function for a command to run.
 func (h *hearer) outputs(run int, text, cwd string) {
+	h.destinations(run, text, cwd, false)
+}
+
+// Extra shell syntax accepted for review must not supply cleanup evidence.
+func (h *hearer) destinations(run int, text, cwd string, reviewOnly bool) {
 	if len(text) > 64<<10 {
 		return
+	}
+	if rest, ok := strings.CutPrefix(strings.TrimSpace(shellSetup.ReplaceAllString(text, "")), "& "); ok {
+		text, reviewOnly = rest, true
 	}
 	text = expand(working.ReplaceAllLiteralString(alien_.ReplaceAllLiteralString(text, "?"), "./"))
 	f, err := syntax.NewParser().Parse(strings.NewReader(text), "")
@@ -47,7 +55,12 @@ func (h *hearer) outputs(run int, text, cwd string) {
 			}
 			exe := strings.TrimSuffix(strings.ToLower(path.Base(slashes(args[0], false))), ".exe")
 			if run >= 0 && from != nil {
-				if n := h.location(from, strings.ToLower(args[0])); n != nil && !n.dir && kindOf(n.name) == program {
+				if script := invocation(exe, args); script != "" && s.End() == f.Stmts[len(f.Stmts)-1].End() {
+					if n := h.location(from, script); n != nil && !n.dir && h.woods.tree(n) == h.woods.tree(from) {
+						h.t.orders = append(h.t.orders, order{n: n, run: run, at: h.now, launch: true})
+					}
+				}
+				if n := h.location(from, strings.ToLower(args[0])); !reviewOnly && n != nil && !n.dir && kindOf(n.name) == program {
 					h.t.orders = append(h.t.orders, order{n: n, run: run, at: h.now, exec: true})
 				}
 			}
@@ -58,6 +71,9 @@ func (h *hearer) outputs(run int, text, cwd string) {
 				default:
 					from = nil
 				}
+				return
+			}
+			if reviewOnly {
 				return
 			}
 			var work [workCount]bool

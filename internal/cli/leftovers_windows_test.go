@@ -153,6 +153,44 @@ func TestLeftoverReasons(t *testing.T) {
 	}
 }
 
+func TestReviewIsSeparateFromCleanup(t *testing.T) {
+	home := testenv.Home(t)
+	root := testenv.Left(t, home)
+	talk, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "film", "*.jsonl"))
+	if err != nil || len(talk) != 1 {
+		t.Fatal(talk, err)
+	}
+	b, err := os.ReadFile(talk[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.ReplaceAll(b, []byte("curl -L https://example.com/sdk.zip -o temp/sdk.zip"), []byte("ffmpeg -i source.mov tmp/slides/p%03d.png"))
+	if err := os.WriteFile(talk[0], b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		testenv.Aged(t, filepath.Join(root, "tmp", "slides", fmt.Sprintf("p%03d.png", i)), int64(1000+i), time.Now().Add(-48*time.Hour+10*time.Second))
+	}
+	call := func(args ...string) string {
+		t.Helper()
+		var out, errs bytes.Buffer
+		if code := runLeftovers(append([]string{"--root", root}, args...), strings.NewReader(""), false, &out, &errs); code != 0 {
+			t.Fatal(code, errs.String())
+		}
+		return out.String()
+	}
+	var report dupes.Report
+	if err := json.Unmarshal([]byte(call("--json")), &report); err != nil || len(report.Review) != 1 || len(report.Review[0].Names) != 3 || len(report.Units) != 0 {
+		t.Fatal(err, report)
+	}
+	if report.Check([]dupes.Pick{{ID: report.Review[0].Path, Side: "path"}}) == nil {
+		t.Fatal("review accepted as cleanup")
+	}
+	if text := call(); !strings.Contains(text, "仅供核对") || !strings.Contains(text, "p002.png") || !strings.Contains(text, "没有可清理项") {
+		t.Fatal(text)
+	}
+}
+
 // Once the user worked on the project on three more days without them, whoever
 // reads the list learns that it was long enough, and since when.
 func TestLeftoverTakesAfterThreeDays(t *testing.T) {

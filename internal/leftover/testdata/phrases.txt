@@ -3857,3 +3857,56 @@ enjoy the show
 录好了的几段
 - 录屏
 - 录入个人信息
+
+# shellSetup
+$env:LC_ALL='C'; & python one.py
+$env:THEME="dark"; & node two.js
+$env:DRY_RUN=0\n& pwsh three.ps1
+- $env:OUT=$destination; & python one.py
+
+# pythonVersion
+-3.12
+- -m
+
+# videoWriter
+cv2.videowriter(
+page.start_recording()
+record_video(directory)
+capture_screen()
+capture_sequence(
+capture_video(
+- videocapture(input)
+
+# imageWriter
+cv2.imwrite(
+image.save(
+plt.savefig(
+page.screenshot(
+write_image(
+save_frame(
+- image.open(
+
+# numberedOutput
+"tmp/snap_%05d.png"
+f'tile-{len(rows):04}.jpg'
+- "tiles/family.png"
+
+# localHelper
+$capture = join-path $psscriptroot 'capture.py'
+$capture = join-path $psscriptroot 'capture.js'
+$capture = join-path $psscriptroot 'capture.mjs'
+$capture = join-path $psscriptroot 'capture.ps1'
+$capture = join-path $psscriptroot 'capture.sh'
+- $driver = join-path $psscriptroot '../other.py'
+
+# waited
+$job = start-process -filepath python -argumentlist $files
+- start-process notepad
+
+# passArgs
+$args = @('"' + $driver + '"')
+- $args = @('plain')
+
+# writesIndex
+(folder/'index.json').write_text(json.dumps(samples))
+- (folder/'index.json').read_text()

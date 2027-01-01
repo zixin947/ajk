@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/zixin947/ajk/internal/appdir"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/scan"
 )
 
@@ -70,12 +71,13 @@ type Place struct {
 }
 
 type Report struct {
-	Root     string   `json:"root"`
-	Bytes    int64    `json:"bytes"`
-	Files    int      `json:"files"`
-	Units    []*Unit  `json:"units"`
-	Places   []Place  `json:"places"`
-	Warnings []string `json:"warnings"`
+	Root     string            `json:"root"`
+	Bytes    int64             `json:"bytes"`
+	Files    int               `json:"files"`
+	Units    []*Unit           `json:"units"`
+	Review   []leftover.Review `json:"review,omitempty"`
+	Places   []Place           `json:"places"`
+	Warnings []string          `json:"warnings"`
 
 	// again judges the leftovers once more, from what is there and said by now.
 	again func(ctx context.Context) (Seen, error)

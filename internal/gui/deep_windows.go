@@ -154,6 +154,9 @@ func (d *deep) show(r *dupes.Report) {
 		})
 	}
 	r.Units = slices.DeleteFunc(r.Units, touched)
+	d.view.Review = slices.DeleteFunc(slices.Clone(r.Review), func(v leftover.Review) bool {
+		return slices.ContainsFunc(d.went, func(p string) bool { return overlap(p, v.Path) || v.Script != "" && overlap(p, v.Script) })
+	})
 	before := d.view.Units
 	d.report, d.view.Units = r, nil
 	for _, u := range r.Units {
@@ -206,26 +209,28 @@ type deepRun struct {
 }
 
 type deepView struct {
-	Status   string        `json:"status"`
-	ID       string        `json:"id"`
-	Root     string        `json:"root"`
-	Name     string        `json:"name"`
-	Phase    string        `json:"phase"`
-	Done     int64         `json:"done"`
-	Total    int64         `json:"total"`
-	Error    string        `json:"error"`
-	Bytes    int64         `json:"bytes"`
-	Files    int           `json:"files"`
-	Units    []deepUnit    `json:"units"`
-	Places   []dupes.Place `json:"places"`
-	Warnings []string      `json:"warnings"`
-	Run      *deepRun      `json:"run"`
+	Status   string            `json:"status"`
+	ID       string            `json:"id"`
+	Root     string            `json:"root"`
+	Name     string            `json:"name"`
+	Phase    string            `json:"phase"`
+	Done     int64             `json:"done"`
+	Total    int64             `json:"total"`
+	Error    string            `json:"error"`
+	Bytes    int64             `json:"bytes"`
+	Files    int               `json:"files"`
+	Units    []deepUnit        `json:"units"`
+	Review   []leftover.Review `json:"review,omitempty"`
+	Places   []dupes.Place     `json:"places"`
+	Warnings []string          `json:"warnings"`
+	Run      *deepRun          `json:"run"`
 }
 
 // snapshot copies what may change, so that it is written without the lock.
 func (d *deep) snapshot() deepView {
 	v := d.view
 	v.Units = append([]deepUnit{}, v.Units...)
+	v.Review = slices.Clone(v.Review)
 	v.Places = append([]dupes.Place{}, v.Places...)
 	v.Warnings = append([]string{}, v.Warnings...)
 	if v.Run != nil {
@@ -365,6 +370,7 @@ var (
 func (d *deep) reveal(path string) (int, string, string) {
 	d.mu.Lock()
 	listed := slices.ContainsFunc(d.view.Units, func(u deepUnit) bool { return path != "" && (u.Path == path || u.Keep == path) }) ||
+		slices.ContainsFunc(d.view.Review, func(v leftover.Review) bool { return path != "" && v.Path == path }) ||
 		slices.ContainsFunc(d.view.Places, func(p dupes.Place) bool { return p.Path == path })
 	d.mu.Unlock()
 	if !listed {

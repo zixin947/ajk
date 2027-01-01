@@ -386,6 +386,25 @@ const openCard = async (page) => { if (await page.locator("#search").count()) aw
 const project = (page, name) => page.locator(".lists [data-row=junk] > .group", { has: page.locator(".group-head .name", { hasText: name }) });
 const lookedFor = (server) => server.calls.filter((c) => c.name === "left").length;
 
+test("process evidence is searchable but never selectable, even with no cleanup units", async () => {
+  const found = () => ({ ...leftResult(), units: [], review: [
+    { kind: "frames", agent: "codex", path: "D:\\demo\\tmp\\shots", script: "D:\\demo\\render.py", at: "2026-01-13T01:00:00Z", names: ["tile-010.jpg", "tile-020.jpg"], bytes: 90000 },
+    { kind: "script", agent: "claudecode", path: "D:\\demo\\tmp\\once.js", at: "2026-01-14T02:00:00Z", bytes: 628 },
+  ] });
+  const { page, done } = await visit(windows({}, { left: { found } }));
+  try {
+    const evidence = page.locator("[data-row=process-review]");
+    await evidence.getByText("AI 过程文件线索").click();
+    await evidence.getByText(/once\.js/).first().waitFor();
+    await evidence.locator("summary").click();
+    await evidence.getByText(/tile-010\.jpg/).waitFor();
+    assert.equal(await evidence.locator("input").count(), 0);
+    await page.locator("#search").fill("tile-020");
+    await evidence.getByText(/once\.js/).waitFor({ state: "detached" });
+    await evidence.getByText(/render\.py/).first().waitFor();
+  } finally { await done(); }
+});
+
 test("away from Windows nobody asks what was left behind", async () => {
   const { page, server, done } = await visit({ items: richer(), left: { found: leftResult } });
   try {

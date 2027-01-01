@@ -55,6 +55,7 @@ func (h *hearer) dsh(line []byte) bool {
 			SubCallID string
 			IsError   bool
 			Outcome   string
+			Reason    json.RawMessage
 			Arguments json.RawMessage
 			Content   []dshPart
 			Source    struct{ Kind string }
@@ -89,7 +90,12 @@ func (h *hearer) dsh(line []byte) bool {
 			h.last, h.lastAt, h.presents = h.last+"\n"+h.presents, h.now, ""
 		}
 		h.handOver()
-		h.end(h.now)
+		var reason struct{ Kind string }
+		if json.Unmarshal(d.Reason, &reason) == nil && reason.Kind == "completed" {
+			h.complete()
+		} else {
+			h.end(h.now)
+		}
 	case "user/message":
 		h.dshUser(d.Source.Kind, d.Content)
 	case "assistant/message":

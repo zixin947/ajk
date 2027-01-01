@@ -1,5 +1,5 @@
 import { h, add, icon, button, toast } from "../dom.js";
-import { t, reason, listing, sentences } from "../i18n.js";
+import { t, agentName, reason, listing, sentences } from "../i18n.js";
 import { size, tilde, day } from "../format.js";
 import { store, hold, send } from "../store.js";
 import { say, show } from "../deep.js";
@@ -20,6 +20,28 @@ const UNSURE = "没能确认放进了回收站，请打开回收站看一看";
 const warned = (u) => (u.warning ? reason(u.warning).join(" ") : u.unsure ? reason(UNSURE).join(" ") : "");
 export const free = () => units().filter((u) => !u.gone);
 export const amount = (list) => list.reduce((sum, u) => sum + u.bytes, 0);
+
+// No IDs or checkboxes. The folder is a location, not a proposed deletion.
+export function reviewCard(quietCard, query) {
+  const words = query.toLowerCase().split(/\s+/);
+  const list = (left.state?.review || []).filter((r) => {
+    if (!query) return true;
+    const text = [r.path, r.script, r.index, r.launcher, agentName(r.agent), ...(r.names || [])].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  if (!list.length) return null;
+  return quietCard("process-review", "eye", t("review.title"), t("review.sub", { n: list.length }), () => list.map((r) => {
+    const title = t("review." + r.kind, { n: r.names?.length }), when = [agentName(r.agent), day(r.at)].join(" · ");
+    const source = [r.launcher, r.script].filter(Boolean).map((p) => tilde(p)).join(" → ") || "FFmpeg";
+    const proof = r.names && [source, r.index && t("review.index", { name: base(r.index) }), r.sidecars && t("review.pairs", { n: r.sidecars }), r.referenced && t("review.mentioned")].filter(Boolean).join(" · ");
+    return h("div", { class: "item still" },
+      h("div", { class: "what" }, h("span", { class: "name full" }, title, " · ", when), full(tilde(r.path)),
+        proof && h("span", { class: "why full" }, proof),
+        r.names && h("details", {}, h("summary", {}, t("review.files")), h("span", { class: "path full" }, r.names.join(" · ")))),
+      h("button", { class: "tool", type: "button", title: t("act.explorer"), "aria-label": t("act.explorer"), onclick: () => show("left", r.path) }, icon("open", 15)),
+      h("span", { class: "num" }, size(r.bytes)));
+  }));
+}
 
 // In a few words: what it is, and what says that nobody needs it.
 const WHAT = ["film", "undone", "download", "build", "tool", "newer", "trial", "old", "temp"], IDLE = ["unused", "untold", "unneeded"], WEEK = ["undone", "untouched"];

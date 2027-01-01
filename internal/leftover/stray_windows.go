@@ -14,6 +14,7 @@ type order struct {
 	way    bool // only a place on the way there
 	new    bool // it is only the name that is new
 	exec   bool // this exact program was invoked
+	launch bool // a script invocation, for review only
 	at     int64
 	run    int // the command, by its number in the session, or -1
 	output bool
@@ -154,7 +155,7 @@ func placing(low string) string {
 func (h *hearer) again() {
 	run := len(h.t.runs) - 1
 	for i := len(h.t.orders) - 1; i >= 0 && (h.t.orders[i].run < 0 || h.t.orders[i].run >= run-1); i-- {
-		if o := h.t.orders[i]; o.run == run-1 {
+		if o := h.t.orders[i]; o.run == run-1 && !o.launch {
 			o.at, o.run = h.now, run
 			h.t.orders = append(h.t.orders, o)
 		}
