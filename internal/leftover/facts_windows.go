@@ -13,20 +13,24 @@ import (
 // scene is a tree together with what the sessions say about it.
 type scene struct {
 	*tree
-	turns, runs []span   // sorted by start
-	edits       []span   // when an agent wrote to a file
-	last        int64    // when an agent last worked on it
-	ties        []tie    // which texts name which places by a path that leads there
-	roams       []tie    // which scripts go through which folders
-	blind       []*node  // scripts and notes that could not be read
-	words       []remark // what was said of films
-	batch       []*node  // see batches
-	mute        bool     // nobody knows what the user said: see unread
-	judged      map[*node]judgement
-	homes       map[int]string // where a session was opened, spelled as in low
-	launches    map[*node][]span
-	touches     map[*node][]activity
-	scriptHints map[*node]*scriptInfo
+	turns, runs   []span                 // sorted by start
+	edits         []span                 // when an agent wrote to a file
+	last          int64                  // when an agent last worked on it
+	ties          []tie                  // which texts name which places by a path that leads there
+	bindings      []tie                  // resolved paths, including links in documents
+	references    map[tie]string         // typed evidence, never an output or execution signal
+	roams         []tie                  // which scripts go through which folders
+	blind         []*node                // scripts and notes that could not be read
+	trails        map[*node]projectTrail // decoded once per snapshot, never reused for cleaning
+	words         []remark               // what was said of films
+	batch         []*node                // see batches
+	mute          bool                   // nobody knows what the user said: see unread
+	judged        map[*node]judgement
+	homes         map[int]string // where a session was opened, spelled as in low
+	launches      map[*node][]span
+	failedOutputs map[*node][]span // explicit failed destinations, for review only
+	touches       map[*node][]activity
+	scriptHints   map[*node]*scriptInfo
 }
 
 // lastly marks what an agent made last before the user spoke again, with all of
@@ -239,6 +243,7 @@ const (
 )
 
 var words = map[string]word{}
+var embeddedWords []string
 
 func init() {
 	for w, list := range map[word]string{
@@ -253,6 +258,9 @@ func init() {
 	} {
 		for _, x := range strings.Fields(list) {
 			words[x] = w
+			if x[0] > 0x7f {
+				embeddedWords = append(embeddedWords, x)
+			}
 		}
 	}
 }
@@ -270,16 +278,23 @@ func init() {
 // given says that n, or a folder it is in, has such a name.
 func (n *node) given() bool {
 	for d := range n.up() {
-		name := strings.ToLower(d.name)
-		for _, p := range strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) }) {
-			if begun[p] {
-				return true
-			}
+		if inputName(d.name) {
+			return true
 		}
-		for x := range begun {
-			if x[0] > 0x7f && strings.Contains(name, x) {
-				return true
-			}
+	}
+	return false
+}
+
+func inputName(name string) bool {
+	name = strings.ToLower(name)
+	for p := range strings.FieldsFuncSeq(name, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if begun[p] {
+			return true
+		}
+	}
+	for x := range begun {
+		if x[0] > 0x7f && strings.Contains(name, x) {
+			return true
 		}
 	}
 	return false
@@ -288,15 +303,20 @@ func (n *node) given() bool {
 // wordsOf lists the kinds of words in a name: temp-build2 holds two.
 func wordsOf(name string) (out [wordCount]bool) {
 	name = strings.ToLower(name)
-	parts := strings.FieldsFunc(name, func(r rune) bool { return !unicode.IsLetter(r) })
-	for _, p := range parts {
+	nonASCII := false
+	for p := range strings.FieldsFuncSeq(name, func(r rune) bool {
+		nonASCII = nonASCII || r > 0x7f
+		return !unicode.IsLetter(r)
+	}) {
 		if w, ok := words[p]; ok {
 			out[w] = true
 		}
 	}
-	for x, w := range words {
-		if x[0] > 0x7f && strings.Contains(name, x) {
-			out[w] = true
+	if nonASCII {
+		for _, x := range embeddedWords {
+			if strings.Contains(name, x) {
+				out[words[x]] = true
+			}
 		}
 	}
 	return out
@@ -482,12 +502,18 @@ func (s *scene) facts(n *node) (x facts) {
 
 // stays says that it must not go, or something in it. Nobody takes that back.
 func (n *node) stays(kept bool) bool {
+	return n.reserved(kept, true)
+}
+
+// When comparing complete copies, internal dependencies travel with the
+// tree. CheckCopies handles references entering it from the outside.
+func (n *node) reserved(kept, dependencies bool) bool {
 	if n.pinned > 0 {
 		return true
 	}
 	top := n
 	for ; top.parent != nil; top = top.parent {
-		if top.told(top != n, kept) || top.signed || pinning(top.name) {
+		if top.told(top != n, kept) || top.signed || dependencies && (top.delivered || top.imported) || pinning(top.name) {
 			return true
 		}
 	}
@@ -496,7 +522,7 @@ func (n *node) stays(kept bool) bool {
 		return true
 	}
 	held := false
-	n.each(func(d *node) { held = held || d.told(false, kept) })
+	n.each(func(d *node) { held = held || dependencies && (d.delivered || d.imported) || d.told(false, kept) })
 	return held
 }
 

@@ -89,14 +89,17 @@ func worksOf(text string) (out [workCount]bool) {
 }
 
 type mention struct {
-	voice   voice
-	at      int64
-	session int
-	works   [workCount]bool
-	exact   bool // the path in full, or from the folder the command ran in; what stays, with all in it
-	plain   bool // what the user says, or what stays by its full path
-	user    bool // what stays because the user said so
-	kept    bool // what stays only because an agent told that it did not delete it, or with user that they did not say yes to that
+	voice      voice
+	at         int64
+	session    int
+	works      [workCount]bool
+	exact      bool // the path in full, or from the folder the command ran in; what stays, with all in it
+	plain      bool // what the user says, or what stays by its full path
+	user       bool // what stays because the user said so
+	kept       bool // what stays only because an agent told that it did not delete it, or with user that they did not say yes to that
+	inspection bool // simple read-only tool or command, retained for history
+	argument   bool // passed to another script, not invoked itself
+	future     bool // explicit statement of intended future use
 }
 
 // agent says that it was the agent that named it, and not the user or what it was
@@ -398,8 +401,16 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 	h.latest(func(w *remark) { w.looked, w.took.tidies = true, w.took.tidies || weighs.MatchString(low) })
 	w := worksOf(low)
 	h.open[id] = len(h.t.runs)
-	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: glance(unwrap(low)) && !keeps, by: h.id})
-	low = expand(low)
+	plain := unwrap(low)
+	looking := glance(plain)
+	h.t.runs = append(h.t.runs, span{from: h.now, to: h.now, works: w, brings: fetchesOwn.MatchString(low), idle: looking && !keeps, by: h.id})
+	// Expansion rarely changes a command. Reuse the shell and pipeline
+	// analysis unless a variable actually changed the text.
+	if expanded := expand(low); expanded != low {
+		low = expanded
+		plain = unwrap(low)
+		looking = glance(plain)
+	}
 	if wipes.MatchString(low) {
 		if h.wiped == nil {
 			h.wiped = map[string]string{}
@@ -410,12 +421,30 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 	}
 	first := len(h.t.names)
 	h.hear(command, low, cwd, code, w)
+	readOnly := !code && inventory(plain)
+	if readOnly {
+		h.markInspection(first)
+	} else if !code && !strings.ContainsAny(low, ";&|><()`") {
+		args := strings.Fields(low)
+		if len(args) > 2 {
+			exe := strings.TrimSuffix(filepath.Base(args[0]), ".exe")
+			if src := invocation(exe, args); src != "" {
+				for i := first; i < len(h.t.names); i++ {
+					m := &h.t.names[i]
+					if m.voice == command && runs(m.n) && !strings.EqualFold(filepath.Base(src), m.n.name) {
+						m.argument = true
+					}
+				}
+			}
+		}
+	}
 	if !code {
 		h.reviewTouches(h.t.names[first:], low)
 	}
-	if low = unwrap(low); glance(low) {
+	if looking {
 		return
 	}
+	low = plain
 	heard := h.t.names[first:]
 	if !code {
 		h.outputs(len(h.t.runs)-1, text, cmp.Or(cwd, h.cwd))
@@ -427,7 +456,22 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 		}, h.into(low, cwd)...)
 	}
 	h.orders(len(h.t.runs)-1, low, cmp.Or(cwd, h.cwd), code)
+	start := len(h.t.uses)
 	h.uses(low, cwd, code, heard)
+	// Keep the cleanup model's conservative use signals unchanged.
+	if readOnly {
+		for i := start; i < len(h.t.uses); i++ {
+			h.t.uses[i].inspection = true
+		}
+	}
+}
+
+func (h *hearer) markInspection(first int) {
+	for i := first; i < len(h.t.names); i++ {
+		if h.t.names[i].voice == command {
+			h.t.names[i].inspection = true
+		}
+	}
 }
 
 // into is the folder a command goes to before it does the rest. A name that is
@@ -481,7 +525,11 @@ func (h *hearer) file(tool string, input map[string]any) bool {
 		if k := kindOf(name); k == media || k == picture {
 			h.useOf(name)
 		}
+		first := len(h.t.names)
 		h.words(command, strings.ToLower(name))
+		if tool == "read" && kindOf(name) != media && kindOf(name) != picture {
+			h.markInspection(first)
+		}
 	} else {
 		h.edited()
 		h.words(wrote, strings.ToLower(name))
@@ -609,7 +657,7 @@ func (h *hearer) claimed(v voice, said []claim, here []*node, home *tree) (lost 
 		places, words := h.woods.about(c, here, home, v)
 		lost = lost || len(places) == 0 && c.firm && h.home != nil && !home.elsewhere(c.parts[0])
 		for _, n := range places {
-			h.note(n, mention{voice: stay, exact: !c.whole, plain: person || h.woods.spelled(n, words), user: person, kept: c.kept})
+			h.note(n, mention{voice: stay, exact: !c.whole, plain: person || h.woods.spelled(n, words), user: person, kept: c.kept, future: c.future})
 		}
 	}
 	return lost
@@ -758,6 +806,7 @@ func (h *hearer) note(n *node, m mention) {
 	if i, ok := h.seen[key]; ok {
 		h.t.names[i].at = max(h.t.names[i].at, m.at)
 		h.t.names[i].plain = h.t.names[i].plain || m.plain
+		h.t.names[i].future = h.t.names[i].future || m.future
 		return
 	}
 	if h.seen == nil {

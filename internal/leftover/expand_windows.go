@@ -71,7 +71,7 @@ var (
 	// One that starts here, twice.
 	here_ = compile(`\./(?:\s*\./)+`)
 	// Between the parts of a path that a program puts together, over lines too.
-	joint = compile(`/*["']\)?\s*(?:,|/|\+)\s*/*(?:@|r)?["']/*`)
+	joint = compile(`^["']\)?\s*(?:,|/|\+)\s*/*(?:@|r)?["']/*`)
 	// A path that is put together, and one that goes on to what nobody can tell.
 	lone = compile(`
 		(?:(?:join|joinpath|combine|resolve)\([^"'\n]{0,120}|join-path +[^"'\n]{1,80} |
@@ -146,7 +146,28 @@ func placed(low string) string {
 }
 
 // joined writes join(root, "tools", "run.exe") as one path.
-func joined(low string) string { return joint.ReplaceAllLiteralString(low, "/") }
+func joined(low string) string {
+	// Most of a source file is not a path. Start the regexp at possible
+	// closing quotes only; a separator can still span several lines.
+	var out strings.Builder
+	done := 0
+	for i := 0; i+2 < len(low); i++ {
+		if low[i] != '"' && low[i] != '\'' || strings.IndexByte("),/+ \t\r\n\f", low[i+1]) < 0 {
+			continue
+		}
+		if m := joint.FindStringIndex(low[i:]); m != nil {
+			out.WriteString(strings.TrimRight(low[done:i], "/"))
+			out.WriteByte('/')
+			done = i + m[1]
+			i = done - 1
+		}
+	}
+	if done == 0 {
+		return low
+	}
+	out.WriteString(low[done:])
+	return out.String()
+}
 
 // onward is where a path that is put together goes on to: to nothing, to what
 // ends in some way, or to anything.

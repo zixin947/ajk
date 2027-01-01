@@ -181,12 +181,13 @@ func forbids(s string) bool {
 // claim is one such saying. The places it is about are named in the first of
 // the parts that names any, or in all of the rest.
 type claim struct {
-	parts []string
-	rest  bool
-	whole bool // of the place as a whole, and not of all that is in it
-	all   bool // of the whole project
-	firm  bool // something is not to be deleted, whether it is clear what or not
-	kept  bool // an agent only tells that it did not delete it
+	parts  []string
+	rest   bool
+	whole  bool // of the place as a whole, and not of all that is in it
+	all    bool // of the whole project
+	firm   bool // something is not to be deleted, whether it is clear what or not
+	kept   bool // an agent only tells that it did not delete it
+	future bool // intended reuse, not a status update
 }
 
 var (
@@ -194,13 +195,17 @@ var (
 		(?:也|都|均|已经?|仍然?|还|一并|被)+保留(?:了|着|在|下来)?|保留(?:了|着|在|下来)|(?:还|都|仍)?留着
 		|留下了|\b(?:kept|preserved|retained)\b
 	`)
-	urges = compile(`建议|请|要|需|必须|应|最好|务必|得|先|别|\b(?:should|must|please|needs?|recommend\w*|have|to be)\b`)
+	urges     = compile(`建议|请|要|需|必须|应|最好|务必|得|先|别|\b(?:should|must|please|needs?|recommend\w*|have|to be)\b`)
+	futureUse = compile(`(?:供|留待|用于|以便|方便|用来|便于|备)[^。；\n]{0,12}(?:后续|以后|日后|追溯|复现|重现|复查|核验|备查)
+		|(?:后续|以后|日后|下次)[^。；\n]{0,10}(?:使用|分析|追溯|复现|复查|要用|会用|再用)
+		|\b(?:for|to allow) (?:later|future|further|subsequent) (?:analysis|use|review|reference|verification|reproduction)
+		|\bfor (?:traceability|reproducibility|auditing)\b`)
 )
 
 // kept says that a sentence tells of no more than that. "It should be kept" does.
 func kept(firm string) bool {
 	rest := keptAlready.ReplaceAllString(firm, "")
-	return rest != firm && !urges.MatchString(firm) && !urged(rest)
+	return rest != firm && !urges.MatchString(firm) && !urged(rest) && !futureUse.MatchString(firm)
 }
 
 func urged(firm string) bool { return forbids(firm) || keeps.MatchString(firm) }
@@ -221,7 +226,7 @@ func claims(text string, v voice) (out []claim) {
 	}
 	plain := clean(text)
 	wipes := asking.MatchString(plain) || v == user && strings.Contains(plain, "不要")
-	if !forbids(plain) && !keeps.MatchString(plain) && !(wipes && (except.MatchString(plain) || contrast.MatchString(plain))) {
+	if !forbids(plain) && !keeps.MatchString(plain) && !futureUse.MatchString(plain) && !(wipes && (except.MatchString(plain) || contrast.MatchString(plain))) {
 		return nil
 	}
 	one := func(s string) claim {
@@ -270,7 +275,7 @@ func claims(text string, v voice) (out []claim) {
 					}
 				}
 			}
-			if !strong && !weak[v].MatchString(firm) {
+			if !strong && !weak[v].MatchString(firm) && !(v != told && !offer && futureUse.MatchString(firm)) {
 				continue
 			}
 			// "Is that still needed?" does not say so. "Can it stay?" does.
@@ -293,6 +298,21 @@ func claims(text string, v voice) (out []claim) {
 			}
 			c := one(s)
 			c.kept = v == final && kept(firm)
+			c.future = v == final && futureUse.MatchString(firm)
+			if c.future && !offer {
+				// A handover can put the link in its own paragraph, separated
+				// by a blank line. Do not scan forward into another section.
+				for _, next := range lines[i+1 : min(len(lines), i+4)] {
+					next = strings.TrimSpace(next)
+					if next == "" {
+						continue
+					}
+					if strings.HasPrefix(next, "[") && strings.Contains(next, "](") && strings.HasSuffix(next, ")") && !mayGo.MatchString(next) {
+						c.parts = append(c.parts, next)
+					}
+					break
+				}
+			}
 			switch {
 			case brief:
 				// What it does not name, the rest of the message does.
@@ -320,7 +340,9 @@ func claims(text string, v voice) (out []claim) {
 					listed = n + 1
 					for _, s := range sentences(next) {
 						it := one(s)
-						it.kept = c.kept && !urged(clean(s))
+						item := clean(s)
+						it.kept = c.kept && !urged(item)
+						it.future = c.future && !offer && !mayGo.MatchString(item)
 						out = append(out, it)
 					}
 				}

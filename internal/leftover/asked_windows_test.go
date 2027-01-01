@@ -288,13 +288,15 @@ func TestATextThatIsLeftForLater(t *testing.T) {
 func TestAPathAcrossTwoPieces(t *testing.T) {
 	const path = "temp/sdk.zip"
 	line := strings.Repeat("x", 99) + "\n"
-	for _, at := range []int{0, 1, 4, 5, 8, len(path)} {
+	for _, at := range []int{0, 1, 4, 5, 6, 8, len(path)} {
 		j := newJob(t, "claudecode")
 		j.run(`curl -L https://example.com/sdk.zip -o ` + path)
 		j.put(path, 40)
 		text := strings.Repeat(line, chunk/len(line)+1)[:chunk-at-1] + "\n"
 		if at == 0 {
 			text += "\n"
+		} else if at == 6 {
+			text += "temp%2Fsdk.zip\n" // the only slash is encoded across the boundary
 		} else {
 			text += path + "\n"
 		}

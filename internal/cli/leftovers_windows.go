@@ -23,6 +23,33 @@ var signWords = map[string]string{
 	"untold": "交付时没提到", "unneeded": "没有文件用到", "unused": "没再用过",
 }
 
+var reviewWords = map[string]string{
+	"sameFiles":      "两份文件的 SHA-256 相同，路径可能各有用途",
+	"sameTree":       "本目录每个文件均在另一目录找到独立的同内容副本",
+	"archiveMembers": "压缩包内每个文件均与目录中的对应内容一致，目录可能有新增文件",
+	"telemetry":      "视频帧数和采集记录吻合，无法确认创建者",
+	"retry":          "同一任务的输出失败，之后成功写出另一版本",
+	"superseded":     "同一任务后来交付或提及了另一版本，旧版仍需核对",
+	"profileCache":   "临时浏览器工作区中，与启动时间吻合的缓存条目",
+	"trace":          "日志样本与任务操作吻合，来源未确认",
+	"capture":        "截图命令提到该路径，写入时间吻合",
+	"imageCopy":      "临时目录外有内容相同的图片，可能仍按路径使用",
+	"singleTask":     "同一任务写入并运行，至少一周未见复用",
+	"authored":       "同一次工具调用有补丁和命令记录，未确认执行脚本",
+	"history":        "帧数吻合，关联到同一脚本的历史运行",
+	"activity":       "帧数吻合，录制脚本与任务相关，来源未确认",
+	"check":          "帧数和校验记录吻合，来源未确认",
+	"concat":         "与合成脚本和拼接清单吻合",
+	"inputs":         "拼接清单列作输入，帧数与日志吻合，来源未确认",
+}
+
+var protectionWords = map[string]string{
+	"ancestor":  "受上级目录保护，保留",
+	"source":    "可能是原始素材，保留",
+	"reproduce": "脚本关联项目输出，保留以便复现",
+	"retained":  "存在保留、交付或依赖线索，保留",
+}
+
 // runLeftovers scans as ajk scan does, and lists what agents left behind in the
 // projects it finds. Only what is named by its ID goes.
 func runLeftovers(args []string, in io.Reader, terminal bool, out, errs io.Writer) int {
@@ -105,12 +132,13 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 		fmt.Fprintln(out, "AI 过程文件线索（仅供核对，不计入清理）")
 		for _, v := range r.Review {
 			fmt.Fprintf(out, "  %s %s %q · %s %s", v.Agent, v.At.Local().Format("2006-01-02 15:04"), v.Path, formatSize(v.Bytes), map[string]string{
-				"script": "任务脚本，未发现静态引用", "frames": "编号图片", "recordings": "编号视频",
+				"script": "任务脚本，未发现静态引用", "frames": "编号图片", "recordings": "视频",
+				"versions": "早期输出", "workspace": "临时工作区缓存", "content": "内容一致",
 				"screens": "步骤截图", "images": "临时图片副本", "logs": "过程日志",
 			}[v.Kind])
 			if len(v.Names) > 0 {
 				by := v.Script
-				if by == "" && (v.Kind == "recordings" || v.Kind == "frames") {
+				if by == "" && v.Evidence == "" && (v.Kind == "recordings" || v.Kind == "frames") {
 					by = "FFmpeg"
 				}
 				if v.Launcher != "" {
@@ -131,35 +159,23 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 					fmt.Fprintf(out, "，其中 %d 个有同名 JSON", v.Sidecars)
 				}
 			}
-			switch v.Evidence {
-			case "trace":
-				fmt.Fprint(out, "，日志样本与任务操作吻合，来源未确认")
-			case "capture":
-				fmt.Fprint(out, "，截图命令提到该路径，写入时间吻合")
-			case "imageCopy":
-				fmt.Fprint(out, "，临时目录外有内容相同的图片，可能仍按路径使用")
-			case "singleTask":
-				fmt.Fprint(out, "，同一任务写入并运行，至少一周未见复用")
-			case "authored":
-				fmt.Fprint(out, "，同一次工具调用有补丁和命令记录，未确认执行脚本")
-			case "history":
-				fmt.Fprint(out, "，帧数吻合，关联到同一脚本的历史运行")
-			case "activity":
-				fmt.Fprint(out, "，帧数吻合，录制脚本与任务相关，来源未确认")
-			case "check":
-				fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
-			case "concat":
-				fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
-			case "inputs":
-				fmt.Fprint(out, "，拼接清单列作输入，帧数与日志吻合，来源未确认")
+			if why := reviewWords[v.Evidence]; why != "" {
+				fmt.Fprint(out, "，", why)
+			}
+			if v.Matched > 0 {
+				fmt.Fprintf(out, "，核对 %d 个文件", v.Matched)
+			}
+			if v.Peer != "" {
+				fmt.Fprintf(out, "，关联 %q", v.Peer)
 			}
 			if v.Referenced {
 				fmt.Fprint(out, "，文件或目录曾被提及或引用")
 			}
-			if v.Protection == "ancestor" {
-				fmt.Fprint(out, "，受上级目录保护，保留")
+			if reason := protectionWords[v.Protection]; reason != "" {
+				fmt.Fprint(out, "，", reason)
 			}
 			fmt.Fprintln(out)
+			printNamed(out, v.Mentioned, v.Mentions)
 		}
 		if len(r.Units) == 0 {
 			fmt.Fprintln(out, "没有可清理项")

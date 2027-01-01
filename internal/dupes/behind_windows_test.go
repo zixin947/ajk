@@ -364,7 +364,7 @@ func TestBehindKeepsWhatWasSaidToStay(t *testing.T) {
 	paths, err := appdir.Resolve()
 	must(t, err)
 	at := time.Now().Add(-48 * time.Hour)
-	testenv.Aged(t, filepath.Join(root, `备份\a.mp4`), 30e6, at.Add(1000*time.Second))
+	testenv.Aged(t, filepath.Join(root, `副本\a.mp4`), 30e6, at.Add(1000*time.Second))
 	testenv.Aged(t, filepath.Join(root, `n\1.txt`), 10, at) // a project of more than two folders
 	testenv.Aged(t, filepath.Join(root, `n\2.txt`), 11, at)
 	o := Options{Home: home, Paths: paths}

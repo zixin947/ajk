@@ -394,6 +394,8 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     { kind: "script", agent: "codex", path: "D:\\demo\\tmp\\once.js", evidence: "authored", at: "2026-01-14T02:00:00Z", bytes: 628 },
     { kind: "logs", agent: "claudecode", path: "D:\\demo\\runs", evidence: "trace", protection: "ancestor", at: "2026-01-15T00:00:00Z", names: ["trace.tsv"], bytes: 520 },
     { kind: "images", agent: "codex", path: "D:\\demo\\tmp\\export", evidence: "imageCopy", at: "2026-01-15T00:00:00Z", names: ["atlas\\top.png", "atlas\\bottom.png"], bytes: 2048 },
+    { kind: "content", path: "D:\\demo\\data.zip", peer: "D:\\demo\\delivery", matched: 8, evidence: "archiveMembers", protection: "retained", at: "2026-01-15T00:00:00Z", bytes: 20000000 },
+    { kind: "recordings", path: "D:\\demo\\scratch", names: ["east.mov", "west.mov"], evidence: "telemetry", protection: "source", at: "2026-01-15T00:00:00Z", bytes: 900000 },
   ] });
   const { page, done } = await visit(windows({}, { left: { found } }));
   try {
@@ -404,6 +406,7 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     await evidence.getByText(/day7\.txt.*拼接清单列作输入，帧数与日志吻合，来源未确认/).waitFor();
     await evidence.getByText(/受上级目录保护，保留.*日志样本与任务操作吻合/).waitFor();
     await evidence.getByText(/未确认执行脚本/).waitFor();
+    await evidence.getByText(/可能是原始素材，保留.*视频帧数和采集记录吻合/).waitFor();
     assert.equal(await evidence.getByText(/FFmpeg/).count(), 0);
     await evidence.locator("summary").first().click();
     await evidence.getByText(/tile-010\.jpg/).waitFor();
@@ -413,6 +416,9 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     await evidence.getByText(/render\.py/).first().waitFor();
     await page.locator("#search").fill("atlas\\bottom");
     await evidence.getByText(/临时目录外有内容相同的图片/).waitFor();
+    await page.locator("#search").fill("delivery");
+    await evidence.getByText(/内容一致 · 核对 8 个文件/).waitFor();
+    await evidence.getByText(/归档成员逐一比对一致/).waitFor();
     assert.equal(await evidence.locator("input").count(), 0);
   } finally { await done(); }
 });

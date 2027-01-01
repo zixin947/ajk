@@ -73,7 +73,8 @@ func TestTakesOfAFinishedFilm(t *testing.T) {
 		want bool
 	}{
 		"done":                         {old, handedOver, nil, true},
-		"and the takes were spoken of": {old, handedOver + "\n\n原始录像也已保留，方便以后分析：\n\n[打开原始录像](temp/takes)", nil, true},
+		"and the takes were spoken of": {old, handedOver + "\n\n原始录像也已保留：\n\n[打开原始录像](temp/takes)", nil, true},
+		"kept for future analysis":     {old, handedOver + "\n\n原始录像也已保留，方便以后分析：\n\n[打开原始录像](temp/takes)", nil, false},
 		"the agent kept them":          {old, handedOver + "\n原始录像保留在 `temp/takes`。", nil, true},
 		"it did, and asks to":          {old, handedOver + "\n原始录像保留在 `temp/takes`，建议先保留。", nil, false},
 		"it says why":                  {old, handedOver + "\n原始录像保留在 `temp/takes`，删了就无法重新生成。", nil, false},

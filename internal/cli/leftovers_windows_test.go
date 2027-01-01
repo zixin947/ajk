@@ -42,6 +42,7 @@ func TestLeftovers(t *testing.T) {
 	call(2, "", false, "more")
 	var report struct {
 		Schema int
+		Review []leftover.Review
 		Units  []struct {
 			ID, Path, Keep, Why, Root string
 			Signs                     []string
@@ -67,8 +68,7 @@ func TestLeftovers(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
-	// One script that opens it is enough to leave it alone. What opens a copy is
-	// told before that goes.
+	// A path used by a script stays visible in a read-only comparison.
 	for i := range 3 {
 		testenv.Aged(t, filepath.Join(root, fmt.Sprintf("n%d.txt", i)), int64(i+1), time.Now().Add(-90*time.Hour))
 	}
@@ -77,13 +77,21 @@ func TestLeftovers(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "make.py"), []byte("open('temp/sdk.zip'); open('again/b.mp4')"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := json.Unmarshal([]byte(call(0, "", false, "--json")), &report); err != nil || len(report.Units) != 0 || len(report.Review) != 1 ||
+		report.Review[0].Kind != "content" || !report.Review[0].Referenced || report.Review[0].Protection == "" {
+		t.Fatal(report, err)
+	}
+	if text := call(0, "", true); !strings.Contains(text, "make.py 提到它") || !strings.Contains(text, "没有可清理项") {
+		t.Fatal(text)
+	}
+	if err := os.WriteFile(filepath.Join(root, "make.py"), []byte("open('temp/sdk.zip')"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	if err := json.Unmarshal([]byte(call(0, "", false, "--json")), &report); err != nil || len(report.Units) != 1 || !strings.HasSuffix(report.Units[0].Path, `film\again`) {
 		t.Fatal(report, err)
 	}
-	for _, args := range [][]string{nil, {"--id", report.Units[0].ID}} {
-		if text := call(0, "", true, args...); !strings.Contains(text, "make.py 提到它") {
-			t.Fatal(args, text)
-		}
+	if text := call(0, "", true, "--id", report.Units[0].ID); !strings.Contains(text, "已取消") || strings.Contains(text, "make.py 提到它") {
+		t.Fatal(text)
 	}
 	if _, err := os.Stat(zip); err != nil {
 		t.Fatal("it went without a yes:", err)

@@ -8,11 +8,18 @@ if (( $# == 0 )); then set -- darwin; fi
 mkdir "$out"
 for os in "$@"; do
   case "$os" in darwin|linux|windows) ;; *) exit 2 ;; esac
+  if [[ $os == windows ]]; then
+    cp packaging/windows/mcp-licenses.txt "$out/"
+  fi
   for arch in amd64 arm64; do
     name=ajk
     if [[ $os == windows ]]; then name=ajk.exe; fi
     CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -tags nogui -ldflags "-s -w -X main.version=$version" -o "$out/$name" .
-    tar -czf "$out/ajk-$os-$arch.tar.gz" -C "$out" "$name"
+    if [[ $os == windows ]]; then
+      tar -czf "$out/ajk-$os-$arch.tar.gz" -C "$out" "$name" mcp-licenses.txt
+    else
+      tar -czf "$out/ajk-$os-$arch.tar.gz" -C "$out" "$name"
+    fi
     rm "$out/$name"
   done
 done

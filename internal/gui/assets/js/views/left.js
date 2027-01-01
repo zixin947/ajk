@@ -26,17 +26,18 @@ export function reviewCard(quietCard, query) {
   const words = query.toLowerCase().split(/\s+/);
   const list = (left.state?.review || []).filter((r) => {
     if (!query) return true;
-    const text = [r.path, r.script, r.index, r.launcher, agentName(r.agent), ...(r.names || [])].join(" ").toLowerCase();
+    const text = [r.path, r.peer, r.script, r.index, r.launcher, r.agent && agentName(r.agent), ...(r.names || [])].join(" ").toLowerCase();
     return words.every((w) => text.includes(w));
   });
   if (!list.length) return null;
   return quietCard("process-review", "eye", t("review.title"), t("review.sub", { n: list.length }), () => list.map((r) => {
-    const title = t("review." + r.kind, { n: r.names?.length }), when = [agentName(r.agent), day(r.at)].join(" · ");
-    const source = [r.launcher, r.script].filter(Boolean).map((p) => tilde(p)).join(" → ") || (["frames", "recordings"].includes(r.kind) && "FFmpeg");
-    const proof = [r.protection === "ancestor" && t("review.ancestor"), source, r.index && t("review.index", { name: base(r.index) }), r.sidecars && t("review.pairs", { n: r.sidecars }), r.evidence && t("review." + r.evidence), r.referenced && t("review.mentioned")].filter(Boolean).join(" · ");
+    const title = t("review." + r.kind, { n: r.matched || r.names?.length }), when = [r.agent && agentName(r.agent), day(r.at)].filter(Boolean).join(" · ");
+    const source = [r.launcher, r.script].filter(Boolean).map((p) => tilde(p)).join(" → ") || (!r.evidence && ["frames", "recordings"].includes(r.kind) && "FFmpeg");
+    const proof = [r.protection && t("review." + r.protection), source, r.index && t("review.index", { name: base(r.index) }), r.sidecars && t("review.pairs", { n: r.sidecars }), r.evidence && t("review." + r.evidence), r.referenced && t("review.mentioned")].filter(Boolean).join(" · ");
     return h("div", { class: "item still" },
       h("div", { class: "what" }, h("span", { class: "name full" }, title, " · ", when), full(tilde(r.path)),
         proof && h("span", { class: "why full" }, proof),
+        r.peer && full(tilde(r.peer), "↔ "),
         r.names && h("details", {}, h("summary", {}, t("review.files")), h("span", { class: "path full" }, r.names.join(" · ")))),
       h("button", { class: "tool", type: "button", title: t("act.explorer"), "aria-label": t("act.explorer"), onclick: () => show("left", r.path) }, icon("open", 15)),
       h("span", { class: "num" }, size(r.bytes)));

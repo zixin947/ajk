@@ -1,6 +1,7 @@
 package leftover
 
 import (
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -61,7 +62,12 @@ func (w *woods) index() {
 				return
 			}
 			key := strings.ToLower(n.name)
-			w.heads[head(key)] = true
+			first := head(key)
+			w.heads[first] = true
+			if n.parent.childHeads == nil {
+				n.parent.childHeads = make(map[string]bool)
+			}
+			n.parent.childHeads[first] = true
 			// Deep down, some file is called like every other word.
 			if at := strings.LastIndexByte(key, '.'); at >= 2 && !n.dir && n.depth() <= 2 {
 				w.brief(key[:at], n)
@@ -230,12 +236,18 @@ func (w *woods) look(s, cwd string, here []*node, tell func(n *node, exact bool,
 		if end == 0 {
 			continue
 		}
-		if first := rest[:min(len(rest), nameLimit)]; !w.heads[head(first)] {
+		prefix := head(rest[:min(len(rest), nameLimit)])
+		if !w.heads[prefix] {
 			continue // no name begins like that
 		}
 		hit := false
 		if path || end < len(rest) && rest[end] == '/' || strings.Contains(rest[:end], ".") || telling(rest[:end]) {
 			for _, h := range here {
+				// follow walks back over every possible word boundary. A
+				// name elsewhere in the project need not be tried here.
+				if h.childHeads != nil && !h.childHeads[prefix] {
+					continue
+				}
 				if n, after := h.follow(rest); n != h {
 					// A single word, such as build, is not yet a path.
 					tell(n, path || end < len(rest) && rest[end] == '/' || strings.Contains(rest[:end], "."), after)
@@ -298,6 +310,8 @@ func (w *woods) full(s string, here []*node, tell func(n *node, exact bool, rest
 	return here
 }
 
+var httpAuthority = compile(`^//(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::[0-9]+)?/`)
+
 // inside reports paths that begin somewhere in a word: -Itemp/pack, or
 // res://temp/pack. Two names in a row that are there are no chance. The first
 // may also be the name of another project.
@@ -326,6 +340,19 @@ func (w *woods) inside(s string, own *tree, here []*node, tell func(n *node, exa
 		if loose(s[at]) {
 			at++
 			continue
+		}
+		if strings.HasPrefix(s[at:], "//") && (strings.HasSuffix(s[:at], "https:") || strings.HasSuffix(s[:at], "http:")) {
+			if m := httpAuthority.FindStringSubmatch(s[at:]); m != nil {
+				at += len(m[0]) - 1
+				host := strings.TrimSuffix(m[1], ".")
+				ip, _ := netip.ParseAddr(strings.Trim(host, "[]"))
+				if host != "localhost" && !ip.IsLoopback() {
+					for at < len(s) && !loose(s[at]) {
+						at++
+					}
+					continue
+				}
+			}
 		}
 		end := at
 		for end < len(s) && !loose(s[end]) {

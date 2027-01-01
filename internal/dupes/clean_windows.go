@@ -98,11 +98,26 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 	// Several projects may have a part in it. Each is looked at again first, and
 	// what is wrong with one does not hold up the others.
 	places := map[*finder]*place{}
+	copies := map[*finder][]string{}
+	for _, p := range picks {
+		u := r.unit(p)
+		if u.Why != Left && u.f.o.quick {
+			path := u.Path
+			if p.Side == "keep" {
+				path = u.Keep
+			}
+			copies[u.f] = append(copies[u.f], path)
+		}
+	}
 	for _, p := range picks {
 		if u := r.unit(p); places[u.f] == nil {
 			u.f.ctx = ctx
 			left := slices.ContainsFunc(picks, func(p Pick) bool { o := r.unit(p); return o.f == u.f && o.Why == Left })
 			places[u.f] = u.f.again(o, seen, left)
+			at := places[u.f]
+			if paths := copies[u.f]; len(paths) > 0 && seen != nil && !at.deaf && at.err == nil {
+				at.blocked, _ = seen.CheckCopies(ctx, u.f.root, paths)
+			}
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -157,6 +172,10 @@ func (r *Report) Clean(ctx context.Context, runID string, o Options, picks []Pic
 			err = at.err
 		case deaf != nil || at.deaf: // what was not read may say that it is to stay
 			err = errUnsure
+		case u.Why != Left && at.blocked[path] == leftover.CopyUnknown:
+			err = errUnsure
+		case u.Why != Left && at.blocked[path] != 0:
+			err = errUsed
 		case u.Why != Left && seen != nil && wanted(seen, path, stays):
 			err = errSaid
 		default:
@@ -198,10 +217,11 @@ func rank(u *Unit) int {
 
 // place is what a project looks like now.
 type place struct {
-	err   error // nothing in it goes
-	deaf  bool  // somebody may have said that something is to stay
-	known map[string]bool
-	base  string // where the root really is
+	err     error // nothing in it goes
+	deaf    bool  // somebody may have said that something is to stay
+	known   map[string]bool
+	blocked map[string]leftover.CopyBlock
+	base    string // where the root really is
 
 	idle   []leftover.Leaf // what is still taken for a leftover
 	unsure bool            // of the rest, nobody could tell
@@ -381,6 +401,11 @@ func (c *cleaning) remove(u *Unit, other bool) (int64, error) {
 	before, err := c.listing(goes, u.Why != Left)
 	if err != nil {
 		return 0, err
+	}
+	for _, x := range u.markers {
+		if _, err := c.keep(x); err != nil {
+			return 0, err
+		}
 	}
 	switch {
 	case u.Why == Left:

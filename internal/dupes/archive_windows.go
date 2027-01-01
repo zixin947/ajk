@@ -68,17 +68,49 @@ func members(ctx context.Context, p string, want func(int64) bool) (out []member
 		defer z.Close()
 		starts := map[int64]int64{}
 		strict = z.Comment == ""
+		// Read each deflated stream just once. zip.File.Open still checks
+		// the length and CRC; count bytes actually consumed by flate as
+		// well, so extra data after the stream cannot go unnoticed. The
+		// entries are read sequentially and share one inflater and buffer.
+		counter := &counted{ctx: ctx, r: bufio.NewReaderSize(nil, 1<<16)}
+		var inflater io.ReadCloser
+		z.RegisterDecompressor(zip.Deflate, func(raw io.Reader) io.ReadCloser {
+			counter.r.Reset(raw)
+			counter.n = 0
+			if inflater == nil || inflater.(flate.Resetter).Reset(counter, nil) != nil {
+				inflater = flate.NewReader(counter)
+			}
+			return inflater
+		})
 		for _, f := range z.File {
 			at, err := f.DataOffset()
 			if err != nil {
 				return nil, false, err
 			}
 			starts[at] = int64(f.CompressedSize64)
-			strict = strict && len(f.Extra) <= 128 && filled(ctx, f)
+			strict = strict && len(f.Extra) <= 128
 			if f.UncompressedSize64 == 0 && f.CompressedSize64 > 2 || f.FileInfo().IsDir() && f.UncompressedSize64 > 0 {
 				strict = false
 			}
+			switch f.Method {
+			case zip.Store:
+				strict = strict && f.CompressedSize64 == f.UncompressedSize64
+			case zip.Deflate:
+			default:
+				strict = false
+			}
 			if f.FileInfo().IsDir() {
+				// File.Open treats directory entries as empty regardless
+				// of their payload. Only accept an empty stream here.
+				if strict && f.Method == zip.Deflate {
+					raw, e := f.OpenRaw()
+					var end [2]byte
+					strict = e == nil && f.CompressedSize64 == 2
+					if strict {
+						_, e = io.ReadFull(raw, end[:])
+						strict = e == nil && end == [2]byte{3, 0}
+					}
+				}
 				continue
 			}
 			r, err := f.Open()
@@ -86,6 +118,14 @@ func members(ctx context.Context, p string, want func(int64) bool) (out []member
 				return nil, false, err
 			}
 			err = add(f.Name, int64(f.UncompressedSize64), r)
+			if strict && err == nil && f.Method == zip.Deflate {
+				if out[len(out)-1].h == "" {
+					// Even members not needed for comparison must end
+					// exactly where the archive says they end.
+					_, err = io.Copy(io.Discard, stoppable{ctx: ctx, r: r})
+				}
+				strict = err == nil && counter.n == int64(f.CompressedSize64)
+			}
 			r.Close()
 			if err != nil {
 				return nil, false, err
@@ -354,21 +394,4 @@ func (c *counted) ReadByte() (byte, error) {
 		c.n++
 	}
 	return b, err
-}
-
-// filled says that nothing is hidden behind the packed content of an entry.
-func filled(ctx context.Context, f *zip.File) bool {
-	switch f.Method {
-	case zip.Store:
-		return f.CompressedSize64 == f.UncompressedSize64
-	case zip.Deflate:
-		raw, err := f.OpenRaw()
-		if err != nil {
-			return false
-		}
-		c := &counted{ctx: ctx, r: bufio.NewReaderSize(raw, 1<<16)}
-		n, err := io.Copy(io.Discard, flate.NewReader(c))
-		return err == nil && n == int64(f.UncompressedSize64) && c.n == int64(f.CompressedSize64)
-	}
-	return false
 }

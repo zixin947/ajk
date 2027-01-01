@@ -17,9 +17,9 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -trimp
   -ldflags "-s -w -H windowsgui -X main.version=$version" -o "$out/AJK.exe" .
 cd "$out"
 if command -v zip >/dev/null; then
-  zip -q AJK-windows.zip AJK.exe
+  zip -q AJK-windows.zip AJK.exe mcp-licenses.txt
 else
-  "$SYSTEMROOT/System32/tar.exe" -a -cf AJK-windows.zip AJK.exe
+  "$SYSTEMROOT/System32/tar.exe" -a -cf AJK-windows.zip AJK.exe mcp-licenses.txt
 fi
 sha256sum AJK-windows.zip >> SHA256SUMS
 sha256sum -c SHA256SUMS

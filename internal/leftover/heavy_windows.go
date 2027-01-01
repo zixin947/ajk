@@ -55,11 +55,16 @@ func figure(name string) bool { return strings.EqualFold(filepath.Ext(name), ".f
 // sought are things by name, that a path in such a file may lead to.
 type sought map[string][]*node
 
+type projectTrail struct {
+	found map[*node]bool
+	err   error
+}
+
 // heavy looks into these files for what would be listed, and for all of some
 // size in it. It says whether anything was named, and which files it could not
 // read.
 func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, blind []*node) {
-	names := sought{}
+	targets := map[*node]bool{}
 	pictures := false
 	in := &woods{trees: []*tree{s.tree}}
 	for _, l := range leaves {
@@ -67,14 +72,21 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, blind []*
 			pictures = pictures || top.kinds[picture] > 0
 			top.each(func(n *node) {
 				if n.bytes >= least {
-					name := strings.ToLower(n.name)
-					names[name] = append(names[name], n)
+					targets[n] = true
 				}
 			})
 		}
 	}
+	// Both the copy check and the leftover check need the same editing
+	// projects. Index large names once per read, then use only the hits
+	// relevant to this pass. A cleanup gets a freshly built scene.
+	names := sought{}
 	var list []*node
 	s.top.each(func(n *node) {
+		if n.parent != nil && n.bytes >= least {
+			name := strings.ToLower(n.name)
+			names[name] = append(names[name], n)
+		}
 		if n.dir || n.bytes == 0 || library(n) || n.pack() != nil {
 			return
 		}
@@ -83,7 +95,12 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, blind []*
 			list = append(list, n)
 		}
 	})
-	slices.SortFunc(list, func(a, b *node) int { return cmp.Or(a.depth()-b.depth(), strings.Compare(a.name, b.name)) })
+	slices.SortFunc(list, func(a, b *node) int {
+		if c := cmp.Or(a.depth()-b.depth(), strings.Compare(a.name, b.name)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.path(), b.path())
+	})
 	room, works := int64(heavyRoom), int64(editedRoom)
 	list = slices.DeleteFunc(list, func(n *node) bool {
 		if linked(n.name) {
@@ -99,15 +116,31 @@ func (s *scene) heavy(ctx context.Context, leaves []Leaf) (named bool, blind []*
 	if works < 0 {
 		return false, list[:1]
 	}
+	if s.trails == nil {
+		s.trails = map[*node]projectTrail{}
+	}
 	found := make([]map[*node]bool, len(list))
 	errs := make([]error, len(list))
 	each(len(list), func(i int) {
+		if prev, ok := s.trails[list[i]]; ok {
+			found[i], errs[i] = prev.found, prev.err
+			return
+		}
 		found[i] = map[*node]bool{}
 		errs[i] = s.trail(ctx, names, list[i], found[i])
 	})
+	if ctx.Err() != nil {
+		return false, list
+	}
 	for i, places := range found {
+		s.trails[list[i]] = projectTrail{places, errs[i]}
 		for to := range places {
+			if !targets[to] {
+				continue
+			}
+			delete(places, to) // its effects on this scene are permanent
 			s.ties = append(s.ties, tie{list[i], to})
+			tie{list[i], to}.bind()
 			for d := to; d != nil && !d.holds(list[i]); d = d.parent {
 				d.needs++
 				d.away++
@@ -186,13 +219,18 @@ func (s *scene) trail(ctx context.Context, names sought, n *node, found map[*nod
 				return nil // no text at all
 			}
 		}
-		low := lowered(b)
-		if !binary && (bytes.Contains(low, []byte(`\u`)) || bytes.IndexByte(low, '%') >= 0) {
-			low = []byte(plain(string(low)))
-		}
-		names.steps(low, starts, found)
-		if binary {
-			names.steps(broad(low), starts, found)
+		// Both ordinary and wide paths need a slash. An escaped path
+		// can also start with %2F or %5C. Always retain the overlap below.
+		percent := !binary && bytes.IndexByte(b, '%') >= 0
+		if percent || bytes.IndexByte(b, '/') >= 0 || bytes.IndexByte(b, '\\') >= 0 {
+			low := lowered(b)
+			if !binary && (percent || bytes.Contains(low, []byte(`\u`))) {
+				low = []byte(plain(string(low)))
+			}
+			names.steps(low, starts, found)
+			if binary {
+				names.steps(broad(low), starts, found)
+			}
 		}
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return nil

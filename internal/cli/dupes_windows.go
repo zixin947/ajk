@@ -21,13 +21,15 @@ import (
 )
 
 func init() {
-	platformHelp = " | dupes --root PATH [--json] [--id ID[:keep]]... [--yes] | leftovers [--root PATH]... [--json] [--id ID]... [--yes]"
+	platformHelp = " | dupes --root PATH [--json] [--id ID[:keep]]... [--yes] | leftovers [--root PATH]... [--json] [--id ID]... [--yes] | mcp --root PATH"
 	platformCommand = func(name string, args []string, out, errs io.Writer) (int, bool) {
 		switch name {
 		case "dupes":
 			return runDupes(args, os.Stdin, isTerminal(os.Stdin), out, errs), true
 		case "leftovers":
 			return runLeftovers(args, os.Stdin, isTerminal(os.Stdin), out, errs), true
+		case "mcp":
+			return runMCP(args, errs), true
 		}
 		return 0, false
 	}

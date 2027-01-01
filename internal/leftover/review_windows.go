@@ -28,10 +28,27 @@ type Review struct {
 	Sidecars   int       `json:"sidecars,omitempty"`
 	Evidence   string    `json:"evidence,omitempty"`
 	Protection string    `json:"protection,omitempty"`
+	Peer       string    `json:"peer,omitempty"` // observed counterpart, never a cleanup target
+	Matched    int       `json:"matched,omitempty"`
+	Mentioned  int       `json:"mentioned,omitempty"`
+	Mentions   []string  `json:"mentions,omitempty"`
 }
 
 var shellSetup = compile(`(?i)^\s*(?:\$env:\w+\s*=\s*(?:'[^'\n]*'|"[^"$\n]*"|[\w.-]+)\s*[;\n]\s*)+`)
 var pythonVersion = compile(`^-3\.[0-9]{1,2}$`)
+
+func pythonArgs(rest []string) []string {
+	for len(rest) > 0 {
+		if len(rest) > 1 && rest[0] == "-X" && rest[1] == "utf8" {
+			rest = rest[2:]
+		} else if pythonVersion.MatchString(rest[0]) || slices.Contains([]string{"-3", "-u", "-B", "-I", "-O", "-E", "-s", "-S", "-Xutf8"}, rest[0]) {
+			rest = rest[1:]
+		} else {
+			break
+		}
+	}
+	return rest
+}
 
 // Only an interpreter's script position denotes execution. In particular a
 // filename passed to -c, -m, -Command, a linter or another script is not one.
@@ -40,15 +57,7 @@ func invocation(exe string, args []string) string {
 	ext := ""
 	switch exe {
 	case "py", "python", "python3", "pythonw":
-		for len(rest) > 0 {
-			if len(rest) > 1 && rest[0] == "-X" && rest[1] == "utf8" {
-				rest = rest[2:]
-			} else if pythonVersion.MatchString(rest[0]) || slices.Contains([]string{"-3", "-u", "-B", "-I", "-O", "-E", "-s", "-S", "-Xutf8"}, rest[0]) {
-				rest = rest[1:]
-			} else {
-				break
-			}
-		}
+		rest = pythonArgs(rest)
 		ext = ".py"
 	case "node", "nodejs", "bun":
 		ext = ".js"
@@ -58,12 +67,30 @@ func invocation(exe string, args []string) string {
 			case "-noprofile", "-noninteractive", "-nologo":
 				rest = rest[1:]
 				continue
+			case "-executionpolicy", "-ep":
+				if len(rest) < 2 || !slices.Contains([]string{"bypass", "remotesigned", "allsigned", "restricted", "unrestricted"}, strings.ToLower(rest[1])) {
+					return ""
+				}
+				rest = rest[2:]
+				continue
 			case "-file":
 				rest = rest[1:]
 			}
 			break
 		}
 		ext = ".ps1"
+	case "cmd":
+		if len(rest) > 0 && strings.EqualFold(rest[0], "/d") {
+			rest = rest[1:]
+		}
+		if len(rest) < 2 || !strings.EqualFold(rest[0], "/c") {
+			return ""
+		}
+		rest = rest[1:]
+		ext = strings.ToLower(filepath.Ext(rest[0]))
+		if ext != ".cmd" && ext != ".bat" {
+			return ""
+		}
 	case "sh", "bash", "zsh":
 		ext = ".sh"
 	case "go":
@@ -94,6 +121,8 @@ func moduleBreak(r rune) bool {
 // Keep only hints, never the script body. A path tie alone can also be an
 // input, so look for a writer and an independently matching output pattern.
 type scriptInfo struct {
+	exports                 []string
+	output                  *node
 	referenced              atomic.Bool
 	video                   bool
 	images                  bool
@@ -196,6 +225,17 @@ func (s *scene) finished() func(span) (span, bool) {
 	}
 }
 
+// Review only inspects individual files. Keep lastSaid (cleanup's clock)
+// conservative even when a recent read explains no new work.
+func (n *node) reviewActivity() (at int64) {
+	for _, m := range n.said {
+		if m.voice != script && !m.inspection && !m.argument {
+			at = max(at, m.at)
+		}
+	}
+	return at
+}
+
 // Reviews do not feed back into commands, origin proofs, scores or cleanup.
 // File-level checks let a series coexist with unrelated files in one folder.
 func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool) []Review {
@@ -206,12 +246,26 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	finished := s.finished()
 	now := v.now.Unix()
 	path := func(n *node) string { return filepath.Join(root, n.path()) }
-	available := func(n *node) bool {
-		return n.bytes > 0 && n.born > 0 && !n.far && n.keys == 0 && n.ages == 0 && n.alien == 0 &&
+	observable := func(n *node) bool {
+		return n.bytes > 0 && n.born > 0 && !n.far && n.keys == 0 && n.ages == 0 &&
 			!library(n) && !slices.ContainsFunc(n.said, func(m mention) bool { return m.voice == shared }) &&
-			now-max(n.write, n.born, n.lastSaid()) >= rest && (skip == nil || !skip(path(n)))
+			now-max(n.write, n.born, n.reviewActivity()) >= rest && (skip == nil || !skip(path(n)))
 	}
-	eligible := func(n *node) bool { return !n.stays(true) && available(n) }
+	available := func(n *node) bool { return n.alien == 0 && observable(n) }
+	eligible := func(n *node) bool {
+		if !available(n) {
+			return false
+		}
+		if !n.stays(true) {
+			return true
+		}
+		// Keep already attributable batches visible with an explicit
+		// retention label, but never list an individually protected file.
+		if scope, ok := processScope(n); !ok || scope != "ancestor" {
+			return false
+		}
+		return retainedBatch(n.parent)
+	}
 	var out []Review
 	claimed := map[*node]bool{}
 	launches := map[*node][]launch{}
@@ -255,9 +309,9 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		}
 		// A reusable script run in a later task is not a one-off. Even
 		// very small scripts count, but only after a week of inactivity.
-		if last.to == 0 || n.shed() == nil || n.own == 0 || !task.has(n.born) || n.write > last.to+slack ||
-			now-max(task.to, n.lastSaid()) < untouched || n.docs+n.needs+n.lone+n.away+n.cited > 0 || n.talked(false) || info.referenced.Load() ||
-			slices.ContainsFunc(n.uses, func(u use) bool { return u.at > task.to+slack }) || !eligible(n) {
+		if last.to == 0 || n.original || n.shed() == nil || n.own == 0 || !task.has(n.born) || n.write > last.to+slack || n.opened() ||
+			now-max(task.to, n.reviewActivity()) < untouched || n.docs+n.needs+n.lone+n.away+n.cited > 0 || n.talked(false) || info.referenced.Load() ||
+			slices.ContainsFunc(n.uses, func(u use) bool { return !u.inspection && u.at > task.to+slack }) || !eligible(n) {
 			continue
 		}
 		out = append(out, Review{Kind: "script", Path: path(n), Agent: v.v.agents[last.by], At: time.Unix(last.to, 0), Bytes: n.bytes})
@@ -391,7 +445,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 				}
 			}
 		}
-		g.Referenced = g.Referenced || n.talked(false) || n.away+n.cited > 0
+		g.Referenced = g.Referenced || n.referenced()
 		if at := time.Unix(run.to, 0); g.At.Before(at) {
 			g.At = at
 		}
@@ -436,15 +490,68 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		g.Sidecars++
 		g.Bytes += n.bytes
 	}
-	for _, g := range listed {
+	for hit, g := range listed {
 		if len(g.Names) >= 2 {
 			slices.Sort(g.Names)
 			out = append(out, *g)
+			for _, name := range g.Names {
+				claimed[hit.index.parent.kids[strings.ToLower(name)]] = true
+			}
 		}
 	}
+	out = append(out, v.lifecycle(ctx, s, finished, observable, claimed, &budget)...)
 	out = append(out, v.processFiles(ctx, s, finished, available, skip, claimed)...)
+	// A one-off helper can still be the only way to reproduce an output.
+	helpers := map[string]*Review{}
+	w := woods{trees: []*tree{s.tree}}
+	for i := range out {
+		g := &out[i]
+		if g.Protection == "" && (len(g.Names) > 0 || g.Kind == "script") {
+			if dir := w.at(g.Path); dir != nil {
+				switch {
+				case retainedBatch(dir):
+					g.Protection = "retained"
+				case dir.original || dir.hasSource && slices.ContainsFunc(g.Names, func(name string) bool {
+					k := dir.down(strings.ToLower(filepath.ToSlash(name)))
+					return k != nil && k.original
+				}):
+					g.Protection = "source"
+				}
+			}
+		}
+		if g.Kind == "script" && g.Protection == "" {
+			helpers[g.Path] = g
+		}
+	}
+	for _, link := range s.ties {
+		if link.to.dir || s.scriptHints[link.from] == nil || !s.top.holds(link.to) || s.references[link] == "ambiguous" {
+			continue
+		}
+		if g := helpers[path(link.from)]; g != nil && (link.to.delivered || link.to.shownBy()) && (g.Peer == "" || path(link.to) < g.Peer) {
+			g.Protection, g.Peer = "reproduce", path(link.to)
+		}
+	}
+	for src, info := range s.scriptHints {
+		if dst := info.output; dst != nil {
+			if g := helpers[path(src)]; g != nil {
+				g.Protection = "reproduce"
+				if skip == nil || !skip(path(dst)) {
+					g.Peer = path(dst)
+				}
+			}
+		}
+	}
 	slices.SortFunc(out, func(a, b Review) int {
 		return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Path, b.Path), slices.Compare(a.Names, b.Names))
 	})
 	return out
+}
+
+func retainedBatch(dir *node) bool {
+	for d := range dir.up() {
+		if slices.ContainsFunc(d.said, func(m mention) bool { return m.voice == stay && m.future && m.exact }) {
+			return true
+		}
+	}
+	return false
 }

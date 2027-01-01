@@ -75,7 +75,7 @@ func (h *hearer) reviewTouches(names []named, low string) {
 // Distinguish that from explicitly named files and protection markers,
 // which must not even be suggested for review.
 func processScope(n *node) (string, bool) {
-	if n.pinned > 0 || n.told(false, true) {
+	if n.pinned > 0 || n.delivered || n.imported || n.told(false, true) {
 		return "", false
 	}
 	for d := n; d != nil; d = d.parent {
@@ -102,9 +102,9 @@ func (a activity) confirmed(finished func(span) (span, bool)) (span, bool) {
 // or unfinished literal launch must not fall back to a mere mention.
 func (s *scene) singleTask(n *node, finished func(span) (span, bool), now int64) (span, string) {
 	info := s.scriptHints[n]
-	if info == nil || n.late || n.bytes > noteSize || n.docs+n.needs+n.lone+n.away+n.cited > 0 ||
-		n.parent.given() || wordsOf(n.name)[bygone] ||
-		info.referenced.Load() || now-max(n.write, n.lastSaid()) < untouched {
+	if info == nil || n.late || n.opened() || n.bytes > noteSize || n.docs+n.needs+n.lone+n.away+n.cited > 0 ||
+		n.original ||
+		info.referenced.Load() || now-max(n.write, n.reviewActivity()) < untouched {
 		return span{}, ""
 	}
 	runs, evidence := s.launches[n], "singleTask"
@@ -140,7 +140,7 @@ func (s *scene) singleTask(n *node, finished func(span) (span, bool), now int64)
 		}) {
 			continue
 		}
-		if slices.ContainsFunc(n.uses, func(u use) bool { return u.by != t.by || !t.has(u.at) }) {
+		if slices.ContainsFunc(n.uses, func(u use) bool { return !u.inspection && (u.by != t.by || !t.has(u.at)) }) {
 			continue
 		}
 		if found.to != 0 && found != t {
@@ -178,6 +178,11 @@ func (v *View) processFiles(ctx context.Context, s *scene, finished func(span) (
 	}
 	groups := map[batch]*Review{}
 	add := func(n, dir *node, t span, kind, evidence, scope string) {
+		// A matched image tree can contain both original material and
+		// generated previews. Keep their evidence and byte counts separate.
+		if kind == "images" && scope == "" && n.original {
+			scope = "source"
+		}
 		key := batch{dir, t, kind, evidence, scope}
 		g := groups[key]
 		if g == nil {

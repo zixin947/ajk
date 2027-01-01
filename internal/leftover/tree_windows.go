@@ -65,6 +65,14 @@ type node struct {
 	shared   bool             // and like nothing else, so that anybody may use it
 	under    bool             // in one of those
 	gifts    []span           // when one named it, or a film in here, and not as what a film was made of
+
+	delivered  bool            // listed in an explicit output or checksum manifest
+	imported   bool            // a local module resolved from an import statement
+	original   bool            // this path is under an input or backup name
+	hasSource  bool            // this entry or a descendant may be original material
+	pathUsed   bool            // a durable reference enters this path from outside
+	walkers    []*node         // durable scripts or settings consuming this directory
+	childHeads map[string]bool // possible first words of direct children
 }
 
 // tie is a text that names a place.
@@ -200,6 +208,20 @@ func grow(ctx context.Context, dir string, n *node, count *int, links *[]string)
 		}
 		born, write := stamps(info)
 		k := &node{name: e.Name(), parent: n, dir: e.IsDir(), born: born}
+		k.original = n.original
+		kind := kindOf(k.name)
+		switch {
+		case k.dir:
+			k.original = k.original || inputName(k.name)
+		case kind == source:
+			// A script called process_inputs.py need not be an input.
+			k.original = k.original || wordsOf(k.name)[bygone]
+		case kind == media || kind == picture || kind == model:
+			// A raw media directory may contain the only camera originals.
+			// A downloaded data/raw table is not such evidence.
+			k.original = k.original || inputName(k.name) || k.isIn("raw")
+		}
+		k.hasSource = k.original && !k.dir
 		if strings.EqualFold(k.name, ".git") {
 			n.repo = true
 		}
@@ -207,12 +229,13 @@ func grow(ctx context.Context, dir string, n *node, count *int, links *[]string)
 			grow(ctx, filepath.Join(dir, k.name), k, count, links)
 		} else {
 			k.bytes, k.files, k.first, k.last, k.write, k.far = info.Size(), 1, born, born, write, distant(info)
-			k.kinds[kindOf(k.name)] = k.bytes
+			k.kinds[kind] = k.bytes
 			if write < born-day {
 				k.ages = k.bytes
 			}
 		}
 		n.kids[strings.ToLower(k.name)] = k
+		n.hasSource = n.hasSource || k.hasSource
 		n.bytes += k.bytes
 		n.files += k.files
 		n.odd, n.repo = n.odd || k.odd, n.repo || k.repo
@@ -262,7 +285,7 @@ func init() {
 		picture: "png jpg jpeg webp bmp tga dds exr hdr tif tiff svg ico heic heif avif jxl jp2 psd psb ai xcf kra clip cr2 cr3 nef arw dng raf orf rw2",
 		model:   "fbx glb gltf obj3d blend blend1 vmd pmx pmd bvh uasset umap uexp ubulk qxanim qxmesh psk psa ply stl usd usdz abc npz npy pt safetensors onnx gguf",
 		data:    "json jsonl csv tsv xml yaml yml db sqlite sqlite3 parquet log map lock toml ini dat",
-		source:  "py ps1 psm1 bat cmd sh js ts tsx jsx mjs cs go rs c cc cpp java kt lua rb php sql html css vue ipynb shader usf ush vbs wsf pyw psd1 mts cts scss less ahk iss nsi mk",
+		source:  "py ps1 psm1 bat cmd sh js ts tsx jsx mjs cjs cs go rs c cc cpp java kt lua rb php sql html css vue ipynb shader usf ush vbs wsf pyw psd1 mts cts scss less ahk iss nsi mk",
 		text:    "md txt rst tex",
 		archive: "zip rar 7z gz tgz xz bz2 zst tar iso",
 		office:  "docx xlsx pptx pdf doc xls ppt docm xlsm rtf odt ods odp epub mobi azw3 djvu ofd wps et dps pages numbers key",
