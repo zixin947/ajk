@@ -112,17 +112,17 @@ func (b *movieBudget) match(s *scene, film, side *node, requireTrace bool) bool 
 	if requireTrace {
 		var trace struct {
 			Events [][]json.RawMessage `json:"events"`
-			Times  []float64           `json:"capture_timestamps"`
+			Times  []*float64          `json:"capture_timestamps"`
 		}
 		if json.Unmarshal(raw, &trace) != nil {
 			return false
 		}
-		if len(trace.Times) > 1 {
-			if want != 0 && int(want) != len(trace.Times) {
+		if len(trace.Times) > 0 {
+			if len(trace.Times) < 2 || want != 0 && int(want) != len(trace.Times) {
 				return false
 			}
-			for i := 1; i < len(trace.Times); i++ {
-				if trace.Times[i] <= trace.Times[i-1] {
+			for i, stamp := range trace.Times {
+				if stamp == nil || i > 0 && *stamp <= *trace.Times[i-1] {
 					return false
 				}
 			}

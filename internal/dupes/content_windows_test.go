@@ -21,6 +21,42 @@ func contentScan(b *box) []leftover.Review {
 	return f.contentReviews(b.t.Context(), v, nil, f.reviewProtection())
 }
 
+func TestSharedMarkerMustBeReadable(t *testing.T) {
+	for _, kind := range []string{"folder", "archive"} {
+		t.Run(kind, func(t *testing.T) {
+			b := newBox(t)
+			parts := []part{{"t/a.bin", b.data(13)}, {"t/__init__.py", nil}}
+			if kind == "archive" {
+				inTools(b, stored, parts...)
+			} else {
+				for _, p := range parts {
+					b.put("tools/"+p.name, p.content, 0)
+					b.put("again/"+p.name, p.content, 5)
+				}
+			}
+			b.settle()
+			f, err := survey(t.Context(), b.root, b.o)
+			must(t, err)
+			units, _ := f.pick(f.guess())
+			if len(units) != 1 {
+				t.Fatalf("want one comparison, got %d", len(units))
+			}
+			check := func(v *verification) bool {
+				u := *units[0]
+				return v.proven(&u)
+			}
+			if !check(f.verifier()) {
+				t.Fatal("intact copy did not match")
+			}
+			must(t, os.Remove(b.path("tools/t/__init__.py")))
+			v := f.verifier()
+			if check(v) || check(v) {
+				t.Fatal("accepted a missing marker on first or repeated comparison")
+			}
+		})
+	}
+}
+
 func TestLocalContentProof(t *testing.T) {
 	t.Run("renamed files in a larger tree", func(t *testing.T) {
 		b := newBox(t)

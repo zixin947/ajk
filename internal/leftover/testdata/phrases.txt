@@ -4062,6 +4062,14 @@ staticfile('clips/demo.mp4')
 - <a href="https://example.org/demo.mp4">
 - "//example.org/test"
 
+# httpAuthority
+//localhost/temp/sdk.zip
+//127.0.0.1:8000/temp/sdk.zip
+//[::1]/temp/sdk.zip
+//example.org:443/path
+- /temp/sdk.zip
+- //host:abc/temp
+
 # localTarget
 [link](
 [movie](<

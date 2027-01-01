@@ -65,7 +65,10 @@ func TestLocalDependenciesAndDelivery(t *testing.T) {
 	for file, data := range map[string]string{
 		"scratch/mathlib.py": "def total(): pass", "scratch/plot.py": "print(1)",
 		"scratch/debug.py": "pass", "other/mathlib.py": "pass",
-		"scratch/runner.py": "from .mathlib import total\n# import debug\nprint('import debug')",
+		"scratch/runner.py":  "from .mathlib import total\n# import debug\nprint('import debug')",
+		"process.py":         "from scratch import (  # )\n    analyze as run,\n    # debug,\n    totals,\n)\n'''\nfrom scratch import (\n debug,\n)\n'''",
+		"scratch/analyze.py": "pass", "scratch/totals.py": "pass",
+		"main.ts": `import './scratch/user.service'`, "scratch/user.service.ts": "export {}",
 		"dashboard.py":      "import scratch.plot as plt",
 		"deliverables.json": `{"files":[{"path":"scratch/sales.csv"},"../escape.txt"]}`,
 		"scratch/sales.csv": "a,b", "scratch/private.csv": "a,b", "scratch/hash.pdf": "abc",
@@ -82,6 +85,7 @@ func TestLocalDependenciesAndDelivery(t *testing.T) {
 	for name, want := range map[string]string{
 		`scratch\plot.py`: "import", `scratch\mathlib.py`: "import", `scratch\sales.csv`: "manifest",
 		`scratch\hash.pdf`: "manifest", `sample.mp4`: "ambiguous",
+		`scratch\analyze.py`: "import", `scratch\totals.py`: "import", `scratch\user.service.ts`: "import",
 	} {
 		r := v.References(j.root, name)
 		if !slices.ContainsFunc(r, func(x Reference) bool { return x.To == name && x.Kind == want }) || want != "ambiguous" && !v.Stays(j.path(name)) {
@@ -179,13 +183,27 @@ func TestRetentionParagraph(t *testing.T) {
 	}
 }
 
+func TestRetainedSingleScript(t *testing.T) {
+	for _, handover := range []string{"Keep `tmp` for later analysis.", "保留供后续分析：\n- `tmp`"} {
+		j := ago(t, 14, "Inspect the sample")
+		scriptAt(j, "tmp/draw.py", "print(1)")
+		j.run("python tmp/draw.py")
+		j.end(handover)
+		got := inspectJob(j)
+		if len(got) != 1 || got[0].Kind != "script" || got[0].Protection != "retained" {
+			t.Errorf("%q: %+v", handover, got)
+		}
+	}
+}
+
 func TestLocalUnattributedRecordings(t *testing.T) {
 	j := ago(t, 12, "Review an experiment")
 	for name, data := range map[string]string{
-		"east":  `{"frames":4,"events":[[1,"begin"],[3,"end"]]}`,
-		"west":  `{"capture_timestamps":[1,2,3,4]}`,
-		"wrong": `{"frames":5,"events":[[1,0],[3,1]]}`,
-		"bare":  `{"frames":4}`, "reversed": `{"capture_timestamps":[1,4,3,4]}`,
+		"east":    `{"frames":4,"events":[[1,"begin"],[3,"end"]]}`,
+		"west":    `{"capture_timestamps":[0,2,3,4]}`,
+		"missing": `{"capture_timestamps":[null,2,3,4]}`,
+		"wrong":   `{"frames":5,"events":[[1,0],[3,1]]}`,
+		"bare":    `{"frames":4}`, "reversed": `{"capture_timestamps":[1,4,3,4]}`,
 		"outside":   `{"frames":4,"events":[[1,0],[8,1]]}`,
 		"delivered": `{"capture_timestamps":[1,2,3,4]}`,
 	} {
@@ -204,12 +222,16 @@ func TestLocalUnattributedRecordings(t *testing.T) {
 }
 
 func TestLocalOutputLifecycle(t *testing.T) {
-	for _, mode := range []string{"retry", "superseded", "undelivered", "sequence", "kept", "failed again"} {
+	for _, mode := range []string{"retry", "superseded", "undelivered", "sequence", "kept", "failed again", "site asset"} {
 		t.Run(mode, func(t *testing.T) {
 			j := ago(t, 12, "Produce the monthly animation")
 			old, final := "tmp/overview-v1.mp4", "tmp/overview-v2.mp4"
 			if mode == "sequence" {
 				old, final = "tmp/part01.mp4", "tmp/part02.mp4"
+			}
+			if mode == "site asset" {
+				j.write("index.html", `<video src="/tmp/overview-v1.mp4"></video>`)
+				old, final = "public/"+old, "public/"+final
 			}
 			run := func(name string, failed bool) {
 				j.run("ffmpeg -i input.mov " + name)

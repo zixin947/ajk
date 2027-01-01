@@ -340,7 +340,9 @@ func claims(text string, v voice) (out []claim) {
 					listed = n + 1
 					for _, s := range sentences(next) {
 						it := one(s)
-						it.kept = c.kept && !urged(clean(s))
+						item := clean(s)
+						it.kept = c.kept && !urged(item)
+						it.future = c.future && !offer && !mayGo.MatchString(item)
 						out = append(out, it)
 					}
 				}

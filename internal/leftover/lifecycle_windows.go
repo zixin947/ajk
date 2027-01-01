@@ -10,7 +10,7 @@ import (
 )
 
 func (n *node) referenced() bool {
-	return n.talked(false) || n.needs+n.away+n.cited > 0 || n.opened() || n.imported || n.delivered
+	return n.pathUsed || n.talked(false) || n.needs+n.away+n.cited > 0 || n.opened() || n.imported || n.delivered
 }
 
 // A sequence number is not a version. Only an explicit version, trial or

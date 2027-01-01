@@ -1,6 +1,7 @@
 package leftover
 
 import (
+	"net/netip"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -309,6 +310,8 @@ func (w *woods) full(s string, here []*node, tell func(n *node, exact bool, rest
 	return here
 }
 
+var httpAuthority = compile(`^//(\[[0-9a-f:.]+\]|[a-z0-9._-]+)(?::[0-9]+)?/`)
+
 // inside reports paths that begin somewhere in a word: -Itemp/pack, or
 // res://temp/pack. Two names in a row that are there are no chance. The first
 // may also be the name of another project.
@@ -338,15 +341,24 @@ func (w *woods) inside(s string, own *tree, here []*node, tell func(n *node, exa
 			at++
 			continue
 		}
+		if strings.HasPrefix(s[at:], "//") && (strings.HasSuffix(s[:at], "https:") || strings.HasSuffix(s[:at], "http:")) {
+			if m := httpAuthority.FindStringSubmatch(s[at:]); m != nil {
+				at += len(m[0]) - 1
+				host := strings.TrimSuffix(m[1], ".")
+				ip, _ := netip.ParseAddr(strings.Trim(host, "[]"))
+				if host != "localhost" && !ip.IsLoopback() {
+					for at < len(s) && !loose(s[at]) {
+						at++
+					}
+					continue
+				}
+			}
+		}
 		end := at
 		for end < len(s) && !loose(s[end]) {
 			end++
 		}
 		word := s[at:end]
-		if strings.HasPrefix(word, "//") && (strings.HasSuffix(s[:at], "https:") || strings.HasSuffix(s[:at], "http:")) {
-			at = end
-			continue
-		}
 		if len(word) > 1 && word[0] == '/' && word[1] != '/' && at > 1 && s[at-1] == ':' {
 			at = end
 			continue // what follows a drive is a full path

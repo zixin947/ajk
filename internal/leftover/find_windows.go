@@ -183,7 +183,7 @@ func (v *View) CheckCopies(ctx context.Context, root string, paths []string) (ma
 func (n *node) copyProtection() string {
 	// A complete copy of a project may itself contain a folder called
 	// "inputs". Protect dedicated input/backup paths, not every ancestor.
-	if n.original || n.hasSource && strings.EqualFold(n.name, "raw") {
+	if n.original || n.hasSource && (strings.EqualFold(n.name, "raw") || n.isIn("raw")) {
 		return "source"
 	}
 	if n.pathUsed {

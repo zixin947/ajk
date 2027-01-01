@@ -181,6 +181,10 @@ func TestPathUseByAScriptOrASetting(t *testing.T) {
 		{"a full path", aFile, map[string]string{"play.cmd": `mpv "<root>\again\one.mp4"`}},
 		// The name alone is a path there, though the first copy has it too.
 		{"a page next to it", aFile, map[string]string{"again/index.html": `<video src="one.mp4"></video>`}},
+		{"localhost", aFile, map[string]string{"index.html": `<video src="http://localhost/again/one.mp4"></video>`}},
+		{"localhost with port", aFile, map[string]string{"index.html": `<video src="http://localhost:8080/again/one.mp4"></video>`}},
+		{"loopback", aFile, map[string]string{"index.html": `<video src="http://127.0.0.1/again/one.mp4"></video>`}},
+		{"IPv6 loopback", aFile, map[string]string{"index.html": `<video src="http://[::1]/again/one.mp4"></video>`}},
 		{"embedded in notes", aFile, map[string]string{"again/guide.md": `<video src="one.mp4"></video>`}},
 		{"local playlist", aFile, map[string]string{"again/list.txt": `file 'one.mp4'`}},
 		{"local scene", aFile, map[string]string{"again/scenes.json": `{"src":"one.mp4"}`}},
@@ -218,6 +222,7 @@ func TestPathUseElsewhere(t *testing.T) {
 		{"the first copy, by a note", aFile, map[string]string{"README.md": `[片头](film/one.mp4)`}},
 		{"HTML label, not the target", aFile, map[string]string{"again/index.html": `<a href="../film/one.mp4">one.mp4</a>`}},
 		{"a remote URL", aFile, map[string]string{"README.md": `[video](https://example.org/again/one.mp4)`}},
+		{"a remote URL with port", aFile, map[string]string{"index.html": `<video src="https://example.org:8080/again/one.mp4"></video>`}},
 		{"a comment", aFolder, map[string]string{"app.yaml": "# run it again\n"}},
 		{"a message", aFolder, map[string]string{"run.bat": "echo try again\r\n"}},
 		{"what was unpacked", anArchive, map[string]string{"run.py": `open("tools/t/a.bin")`}},
@@ -239,7 +244,7 @@ func TestPathUseElsewhere(t *testing.T) {
 }
 
 func TestPathUseDedicatedBackupOrInput(t *testing.T) {
-	for _, name := range []string{"backup", "备份", "originals", "inputs"} {
+	for _, name := range []string{"backup", "备份", "originals", "inputs", "raw/day1"} {
 		t.Run(name, func(t *testing.T) {
 			b := newBox(t)
 			copied("film", name).build(b)

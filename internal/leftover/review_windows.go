@@ -506,7 +506,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	w := woods{trees: []*tree{s.tree}}
 	for i := range out {
 		g := &out[i]
-		if len(g.Names) > 0 && g.Protection == "" {
+		if g.Protection == "" && (len(g.Names) > 0 || g.Kind == "script") {
 			if dir := w.at(g.Path); dir != nil {
 				switch {
 				case retainedBatch(dir):

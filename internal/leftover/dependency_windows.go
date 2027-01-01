@@ -90,9 +90,8 @@ func jsImports(src, root *node, low string, add func(*node, string)) {
 			add(k, "import")
 			continue
 		}
-		if path.Ext(name) != "" {
-			continue
-		}
+		// A dotted stem such as user.service can still resolve to a
+		// TypeScript or JavaScript file when the exact path is absent.
 		var matches []*node
 		for _, suffix := range []string{".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", "/index.js", "/index.ts"} {
 			if k := root.down(name + suffix); k != nil && !k.dir && k != src {
@@ -150,6 +149,7 @@ func pythonImports(src, root *node, low string, add func(*node, string)) {
 		}
 	}
 	block := ""
+	var pending strings.Builder
 	for line := range strings.Lines(low) {
 		line = strings.TrimSpace(line)
 		if block != "" {
@@ -160,6 +160,20 @@ func pythonImports(src, root *node, low string, add func(*node, string)) {
 		}
 		if strings.HasPrefix(line, "#") {
 			continue
+		}
+		// Parenthesized from-imports span physical lines. Strip comments
+		// before looking for the closing parenthesis, including on line one.
+		if pending.Len() != 0 || strings.HasPrefix(line, "from") && strings.Contains(line, "(") {
+			code, _, _ := strings.Cut(line, "#")
+			if pending.Len() != 0 || imports.MatchString(code) && strings.Contains(code, "(") {
+				pending.WriteString(code)
+				if !strings.Contains(code, ")") {
+					pending.WriteByte(' ')
+					continue
+				}
+				line = pending.String()
+				pending.Reset()
+			}
 		}
 		for _, quote := range []string{`"""`, `'''`} {
 			if strings.Count(line, quote)%2 == 1 {

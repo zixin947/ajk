@@ -185,13 +185,15 @@ func (v *verification) proven(u *Unit) bool {
 			result[i] = h
 		}
 	})
-	complete := true
 	for i, x := range todo {
 		v.hashes[x] = result[i]
-		complete = complete && result[i] != ""
 	}
-	if !complete {
-		return false
+	// A prior candidate may already have tried and failed to read a
+	// shared marker. Such a marker is not in todo, but is still required.
+	for _, x := range u.markers {
+		if v.hashes[x] == "" {
+			return false
+		}
 	}
 	if u.pack == nil {
 		for _, p := range u.pairs {
