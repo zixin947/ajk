@@ -27,6 +27,13 @@ jobs:
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || 'windows-v0.0.0' }}
         run: scripts/package-windows.sh "${TAG#windows-}-windows" dist
+      - name: Check MCP licenses in all Windows archives
+        shell: bash
+        run: |
+          for arch in amd64 arm64; do
+            tar -xOzf "dist/ajk-windows-$arch.tar.gz" mcp-licenses.txt | cmp - packaging/windows/mcp-licenses.txt
+          done
+          unzip -p dist/AJK-windows.zip mcp-licenses.txt | cmp - packaging/windows/mcp-licenses.txt
       - uses: actions/upload-artifact@v4
         with:
           name: windows
