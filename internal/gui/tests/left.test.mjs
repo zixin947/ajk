@@ -389,6 +389,7 @@ const lookedFor = (server) => server.calls.filter((c) => c.name === "left").leng
 test("process evidence is searchable but never selectable, even with no cleanup units", async () => {
   const found = () => ({ ...leftResult(), units: [], review: [
     { kind: "frames", agent: "codex", path: "D:\\demo\\tmp\\shots", script: "D:\\demo\\render.py", at: "2026-01-13T01:00:00Z", names: ["tile-010.jpg", "tile-020.jpg"], bytes: 90000 },
+    { kind: "recordings", agent: "codex", path: "D:\\demo\\tmp\\takes", script: "D:\\demo\\validate.py", at: "2026-01-13T01:00:00Z", names: ["pass-01.mov", "pass-02.mov"], sidecars: 2, evidence: "check", bytes: 440000 },
     { kind: "script", agent: "claudecode", path: "D:\\demo\\tmp\\once.js", at: "2026-01-14T02:00:00Z", bytes: 628 },
   ] });
   const { page, done } = await visit(windows({}, { left: { found } }));
@@ -396,7 +397,8 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     const evidence = page.locator("[data-row=process-review]");
     await evidence.getByText("AI 过程文件线索").click();
     await evidence.getByText(/once\.js/).first().waitFor();
-    await evidence.locator("summary").click();
+    await evidence.getByText(/帧数和校验记录吻合，来源未确认/).waitFor();
+    await evidence.locator("summary").first().click();
     await evidence.getByText(/tile-010\.jpg/).waitFor();
     assert.equal(await evidence.locator("input").count(), 0);
     await page.locator("#search").fill("tile-020");

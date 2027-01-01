@@ -25,6 +25,7 @@ type Review struct {
 	Names      []string  `json:"names,omitempty"`
 	Bytes      int64     `json:"bytes"`
 	Sidecars   int       `json:"sidecars,omitempty"`
+	Evidence   string    `json:"evidence,omitempty"`
 }
 
 var shellSetup = compile(`(?i)^\s*(?:\$env:\w+\s*=\s*(?:'[^'\n]*'|"[^"$\n]*"|[\w.-]+)\s*[;\n]\s*)+`)
@@ -91,12 +92,18 @@ func moduleBreak(r rune) bool {
 // Keep only hints, never the script body. A path tie alone can also be an
 // input, so look for a writer and an independently matching output pattern.
 type scriptInfo struct {
-	referenced atomic.Bool
-	video      bool
-	images     bool
-	templates  [][]string
-	child      string
-	index      string
+	referenced              atomic.Bool
+	video                   bool
+	images                  bool
+	loggedVideo             bool
+	checksVideo             bool
+	logNames                []logName
+	templates               [][]string
+	concat                  string
+	concatModule, concatDir string
+	localDirs               map[string]string
+	child                   string
+	index                   string
 }
 
 var videoWriter = compile(`\b(?:videowriter|start_recording|record_video|capture_(?:screen|sequence|video))\s*\(`)
@@ -106,6 +113,8 @@ var localHelper = compile(`(?m)^\s*\$(\w+)\s*=\s*join-path\s+\$psscriptroot\s+['
 var waited = compile(`(?m)^\s*(?:\$(\w+)\s*=\s*)?start-process\b[^\n]*-argumentlist\s+\$(\w+)\b([^\n]*)`)
 var passArgs = compile(`(?m)^\s*\$(\w+)\s*=\s*@?\([ '"\t+]*\$(\w+)\b`)
 var writesIndex = compile(`['"]([\pL\pN_.-]+\.json)['"]\s*\)?\s*\.write_text\(\s*json\.dumps\(`)
+var recordingCall = compile(`\brecord\s*\([^\n]{0,400}['"][^'"\n]*\.(?:mp4|mov|m4v)['"]`)
+var frameCheck = compile(`\bassert\b[^\n]{0,300}\[\s*['"](?:frames|frame_count)['"]\s*\]`)
 
 func (i *scriptInfo) read(text string) {
 	if calls := waited.FindAllStringSubmatch(text, 2); len(calls) == 1 {
@@ -125,7 +134,29 @@ func (i *scriptInfo) read(text string) {
 	}
 	i.video = videoWriter.MatchString(text)
 	i.images = imageWriter.MatchString(text)
-	if i.images || i.video {
+	if strings.Contains(text, ".json") {
+		i.loggedVideo = (i.video || recordingCall.MatchString(text)) && strings.Contains(text, "json.dumps(")
+		i.checksVideo = strings.Contains(text, "json.loads(") && frameCheck.MatchString(text)
+		if i.loggedVideo || i.checksVideo {
+			i.logNames = logNames(text)
+		}
+	}
+	if strings.Contains(text, "pipe:0") && strings.Contains(text, "rawvideo") && strings.Contains(text, "file '") {
+		i.readConcat(text)
+	}
+	if strings.Contains(text, "__file__") {
+		for _, m := range localDir.FindAllStringSubmatch(text, 32) {
+			if i.localDirs == nil {
+				i.localDirs = map[string]string{}
+			}
+			if _, exists := i.localDirs[m[1]]; exists {
+				i.localDirs[m[1]] = ""
+			} else {
+				i.localDirs[strings.Clone(m[1])] = strings.Clone(cmp.Or(m[2], "."))
+			}
+		}
+	}
+	if i.images || i.video || i.concat != "" {
 		for _, m := range numberedOutput.FindAllStringSubmatch(text, 64) {
 			i.templates = append(i.templates, []string{"", strings.Clone(m[1]), strings.Clone(cmp.Or(m[2], m[3])), strings.Clone(m[4])})
 		}
@@ -179,11 +210,8 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 			now-max(n.write, n.born, n.lastSaid()) >= rest && (skip == nil || !skip(path(n)))
 	}
 	var out []Review
-	type launch struct {
-		span
-		launcher *node
-	}
 	launches := map[*node][]launch{}
+	history := map[*node][]launch{}
 	for n, runs := range s.launches {
 		info := s.scriptHints[n]
 		if info == nil || n.late || library(n) || n.far {
@@ -202,13 +230,21 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 			if r.to > last.to {
 				last, task = r, t
 			}
+			if info.video {
+				history[n] = append(history[n], launch{r, nil})
+			}
 			if n.write <= r.from+slack {
 				if info.video || info.images {
 					launches[n] = append(launches[n], launch{r, nil})
 				}
 				if child := n.parent.kids[info.child]; child != nil {
-					if next := s.scriptHints[child]; next != nil && (next.video || next.images) && child.born <= r.from+slack && child.write <= r.from+slack {
-						launches[child] = append(launches[child], launch{r, n})
+					if next := s.scriptHints[child]; next != nil && (next.video || next.images) && child.born <= r.from+slack {
+						if next.video {
+							history[child] = append(history[child], launch{r, n})
+						}
+						if child.write <= r.from+slack {
+							launches[child] = append(launches[child], launch{r, n})
+						}
 					}
 				}
 			}
@@ -224,6 +260,9 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	}
 	writers := map[*node][]*node{}
 	indexed := s.indexedFrames(ctx, finished)
+	parts := s.concatParts(ctx, finished, eligible)
+	movies := s.movieLinks(finished, history)
+	budget := movieBudget{files: 4096, bytes: noteRoom}
 	for _, t := range s.ties {
 		if len(launches[t.from]) > 0 && s.top.holds(t.to) && !slices.Contains(writers[t.to], t.from) {
 			writers[t.to] = append(writers[t.to], t.from)
@@ -231,7 +270,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	}
 	type batch struct {
 		dir, script, launcher, index *node
-		agent, kind, shape           string
+		agent, kind, shape, evidence string
 	}
 	groups := map[batch]*Review{}
 	s.top.each(func(n *node) {
@@ -250,7 +289,11 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		if n.shed() == nil && !(kind == "frames" && (n.isIn("frames") || n.isIn("抽帧"))) {
 			return
 		}
-		if len(n.outputs)+len(writers[n])+len(writers[n.parent]) == 0 && indexed[n].index == nil || !eligible(n) {
+		links := movies[n.parent]
+		if kind != "recordings" || !slices.Contains([]string{".mp4", ".mov", ".m4v"}, filepath.Ext(name)) {
+			links = nil
+		}
+		if len(n.outputs)+len(writers[n])+len(writers[n.parent])+len(links) == 0 && indexed[n].index == nil && parts[n].index == nil || !eligible(n) {
 			return
 		}
 		var script, launcher *node
@@ -294,13 +337,31 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		if hit := indexed[n]; kind == "frames" && run.to == 0 && hit.index != nil && hit.script != nil {
 			run, script, index = hit.task, hit.script, hit.index
 		}
+		evidence, series := "", shape(name)
+		if hit := parts[n]; kind == "recordings" && run.to == 0 && hit.script != nil {
+			run, script, index, evidence = hit.task, hit.script, hit.index, "concat"
+		}
+		if run.to == 0 && len(links) > 0 && side != nil && !side.dir && eligible(side) {
+			if hit, ok := linkedMovie(n, side, links); ok && budget.agrees(s, n, side) {
+				run, script, launcher = hit.span, hit.src, hit.launcher
+				evidence, paired = hit.evidence, true
+				if evidence != "history" {
+					stem := strings.TrimSuffix(name, filepath.Ext(name))
+					template := s.scriptHints[script].logSeries(stem, evidence == "check", side, eligible)
+					if template == "" {
+						return
+					}
+					series = template + filepath.Ext(name)
+				}
+			}
+		}
 		if run.to == 0 || ambiguous {
 			return
 		}
-		key := batch{n.parent, script, launcher, index, v.v.agents[run.by], kind, shape(name)}
+		key := batch{n.parent, script, launcher, index, v.v.agents[run.by], kind, series, evidence}
 		g := groups[key]
 		if g == nil {
-			g = &Review{Kind: kind, Path: path(n.parent), Agent: key.agent}
+			g = &Review{Kind: kind, Path: path(n.parent), Agent: key.agent, Evidence: evidence}
 			if script != nil {
 				g.Script = path(script)
 			}
@@ -322,7 +383,15 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		g.Bytes += n.bytes
 		g.Names = append(g.Names, n.name)
 	})
-	for _, g := range groups {
+	for key, g := range groups {
+		// Historical code isn't available. Require independent, current
+		// examples from the same writer, launcher and numbered series.
+		if g.Evidence == "history" {
+			key.evidence = ""
+			if anchor := groups[key]; anchor == nil || anchor.Sidecars < 2 {
+				continue
+			}
+		}
 		if len(g.Names) >= 2 {
 			slices.Sort(g.Names)
 			out = append(out, *g)

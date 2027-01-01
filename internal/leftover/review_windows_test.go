@@ -174,3 +174,71 @@ photo.save(folder/key)
 		t.Fatal("stale index", got)
 	}
 }
+
+func TestReviewConcatParts(t *testing.T) {
+	j := ago(t, 4, "Make a narrated slide show")
+	code := `out = Path("scratch/clips")
+part = out / f"page-{i:03d}.webm"
+encode(["-f","rawvideo","-i","pipe:0",str(part)])
+manifest = out / "sequence.ffconcat"
+manifest.write_text("\n".join(f"file '{clip.name}'" for clip in clips))
+encode(["-f","concat","-safe","0","-i",str(manifest),"-i",str(chapters),"show.webm"])`
+	scriptAt(j, "scratch/assemble.py", code)
+	j.tool("Write", map[string]any{"file_path": j.path("scratch/assemble.py"), "content": code})
+	j.began = j.began.Add(21 * time.Second)
+	j.run("python scratch/assemble.py")
+	j.made(thing{"scratch/clips/page-001.webm", .1, 5}, thing{"scratch/clips/page-002.webm", .1, 7},
+		thing{"scratch/clips/page-003.webm", .1, -3600}, thing{"scratch/clips/page-004.webm", .1, 8},
+		thing{"scratch/clips/page-005.webm", .1, 8}, thing{"scratch/clips/page-006.webm", .1, 19},
+		thing{"scratch/clips/other-001.webm", .1, 8})
+	list := []byte("file 'page-001.webm'\nfile 'page-002.webm'\nfile 'page-003.webm'\nfile '../page-004.webm'\nfile 'page-006.webm'\nfile 'other-001.webm'\n")
+	atTime(j, "scratch/clips/sequence.ffconcat", list, 12, 12)
+	j.end("Done")
+	got := inspectJob(j)
+	if len(got) != 1 || got[0].Evidence != "concat" || got[0].Index != j.path("scratch/clips/sequence.ffconcat") ||
+		!slices.Equal(got[0].Names, []string{"page-001.webm", "page-002.webm"}) {
+		t.Fatal(got)
+	}
+	atTime(j, "scratch/clips/sequence.ffconcat", list, 12, 1200)
+	if got := inspectJob(j); len(got) != 0 {
+		t.Fatal("rewritten manifest", got)
+	}
+}
+
+func TestReviewImportedConcatDirectory(t *testing.T) {
+	for _, child := range []string{"", "pieces"} {
+		t.Run("folder="+child, func(t *testing.T) {
+			j := ago(t, 3, "Make a slideshow")
+			dir := "tmp/"
+			config := `dest = Path(__file__).resolve().parent`
+			if child != "" {
+				dir += child + "/"
+				config += ` / "` + child + `"`
+			}
+			scriptAt(j, "tmp/layout.py", config)
+			j.tool("Write", map[string]any{"file_path": j.path("tmp/layout.py"), "content": config})
+			code := `from layout import dest, height
+part = dest / f"{i:02}.mp4"
+encode(["-f","rawvideo","-i","pipe:0",str(part)])
+listing = dest / "concat.txt"
+listing.write_text("".join(f"file '{item}'\n" for item in clips))
+encode(["-f","concat","-i",str(listing),"demo.mp4"])`
+			scriptAt(j, "tmp/merge.py", code)
+			j.tool("Write", map[string]any{"file_path": j.path("tmp/merge.py"), "content": code})
+			j.began = j.began.Add(21 * time.Second)
+			j.run("python tmp/merge.py")
+			for _, d := range []string{dir, "tmp/unrelated/"} {
+				j.made(thing{d + "01.mp4", .01, 5}, thing{d + "02.mp4", .02, 8})
+				atTime(j, d+"concat.txt", []byte("file '01.mp4'\nfile '02.mp4'\n"), 9, 9)
+			}
+			j.end("Done")
+			if got := inspectJob(j); len(got) != 1 || got[0].Index != j.path(dir+"concat.txt") {
+				t.Fatal(got)
+			}
+			j.write("tmp/layout.py", config)
+			if got := inspectJob(j); len(got) != 0 {
+				t.Fatal("module changed since the run", got)
+			}
+		})
+	}
+}

@@ -128,6 +128,16 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 				if v.Sidecars > 0 {
 					fmt.Fprintf(out, "，其中 %d 个有同名 JSON", v.Sidecars)
 				}
+				switch v.Evidence {
+				case "history":
+					fmt.Fprint(out, "，帧数吻合，关联到同一脚本的历史运行")
+				case "activity":
+					fmt.Fprint(out, "，帧数吻合，录制脚本与任务相关，来源未确认")
+				case "check":
+					fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
+				case "concat":
+					fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
+				}
 			}
 			fmt.Fprintln(out)
 		}

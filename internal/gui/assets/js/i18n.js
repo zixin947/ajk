@@ -148,6 +148,8 @@ const zh = {
   "size.unknown": "大小未知", "size.least": "至少 {size}",
   "report.title": "Agent 写的文件", "report.sub": "{n} 个，仅供查看，AJK 不会删除",
   "review.index": "同一任务的清单：{name}", "review.mentioned": "文件或目录曾被提及或引用",
+  "review.history": "帧数吻合，关联到同一脚本的历史运行", "review.activity": "帧数吻合，录制脚本与任务相关，来源未确认", "review.check": "帧数和校验记录吻合，来源未确认",
+  "review.concat": "与合成脚本和拼接清单吻合",
   "review.title": "AI 过程文件线索", "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间", "review.files": "查看匹配的文件名", "review.recordings": "编号视频 · {n} 个", "review.frames": "编号图片 · {n} 张", "review.pairs": "{n} 个有同名 JSON", "review.script": "临时脚本 · 未发现静态引用",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
@@ -377,6 +379,8 @@ const en = {
   "size.unknown": "size unknown", "size.least": "at least {size}",
   "report.title": "Files written by agents", "report.sub": "{n} files, for your information. AJK never deletes them.",
   "review.index": "Task manifest: {name}", "review.mentioned": "File or folder mentioned or referenced",
+  "review.history": "Frame counts match an earlier run of the same script", "review.activity": "Frame counts match; recording script associated with task, origin unconfirmed", "review.check": "Frame counts and validation logs match, origin unconfirmed",
+  "review.concat": "Matches the rendering script and concat list",
   "review.title": "Possible AI working files", "review.sub": "{n} groups for review only, excluded from cleanup", "review.files": "Show matching file names", "review.recordings": "Numbered videos · {n}", "review.frames": "Numbered images · {n}", "review.pairs": "{n} with matching JSON", "review.script": "Temporary script · No static references found",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",

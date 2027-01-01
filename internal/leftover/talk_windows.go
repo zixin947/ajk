@@ -112,7 +112,7 @@ type span struct {
 	failed   bool  // an error, a refusal, or no matching result
 	wait     bool  // only waits for the preceding command
 	complete bool  // an explicit task completion, not EOF, a gap or cancellation
-	reviewTo int64 // matched background result; -1 while unconfirmed, never used by cleanup
+	reviewTo int64 // confirmed tool result; -1 while unconfirmed, never used by cleanup
 	by       int   // the session
 }
 
@@ -300,10 +300,11 @@ type hearer struct {
 	wiped   map[string]string // commands that delete, by id
 	struck  string            // those of this turn
 	cwd     string
-	open    map[string]int // commands that have not come back, by id
-	pending map[int]int    // Codex process session -> original run, local to this conversation
-	polls   map[string]int // write_stdin call -> process session
-	last    string         // what the agent said, if it did nothing since
+	open    map[string]int  // commands that have not come back, by id
+	pending map[int]int     // Codex process session -> original run, local to this conversation
+	polls   map[string]int  // write_stdin call -> process session
+	wrapped map[string]bool // a single process result in a Codex exec block
+	last    string          // what the agent said, if it did nothing since
 	lastAt  int64
 	said    int  // the words before this turn
 	wants   bool // the user spoke of takes, and may have asked for them
@@ -957,6 +958,7 @@ func (h *hearer) codex(line []byte) bool {
 		}
 		h.run(p.CallID, p.Input, "", true)
 		if p.Name == "exec" {
+			h.watchWrapper(p.CallID, p.Input)
 			if cmd, dir := scan.LiteralCommand(p.Input); cmd != "" {
 				h.destinations(len(h.t.runs)-1, cmd, cmp.Or(dir, h.cwd), true)
 			}

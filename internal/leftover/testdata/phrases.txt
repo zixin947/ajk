@@ -3910,3 +3910,42 @@ $args = @('"' + $driver + '"')
 # writesIndex
 (folder/'index.json').write_text(json.dumps(samples))
 - (folder/'index.json').read_text()
+
+# wrappedPoll
+text(await tools.write_stdin({session_id:42, chars:"", yield_time_ms:1000}))
+text(await tools.write_stdin({session_id:77, chars:''}));
+- if (true) text(await tools.write_stdin({session_id:77}))
+
+# recordingCall
+camera.record(dst.with_suffix('.mp4'), stamps)
+record('clip.mov')
+record(out / "video.m4v", encoder)
+- record('events.log')
+
+# frameCheck
+assert len(points) == meta["frames"]
+assert report['frame_count'] > 0
+- print(meta["frames"])
+
+# logTemplate
+f'pass-{seq:02d}-{camera}'
+f"{n}_{lens}-motion.json"
+- f'../{id}'
+
+# concatInput
+"-f","concat","-safe","0","-i",str(manifest)
+- "-i",str(source)
+
+# listAssignment
+manifest = cache / "batch.txt"
+files=dest/"slides.ffconcat"
+- clips = "index.txt"
+
+# localDir
+out = path(__file__).resolve().parent / "segments"
+work = path(__file__).parent
+- out = path(__file__).parent / "../external"
+
+# localImport
+from common import width, out, height
+- from remote.common import out
