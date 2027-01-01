@@ -239,6 +239,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 			if !about[w.tree(m.n)] && !(m.voice == stay && m.plain) && !(m.exact && (m.voice == command && runs(m.n) || m.voice == user && m.plain)) {
 				continue
 			}
+			m.argument = m.argument && !about[w.tree(m.n)]
 			m.n.said = append(m.n.said, m.mention)
 			if m.voice == wrote && m.exact && !m.n.dir {
 				for d := m.n; d != nil; d = d.parent {
@@ -258,7 +259,11 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 			}
 		}
 		var scripts []order
+		var failed []order
 		for _, o := range t.orders {
+			if o.output && o.run >= 0 && t.runs[o.run].failed {
+				failed = append(failed, o)
+			}
 			if o.launch {
 				scripts = append(scripts, o)
 				continue // review evidence must never contribute to cleanup
@@ -277,6 +282,14 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		}
 		for _, s := range v.scenes {
 			if about[s.tree] {
+				for _, o := range failed {
+					if s.top.holds(o.n) {
+						if s.failedOutputs == nil {
+							s.failedOutputs = make(map[*node][]span)
+						}
+						s.failedOutputs[o.n] = append(s.failedOutputs[o.n], t.runs[o.run])
+					}
+				}
 				s.homes[i] = home
 				if at := strings.Index(home, "/.claude/worktrees/"); at >= 0 {
 					s.homes[i] = home[:at+1]
@@ -326,6 +339,7 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 		s.read(ctx, w)
 		s.strays()
 	}
+	v.retainLaunchers()
 	return v, ctx.Err()
 }
 
@@ -420,17 +434,24 @@ func (n *node) isIn(name string) bool {
 // they name may be needed by them.
 func (s *scene) read(ctx context.Context, w *woods) {
 	var notes []*node
+	names := map[string]int{}
 	s.top.each(func(n *node) {
-		if n.dir || n.bytes == 0 || n.bytes > pageSize || n.bytes > noteSize && !report(n) {
+		if !n.dir {
+			names[strings.ToLower(n.name)]++
+		}
+		if n.dir || n.bytes == 0 || n.bytes > pageSize || n.bytes > noteSize && !report(n) && !manifest(n.name) {
 			return
 		}
-		if asks(n) || kindOf(n.name) == text || report(n) {
+		if asks(n) || kindOf(n.name) == text || report(n) || manifest(n.name) {
 			notes = append(notes, n)
 		}
 	})
 	// Those near the top say more about the whole.
 	slices.SortFunc(notes, func(a, b *node) int {
-		return cmp.Or(a.depth()-b.depth(), strings.Compare(a.name, b.name))
+		if c := cmp.Or(a.depth()-b.depth(), strings.Compare(a.name, b.name)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.path(), b.path())
 	})
 	var room [4]int64
 	notes = slices.DeleteFunc(notes, func(n *node) bool {
@@ -457,9 +478,11 @@ func (s *scene) read(ctx context.Context, w *woods) {
 	type link struct {
 		from, to    *node
 		exact, lone bool
+		partial     bool // prefix of a different, longer name
 		open        bool // it goes on to something nobody can tell, or is all that is in there
 	}
 	found := make([][]link, len(notes))
+	refs := make([]map[*node]string, len(notes))
 	firm := make([][]*node, len(notes)) // what a note says must stay
 	blind := make([]error, len(notes))
 	s.scriptHints = make(map[*node]*scriptInfo, len(s.launches))
@@ -501,9 +524,27 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			return
 		}
 		low := slashes(strings.ToLower(plain(text)), false)
+		record := func(k *node, kind string) {
+			if refs[i] == nil {
+				refs[i] = map[*node]string{}
+			}
+			refs[i][k] = kind
+		}
 		if !library(n) {
+			if n.pack() == nil {
+				switch strings.ToLower(filepath.Ext(n.name)) {
+				case ".py", ".pyw":
+					pythonImports(n, s.top, low, record)
+				case ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx":
+					jsImports(n, s.top, low, record)
+				}
+				if manifest(n.name) {
+					deliveries(n, s.top, text, record)
+				}
+			}
 			if info := s.scriptHints[n]; info != nil {
 				info.read(low)
+				info.exports = exports(low)
 			}
 			// An import need not include an extension or a path. A bare
 			// module name can veto a review, never authorize cleanup.
@@ -517,12 +558,42 @@ func (s *scene) read(ctx context.Context, w *woods) {
 				}
 			}
 		}
-		sure := map[*node]bool{}
+		sure := map[*node]int{}
+		var enteredDirs []*node
+		// A link label and its target can have the same basename. Resolve
+		// each occurrence separately, not by searching the entire document.
+		local := kindOf(n.name) == source || setting(n.name) || Edited(n.name)
+		resolved := map[*node]bool{}
+		qualify := func(to *node, prefix string) {
+			if to.dir || names[strings.ToLower(to.name)] < 2 || resolved[to] || refs[i][to] != "" && refs[i][to] != "ambiguous" {
+				return
+			}
+			near := n.parent == to.parent
+			if strings.HasSuffix(prefix, "/") || local && (near || slices.Contains(enteredDirs, to.parent)) && !strings.HasSuffix(prefix, ">") ||
+				near && localTarget.MatchString(prefix[max(0, len(prefix)-100):]) {
+				resolved[to] = true
+				delete(refs[i], to)
+			} else {
+				record(to, "ambiguous")
+			}
+		}
 		add := func(to *node, exact bool, rest string) {
+			if exact && to.dir && rest != "" && goesOn(rest) {
+				to, rest = w.into(to, rest)
+			}
+			partial := goesOn(rest) || to.dir && rest == "."
+			if !to.dir && strings.HasPrefix(rest, ".") && (len(rest) == 1 || loose(rest[1])) {
+				partial = false
+			}
+			if exact && !partial && !to.dir {
+				qualify(to, low[:max(0, len(low)-len(rest)-len(strings.ToLower(to.name)))])
+			}
 			// Another project counts when the text gives the full path.
-			if known, ok := sure[to]; (exact || s.top.holds(to)) && (!ok || exact && !known) {
-				found[i] = append(found[i], link{from: n, to: to, exact: exact})
-				sure[to] = exact
+			if at, ok := sure[to]; !ok && (exact || s.top.holds(to)) || ok && exact && !found[i][at].exact {
+				sure[to] = len(found[i])
+				found[i] = append(found[i], link{from: n, to: to, exact: exact, partial: partial})
+			} else if ok && exact && !partial {
+				found[i][at].partial = false
 			}
 			// "temp/*.dll", or a setting that gives the folder.
 			if exact && to.dir && (rest != "" && strings.IndexByte("*?{%", rest[0]) >= 0 || !goesOn(rest) && (setting(n.name) || carried(low, len(low)-len(rest)))) {
@@ -556,11 +627,15 @@ func (s *scene) read(ctx context.Context, w *woods) {
 				})
 			})
 		}
+		// Preserve leading slashes on site-root URLs before interpreting
+		// the same syntax as relative file-system paths.
+		unplaced := low
 		low = placed(embeds.ReplaceAllString(low, "$1./"))
 		for _, to := range entered(low) {
 			for _, from := range starts {
 				if k := from.down(to); k != nil && k.dir {
 					starts = append(starts, k)
+					enteredDirs = append(enteredDirs, k)
 					break
 				}
 			}
@@ -568,12 +643,24 @@ func (s *scene) read(ctx context.Context, w *woods) {
 		if code && n.parent != s.top && ownWalk.MatchString(low) {
 			found[i] = append(found[i], link{from: n, to: n.parent, open: true})
 		}
+		if code && pack == nil {
+			pathHints(n, starts, enteredDirs, unplaced, func(k *node, walk bool) {
+				if refs[i][k] == "" || refs[i][k] == "ambiguous" {
+					record(k, "path")
+				}
+				if walk {
+					found[i] = append(found[i], link{from: n, to: k, open: true})
+				}
+			})
+		}
 		w.look(low, dir, starts, put)
 		one := joined(low)
+		original := low
+		low = one
 		if pack == nil {
 			w.inside(one, s.tree, starts, put)
 		}
-		if one != low {
+		if one != original {
 			// Any list looks like that, so all of it has to be there.
 			w.look(one, dir, starts, func(to *node, exact bool, rest string) {
 				if exact && !goesOn(rest) {
@@ -581,11 +668,13 @@ func (s *scene) read(ctx context.Context, w *woods) {
 				}
 			})
 		}
+		low = original
 		if report(n) {
 			for _, m := range quote.FindAllStringSubmatch(low, -1) {
 				for _, name := range m[1:] {
 					if k := s.top.down(strings.Trim(strings.TrimPrefix(name, "./"), "/")); k != nil && name != "" {
-						found[i] = append(found[i], link{from: n, to: k, exact: true})
+						qualify(k, name[:max(0, len(name)-len(strings.ToLower(k.name)))])
+						found[i] = append(found[i], link{from: n, to: k, exact: true, partial: k.dir && !strings.Contains(name, "/")})
 					}
 				}
 			}
@@ -603,7 +692,9 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			for _, from := range starts {
 				if k := from.kids[word]; k != nil {
 					if pack == nil || pack.holds(k) {
-						found[i] = append(found[i], link{from: n, to: k, exact: true, open: setting(n.name) || k.dir && carried(low, at)})
+						qualify(k, low[:at])
+						plain := k.dir && !quoting(n.name) && messageLine(low, at)
+						found[i] = append(found[i], link{from: n, to: k, exact: true, partial: plain, open: !plain && (setting(n.name) || k.dir && carried(low, at))})
 					}
 					break
 				}
@@ -631,7 +722,7 @@ func (s *scene) read(ctx context.Context, w *woods) {
 					}
 					for at, k := range reach {
 						if pack == nil || pack.holds(k) {
-							found[i] = append(found[i], link{n, k, false, true, next.any && at == 0})
+							found[i] = append(found[i], link{from: n, to: k, lone: true, open: next.any && at == 0})
 						}
 					}
 				}
@@ -640,6 +731,19 @@ func (s *scene) read(ctx context.Context, w *woods) {
 		}
 	})
 	s.blind = unread(notes, blind)
+	s.references = make(map[tie]string)
+	for i, list := range refs {
+		for k, kind := range list {
+			s.references[tie{notes[i], k}] = kind
+			switch kind {
+			case "import":
+				k.imported = true
+			case "manifest":
+				k.delivered = true
+			}
+		}
+	}
+	s.correlateExports()
 	for _, list := range firm {
 		for _, n := range list {
 			n.said = append(n.said, mention{voice: stay, at: n.last, exact: true, plain: true, user: true})
@@ -652,6 +756,10 @@ func (s *scene) read(ctx context.Context, w *woods) {
 			}
 			if l.exact && asks(l.from) {
 				s.ties = append(s.ties, tie{l.from, l.to})
+			}
+			if l.exact && !l.partial && (asks(l.from) || report(l.from)) && !library(l.from) &&
+				s.references[tie{l.from, l.to}] != "ambiguous" {
+				s.bindings = append(s.bindings, tie{l.from, l.to})
 			}
 			if l.open && l.to.dir && asks(l.from) {
 				s.roams = append(s.roams, tie{l.from, l.to})
@@ -696,8 +804,7 @@ func carried(low string, at int) bool {
 		return false
 	}
 	from := max(strings.LastIndexByte(low[:at], '\n')+1, at-400)
-	to := at + strings.IndexByte(low[at:]+"\n", '\n')
-	line := low[from:min(to, at+400)]
+	line, _, _ := strings.Cut(low[from:min(len(low), at+400)], "\n")
 	return works[copying].MatchString(line) || works[packing].MatchString(line) || walks.MatchString(line)
 }
 

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,15 +20,12 @@ import (
 	"github.com/zixin947/ajk/internal/trash"
 )
 
-// A quick look goes with every scan, so it must not read what is in the files.
-// Large ones are told apart by a few samples, small ones by name and size. What
-// it finds only looks the same: Clean reads both sides in full before one goes.
+// Name, size and samples narrow down candidates. Only those which might
+// actually be offered need full verification. Clean always reads both sides.
 const (
 	sampled    = 1 << 20
 	sample     = 64 << 10
 	sampleTime = 20 * time.Second
-	// Small files of a pair are read when their times differ, up to so much.
-	proof = 64 << 20
 )
 
 // A folder with more files is left to the deep check.
@@ -41,11 +37,12 @@ var errCrowd = errors.New("文件太多，请用深入检查单独看")
 type Seen interface {
 	// Find may list something and still have an error, about the rest.
 	Find(ctx context.Context, root string, skip func(path string) bool) ([]leftover.Leaf, error)
+	CheckCopies(ctx context.Context, root string, paths []string) (map[string]leftover.CopyBlock, error)
 	// Deaf is an error if something was said about root that nobody heard.
 	Deaf(root string) error
 	Named(path string) []string
-	// Stays says that somebody said so.
-	Stays(path string) bool
+	// Promised says that somebody said so.
+	Promised(path string) bool
 	// Shown says that the user or an agent told the other of it.
 	Shown(path string) bool
 }
@@ -59,6 +56,7 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 	if err != nil {
 		return nil, err
 	}
+	f.cache = openHashes(f.root, o.Paths.Cache, true)
 	class := f.guess()
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -67,7 +65,7 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 	units := []*Unit{}
 	for _, u := range all {
 		// What takes a decision waits for the deep check.
-		if !u.Choice && f.likely(u) {
+		if !u.Choice {
 			units = append(units, u)
 		}
 	}
@@ -83,6 +81,27 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 		units = slices.DeleteFunc(units, func(u *Unit) bool {
 			return wanted(seen, u.Path, u.Keep)
 		})
+		if len(units) > 0 {
+			paths := make([]string, len(units))
+			for i, u := range units {
+				paths[i] = u.Path
+			}
+			blocked, err := seen.CheckCopies(ctx, f.root, paths)
+			if err != nil {
+				f.warnings = append(f.warnings, err.Error())
+			}
+			units = slices.DeleteFunc(units, func(u *Unit) bool { return blocked[u.Path] != 0 })
+		}
+	}
+	// Keep this budget independent of optional read-only comparisons. Each
+	// archive member and its on-disk counterpart count separately.
+	proof := f.verifier()
+	proof.files = maxDigests
+	units = slices.DeleteFunc(units, func(u *Unit) bool { return !proof.proven(u) })
+	if proof.limited {
+		f.warnings = append(f.warnings, "部分副本超出内容核对上限，未列为清理候选，请用深入检查："+f.root)
+	}
+	if seen != nil {
 		leaves, reserved, err := f.idle(seen)
 		if err != nil {
 			f.warnings = append(f.warnings, err.Error())
@@ -102,6 +121,8 @@ func Quick(ctx context.Context, root string, o Options, known []scan.Item, seen 
 	}
 	slices.SortFunc(units, func(a, b *Unit) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), cmp.Compare(a.Path, b.Path)) })
 	r := f.report(units, []Place{})
+	f.cache.save()
+	f.cache = nil
 	r.Review = reviews
 	for _, u := range units {
 		u.Root = f.root
@@ -183,7 +204,7 @@ func (f *finder) open(low string) bool {
 // wanted says that somebody wants the copy that would go. Of two, the one that
 // was handed over is not the copy.
 func wanted(seen Seen, path, keep string) bool {
-	return seen.Stays(path) || seen.Shown(path) && !seen.Shown(keep)
+	return seen.Promised(path) || seen.Shown(path) && !seen.Shown(keep)
 }
 
 // idle lists what the model takes for a leftover and nothing here speaks against.
@@ -223,11 +244,25 @@ func (f *finder) review(v *leftover.View, units []*Unit, reserved []string) []le
 	for _, p := range reserved {
 		check.known[p] = true
 	}
-	return v.Reviews(f.ctx, f.root, func(p string) bool {
+	protected := f.reviewProtection()
+	reviews := v.Reviews(f.ctx, f.root, func(p string) bool {
 		low := strings.ToLower(p)
 		x := f.byLow[low]
-		return x == nil || x.held || x.bad || check.skip(low) || f.protected(low)
+		return x == nil || x.held || x.bad || check.skip(low) || protected(x.path)
 	})
+	reviews = append(reviews, check.contentReviews(f.ctx, v, reviews, protected)...)
+	slices.SortFunc(reviews, func(a, b leftover.Review) int {
+		return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Path, b.Path), slices.Compare(a.Names, b.Names))
+	})
+	return reviews
+}
+
+func (f *finder) reviewProtection() func(string) bool {
+	p := f.o.Config.Protect
+	if f.o.Paths.State != "" {
+		p.Paths = append(slices.Clone(p.Paths), f.o.Paths.Config, f.o.Paths.State)
+	}
+	return scan.ReviewProtection(p, f.root)
 }
 
 // at lists the files of a place, or the file itself.
@@ -287,7 +322,7 @@ func (f *finder) guess() map[string][]*holder {
 		m, err := index(a.f.path)
 		a.broken = err != nil || len(m) == 0
 		a.m = m
-		a.strict = !a.broken // likely looks closer at those that are listed
+		a.strict = !a.broken // proven looks closer at those that are listed
 	})
 	for _, a := range f.archives {
 		if !a.broken {
@@ -375,7 +410,7 @@ func (f *finder) sample(large []*file) {
 	slices.SortFunc(large, func(a, b *file) int { return cmp.Or(cmp.Compare(b.size, a.size), cmp.Compare(a.low, b.low)) })
 	end := time.Now().Add(sampleTime)
 	var late atomic.Bool
-	round := func(list []*file, at func(size int64) []int64) {
+	round := func(list []*file, kind string, at func(size int64) []int64) {
 		pool(f.ctx, len(list), readers, func(i int) {
 			x := list[i]
 			if time.Now().After(end) {
@@ -383,45 +418,41 @@ func (f *finder) sample(large []*file) {
 				x.h = ""
 				return
 			}
-			h, err := taste(x, at(x.size))
+			h, err := fingerprint(f.ctx, f.cache, x, kind, nil, func(o *os.File) (string, error) {
+				return taste(o, at(x.size))
+			})
 			if err != nil {
 				x.bad = true
 				return
 			}
-			x.h += h
+			x.h += fmt.Sprint(" taste ", x.size, " ", h)
 		})
 	}
-	round(large, func(size int64) []int64 { return []int64{size/2 - sample/2} })
+	round(large, "middle", func(size int64) []int64 { return []int64{size/2 - sample/2} })
 	same := map[string]int{}
 	for _, x := range large {
 		same[x.h]++
 	}
 	large = slices.DeleteFunc(large, func(x *file) bool { return x.h == "" || x.bad || same[x.h] < 2 })
-	round(large, func(size int64) []int64 { return []int64{0, size - sample} })
+	round(large, "ends", func(size int64) []int64 { return []int64{0, size - sample} })
 	if late.Load() {
 		f.warnings = append(f.warnings, "大文件太多，有些没有比较: "+f.root)
 	}
 }
 
 // taste reads some places of a large file.
-func taste(x *file, places []int64) (string, error) {
-	o, err := os.Open(x.path)
-	if err != nil {
-		return "", err
-	}
-	defer o.Close()
-	if i, err := stateOf(o); err != nil || i.links != 1 || i.size != x.size {
-		return "", errors.New("changed")
-	}
+func taste(o *os.File, places []int64) (string, error) {
 	s := sha256.New()
-	buf := make([]byte, sample)
+	block := hashBuffers.Get().(*[]byte)
+	defer hashBuffers.Put(block)
+	buf := (*block)[:sample]
 	for _, at := range places {
-		if _, err := o.ReadAt(buf, at); err != nil && err != io.EOF {
+		if _, err := o.ReadAt(buf, at); err != nil {
 			return "", err
 		}
 		s.Write(buf)
 	}
-	return fmt.Sprint(" taste ", x.size, " ", hex.EncodeToString(s.Sum(nil))), nil
+	return hex.EncodeToString(s.Sum(nil)), nil
 }
 
 // index lists an archive without unpacking anything.
@@ -456,47 +487,4 @@ func index(p string) (out []member, err error) {
 		add(f.Name, int64(f.UncompressedSize64))
 	}
 	return out, err
-}
-
-// likely looks a little closer at a copy that would be listed.
-func (f *finder) likely(u *Unit) bool {
-	if u.pack != nil {
-		if strings.EqualFold(filepath.Ext(u.pack.f.path), ".rar") {
-			return true // index went through all of it
-		}
-		return f.closed(u.pack.f.path)
-	}
-	room := int64(proof)
-	for _, p := range u.pairs {
-		if p.out.size >= sampled || p.out.mod == p.in.mod {
-			continue
-		}
-		if room -= 2 * p.out.size; room < 0 {
-			return false
-		}
-		a, err := f.digest(p.out, 0, nil)
-		b, e := f.digest(p.in, 0, nil)
-		if err != nil || e != nil || a != b {
-			return false
-		}
-	}
-	return true
-}
-
-// closed says that a zip has no bytes that its list does not name.
-func (f *finder) closed(p string) bool {
-	z, err := zip.OpenReader(p)
-	if err != nil || z.Comment != "" {
-		return false
-	}
-	defer z.Close()
-	starts := map[int64]int64{}
-	for _, m := range z.File {
-		at, err := m.DataOffset()
-		if err != nil || len(m.Extra) > 128 || f.ctx.Err() != nil {
-			return false
-		}
-		starts[at] = int64(m.CompressedSize64)
-	}
-	return accounted(p, starts) == nil
 }

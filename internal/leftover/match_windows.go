@@ -61,7 +61,12 @@ func (w *woods) index() {
 				return
 			}
 			key := strings.ToLower(n.name)
-			w.heads[head(key)] = true
+			first := head(key)
+			w.heads[first] = true
+			if n.parent.childHeads == nil {
+				n.parent.childHeads = make(map[string]bool)
+			}
+			n.parent.childHeads[first] = true
 			// Deep down, some file is called like every other word.
 			if at := strings.LastIndexByte(key, '.'); at >= 2 && !n.dir && n.depth() <= 2 {
 				w.brief(key[:at], n)
@@ -230,12 +235,18 @@ func (w *woods) look(s, cwd string, here []*node, tell func(n *node, exact bool,
 		if end == 0 {
 			continue
 		}
-		if first := rest[:min(len(rest), nameLimit)]; !w.heads[head(first)] {
+		prefix := head(rest[:min(len(rest), nameLimit)])
+		if !w.heads[prefix] {
 			continue // no name begins like that
 		}
 		hit := false
 		if path || end < len(rest) && rest[end] == '/' || strings.Contains(rest[:end], ".") || telling(rest[:end]) {
 			for _, h := range here {
+				// follow walks back over every possible word boundary. A
+				// name elsewhere in the project need not be tried here.
+				if h.childHeads != nil && !h.childHeads[prefix] {
+					continue
+				}
 				if n, after := h.follow(rest); n != h {
 					// A single word, such as build, is not yet a path.
 					tell(n, path || end < len(rest) && rest[end] == '/' || strings.Contains(rest[:end], "."), after)
@@ -332,6 +343,10 @@ func (w *woods) inside(s string, own *tree, here []*node, tell func(n *node, exa
 			end++
 		}
 		word := s[at:end]
+		if strings.HasPrefix(word, "//") && (strings.HasSuffix(s[:at], "https:") || strings.HasSuffix(s[:at], "http:")) {
+			at = end
+			continue
+		}
 		if len(word) > 1 && word[0] == '/' && word[1] != '/' && at > 1 && s[at-1] == ':' {
 			at = end
 			continue // what follows a drive is a full path

@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -55,6 +56,10 @@ func (h *hearer) destinations(run int, text, cwd string, reviewOnly bool) {
 			}
 			exe := strings.TrimSuffix(strings.ToLower(path.Base(slashes(args[0], false))), ".exe")
 			if run >= 0 && from != nil {
+				switch exe {
+				case "py", "python", "python3", "pythonw":
+					h.moduleUse(from, pythonArgs(args[1:]))
+				}
 				if script := invocation(exe, args); script != "" && s.End() == f.Stmts[len(f.Stmts)-1].End() {
 					if n := h.location(from, script); n != nil && !n.dir && h.woods.tree(n) == h.woods.tree(from) {
 						h.t.orders = append(h.t.orders, order{n: n, run: run, at: h.now, launch: true})
@@ -158,6 +163,30 @@ func (h *hearer) destinations(run int, text, cwd string, reviewOnly bool) {
 	}
 	for _, stmt := range f.Stmts {
 		visit(stmt)
+	}
+}
+
+// A literal -m invocation is evidence of reuse, not evidence the module
+// produced any nearby files. Do not run Python or search installed packages.
+func (h *hearer) moduleUse(from *node, args []string) {
+	if len(args) < 2 || args[0] != "-m" {
+		return
+	}
+	for part := range strings.SplitSeq(args[1], ".") {
+		if part == "" {
+			return
+		}
+		for i, r := range part {
+			if r != '_' && !unicode.IsLetter(r) && !(i > 0 && unicode.IsDigit(r)) {
+				return
+			}
+		}
+	}
+	path := strings.ToLower(strings.ReplaceAll(args[1], ".", "/"))
+	for _, suffix := range []string{".py", "/__main__.py", "/__init__.py"} {
+		if n := from.down(path + suffix); n != nil && !n.dir {
+			h.t.uses = append(h.t.uses, used{n, use{at: h.now, by: h.id, sure: true}})
+		}
 	}
 }
 

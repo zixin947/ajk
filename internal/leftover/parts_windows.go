@@ -266,6 +266,9 @@ func (s *scene) long(n *node, c cut) bool {
 // takes says that a folder holds what an agent recorded, that it is not at work
 // there, and that nothing but the scripts next to it knows of it.
 func (s *scene) takes(n *node, now int64) bool {
+	if n.hasSource || n.copyProtection() != "" {
+		return false
+	}
 	x := s.facts(n)
 	switch {
 	case n.odd, n.repo, n.keys > 0, s.byHand(n), n.stays(false), x[fMedia]+x[fPicture] < 0.8, x[fMade] < 0.98:

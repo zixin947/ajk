@@ -26,9 +26,12 @@ type judge struct {
 	shown  []string
 }
 
-func (judge) Deaf(string) error     { return nil }
+func (judge) Deaf(string) error { return nil }
+func (judge) CheckCopies(context.Context, string, []string) (map[string]leftover.CopyBlock, error) {
+	return nil, nil
+}
 func (judge) Named(string) []string { return []string{"a", "b", "c", "d", "e", "f"} }
-func (j judge) Stays(path string) bool {
+func (j judge) Promised(path string) bool {
 	return slices.ContainsFunc(j.stays, func(s string) bool { return strings.EqualFold(j.b.path(s), path) })
 }
 func (j judge) Shown(path string) bool {
@@ -62,10 +65,13 @@ func again(list ...judge) func(context.Context) (Seen, error) {
 
 type judges []judge
 
-func (judges) Deaf(string) error     { return nil }
+func (judges) Deaf(string) error { return nil }
+func (judges) CheckCopies(context.Context, string, []string) (map[string]leftover.CopyBlock, error) {
+	return nil, nil
+}
 func (judges) Named(string) []string { return nil }
-func (l judges) Stays(path string) bool {
-	return slices.ContainsFunc(l, func(j judge) bool { return j.Stays(path) })
+func (l judges) Promised(path string) bool {
+	return slices.ContainsFunc(l, func(j judge) bool { return j.Promised(path) })
 }
 func (l judges) Shown(path string) bool {
 	return slices.ContainsFunc(l, func(j judge) bool { return j.Shown(path) })
@@ -131,9 +137,29 @@ func TestQuickFindsCopies(t *testing.T) {
 	})
 }
 
-// What only looks the same is left out where that can be told, and stays when
-// it is chosen all the same.
+// Similarity alone must never reach the picker. If a verified copy changes
+// after the scan, the independent recheck must still catch it.
 func TestQuickIsNotFooled(t *testing.T) {
+	for _, archive := range []bool{false, true} {
+		t.Run(fmt.Sprintf("keep empty marker/archive=%t", archive), func(t *testing.T) {
+			b := newBox(t)
+			body := b.data(11)
+			want, marker := "later", "first/__init__.py"
+			if archive {
+				inTools(b, stored, part{"t/__init__.py", nil}, part{"t/x.bin", body})
+				want, marker = "dl/t.zip", "tools/t/__init__.py"
+			} else {
+				for dir, at := range map[string]int{"first": 0, "later": 5} {
+					b.put(dir+"/x.bin", body, at)
+					b.put(dir+"/__init__.py", nil, at)
+				}
+			}
+			b.quickly(want)
+			must(t, os.Remove(b.path(marker)))
+			b.refused("", Pick{b.r.Units[0].ID, "path"})
+			b.quickly()
+		})
+	}
 	t.Run("small", func(t *testing.T) {
 		b := newBox(t)
 		b.put("a/x.json", b.data(11), 0)
@@ -149,18 +175,35 @@ func TestQuickIsNotFooled(t *testing.T) {
 		y := slices.Clone(x)
 		y[700*kb]++ // between two samples
 		b.put("film/one.mp4", x, 0)
-		b.put("again/one.mp4", y, 5)
+		b.put("again/one.mp4", x, 5)
 		b.put("again/more.mp4", b.data(4*kb), 5)
 		b.quickly("again/one.mp4")
+		b.put("again/one.mp4", y, 5)
 		b.refused("改动", Pick{b.r.Units[0].ID, "path"})
+		b.quickly()
+		b.quickly()
 	})
 	t.Run("archive", func(t *testing.T) {
 		b := newBox(t)
 		old, now := b.data(11), b.data(11)
 		inTools(b, stored, part{"t/a.bin", old}, part{"t/b.bin", b.data(3)})
-		b.put("tools/t/a.bin", now, 0)
 		b.quickly("dl/t.zip")
+		b.put("tools/t/a.bin", now, 0)
 		b.refused("", Pick{b.r.Units[0].ID, "path"})
+		b.quickly()
+		b.quickly()
+	})
+	t.Run("preserved timestamps", func(t *testing.T) {
+		b := newBox(t)
+		x := b.data(12)
+		b.put("first/helper.bin", x, 0)
+		p := b.put("second/helper.bin", x, 5)
+		stamp(t, p, b.when(5), b.when(0))
+		b.dirs["second"] = 5
+		b.quickly("second")
+		must(t, os.WriteFile(p, b.data(12), 0600))
+		stamp(t, p, b.when(5), b.when(0))
+		b.quickly()
 	})
 	t.Run("comment in a zip", func(t *testing.T) {
 		b := newBox(t)
@@ -170,6 +213,27 @@ func TestQuickIsNotFooled(t *testing.T) {
 		b.put("dl/t.zip", append(z, "more that nobody lists"...), 0)
 		b.quickly()
 	})
+}
+
+func TestQuickBudgetSkipsOnlyOversizedPairs(t *testing.T) {
+	b := newBox(t)
+	for i, name := range []string{"large", "small"} {
+		x := b.data(50 - 38*i)
+		b.put(name+"/x.bin", x, 0)
+		b.put(name+"-copy/x.bin", x, 5)
+	}
+	b.settle()
+	f, err := survey(t.Context(), b.root, b.o)
+	must(t, err)
+	units, _ := f.pick(f.guess())
+	if len(units) != 2 {
+		t.Fatalf("expected two comparisons, got %d", len(units))
+	}
+	v := f.verifier()
+	v.bytes = 52 * kb
+	if v.proven(units[0]) || !v.limited || !v.proven(units[1]) {
+		t.Fatalf("oversized pair consumed the rest of the budget: %d", v.bytes)
+	}
 }
 
 func TestLeftoverGoes(t *testing.T) {

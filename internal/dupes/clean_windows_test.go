@@ -774,6 +774,9 @@ func TestStopped(t *testing.T) {
 	})
 	t.Run("the search", func(t *testing.T) {
 		b, _ := two(t)
+		// two has already scanned the files. Force a cold pass so the
+		// cancellation below still happens inside a real content read.
+		b.o.Paths.Cache = t.TempDir()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		if r, err := Find(&during{ctx, 2, cancel}, b.root, b.o); r != nil || !errors.Is(err, context.Canceled) {

@@ -10,11 +10,12 @@ import (
 // all it does is to start the days anew after which the takes of a film are
 // ticked.
 type use struct {
-	at   int64
-	by   int  // the session
-	sure bool // a path in full, or one that leads there from where they worked
-	all  bool // everything below was meant
-	did  bool // by a command that is about little else, and makes something of it
+	at         int64
+	by         int  // the session
+	sure       bool // a path in full, or one that leads there from where they worked
+	all        bool // everything below was meant
+	did        bool // by a command that is about little else, and makes something of it
+	inspection bool // do not mistake inventory for reuse in a review
 }
 
 type used struct {
@@ -29,7 +30,7 @@ func (h *hearer) uses(low, cwd string, code bool, heard []named) {
 	// that does.
 	did := len(low) < 1000 && makes.MatchString(low)
 	add := func(n *node, sure, all bool) {
-		if u := (used{n, use{h.now, h.id, sure, all, did}}); !slices.Contains(h.t.uses[max(0, len(h.t.uses)-8):], u) {
+		if u := (used{n, use{at: h.now, by: h.id, sure: sure, all: all, did: did}}); !slices.Contains(h.t.uses[max(0, len(h.t.uses)-8):], u) {
 			h.t.uses = append(h.t.uses, u)
 		}
 	}
@@ -222,12 +223,40 @@ func glance(low string) bool {
 	return true
 }
 
+// Only simple read pipelines qualify. In particular, glance also accepts
+// control flow and git, and is too broad to discount a script mention.
+var inventoryCommands = listed(`rg rg.exe grep findstr select-string cat type head tail get-content gc
+	get-filehash sha256sum get-childitem gci dir ls get-item gi stat
+	test-path resolve-path measure-object select-object select sort-object format-table out-string`)
+
+func inventory(low string) bool {
+	low = strings.TrimSpace(low)
+	if low == "" || strings.Contains(low, "--pre") || strings.Contains(low, "$(") || strings.Contains(low, "`") {
+		return false
+	}
+	// A quoted pattern such as 'foo|bar' is not a shell pipeline.
+	low = quotedArgument.ReplaceAllString(low, "arg")
+	if strings.ContainsAny(low, ";&><(){}\n") {
+		return false
+	}
+	for part := range strings.SplitSeq(low, "|") {
+		word, _, _ := strings.Cut(strings.TrimSpace(part), " ")
+		if !inventoryCommands[strings.Trim(word, `"'`)] {
+			return false
+		}
+	}
+	return true
+}
+
+var quotedArgument = compile(`'[^'\n]*'|"[^"\n]*"`)
+
 // lister is a tool that only says what is there, or passes on words.
 var lister = compile(`(?:^|_)(?:web)?(?:glob|grep|search|list|tree|stat|info|exists|task|agent|send|message|start_session|plan|todo)`)
+var inventoryTool = compile(`(?:^|[_.])ajk_(?:evidence|group_files|project_overview|file_history|find_references|list_sessions|read_session|read_file|media_preview|submit_analysis)$`)
 
 // tool hears one that is given a path, such as one that looks at a video.
 func (h *hearer) tool(tool string, input any) {
-	if lister.MatchString(strings.ToLower(tool)) {
+	if low := strings.ToLower(tool); lister.MatchString(low) || inventoryTool.MatchString(low) {
 		return
 	}
 	var hand func(v any)

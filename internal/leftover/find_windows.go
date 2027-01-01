@@ -100,9 +100,9 @@ func (v *View) Named(path string) []string {
 		return out
 	}
 	for _, s := range v.v.scenes {
-		for _, t := range s.ties {
+		add := func(t tie) {
 			if (t.to != n && !n.holds(t.to)) || t.from == n || n.holds(t.from) || t.from.shed() != nil {
-				continue
+				return
 			}
 			if name := t.from.path(); s.top.holds(n) {
 				out = append(out, name)
@@ -110,9 +110,100 @@ func (v *View) Named(path string) []string {
 				out = append(out, filepath.Join(s.root, name)) // in another project
 			}
 		}
+		for _, t := range s.ties {
+			add(t)
+		}
+		for t, kind := range s.references {
+			if kind == "path" {
+				add(t)
+			}
+		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// CopyBlock distinguishes a known dependency from missing evidence.
+type CopyBlock uint8
+
+const (
+	CopyUsed CopyBlock = iota + 1
+	CopyUnknown
+)
+
+// CheckCopies checks just the side that would go. A byte-for-byte duplicate
+// does not preserve a link, a project input, or the contents of a glob.
+// Check larger project files once for the entire set, including on recheck.
+func (v *View) CheckCopies(ctx context.Context, root string, paths []string) (map[string]CopyBlock, error) {
+	s := v.scene(root)
+	blocked := map[string]CopyBlock{}
+	if s == nil {
+		for _, p := range paths {
+			blocked[p] = CopyUnknown
+		}
+		return blocked, fmt.Errorf("没有读取项目：%s", root)
+	}
+	w := woods{trees: []*tree{s.tree}}
+	var inspect []Leaf
+	for _, p := range paths {
+		n := w.at(p)
+		if n == nil {
+			blocked[p] = CopyUnknown
+		} else if n.copyProtection() != "" {
+			blocked[p] = CopyUsed
+		} else if n.bytes >= least {
+			inspect = append(inspect, Leaf{Path: p})
+		}
+	}
+	blind := s.blind
+	if len(inspect) > 0 {
+		_, unread := s.heavy(ctx, inspect)
+		blind = slices.Concat(blind, unread)
+		for _, l := range inspect {
+			if w.at(l.Path).pathUsed {
+				blocked[l.Path] = CopyUsed
+			}
+		}
+	}
+	var err error
+	for _, n := range blind {
+		from := filepath.Join(root, n.path())
+		for _, p := range paths {
+			if blocked[p] == 0 && s.together(p, from) {
+				blocked[p] = CopyUnknown
+				if err == nil {
+					err = fmt.Errorf("读不出这个文件，无法确认相关副本是否在用：%s", from)
+				}
+			}
+		}
+	}
+	return blocked, err
+}
+
+func (n *node) copyProtection() string {
+	// A complete copy of a project may itself contain a folder called
+	// "inputs". Protect dedicated input/backup paths, not every ancestor.
+	if n.original || n.hasSource && strings.EqualFold(n.name, "raw") {
+		return "source"
+	}
+	if n.pathUsed {
+		return "retained"
+	}
+	for d := range n.up() {
+		if slices.ContainsFunc(d.walkers, func(from *node) bool { return !n.holds(from) }) {
+			return "retained"
+		}
+	}
+	return ""
+}
+
+func (v *View) CopyProtection(path string) string {
+	for _, s := range v.v.scenes {
+		if n := (&woods{trees: []*tree{s.tree}}).at(path); n != nil {
+			return n.copyProtection()
+		}
+	}
+	return ""
 }
 
 // Find lists what looks left behind below root. skip is true for what other
@@ -175,9 +266,19 @@ func (s *scene) together(a, b string) bool {
 // Stays says that somebody said so, of a place or of something in it, or that
 // the user spoke of it at all.
 func (v *View) Stays(path string) bool {
+	return v.reserved(path, true)
+}
+
+// Promised is the explicit part of Stays. A verified copy must also pass
+// CheckCopies, which tests path dependencies relative to what would go.
+func (v *View) Promised(path string) bool {
+	return v.reserved(path, false)
+}
+
+func (v *View) reserved(path string, dependencies bool) bool {
 	for _, s := range v.v.scenes {
 		if n := (&woods{trees: []*tree{s.tree}}).at(path); n != nil {
-			return n.stays(true) || n.talked(true)
+			return n.reserved(true, dependencies) || n.talked(true)
 		}
 	}
 	return false
@@ -317,9 +418,9 @@ func free(n *node, x facts, now int64) bool {
 		return false
 	case x[fCited] > 0 || x[fNeeds] > 0: // one script that leads there will do
 		return false
-	case n.lone > 0 || n.opened():
+	case n.lone > 0 || n.opened() || n.copyProtection() != "":
 		return false
-	case n.scripted(), n.given(), x[fSelfWord+fact(handed)] > 0: // its name says it was meant for somebody
+	case n.scripted(), n.hasSource, n.given(), x[fSelfWord+fact(handed)] > 0: // its name says it was meant for somebody
 		return false
 	case aside+built+fetched == 0: // it has a name of its own, as what was asked for has
 		return false

@@ -155,7 +155,9 @@ func (d *deep) show(r *dupes.Report) {
 	}
 	r.Units = slices.DeleteFunc(r.Units, touched)
 	d.view.Review = slices.DeleteFunc(slices.Clone(r.Review), func(v leftover.Review) bool {
-		return slices.ContainsFunc(d.went, func(p string) bool { return overlap(p, v.Path) || v.Script != "" && overlap(p, v.Script) })
+		return slices.ContainsFunc(d.went, func(p string) bool {
+			return overlap(p, v.Path) || v.Script != "" && overlap(p, v.Script) || v.Peer != "" && overlap(p, v.Peer)
+		})
 	})
 	before := d.view.Units
 	d.report, d.view.Units = r, nil

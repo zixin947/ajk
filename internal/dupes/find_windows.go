@@ -86,26 +86,67 @@ func (s stoppable) Read(p []byte) (int, error) {
 
 func sum(ctx context.Context, r io.Reader, done func(int)) (string, error) {
 	s := sha256.New()
-	_, err := io.CopyBuffer(s, stoppable{ctx, r, done}, make([]byte, 1<<20))
+	buf := hashBuffers.Get().(*[]byte)
+	defer hashBuffers.Put(buf)
+	_, err := io.CopyBuffer(s, stoppable{ctx, r, done}, *buf)
 	return hex.EncodeToString(s.Sum(nil)), err
 }
+
+var hashBuffers = sync.Pool{New: func() any {
+	buf := make([]byte, 128<<10)
+	return &buf
+}}
 
 // digest reads a file, or its first n bytes. It has to be as large as listed
 // and have one name only: another name of the same file is no copy.
 func (f *finder) digest(x *file, n int64, done func(int)) (string, error) {
+	return measure(f.ctx, nil, x, n, done)
+}
+
+// Only the scan callers opt into reuse. In particular cleaning.same and
+// cleaning.contents always read both sides again, even with a warm cache.
+func measure(ctx context.Context, cache *hashCache, x *file, n int64, done func(int)) (string, error) {
+	return fingerprint(ctx, cache, x, fmt.Sprintf("sha256:%d", n), done, func(o *os.File) (string, error) {
+		var r io.Reader = o
+		if n > 0 {
+			r = io.LimitReader(o, n)
+		}
+		return sum(ctx, r, done)
+	})
+}
+
+func fingerprint(ctx context.Context, cache *hashCache, x *file, kind string, done func(int), read func(*os.File) (string, error)) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	o, err := os.Open(x.path)
 	if err != nil {
 		return "", err
 	}
 	defer o.Close()
-	if i, err := stateOf(o); err != nil || i.links != 1 || i.size != x.size {
+	before, err := stateOf(o)
+	if err != nil || before.links != 1 || before.size != x.size {
 		return "", errors.New("changed")
 	}
-	var r io.Reader = o
-	if n > 0 {
-		r = io.LimitReader(o, n)
+	st, e := o.Stat()
+	if e != nil || !st.Mode().IsRegular() || distant(st) || st.ModTime().UnixNano() != x.mod {
+		return "", errors.New("changed")
 	}
-	return sum(f.ctx, r, done)
+	key := cache.key(x, before, kind)
+	h := cache.get(key, 1)
+	if h == "" {
+		h, err = read(o)
+		if err != nil {
+			return "", err
+		}
+	} else if done != nil {
+		done(int(x.size))
+	}
+	if after, e := stateOf(o); e != nil || before != after {
+		return "", errors.New("changed")
+	}
+	cache.put(key, h)
+	return h, nil
 }
 
 // private are folders a program keeps for itself: trash, version control, sync
@@ -161,6 +202,7 @@ func Find(ctx context.Context, root string, o Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	f.cache = openHashes(f.root, o.Paths.Cache, false)
 	class := f.read()
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -175,6 +217,8 @@ func Find(ctx context.Context, root string, o Options) (*Report, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	f.cache.save()
+	f.cache = nil
 	return f.report(units, f.places(gone)), nil
 }
 
@@ -331,7 +375,7 @@ func (f *finder) read() map[string][]*holder {
 	f.o.Progress("archives", 0, total.Load())
 	pool(f.ctx, len(f.archives), readers, func(i int) {
 		a := f.archives[i]
-		m, strict, err := members(f.ctx, a.f.path, func(n int64) bool { return sizes[n] > 0 })
+		m, strict, err := f.scanMembers(a, func(n int64) bool { return sizes[n] > 0 })
 		s, e := look(a.f.path)
 		a.broken = err != nil || len(m) == 0 || e != nil || s.links != 1 || s.size != a.f.size
 		a.m, a.strict = m, strict
@@ -358,7 +402,7 @@ func (f *finder) read() map[string][]*holder {
 	}
 	head := make([]string, len(some))
 	pool(f.ctx, len(some), readers, func(i int) {
-		if h, err := f.digest(some[i], 1<<20, nil); err == nil {
+		if h, err := measure(f.ctx, f.cache, some[i], 1<<20, nil); err == nil {
 			head[i] = fmt.Sprint(some[i].size, h)
 		}
 	})
@@ -380,7 +424,7 @@ func (f *finder) read() map[string][]*holder {
 	}
 	f.o.Progress("read", 0, total.Load())
 	pool(f.ctx, len(all), readers, func(i int) {
-		h, err := f.digest(all[i], 0, func(n int) { f.o.Progress("read", done.Add(int64(n)), total.Load()) })
+		h, err := measure(f.ctx, f.cache, all[i], 0, func(n int) { f.o.Progress("read", done.Add(int64(n)), total.Load()) })
 		all[i].h, all[i].bad = h, err != nil
 		if err != nil {
 			all[i].h = ""

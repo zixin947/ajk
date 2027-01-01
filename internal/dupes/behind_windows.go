@@ -24,6 +24,11 @@ func Behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 	for _, r := range roots {
 		if real, err := Whereabouts(o.Home, r); err == nil {
 			places = append(places, real)
+			// One project's index must not be written into a different
+			// project in the same scan, even if it is visited later.
+			if under(strings.ToLower(real), strings.ToLower(filepath.Join(o.Paths.Cache, cacheVersion))) {
+				o.Paths.Cache = ""
+			}
 		}
 	}
 	for {
@@ -65,9 +70,14 @@ func behind(ctx context.Context, o Options, roots []string, items []scan.Item) (
 		if err != nil {
 			return nil, err
 		}
-		return leftover.Look(ctx, roots, sessions)
+		view, err := leftover.Look(ctx, roots, sessions)
+		if err == nil && o.Observe != nil {
+			o.Observe(view, sessions)
+		}
+		return view, err
 	}
 	view, err := look(ctx, items)
+	o.Observe = nil // a later cleaning recheck cannot replace the snapshot
 	if err != nil {
 		return nil, nil, err // what was not read may say that something is to stay
 	}

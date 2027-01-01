@@ -57,6 +57,7 @@ type Unit struct {
 	f            *finder
 	low, keepLow string
 	pairs        []pair
+	markers      []*file  // empty files that must still exist on the retained side
 	pack         *archive // the side that is an archive
 	packGoes     bool
 	prefix       string // where in pack the folder is
@@ -92,6 +93,9 @@ type Options struct {
 	// Worked says which agents worked in a folder, as far as a scan could tell.
 	Worked   map[string][]string
 	Progress func(phase string, done, total int64)
+	// Observe lets a local investigation reuse the same file and session
+	// index as the report. It is not a cleanup input.
+	Observe func(*leftover.View, []leftover.Session)
 
 	quick bool
 	least int64
@@ -148,6 +152,7 @@ type pair struct{ out, in *file }
 
 type finder struct {
 	ctx         context.Context
+	cache       *hashCache // scans only; detached before returning a report
 	o           Options
 	root, lroot string
 	files       []*file

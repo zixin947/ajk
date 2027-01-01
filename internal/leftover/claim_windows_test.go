@@ -294,6 +294,8 @@ func TestPathsPutTogether(t *testing.T) {
 		`root + "/tools/" + "x.exe"`:              `root + "/tools/x.exe"`,
 		`path("a") / 'b'`:                         `path("a/b'`,
 		"join(\"a\",\n    \"b\")":                 `join("a/b")`,
+		"join(\"a///\"\t,\r\n  @\"//b\", r'c')":   `join("a/b/c')`,
+		`"a" + variable + "b"; "c" / "d"`:         `"a" + variable + "b"; "c/d"`,
 	} {
 		if got := joined(slashes(in, false)); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)

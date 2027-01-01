@@ -3949,3 +3949,130 @@ work = path(__file__).parent
 # localImport
 from common import width, out, height
 - from remote.common import out
+
+# imports
+from .plots import render
+import foo as bar
+- print("import foo")
+
+# exportName
+result = folder / "monthly statement.csv"
+- result = folder / f"{key}.csv"
+
+# exportWrite
+with result.open('w') as out:
+doc.write_text(summary)
+picture.write_bytes(data)
+- data.open('r')
+
+# jsImport
+import './setup.js'
+export { sum } from '../scratch/aggregate'
+const util = require('./tools')
+let lib = require("./lib")
+var calc = require('../scratch/calc')
+- import "node:fs"
+- // require('./demo')
+
+# manifestName
+files.json
+outputs.json
+deliverables.json
+artifacts.json
+manifest.json
+checksums.json
+- project.json
+
+# checksumLine
+0123456789abcdef0123456789abcdef *report.pdf
+0123456789abcdef0123456789abcdef01234567  data.zip
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  final.txt
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  out.csv
+- 1234  results.txt
+
+# inventoryTool
+ajk_evidence
+mcp__ajk__ajk_group_files
+ajk_project_overview
+ajk_file_history
+ajk_find_references
+ajk_list_sessions
+ajk_read_session
+ajk_read_file
+ajk_media_preview
+ajk_submit_analysis
+- ajk_edit_file
+
+# quotedArgument
+rg 'first|second'
+get-content "file path"
+- rg pattern
+
+# versionTag
+clip-v12
+export.rev2
+deck_draft
+video-trial
+chart-retry2
+run-test
+report-final
+报告-草稿
+素材-试录
+数据-终稿
+- slide-001
+
+# futureUse
+保存供后续查阅
+留待以后
+用于日后
+以便追溯
+方便复现
+用来重现
+便于复查
+备核验
+供备查
+后续还要使用
+以后分析
+日后追溯
+下次复现
+后续复查
+下次要用
+以后会用
+后续再用
+for later analysis
+to allow future use
+for further review
+for subsequent reference
+for later verification
+for future reproduction
+for traceability
+for reproducibility
+for auditing
+- 已保留在这里
+
+# globVariable
+clips.glob("*.mp4")
+src.rglob("*.png")
+here.iterdir()
+- glob("*.mp4")
+
+# webTarget
+<video src="/demo.mp4">
+staticfile('clips/demo.mp4')
+- <a href="https://example.org/demo.mp4">
+- "//example.org/test"
+
+# localTarget
+[link](
+[movie](<
+<video src="
+<a href='
+poster = "
+"src":"
+"href": "
+"path": "
+"file": "
+file '
+<property name="resource">
+- "label": "
+- example filename

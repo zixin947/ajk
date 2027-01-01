@@ -148,7 +148,7 @@ func TestReviewSingleTaskScript(t *testing.T) {
 }
 
 func TestReviewTaskImageCopies(t *testing.T) {
-	for _, mode := range []string{"copies", "hard link", "skip", "unrelated", "incomplete", "backup", "protected"} {
+	for _, mode := range []string{"copies", "mixed", "hard link", "skip", "unrelated", "incomplete", "backup", "protected"} {
 		t.Run(mode, func(t *testing.T) {
 			j := ago(t, 5, "Prepare the catalog")
 			png := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR12345678"
@@ -162,6 +162,9 @@ func TestReviewTaskImageCopies(t *testing.T) {
 					data = "#?RADIANCE\r\nFORMAT=32-bit_rle_rgbe\r\n"
 				}
 				tmp := dir + "/materials/" + name + ".png"
+				if mode == "mixed" && name == "two" {
+					tmp = dir + "/previews/two.png"
+				}
 				atTime(j, tmp, []byte(data), 6, 7)
 				if name == "three" {
 					data = png + "other"
@@ -198,6 +201,21 @@ func TestReviewTaskImageCopies(t *testing.T) {
 			if mode == "copies" {
 				if len(got) != 1 || got[0].Evidence != "imageCopy" || got[0].Path != j.path(dir) || !slices.Equal(got[0].Names, []string{filepath.Join("materials", "one.png"), filepath.Join("materials", "two.png")}) {
 					t.Fatal(got)
+				}
+			} else if mode == "mixed" {
+				want := map[string]string{`materials\one.png`: "source", `previews\two.png`: ""}
+				for _, g := range got {
+					if len(g.Names) != 1 || g.Evidence != "imageCopy" {
+						t.Fatal(got)
+					}
+					name := g.Names[0]
+					if protection, ok := want[name]; !ok || g.Protection != protection {
+						t.Fatal(got)
+					}
+					delete(want, name)
+				}
+				if len(want) != 0 {
+					t.Fatal("missing copies", want)
 				}
 			} else if len(got) > 0 {
 				t.Fatal(got)

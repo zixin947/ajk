@@ -85,6 +85,10 @@ type movieBudget struct {
 }
 
 func (b *movieBudget) agrees(s *scene, film, side *node) bool {
+	return b.match(s, film, side, false)
+}
+
+func (b *movieBudget) match(s *scene, film, side *node, requireTrace bool) bool {
 	if b.files <= 0 || side.bytes > noteSize || side.bytes > b.bytes {
 		return false
 	}
@@ -105,6 +109,38 @@ func (b *movieBudget) agrees(s *scene, film, side *node) bool {
 		return false
 	}
 	want := max(log.Frames, log.Count)
+	if requireTrace {
+		var trace struct {
+			Events [][]json.RawMessage `json:"events"`
+			Times  []float64           `json:"capture_timestamps"`
+		}
+		if json.Unmarshal(raw, &trace) != nil {
+			return false
+		}
+		if len(trace.Times) > 1 {
+			if want != 0 && int(want) != len(trace.Times) {
+				return false
+			}
+			for i := 1; i < len(trace.Times); i++ {
+				if trace.Times[i] <= trace.Times[i-1] {
+					return false
+				}
+			}
+			want = uint32(len(trace.Times))
+		} else {
+			if len(trace.Events) < 2 {
+				return false
+			}
+			var last uint32
+			for _, row := range trace.Events {
+				var frame uint32
+				if len(row) < 2 || string(row[0]) == "null" || json.Unmarshal(row[0], &frame) != nil || frame < last || frame > want {
+					return false
+				}
+				last = frame
+			}
+		}
+	}
 	if want < 2 {
 		return false
 	}

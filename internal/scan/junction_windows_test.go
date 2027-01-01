@@ -116,6 +116,13 @@ func TestProtectionBehindJunction(t *testing.T) {
 		if item.Protected == "" || item.DefaultSelected {
 			t.Errorf("%s: protected by its junction, got %q", name, item.Protected)
 		}
+		root := filepath.Dir(real)
+		guard := ReviewProtection(p, root)
+		for _, path := range []string{root, real, linked, item.Path, real + "-other"} {
+			if guard(path) != Protected(p, Item{Path: path, Project: Project{Root: root}}) {
+				t.Errorf("%s: review protection differs for %s", name, path)
+			}
+		}
 	}
 }
 
