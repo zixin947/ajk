@@ -590,6 +590,7 @@ const plain = [
   [/^暂存目录清理不完整[^]*/, "没有删完", "Not all of it was deleted"],
   [/^改回失败[^]*|^无法恢复原名[^]*/, "检查时给文件夹改了名，没能改回来", "Its folder was renamed for a check and could not be named back"],
   [/^无法核对恢复依据：清单或锁文件与扫描结果不一致$/, "扫描之后，依赖清单或锁文件变了，请重新扫描", "Its list of dependencies or lock file has changed since the scan. Scan again"],
+  [/^无法核对恢复依据：清单或锁文件在读取期间发生变化$/, "检查时，依赖清单或锁文件变了。请等改动结束后重新扫描", "A dependency list or lock file changed during the check. Scan again once the changes are complete"],
   [/^无法核对恢复依据：目录不可读或范围异常$/, "所在的文件夹读不出来，不确定删了能不能装回来", "Its folder could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：无法读取 ([^]+)$/, "$1 读不出来，不确定删了能不能装回来", "$1 could not be read, so it may not be possible to install it again"],
   [/^无法核对恢复依据：([^]+) 超过 64 MiB$/, "$1 太大，超过 64 MiB，没法检查，不确定删了能不能装回来", "$1 is over 64 MiB, too large to check, so it may not be possible to install it again"],
