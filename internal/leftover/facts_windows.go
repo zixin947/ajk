@@ -25,6 +25,7 @@ type scene struct {
 	judged      map[*node]judgement
 	homes       map[int]string // where a session was opened, spelled as in low
 	launches    map[*node][]span
+	touches     map[*node][]activity
 	scriptHints map[*node]*scriptInfo
 }
 

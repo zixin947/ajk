@@ -124,6 +124,7 @@ type talk struct {
 	last        int64
 	names       []named
 	orders      []order
+	touches     []touch   // exact command arguments for review only
 	shown       []showing // folders an agent named when it was done
 	words       []remark  // what was said of films
 	gifts       []showing // the same and films, unless they are what the work was made of
@@ -409,6 +410,9 @@ func (h *hearer) run(id, text, cwd string, code bool) {
 	}
 	first := len(h.t.names)
 	h.hear(command, low, cwd, code, w)
+	if !code {
+		h.reviewTouches(h.t.names[first:], low)
+	}
 	if low = unwrap(low); glance(low) {
 		return
 	}
@@ -960,6 +964,14 @@ func (h *hearer) codex(line []byte) bool {
 		if p.Name == "exec" {
 			h.watchWrapper(p.CallID, p.Input)
 			if cmd, dir := scan.LiteralCommand(p.Input); cmd != "" {
+				// Resolve only the command itself, never paths in wrapper
+				// options or comments, and respect its working directory.
+				low, cwd := expand(strings.ToLower(cmd)), cmp.Or(dir, h.cwd)
+				var args []named
+				h.woods.find(low, cwd, false, func(n *node, exact bool) {
+					args = append(args, named{n, mention{voice: command, exact: exact}})
+				}, h.into(low, cwd)...)
+				h.reviewTouches(args, low)
 				// A display wrapper can itself succeed without yielding a
 				// process result. Wait for the exit header or tool envelope.
 				if strings.HasPrefix(strings.TrimSpace(p.Input), "text") {
@@ -970,6 +982,17 @@ func (h *hearer) codex(line []byte) bool {
 		}
 		if strings.Contains(p.Input, "*** Add File: ") || strings.Contains(p.Input, "*** Update File: ") {
 			h.patch(strings.NewReplacer(`\r`, "", `\n`, "\n", `\\`, `\`).Replace(p.Input))
+			if p.Name == "exec" && h.wrapped[p.CallID] {
+				for line := range strings.Lines(scan.PatchBeforeCommand(p.Input)) {
+					if name, ok := strings.CutPrefix(line, "*** Add File: "); ok {
+						h.woods.find(strings.ToLower(strings.TrimSpace(name)), h.cwd, false, func(n *node, exact bool) {
+							if exact && !n.dir && kindOf(n.name) == source {
+								h.t.touches = append(h.t.touches, touch{n, h.open[p.CallID], false})
+							}
+						})
+					}
+				}
+			}
 		}
 	case "response_item/function_call":
 		var a struct {

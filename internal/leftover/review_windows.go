@@ -12,7 +12,8 @@ import (
 )
 
 // Review is evidence for inspection, never a Leaf. Path is a script or the
-// parent of exactly the listed names. The directory itself is not a candidate.
+// base directory of the listed relative names, which may include subfolders.
+// The directory itself is not a candidate.
 type Review struct {
 	Kind       string    `json:"kind"`
 	Path       string    `json:"path"`
@@ -26,6 +27,7 @@ type Review struct {
 	Bytes      int64     `json:"bytes"`
 	Sidecars   int       `json:"sidecars,omitempty"`
 	Evidence   string    `json:"evidence,omitempty"`
+	Protection string    `json:"protection,omitempty"`
 }
 
 var shellSetup = compile(`(?i)^\s*(?:\$env:\w+\s*=\s*(?:'[^'\n]*'|"[^"$\n]*"|[\w.-]+)\s*[;\n]\s*)+`)
@@ -204,12 +206,14 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	finished := s.finished()
 	now := v.now.Unix()
 	path := func(n *node) string { return filepath.Join(root, n.path()) }
-	eligible := func(n *node) bool {
+	available := func(n *node) bool {
 		return n.bytes > 0 && n.born > 0 && !n.far && n.keys == 0 && n.ages == 0 && n.alien == 0 &&
-			!library(n) && !n.stays(true) && !slices.ContainsFunc(n.said, func(m mention) bool { return m.voice == shared }) &&
+			!library(n) && !slices.ContainsFunc(n.said, func(m mention) bool { return m.voice == shared }) &&
 			now-max(n.write, n.born, n.lastSaid()) >= rest && (skip == nil || !skip(path(n)))
 	}
+	eligible := func(n *node) bool { return !n.stays(true) && available(n) }
 	var out []Review
+	claimed := map[*node]bool{}
 	launches := map[*node][]launch{}
 	history := map[*node][]launch{}
 	for n, runs := range s.launches {
@@ -257,6 +261,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 			continue
 		}
 		out = append(out, Review{Kind: "script", Path: path(n), Agent: v.v.agents[last.by], At: time.Unix(last.to, 0), Bytes: n.bytes})
+		claimed[n] = true
 	}
 	writers := map[*node][]*node{}
 	indexed := s.indexedFrames(ctx, finished)
@@ -274,7 +279,6 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 	}
 	groups := map[batch]*Review{}
 	anchors := map[*node]recordingTask{}
-	claimed := map[*node]bool{}
 	s.top.each(func(n *node) {
 		if n.dir || ctx.Err() != nil || strings.IndexAny(strings.TrimSuffix(n.name, filepath.Ext(n.name)), "0123456789") < 0 {
 			return
@@ -406,10 +410,8 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 		if len(g.Names) >= 2 {
 			slices.Sort(g.Names)
 			out = append(out, *g)
-			if key.kind == "recordings" {
-				for _, name := range g.Names {
-					claimed[key.dir.kids[strings.ToLower(name)]] = true
-				}
+			for _, name := range g.Names {
+				claimed[key.dir.kids[strings.ToLower(name)]] = true
 			}
 		}
 	}
@@ -440,6 +442,7 @@ func (v *View) Reviews(ctx context.Context, root string, skip func(string) bool)
 			out = append(out, *g)
 		}
 	}
+	out = append(out, v.processFiles(ctx, s, finished, available, skip, claimed)...)
 	slices.SortFunc(out, func(a, b Review) int {
 		return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Path, b.Path), slices.Compare(a.Names, b.Names))
 	})

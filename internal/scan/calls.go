@@ -136,3 +136,40 @@ func LiteralCommand(input string) (cmd, dir string) {
 	toolCalls(input, "exec_command", func(text, cwd string) { cmd, dir = text, cwd })
 	return cmd, dir
 }
+
+// PatchBeforeCommand recognizes a literal, awaited patch immediately followed
+// by a single command. The command's exit status does not prove the patch
+// succeeded, or that it executed any file mentioned in the patch.
+func PatchBeforeCommand(input string) string {
+	if len(input) > 2<<20 || !strings.Contains(input, "tools.apply_patch(") {
+		return ""
+	}
+	idx := jsToken.FindAllStringIndex(input, 12)
+	next := func() string {
+		if len(idx) == 0 {
+			return ""
+		}
+		token := input[idx[0][0]:idx[0][1]]
+		idx = idx[1:]
+		return token
+	}
+	first := next()
+	display := first == "text"
+	if display {
+		if next() != "(" {
+			return ""
+		}
+		first = next()
+	}
+	if first != "await" || next() != "tools" || next() != "." || next() != "apply_patch" || next() != "(" {
+		return ""
+	}
+	patch, ok := literalValue(next())
+	if !ok || next() != ")" || display && next() != ")" || next() != ";" || len(idx) == 0 {
+		return ""
+	}
+	if cmd, _ := LiteralCommand(input[idx[0][0]:]); cmd == "" {
+		return ""
+	}
+	return patch
+}

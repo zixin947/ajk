@@ -286,6 +286,14 @@ func look(ctx context.Context, roots []string, sessions []Session) (*view, error
 				s.edits = append(s.edits, t.edits...)
 				s.last = max(s.last, t.last)
 				s.words = append(s.words, t.words...)
+				for _, a := range t.touches {
+					if s.top.holds(a.n) {
+						if s.touches == nil {
+							s.touches = make(map[*node][]activity)
+						}
+						s.touches[a.n] = append(s.touches[a.n], activity{t.runs[a.run], a.capture})
+					}
+				}
 				for _, o := range scripts {
 					if s.top.holds(o.n) {
 						if s.launches == nil {
@@ -458,10 +466,6 @@ func (s *scene) read(ctx context.Context, w *woods) {
 	modules := map[string][]*node{}
 	for n := range s.launches {
 		s.scriptHints[n] = &scriptInfo{}
-		if n.shed() != nil {
-			stem := strings.ToLower(strings.TrimSuffix(n.name, filepath.Ext(n.name)))
-			modules[stem] = append(modules[stem], n)
-		}
 	}
 	// A launcher can call a local helper which was never a shell argument.
 	// Inspect the already-budgeted source, without a second file read.
@@ -469,6 +473,10 @@ func (s *scene) read(ctx context.Context, w *woods) {
 		if n.own > 0 && kindOf(n.name) == source && n.shed() != nil && s.scriptHints[n] == nil {
 			s.scriptHints[n] = &scriptInfo{}
 		}
+	}
+	for n := range s.scriptHints {
+		stem := strings.ToLower(strings.TrimSuffix(n.name, filepath.Ext(n.name)))
+		modules[stem] = append(modules[stem], n)
 	}
 	each(len(notes), func(i int) {
 		defer Caught(&blind[i])

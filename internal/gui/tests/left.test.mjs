@@ -391,7 +391,9 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     { kind: "frames", agent: "codex", path: "D:\\demo\\tmp\\shots", script: "D:\\demo\\render.py", at: "2026-01-13T01:00:00Z", names: ["tile-010.jpg", "tile-020.jpg"], bytes: 90000 },
     { kind: "recordings", agent: "codex", path: "D:\\demo\\tmp\\takes", script: "D:\\demo\\validate.py", at: "2026-01-13T01:00:00Z", names: ["pass-01.mov", "pass-02.mov"], sidecars: 2, evidence: "check", bytes: 440000 },
     { kind: "recordings", agent: "codex", path: "D:\\demo\\tmp\\parts", script: "D:\\demo\\record.py", index: "D:\\demo\\tmp\\parts\\day7.txt", at: "2026-01-13T01:00:00Z", names: ["day7-left.mov", "day7-right.mov"], sidecars: 2, evidence: "inputs", bytes: 500000 },
-    { kind: "script", agent: "claudecode", path: "D:\\demo\\tmp\\once.js", at: "2026-01-14T02:00:00Z", bytes: 628 },
+    { kind: "script", agent: "codex", path: "D:\\demo\\tmp\\once.js", evidence: "authored", at: "2026-01-14T02:00:00Z", bytes: 628 },
+    { kind: "logs", agent: "claudecode", path: "D:\\demo\\runs", evidence: "trace", protection: "ancestor", at: "2026-01-15T00:00:00Z", names: ["trace.tsv"], bytes: 520 },
+    { kind: "images", agent: "codex", path: "D:\\demo\\tmp\\export", evidence: "imageCopy", at: "2026-01-15T00:00:00Z", names: ["atlas\\top.png", "atlas\\bottom.png"], bytes: 2048 },
   ] });
   const { page, done } = await visit(windows({}, { left: { found } }));
   try {
@@ -400,12 +402,18 @@ test("process evidence is searchable but never selectable, even with no cleanup 
     await evidence.getByText(/once\.js/).first().waitFor();
     await evidence.getByText(/帧数和校验记录吻合，来源未确认/).waitFor();
     await evidence.getByText(/day7\.txt.*拼接清单列作输入，帧数与日志吻合，来源未确认/).waitFor();
+    await evidence.getByText(/受上级目录保护，保留.*日志样本与任务操作吻合/).waitFor();
+    await evidence.getByText(/未确认执行脚本/).waitFor();
+    assert.equal(await evidence.getByText(/FFmpeg/).count(), 0);
     await evidence.locator("summary").first().click();
     await evidence.getByText(/tile-010\.jpg/).waitFor();
     assert.equal(await evidence.locator("input").count(), 0);
     await page.locator("#search").fill("tile-020");
     await evidence.getByText(/once\.js/).waitFor({ state: "detached" });
     await evidence.getByText(/render\.py/).first().waitFor();
+    await page.locator("#search").fill("atlas\\bottom");
+    await evidence.getByText(/临时目录外有内容相同的图片/).waitFor();
+    assert.equal(await evidence.locator("input").count(), 0);
   } finally { await done(); }
 });
 

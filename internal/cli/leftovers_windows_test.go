@@ -12,6 +12,7 @@ import (
 
 	"github.com/zixin947/ajk/internal/agent"
 	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/testenv"
 )
 
@@ -149,6 +150,20 @@ func TestLeftoverReasons(t *testing.T) {
 		printLeftovers(&dupes.Report{Units: []*dupes.Unit{{Why: dupes.Left, Signs: []string{sign}}}}, &out)
 		if lines := strings.Split(out.String(), "\n"); len(lines) < 2 || strings.TrimSpace(lines[1]) == "" {
 			t.Errorf("%s: %s", sign, &out)
+		}
+	}
+}
+
+func TestReviewTaskEvidence(t *testing.T) {
+	var out bytes.Buffer
+	printLeftovers(&dupes.Report{Review: []leftover.Review{
+		{Kind: "logs", Path: `D:\lab`, Names: []string{"events.log"}, Evidence: "trace", Protection: "ancestor"},
+		{Kind: "script", Path: `D:\tmp\probe.py`, Evidence: "authored"},
+		{Kind: "images", Path: `D:\tmp`, Names: []string{`export\a.png`, `export\b.png`}, Evidence: "imageCopy"},
+	}}, &out)
+	for _, phrase := range []string{"受上级目录保护", "来源未确认", "未确认执行脚本", "可能仍按路径使用", "没有可清理项"} {
+		if !strings.Contains(out.String(), phrase) || strings.Contains(out.String(), "FFmpeg") {
+			t.Fatal(out.String())
 		}
 	}
 }

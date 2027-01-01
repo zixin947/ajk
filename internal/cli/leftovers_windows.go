@@ -105,41 +105,59 @@ func printLeftovers(r *dupes.Report, out io.Writer) {
 		fmt.Fprintln(out, "AI 过程文件线索（仅供核对，不计入清理）")
 		for _, v := range r.Review {
 			fmt.Fprintf(out, "  %s %s %q · %s %s", v.Agent, v.At.Local().Format("2006-01-02 15:04"), v.Path, formatSize(v.Bytes), map[string]string{
-				"script": "临时脚本，未发现静态引用", "frames": "编号图片", "recordings": "编号视频",
+				"script": "任务脚本，未发现静态引用", "frames": "编号图片", "recordings": "编号视频",
+				"screens": "步骤截图", "images": "临时图片副本", "logs": "过程日志",
 			}[v.Kind])
 			if len(v.Names) > 0 {
 				by := v.Script
-				if by == "" {
+				if by == "" && (v.Kind == "recordings" || v.Kind == "frames") {
 					by = "FFmpeg"
 				}
 				if v.Launcher != "" {
 					by = v.Launcher + " → " + by
 				}
-				fmt.Fprintf(out, " %d 个，关联 %q，文件 %q", len(v.Names), by, v.Names[:min(3, len(v.Names))])
+				fmt.Fprintf(out, " %d 个", len(v.Names))
+				if by != "" {
+					fmt.Fprintf(out, "，关联 %q", by)
+				}
+				fmt.Fprintf(out, "，文件 %q", v.Names[:min(3, len(v.Names))])
 				if len(v.Names) > 3 {
 					fmt.Fprint(out, " 等（--json 查看完整清单）")
 				}
 				if v.Index != "" {
 					fmt.Fprintf(out, "，同一任务的清单 %q", v.Index)
 				}
-				if v.Referenced {
-					fmt.Fprint(out, "，文件或目录曾被提及或引用")
-				}
 				if v.Sidecars > 0 {
 					fmt.Fprintf(out, "，其中 %d 个有同名 JSON", v.Sidecars)
 				}
-				switch v.Evidence {
-				case "history":
-					fmt.Fprint(out, "，帧数吻合，关联到同一脚本的历史运行")
-				case "activity":
-					fmt.Fprint(out, "，帧数吻合，录制脚本与任务相关，来源未确认")
-				case "check":
-					fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
-				case "concat":
-					fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
-				case "inputs":
-					fmt.Fprint(out, "，拼接清单列作输入，帧数与日志吻合，来源未确认")
-				}
+			}
+			switch v.Evidence {
+			case "trace":
+				fmt.Fprint(out, "，日志样本与任务操作吻合，来源未确认")
+			case "capture":
+				fmt.Fprint(out, "，截图命令提到该路径，写入时间吻合")
+			case "imageCopy":
+				fmt.Fprint(out, "，临时目录外有内容相同的图片，可能仍按路径使用")
+			case "singleTask":
+				fmt.Fprint(out, "，同一任务写入并运行，至少一周未见复用")
+			case "authored":
+				fmt.Fprint(out, "，同一次工具调用有补丁和命令记录，未确认执行脚本")
+			case "history":
+				fmt.Fprint(out, "，帧数吻合，关联到同一脚本的历史运行")
+			case "activity":
+				fmt.Fprint(out, "，帧数吻合，录制脚本与任务相关，来源未确认")
+			case "check":
+				fmt.Fprint(out, "，帧数和校验记录吻合，来源未确认")
+			case "concat":
+				fmt.Fprint(out, "，与合成脚本和拼接清单吻合")
+			case "inputs":
+				fmt.Fprint(out, "，拼接清单列作输入，帧数与日志吻合，来源未确认")
+			}
+			if v.Referenced {
+				fmt.Fprint(out, "，文件或目录曾被提及或引用")
+			}
+			if v.Protection == "ancestor" {
+				fmt.Fprint(out, "，受上级目录保护，保留")
 			}
 			fmt.Fprintln(out)
 		}

@@ -151,7 +151,11 @@ const zh = {
   "review.history": "帧数吻合，关联到同一脚本的历史运行", "review.activity": "帧数吻合，录制脚本与任务相关，来源未确认", "review.check": "帧数和校验记录吻合，来源未确认",
   "review.concat": "与合成脚本和拼接清单吻合",
   "review.inputs": "拼接清单列作输入，帧数与日志吻合，来源未确认",
-  "review.title": "AI 过程文件线索", "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间", "review.files": "查看匹配的文件名", "review.recordings": "编号视频 · {n} 个", "review.frames": "编号图片 · {n} 张", "review.pairs": "{n} 个有同名 JSON", "review.script": "临时脚本 · 未发现静态引用",
+  "review.screens": "步骤截图 · {n} 张", "review.images": "临时图片副本 · {n} 张", "review.logs": "过程日志 · {n} 个",
+  "review.ancestor": "受上级目录保护，保留", "review.trace": "日志样本与任务操作吻合，来源未确认",
+  "review.capture": "截图命令提到该路径，写入时间吻合", "review.imageCopy": "临时目录外有内容相同的图片，可能仍按路径使用",
+  "review.singleTask": "同一任务写入并运行，至少一周未见复用", "review.authored": "同一次工具调用有补丁和命令记录，未确认执行脚本",
+  "review.title": "AI 过程文件线索", "review.sub": "{n} 组待核对，仅供查看，不计入可清理空间", "review.files": "查看匹配的文件名", "review.recordings": "编号视频 · {n} 个", "review.frames": "编号图片 · {n} 张", "review.pairs": "{n} 个有同名 JSON", "review.script": "任务脚本 · 未发现静态引用",
 
   "bar.picked": "已选 {n} 项", "bar.none": "没有选中任何项", "bar.reset": "恢复默认", "bar.clear": "全不选", "bar.clean": "清理…",
 
@@ -383,7 +387,11 @@ const en = {
   "review.history": "Frame counts match an earlier run of the same script", "review.activity": "Frame counts match; recording script associated with task, origin unconfirmed", "review.check": "Frame counts and validation logs match, origin unconfirmed",
   "review.concat": "Matches the rendering script and concat list",
   "review.inputs": "Listed as concat inputs; frame counts match the logs, origin unconfirmed",
-  "review.title": "Possible AI working files", "review.sub": "{n} groups for review only, excluded from cleanup", "review.files": "Show matching file names", "review.recordings": "Numbered videos · {n}", "review.frames": "Numbered images · {n}", "review.pairs": "{n} with matching JSON", "review.script": "Temporary script · No static references found",
+  "review.screens": "Step screenshots · {n}", "review.images": "Temporary image copies · {n}", "review.logs": "Task logs · {n}",
+  "review.ancestor": "Keep: protected by parent folder", "review.trace": "Log sample and task activity match; origin unconfirmed",
+  "review.capture": "Capture command named the path and timing matches", "review.imageCopy": "Identical image outside temporary storage; both paths may still be in use",
+  "review.singleTask": "Written and run in one task; no observed reuse for at least a week", "review.authored": "Patch and command in the same tool call; script execution unconfirmed",
+  "review.title": "Possible AI working files", "review.sub": "{n} groups for review only, excluded from cleanup", "review.files": "Show matching file names", "review.recordings": "Numbered videos · {n}", "review.frames": "Numbered images · {n}", "review.pairs": "{n} with matching JSON", "review.script": "Task script · No static references found",
 
   "bar.picked": "{n} selected", "bar.none": "Nothing selected", "bar.reset": "Reset", "bar.clear": "Clear", "bar.clean": "Clean up…",
 

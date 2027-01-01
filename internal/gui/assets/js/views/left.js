@@ -32,8 +32,8 @@ export function reviewCard(quietCard, query) {
   if (!list.length) return null;
   return quietCard("process-review", "eye", t("review.title"), t("review.sub", { n: list.length }), () => list.map((r) => {
     const title = t("review." + r.kind, { n: r.names?.length }), when = [agentName(r.agent), day(r.at)].join(" · ");
-    const source = [r.launcher, r.script].filter(Boolean).map((p) => tilde(p)).join(" → ") || "FFmpeg";
-    const proof = r.names && [source, r.index && t("review.index", { name: base(r.index) }), r.sidecars && t("review.pairs", { n: r.sidecars }), r.evidence && t("review." + r.evidence), r.referenced && t("review.mentioned")].filter(Boolean).join(" · ");
+    const source = [r.launcher, r.script].filter(Boolean).map((p) => tilde(p)).join(" → ") || (["frames", "recordings"].includes(r.kind) && "FFmpeg");
+    const proof = [r.protection === "ancestor" && t("review.ancestor"), source, r.index && t("review.index", { name: base(r.index) }), r.sidecars && t("review.pairs", { n: r.sidecars }), r.evidence && t("review." + r.evidence), r.referenced && t("review.mentioned")].filter(Boolean).join(" · ");
     return h("div", { class: "item still" },
       h("div", { class: "what" }, h("span", { class: "name full" }, title, " · ", when), full(tilde(r.path)),
         proof && h("span", { class: "why full" }, proof),
