@@ -42,6 +42,10 @@ func TestMCPProject(t *testing.T) {
 			t.Fatal(string(data))
 		}
 	}
+	unread, err := openProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Rename(root, root+"-old"); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +54,9 @@ func TestMCPProject(t *testing.T) {
 	}
 	if _, err := p.scan(t.Context()); err == nil {
 		t.Fatal("followed a replacement directory")
+	}
+	if _, err := unread.scan(t.Context()); err == nil {
+		t.Fatal("followed a replacement before first scan")
 	}
 }
 

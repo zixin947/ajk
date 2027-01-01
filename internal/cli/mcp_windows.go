@@ -78,9 +78,16 @@ func openProject(path string) (*mcpProject, error) {
 	if !scan.LocalProject(root) || !strings.EqualFold(root, filepath.Clean(path)) {
 		return nil, errors.New("请直接指定项目的实际本地路径")
 	}
-	info, err := os.Stat(root)
+	// Windows path-based Stat may defer looking up the file ID until
+	// SameFile. Capture the open directory's identity before returning.
+	dir, err := os.Open(root)
 	if err != nil {
 		return nil, err
+	}
+	defer dir.Close()
+	info, err := dir.Stat()
+	if err != nil || !info.IsDir() {
+		return nil, errUnavailable
 	}
 	return &mcpProject{root: root, info: info}, nil
 }

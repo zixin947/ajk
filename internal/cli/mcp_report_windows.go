@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"html/template"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,7 +151,7 @@ func submitAnalysis(_ context.Context, s *evidenceSnapshot, q analysisQuery) (an
 	}
 	if path := i.project.report; path != "" {
 		var b bytes.Buffer
-		if reportTemplate.Execute(&b, r) != nil || saveAnalysis(path, b.Bytes()) != nil {
+		if reportTemplate.Execute(&b, r) != nil || saveAnalysis(path, &b) != nil {
 			return analysisReport{}, errors.New("报告无法新建，已有报告不会被覆盖")
 		}
 		r.Saved = true
@@ -158,7 +159,7 @@ func submitAnalysis(_ context.Context, s *evidenceSnapshot, q analysisQuery) (an
 	return r, nil
 }
 
-func saveAnalysis(path string, b []byte) error {
+func saveAnalysis(path string, content io.Reader) error {
 	parent := filepath.Dir(path)
 	real, err := scan.ResolvePath(parent)
 	if err != nil || !strings.EqualFold(real, parent) {
@@ -169,10 +170,21 @@ func saveAnalysis(path string, b []byte) error {
 		return err
 	}
 	defer dir.Close()
-	f, err := dir.OpenFile(filepath.Base(path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	name := filepath.Base(path)
+	f, err := dir.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(b)
-	return errors.Join(err, f.Close())
+	created, err := f.Stat()
+	if err == nil {
+		_, err = io.Copy(f, content)
+	}
+	err = errors.Join(err, f.Close())
+	if err != nil && created != nil {
+		// Do not remove an existing report or a replacement on a failed save.
+		if now, e := dir.Lstat(name); e == nil && os.SameFile(created, now) {
+			err = errors.Join(err, dir.Remove(name))
+		}
+	}
+	return err
 }

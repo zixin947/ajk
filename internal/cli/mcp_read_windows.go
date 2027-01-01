@@ -97,7 +97,13 @@ func excerpt(text, root string) string {
 	if strings.Contains(strings.ToUpper(text), "PRIVATE KEY") {
 		return "[已隐藏]"
 	}
-	text = strings.ReplaceAll(strings.ReplaceAll(text, root, "."), filepath.ToSlash(root), ".")
+	// A sibling can share the whole root prefix. Leave its drive intact
+	// for the absolute-path filter below.
+	for _, prefix := range []string{root, filepath.ToSlash(root)} {
+		for _, sep := range []string{`\`, `/`} {
+			text = strings.ReplaceAll(text, prefix+sep, "."+sep)
+		}
+	}
 	lines := strings.Split(text, "\n")
 	for n, line := range lines {
 		if sensitiveLine.MatchString(line) {

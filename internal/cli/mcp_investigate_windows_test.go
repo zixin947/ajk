@@ -6,14 +6,89 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/zixin947/ajk/internal/dupes"
+	"github.com/zixin947/ajk/internal/leftover"
 	"github.com/zixin947/ajk/internal/testenv"
 )
+
+func TestMCPProtectedAlias(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := filepath.Join(root, "private")
+	if err := os.Mkdir(private, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "alias")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, private).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	var o dupes.Options
+	o.Config.Protect.Paths = []string{link}
+	i := newInvestigation(&mcpProject{root: root}, nil, nil, o)
+	if i.folder(private) != "" || i.visible(`private\notes.txt`) || !i.visible(`private-copy\notes.txt`) || !i.visible(".") {
+		t.Fatal("junction protection must cover only the protected subtree")
+	}
+}
+
+func TestMCPReplacedSession(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	i := newInvestigation(&mcpProject{root: root}, nil, []leftover.Session{{Agent: "claudecode", Folder: root, Path: path}}, dupes.Options{})
+	if len(i.sessions) != 1 {
+		t.Fatal("session was not indexed")
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSession(t.Context(), &evidenceSnapshot{index: i}, excerptQuery{Session: i.sessions[0].Session}); err == nil {
+		t.Fatal("old session ID accepted a replacement")
+	}
+}
+
+func TestMCPExcerptBoundaries(t *testing.T) {
+	const root = `D:\work\app`
+	got := excerpt("D:\\work\\app\\open.txt\nD:/work/app/src\nD:\\work\\app-private\\notes.txt\nD:/work/application/notes.txt", root)
+	if got != ".\\open.txt\n./src\n[本机路径]\n[本机路径]" {
+		t.Fatal(got)
+	}
+}
+
+func TestMCPReportRetry(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "report.html")
+	if saveAnalysis(path, io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))) == nil {
+		t.Fatal("accepted partial report")
+	}
+	if err := saveAnalysis(path, strings.NewReader("complete")); err != nil {
+		t.Fatal(err)
+	}
+	if saveAnalysis(path, strings.NewReader("new")) == nil {
+		t.Fatal("overwrote report")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "complete" {
+		t.Fatal(string(b), err)
+	}
+}
 
 func TestMCPInvestigation(t *testing.T) {
 	home := testenv.Home(t)

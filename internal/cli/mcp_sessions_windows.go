@@ -51,7 +51,13 @@ func (i *investigation) indexSessions(sessions []leftover.Session) {
 		if !strings.HasSuffix(low, ".jsonl") && !strings.HasSuffix(low, ".jsonl.zst") && !strings.HasSuffix(low, ".jsonl.zstd") {
 			continue
 		}
-		st, err := os.Lstat(s.Path)
+		f, err := localFile(filepath.Dir(s.Path), filepath.Base(s.Path))
+		if err != nil {
+			continue
+		}
+		// Pin the file ID now, before a first read can see a replacement.
+		st, err := f.Stat()
+		f.Close()
 		if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
 			continue
 		}
